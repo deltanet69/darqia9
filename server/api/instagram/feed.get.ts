@@ -34,6 +34,18 @@ const PETA_JENJANG: Record<string, { pageId: string; label: string }> = {
   smp: { pageId: '1519935241199221', label: 'SMP' }
 }
 
+// Postingan COLLAB (sekolah saudara sebagai collaborator) tidak muncul di /media
+// akun collaborator dan API Meta tidak menyediakan field collaborators.
+// Pola terverifikasi dari data produksi: postingan gabungan selalu menyebut
+// sekolah saudara di caption. Penanda ini mendeteksi postingan saudara yang
+// relevan untuk ikut ditampilkan (author tetap nama akun penulis aslinya).
+const PENANDA_SAUDARA: Record<string, string[]> = {
+  // postingan SMK yang menyebut SMP -> ikut tampil di feed SMP
+  smp: ['smpitbca', 'smp it', 'bina cendekia'],
+  // postingan SMP yang menyebut SMK -> ikut tampil di feed SMK
+  smk: ['smkit.attaqwa9', 'smk it', 'attaqwa 9']
+}
+
 // Fallback curated feed SMK jika Meta API gagal total / token kedaluwarsa
 const FALLBACK_POSTS: FormattedFeedItem[] = [
   {
@@ -128,6 +140,33 @@ function parseHashtagsAndCaption(rawCaption: string = '') {
   }
 }
 
+function formatItem(item: InstagramMediaItem, username: string, index: number): FormattedFeedItem {
+  const { caption, hashtags } = parseHashtagsAndCaption(item.caption || '')
+  let badge = 'Foto'
+  let badgeType: FormattedFeedItem['badgeType'] = 'image'
+  if (item.media_type === 'VIDEO') {
+    badge = 'Video'
+    badgeType = 'reel'
+  } else if (item.media_type === 'CAROUSEL_ALBUM') {
+    badge = 'Album'
+    badgeType = 'gallery'
+  }
+  return {
+    id: item.id || `live-${index}`,
+    caption: caption || 'Liputan kegiatan sekolah.',
+    hashtags,
+    imageUrl: item.media_type === 'VIDEO' ? (item.thumbnail_url || item.media_url || '') : (item.media_url || ''),
+    badge,
+    badgeType,
+    permalink: item.permalink || `https://www.instagram.com/${username}/`,
+    likes: item.like_count ?? 0,
+    comments: item.comments_count ?? 0,
+    timeAgo: formatTimeAgo(item.timestamp),
+    author: `@${username}`,
+    timestamp: item.timestamp || ''
+  }
+}
+
 async function ambilFeedAkun(pageId: string, accessToken: string): Promise<{ username: string; profilePic: string | null; items: FormattedFeedItem[] }> {
   const base = 'https://graph.facebook.com/v21.0'
   const page = await $fetch<{ instagram_business_account?: { id: string; username: string; profile_picture_url?: string } }>(
@@ -142,34 +181,39 @@ async function ambilFeedAkun(pageId: string, accessToken: string): Promise<{ use
     { timeout: 6000 }
   )
 
-  const items: FormattedFeedItem[] = (media?.data || []).map((item, index) => {
-    const { caption, hashtags } = parseHashtagsAndCaption(item.caption || '')
-    let badge = 'Foto'
-    let badgeType: FormattedFeedItem['badgeType'] = 'image'
-    if (item.media_type === 'VIDEO') {
-      badge = 'Video'
-      badgeType = 'reel'
-    } else if (item.media_type === 'CAROUSEL_ALBUM') {
-      badge = 'Album'
-      badgeType = 'gallery'
-    }
-    return {
-      id: item.id || `live-${index}`,
-      caption: caption || 'Liputan kegiatan sekolah.',
-      hashtags,
-      imageUrl: item.media_type === 'VIDEO' ? (item.thumbnail_url || item.media_url || '') : (item.media_url || ''),
-      badge,
-      badgeType,
-      permalink: item.permalink || `https://www.instagram.com/${ig.username}/`,
-      likes: item.like_count ?? 0,
-      comments: item.comments_count ?? 0,
-      timeAgo: formatTimeAgo(item.timestamp),
-      author: `@${ig.username}`,
-      timestamp: item.timestamp || ''
-    }
-  })
+  const items: FormattedFeedItem[] = (media?.data || []).map((item, index) => formatItem(item, ig.username, index))
 
   return { username: ig.username, profilePic: ig.profile_picture_url || null, items }
+}
+
+// Ambil postingan akun saudara yang caption-nya menyebut sekolah ini
+// (pola postingan collab/gabungan). Kegagalan di sini tidak menggagalkan feed utama.
+async function ambilPostinganSaudara(jenjang: string, accessToken: string): Promise<FormattedFeedItem[]> {
+  const penanda = PENANDA_SAUDARA[jenjang]
+  if (!penanda) return []
+  const saudaraKey = jenjang === 'smp' ? 'smk' : 'smp'
+  const pageId = PETA_JENJANG[saudaraKey].pageId
+  const base = 'https://graph.facebook.com/v21.0'
+  try {
+    const page = await $fetch<{ instagram_business_account?: { id: string; username: string } }>(
+      `${base}/${pageId}?fields=instagram_business_account{id,username}&access_token=${accessToken}`,
+      { timeout: 6000 }
+    )
+    const ig = page?.instagram_business_account
+    if (!ig?.id) return []
+    const media = await $fetch<{ data: InstagramMediaItem[] }>(
+      `${base}/${ig.id}/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count&limit=12&access_token=${accessToken}`,
+      { timeout: 6000 }
+    )
+    return (media?.data || [])
+      .filter((item) => {
+        const cap = (item.caption || '').toLowerCase()
+        return penanda.some((p) => cap.includes(p))
+      })
+      .map((item, index) => formatItem(item, ig.username, index))
+  } catch {
+    return []
+  }
 }
 
 export default defineEventHandler(async (event) => {
@@ -236,7 +280,13 @@ export default defineEventHandler(async (event) => {
 
     const peta = PETA_JENJANG[jenjang]
     const { username, profilePic, items } = await ambilFeedAkun(peta.pageId, accessToken)
-    cacheFeed.set(jenjang, { data: items, username, profilePic, timestamp: Date.now() })
+    // Gabungkan postingan collab/gabungan dari akun saudara (dedupe per id, urut terbaru)
+    const dariSaudara = await ambilPostinganSaudara(jenjang, accessToken)
+    const sudahAda = new Set(items.map((i) => i.id))
+    const gabungan = [...items, ...dariSaudara.filter((i) => !sudahAda.has(i.id))]
+      .sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''))
+      .slice(0, 8)
+    cacheFeed.set(jenjang, { data: gabungan, username, profilePic, timestamp: Date.now() })
     return {
       status: 'success',
       isLive: true,
@@ -245,7 +295,7 @@ export default defineEventHandler(async (event) => {
       jenjang,
       username,
       profilePic,
-      data: items
+      data: gabungan
     }
   } catch (err: any) {
     console.warn('[Instagram API] Gagal fetch Meta API:', err?.message || err)
