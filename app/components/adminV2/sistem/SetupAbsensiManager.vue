@@ -6,6 +6,7 @@ import {
   tingkatDariNamaKelasAbsensi, bagiHalamanAbsensi,
   type AbsensiSettingsConfig, type JenjangAbsensi
 } from '~/composables/useAbsensiSettings'
+import { useAbsensiPengaturan } from '~/composables/useAbsensiPengaturan'
 
 // Setup Absensi — sesimple dua angka per tingkat:
 // Halaman A untuk berapa kelas, Halaman B untuk berapa kelas.
@@ -63,12 +64,11 @@ const tautanHalaman = (tingkat: string, halaman: 'A' | 'B') =>
 // Tautan TV Display (halaman absensi siswa yang tampil di TV per lantai):
 // kode rute tetap pola angka+huruf, daftar kelas ASLI halaman ini dikirim
 // lewat ?kelas= agar nama kelas di TV persis nama di Manajemen Kelas.
+// Slug TV simpel: /absensi/<tingkat-angka><a|b> — 10a = Kelas 10 Halaman A,
+// 12b = Kelas 12 Halaman B. Isi kelasnya di-resolve server dari setting ini.
 const tautanTv = (tingkat: string, halaman: 'A' | 'B') => {
-  const bagi = bagiPerTingkat.value[tingkat]
-  const daftar = bagi ? (halaman === 'A' ? bagi.halamanA : bagi.halamanB) : []
   const angka: Record<string, string> = { VII: '7', VIII: '8', IX: '9', X: '10', XI: '11', XII: '12' }
-  const huruf = 'abcdefgh'.slice(0, Math.max(daftar.length, 1))
-  return `/absensi/${angka[tingkat] || '10'}${huruf}?kelas=${encodeURIComponent(daftar.join(','))}`
+  return `/absensi/${angka[tingkat] || '10'}${halaman.toLowerCase()}`
 }
 
 const muatSemua = async () => {
@@ -95,6 +95,34 @@ const muatSemua = async () => {
 
 onMounted(muatSemua)
 watch(jenjang, muatSemua)
+
+// ===== Pengaturan global: on/off fitur + NFC guru + geolokasi =====
+const aturStore = useAbsensiPengaturan()
+const atur = aturStore.pengaturan
+const menyimpanAtur = ref(false)
+const pesanAtur = ref<{ jenis: 'ok' | 'galat'; teks: string } | null>(null)
+onMounted(() => { void aturStore.muat() })
+
+const simpanPengaturan = async () => {
+  menyimpanAtur.value = true
+  pesanAtur.value = null
+  const ok = await aturStore.simpan()
+  pesanAtur.value = ok
+    ? { jenis: 'ok', teks: 'Pengaturan absensi tersimpan — berlaku untuk gerbang RFID, TV, dan NFC guru.' }
+    : { jenis: 'galat', teks: aturStore.galat.value || 'Gagal menyimpan pengaturan.' }
+  menyimpanAtur.value = false
+}
+
+const pakaiLokasiSaya = () => {
+  if (!('geolocation' in navigator)) return
+  navigator.geolocation.getCurrentPosition((pos) => {
+    atur.value.lokasiLat = Math.round(pos.coords.latitude * 1e6) / 1e6
+    atur.value.lokasiLng = Math.round(pos.coords.longitude * 1e6) / 1e6
+    pesanAtur.value = { jenis: 'ok', teks: 'Titik lokasi terisi dari posisi perangkat ini — periksa lagi, lalu Simpan Pengaturan.' }
+  }, () => {
+    pesanAtur.value = { jenis: 'galat', teks: 'Izin lokasi ditolak browser — isi latitude/longitude manual dari Google Maps.' }
+  }, { enableHighAccuracy: true, timeout: 10000 })
+}
 
 const ubah = (tingkat: string, kunci: 'a' | 'b', delta: number) => {
   const cur = draf.value[tingkat] || { a: 3, b: 3 }
@@ -143,6 +171,68 @@ const simpan = async () => {
       </div>
     </div>
 
+    <!-- Pengaturan global: fitur on/off, NFC guru, geolokasi -->
+    <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-5 shadow-xs">
+      <h3 class="text-[15px] font-bold text-[#101828]">Pengaturan Absensi &amp; NFC Guru</h3>
+      <p class="text-[12px] text-[#667085] font-medium mt-0.5">Berlaku global untuk SMP &amp; SMK: gerbang RFID, TV Absensi, dan absensi NFC smartphone guru.</p>
+      <div v-if="aturStore.galat.value" class="mt-3 rounded-xl bg-[#FFFAEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] font-medium text-[#92400E]">{{ aturStore.galat.value }}</div>
+
+      <div class="mt-4 space-y-3">
+        <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+          <div>
+            <div class="text-[13px] font-bold text-[#101828]">Fitur Absensi</div>
+            <div class="text-[11.5px] text-[#667085] font-medium">Nonaktif = semua tap (gerbang &amp; NFC) ditolak sistem.</div>
+          </div>
+          <button type="button" role="switch" :aria-checked="atur.fiturAktif" class="w-12 h-7 rounded-full p-1 transition shrink-0 cursor-pointer" :class="atur.fiturAktif ? 'bg-[#12B76A]' : 'bg-[#D0D5DD]'" @click="atur.fiturAktif = !atur.fiturAktif">
+            <span class="block w-5 h-5 rounded-full bg-white shadow transition-transform" :class="atur.fiturAktif ? 'translate-x-5' : 'translate-x-0'" />
+          </button>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+          <div>
+            <div class="text-[13px] font-bold text-[#101828]">Absensi NFC Smartphone (Guru)</div>
+            <div class="text-[11.5px] text-[#667085] font-medium">Guru menempelkan kartu siswa ke HP (Chrome Android). Khusus guru — tidak diumumkan ke siswa. Wajib di dalam radius lokasi di bawah.</div>
+          </div>
+          <button type="button" role="switch" :aria-checked="atur.nfcGuruAktif" class="w-12 h-7 rounded-full p-1 transition shrink-0 cursor-pointer" :class="atur.nfcGuruAktif ? 'bg-[#12B76A]' : 'bg-[#D0D5DD]'" @click="atur.nfcGuruAktif = !atur.nfcGuruAktif">
+            <span class="block w-5 h-5 rounded-full bg-white shadow transition-transform" :class="atur.nfcGuruAktif ? 'translate-x-5' : 'translate-x-0'" />
+          </button>
+        </div>
+      </div>
+
+      <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <label class="block">
+          <span class="text-[11.5px] font-semibold text-[#475467]">Nama Lokasi</span>
+          <input v-model="atur.lokasiLabel" type="text" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="Kantor BLK" />
+        </label>
+        <label class="block">
+          <span class="text-[11.5px] font-semibold text-[#475467]">Latitude</span>
+          <input v-model.number="atur.lokasiLat" type="number" step="any" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="-6.xxxxx" />
+        </label>
+        <label class="block">
+          <span class="text-[11.5px] font-semibold text-[#475467]">Longitude</span>
+          <input v-model.number="atur.lokasiLng" type="number" step="any" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="106.xxxxx" />
+        </label>
+        <label class="block">
+          <span class="text-[11.5px] font-semibold text-[#475467]">Radius Absensi (meter)</span>
+          <input v-model.number="atur.radiusM" type="number" min="5" max="100" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+        </label>
+      </div>
+      <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Radius yang diminta 10–20 meter dari titik lokasi (akurasi GPS HP umumnya 5–20 m — bila tap guru sering tertolak, naikkan sedikit). Koordinat bisa disalin dari Google Maps (tekan lama titik lokasi), atau tekan tombol lokasi saat berdiri di titiknya.</p>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button type="button" :disabled="menyimpanAtur" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[12.5px] font-bold text-white bg-[#1B5FD9] hover:bg-[#12459B] transition cursor-pointer disabled:opacity-60" @click="simpanPengaturan">
+          <AdminV2Icon name="check" :size="14" />
+          <span>{{ menyimpanAtur ? 'Menyimpan...' : 'Simpan Pengaturan' }}</span>
+        </button>
+        <button type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[12.5px] font-bold text-[#12459B] bg-[#E8F0FE] hover:bg-[#D6E4F5] transition cursor-pointer" @click="pakaiLokasiSaya">
+          <AdminV2Icon name="pin" :size="14" />
+          <span>Pakai Lokasi Saya Sekarang</span>
+        </button>
+        <NuxtLink to="/absensi-nfc" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka Halaman Absensi NFC Guru →</NuxtLink>
+        <p v-if="pesanAtur" class="text-[12.5px] font-semibold" :class="pesanAtur.jenis === 'ok' ? 'text-[#067647]' : 'text-[#B42318]'">{{ pesanAtur.teks }}</p>
+      </div>
+    </div>
+
     <div
       v-for="t in tingkatList"
       :key="t"
@@ -178,13 +268,13 @@ const simpan = async () => {
           <span class="font-bold text-[#12459B]">Halaman A:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanA.length ? bagiPerTingkat[t].halamanA.join(', ') : '—' }}</span>
           <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanHalaman(t, 'A')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman A →</NuxtLink>
-          <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanTv(t, 'A')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display — Halaman A →</NuxtLink>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanTv(t, 'A')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display {{ tautanTv(t, 'A') }} →</NuxtLink>
         </div>
         <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-2.5">
           <span class="font-bold text-[#12459B]">Halaman B:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanB.length ? bagiPerTingkat[t].halamanB.join(', ') : '—' }}</span>
           <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanHalaman(t, 'B')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman B →</NuxtLink>
-          <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanTv(t, 'B')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display — Halaman B →</NuxtLink>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanTv(t, 'B')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display {{ tautanTv(t, 'B') }} →</NuxtLink>
         </div>
       </div>
       <p v-if="bagiPerTingkat[t]?.sisa.length" class="mt-2.5 text-[12px] font-semibold text-[#B54708]">

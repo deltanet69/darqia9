@@ -9,20 +9,49 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 // <= 06:45 tepat_waktu, 06:46-07:00 terlambat, > 07:00 alpa (jam WIB).
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
-  const { rfid_uid, card_id, timestamp, student_id } = body || {}
+  const { rfid_uid, card_id, timestamp, student_id, nis, sumber } = body || {}
+
+  const supabase = serverSupabaseServiceRole(event)
+
+  // Gerbang pengaturan (Setup Absensi -> absensi_pengaturan, migrasi 0101):
+  // fitur mati = semua tap ditolak; sumber 'nfc' (smartphone guru) hanya
+  // boleh bila switch NFC guru aktif. Tabel belum ada -> fitur dianggap
+  // aktif, NFC tetap nonaktif (aman).
+  try {
+    const { data: atur } = await supabase
+      .from('absensi_pengaturan')
+      .select('fitur_aktif, nfc_guru_aktif')
+      .eq('id', 1)
+      .maybeSingle()
+    if (atur && atur.fitur_aktif === false) {
+      throw createError({ statusCode: 403, statusMessage: 'Fitur absensi sedang dinonaktifkan dari Setup Absensi.' })
+    }
+    if (sumber === 'nfc' && (!atur || atur.nfc_guru_aktif !== true)) {
+      throw createError({ statusCode: 403, statusMessage: 'Absensi NFC guru belum diaktifkan di Setup Absensi.' })
+    }
+  } catch (e: any) {
+    if (e?.statusCode) throw e
+    // tabel belum ada / gagal baca: lanjut dengan bawaan di atas
+  }
+
+  // NIS -> student_id (untuk absensi NFC guru mode manual & demo)
+  let studentIdBody: string | null = student_id || null
+  if (!studentIdBody && nis) {
+    const { data: byNis } = await supabase.from('students').select('id').eq('nis', String(nis).trim()).eq('active', true).maybeSingle()
+    if (!byNis) throw createError({ statusCode: 404, statusMessage: 'Siswa dengan NIS tersebut tidak ditemukan.' })
+    studentIdBody = byNis.id
+  }
 
   const cardUid = rfid_uid || card_id
-  if (!cardUid && !student_id) {
+  if (!cardUid && !studentIdBody) {
     throw createError({
       statusCode: 400,
       statusMessage: 'RFID UID atau ID Siswa wajib disertakan untuk absensi tap.'
     })
   }
 
-  const supabase = serverSupabaseServiceRole(event)
-
   // Resolusi pemilik kartu / siswa
-  let siswaId: string | null = student_id || null
+  let siswaId: string | null = studentIdBody
   let guruId: string | null = null
   if (cardUid) {
     const { data: kartu, error: errKartu } = await supabase
@@ -67,7 +96,7 @@ export default defineEventHandler(async (event) => {
       attendance_date: tanggal,
       time_in: now.toISOString(),
       status,
-      source: 'rfid'
+      source: sumber === 'nfc' ? 'nfc' : 'rfid'
     })
     if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan presensi masuk.' })
   }

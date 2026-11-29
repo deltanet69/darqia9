@@ -129,6 +129,20 @@ const tooltipCardStyle = computed(() => {
 const totalTapCount = computed(() => {
   return slots.value.reduce((acc, s) => acc + s.count, 0)
 })
+
+// Statistik ringkas ASLI dari data grafik (bukan angka contoh):
+const rataRata7 = computed(() => {
+  const d = days.value
+  if (!d.length) return '0,0%'
+  const avg = d.reduce((a, x) => a + x.hadirPct, 0) / d.length
+  return `${avg.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`
+})
+const puncakSlot = computed(() => {
+  const sl = slots.value
+  if (!sl.length) return null
+  return sl.reduce((a, b) => (b.count > a.count ? b : a), sl[0])
+})
+const persenSlot = (count: number) => (totalTapCount.value ? ((count / totalTapCount.value) * 100) : 0)
 </script>
 
 <template>
@@ -402,8 +416,8 @@ const totalTapCount = computed(() => {
           </span>
           <div class="min-w-0">
             <span class="text-[11px] font-bold text-[#667085] block">Rata-rata 7 Hari</span>
-            <b class="text-[14px] font-mono font-extrabold text-[#101828]">96.5%</b>
-            <span class="text-[10px] text-[#067647] font-semibold ml-1.5">&uarr; +0.8%</span>
+            <b class="text-[14px] font-mono font-extrabold text-[#101828]">{{ rataRata7 }}</b>
+            <span class="text-[10px] text-[#667085] font-medium ml-1.5">dari data asli</span>
           </div>
         </div>
 
@@ -413,8 +427,8 @@ const totalTapCount = computed(() => {
           </span>
           <div class="min-w-0">
             <span class="text-[11px] font-bold text-[#667085] block">Puncak Jam Masuk</span>
-            <b class="text-[14px] font-mono font-extrabold text-[#101828]">06:25 &ndash; 06:40</b>
-            <span class="text-[10px] text-[#667085] font-medium ml-1.5">(64% siswa)</span>
+            <b class="text-[14px] font-mono font-extrabold text-[#101828]">{{ puncakSlot ? puncakSlot.slot : '—' }}</b>
+            <span class="text-[10px] text-[#667085] font-medium ml-1.5">({{ puncakSlot ? puncakSlot.count : 0 }} tap)</span>
           </div>
         </div>
 
@@ -423,9 +437,9 @@ const totalTapCount = computed(() => {
             <AdminV2Icon name="wifi" :size="17" />
           </span>
           <div class="min-w-0">
-            <span class="text-[11px] font-bold text-[#667085] block">Kepatuhan Smartcard</span>
-            <b class="text-[14px] font-mono font-extrabold text-[#101828]">99.2%</b>
-            <span class="text-[10px] text-[#667085] font-medium ml-1.5">(2 reader online)</span>
+            <span class="text-[11px] font-bold text-[#667085] block">Total Tap Hari Ini</span>
+            <b class="text-[14px] font-mono font-extrabold text-[#101828]">{{ totalTapCount }}</b>
+            <span class="text-[10px] text-[#667085] font-medium ml-1.5">tap tercatat</span>
           </div>
         </div>
       </div>
@@ -463,7 +477,7 @@ const totalTapCount = computed(() => {
               <div class="text-xs text-[#667085] font-medium flex items-center gap-1.5">
                 <span>{{ b.label }}</span>
                 <span>&bull;</span>
-                <span class="font-mono font-semibold">{{ ((b.count / totalTapCount) * 100).toFixed(1) }}%</span>
+                <span class="font-mono font-semibold">{{ persenSlot(b.count).toFixed(1) }}%</span>
               </div>
             </div>
           </div>
@@ -478,7 +492,7 @@ const totalTapCount = computed(() => {
                   : b.status === 'late'
                     ? 'from-[#F79009] to-[#D97706]'
                     : 'from-[#F04438] to-[#991B1B]'"
-                :style="{ width: `${Math.min(100, (b.count / totalTapCount) * 100)}%` }"
+                :style="{ width: `${Math.min(100, persenSlot(b.count))}%` }"
               />
             </div>
             <div class="font-mono text-xs font-extrabold text-[#101828] w-24 text-right tabular-nums shrink-0">

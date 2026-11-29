@@ -38,6 +38,25 @@ export default defineEventHandler(async (event) => {
 
   let namaKelas: string[] = String(q.kelas || '').split(',').map(x => x.trim()).filter(Boolean)
 
+  // Mode HALAMAN dari Setup Absensi: slug simpel <tingkat-angka><a|b>,
+  // contoh 10a = Kelas 10 Halaman A, 8b = Kelas 8 Halaman B. Pembagian
+  // kelasnya membaca absensi_settings (sumber yang sama dengan Setup).
+  const kodeMentah = String(q.kode || '')
+  const cocokHalaman = kodeMentah.match(/^(\d{1,2})([ab])$/i)
+  let modeHalaman: { tingkat: string; halaman: 'A' | 'B'; jenjang: 'SMP' | 'SMK' } | null = null
+  if (cocokHalaman && !namaKelas.length) {
+    const angka = cocokHalaman[1]
+    const tingkat = PETA_TINGKAT[angka]
+    if (tingkat) {
+      modeHalaman = {
+        tingkat,
+        halaman: cocokHalaman[2].toUpperCase() as 'A' | 'B',
+        jenjang: Number(angka) <= 9 ? 'SMP' : 'SMK'
+      }
+    }
+  }
+
+
   const { data: semuaKelas } = await supabase.from('classes').select('id, name').eq('active', true).order('name')
   const daftarKelas = semuaKelas || []
 
@@ -47,6 +66,23 @@ export default defineEventHandler(async (event) => {
     const tingkat = PETA_TINGKAT[cocokKode ? cocokKode[1] : '10'] || 'X'
     const jumlah = cocokKode ? cocokKode[2].length : 3
     namaKelas = daftarKelas.filter(k => tingkatDariNama(k.name) === tingkat).slice(0, jumlah).map(k => k.name)
+  }
+
+  if (modeHalaman) {
+    const bawaan: Record<string, { a: number; b: number }> = {
+      VII: { a: 3, b: 3 }, VIII: { a: 4, b: 3 }, IX: { a: 3, b: 3 },
+      X: { a: 3, b: 3 }, XI: { a: 3, b: 3 }, XII: { a: 3, b: 3 }
+    }
+    let cfg = bawaan[modeHalaman.tingkat] || { a: 3, b: 3 }
+    try {
+      const { data: setelan } = await supabase.from('absensi_settings').select('config').eq('jenjang', modeHalaman.jenjang).maybeSingle()
+      const dariDb = (setelan as any)?.config?.[modeHalaman.tingkat]
+      if (dariDb && Number(dariDb.a) > 0) cfg = { a: Number(dariDb.a), b: Number(dariDb.b) || 0 }
+    } catch { /* tabel belum ada: pakai bawaan */ }
+    const kelasTingkat = daftarKelas.filter(k => tingkatDariNama(k.name) === modeHalaman.tingkat).map(k => k.name)
+    namaKelas = modeHalaman.halaman === 'A'
+      ? kelasTingkat.slice(0, cfg.a)
+      : kelasTingkat.slice(cfg.a, cfg.a + cfg.b)
   }
 
   const kelasTerpilih = daftarKelas.filter(k => namaKelas.includes(k.name))

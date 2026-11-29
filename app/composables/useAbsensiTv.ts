@@ -61,6 +61,11 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
 
   // Parse code into classes
   const parseKodeToClasses = (code: string) => {
+    // Slug halaman Setup Absensi (<angka><a|b>, mis. 10a / 12b): kelasnya
+    // ditentukan server dari absensi_settings — jangan buat nama rekaan.
+    if (/^\d{1,2}[ab]$/i.test(code)) {
+      return { levelNum: code.replace(/[ab]$/i, ''), classes: [] as string[] }
+    }
     const match = code.match(/^(\d+)([a-z]+)$/i)
     let levelNum = '10'
     let letters = ['A', 'B', 'C']

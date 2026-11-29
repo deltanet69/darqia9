@@ -128,7 +128,7 @@ const kehadiranPct = computed(() => {
 })
 
 // Submenu navigation: CBT-identical tab structure
-export type AbsensiSubmenuId = 'overview' | 'monitoring' | 'rombel' | 'detail'
+export type AbsensiSubmenuId = 'overview' | 'rombel' | 'detail'
 
 interface AbsensiTabItem {
   id: AbsensiSubmenuId
@@ -140,7 +140,6 @@ interface AbsensiTabItem {
 
 const ABSENSI_TABS: AbsensiTabItem[] = [
   { id: 'overview', label: 'Ringkasan', icon: 'grid' },
-  { id: 'monitoring', label: 'Monitoring RFID', icon: 'screen', live: true, badgeText: 'Live' },
   { id: 'rombel', label: 'Rekap per Kelas', icon: 'layers' },
   { id: 'detail', label: 'Log Presensi Siswa', icon: 'users' }
 ]
@@ -204,10 +203,6 @@ const terapkanTautanHalaman = () => {
   }
 }
 watch(() => routeAbsensi.query, terapkanTautanHalaman)
-const recentTaps = computed(() => absensiData.tapsTerbaru(jenjang.value, 3))
-const tapTercatatHariIni = computed(() => currentRecords.value.filter(r => r.timeIn).length)
-const belumTercatatHariIni = computed(() => Math.max(0, totalCount.value - currentRecords.value.length))
-
 // Rekap periode Overview (harian / mingguan / bulanan) dari useAbsensiData
 const rekapMode = ref<'harian' | 'mingguan' | 'bulanan'>('harian')
 const rekapAktif = computed(() => absensiData.rekap(jenjang.value, rekapMode.value))
@@ -458,7 +453,7 @@ onMounted(() => {
 
           <!-- Quick Link to TV Screen -->
           <NuxtLink
-            to="/absensi/10abc"
+            to="/absensi/10a"
             target="_blank"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold bg-[#101828] text-white hover:bg-[#1D2939] transition shadow-xs cursor-pointer"
             title="Buka Layar TV Absensi Lobi"
@@ -600,99 +595,6 @@ onMounted(() => {
       </div>
 
       <!-- ============================================================= -->
-      <!-- VIEW 2: MONITORING RFID (Focused Real-time IoT Stream)       -->
-      <!-- ============================================================= -->
-      <div v-else-if="activeSubmenu === 'monitoring'" class="space-y-5">
-        <!-- Gateway Readers Status Bar -->
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
-          <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-[#667085]">Tap Tercatat Hari Ini</span>
-              <span class="text-[10px] font-extrabold bg-[#E7F8F0] text-[#067647] px-2 py-0.5 rounded-full inline-flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#12B76A] animate-pulse" />
-                Online
-              </span>
-            </div>
-            <div class="text-[24px] font-extrabold text-[#101828]">{{ tapTercatatHariIni }} Tap</div>
-            <div class="text-xs text-[#667085] mt-1">Tap RFID yang tercatat di tabel attendance hari ini</div>
-          </div>
-
-          <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-[#667085]">Belum Tercatat</span>
-              <span class="text-[10px] font-extrabold bg-[#E7F8F0] text-[#067647] px-2 py-0.5 rounded-full inline-flex items-center gap-1.5">
-                <span class="w-1.5 h-1.5 rounded-full bg-[#12B76A] animate-pulse" />
-                Online
-              </span>
-            </div>
-            <div class="text-[24px] font-extrabold text-[#101828]">{{ belumTercatatHariIni }} Siswa</div>
-            <div class="text-xs text-[#667085] mt-1">Belum tercatat presensinya hari ini (dari {{ totalCount }} siswa {{ jenjang.toUpperCase() }})</div>
-          </div>
-
-          <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs flex flex-col justify-between">
-            <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-[#667085]">Tampilan TV Lobi</span>
-              <span class="text-[10px] font-extrabold bg-[#E8F0FE] text-[#12459B] px-2 py-0.5 rounded-full">
-                1080p Fullscreen
-              </span>
-            </div>
-            <NuxtLink
-              to="/absensi/10abc"
-              target="_blank"
-              class="inline-flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold bg-[#101828] text-white hover:bg-[#1D2939] transition cursor-pointer"
-            >
-              <AdminV2Icon name="monitor" :size="15" />
-              <span>Buka Layar TV Lobi</span>
-            </NuxtLink>
-          </div>
-        </div>
-
-        <!-- Real-time Live Stream RFID Card Tap Ticker -->
-        <div class="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white rounded-[18px] p-5 shadow-lg border border-white/10">
-          <div class="flex items-center justify-between gap-3 mb-4 pb-3 border-b border-white/10">
-            <div class="flex items-center gap-3">
-              <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400">
-                <AdminV2Icon name="check" :size="20" />
-              </div>
-              <div>
-                <div class="flex items-center gap-2">
-                  <h4 class="text-sm font-bold text-white tracking-wide">Live Stream RFID Card Tap Siswa</h4>
-                  <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[#12B76A] text-white animate-pulse">Live</span>
-                </div>
-                <p class="text-[11px] text-slate-300 font-medium">Gateway RFID Gate 1 &amp; 2 Online &bull; Terhubung ke Layar TV Lobi</p>
-              </div>
-            </div>
-          </div>
-
-          <div v-if="!recentTaps.length" class="text-[12px] font-medium text-slate-300">Belum ada tap RFID tercatat hari ini.</div>
-          <div v-else class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div
-              v-for="tap in recentTaps"
-              :key="tap.id"
-              class="p-3.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs hover:bg-white/10 transition-colors"
-            >
-              <div class="min-w-0 pr-2">
-                <b class="text-white font-bold block truncate text-[13px]">{{ tap.name }}</b>
-                <span class="text-[11px] text-slate-300 font-mono">{{ tap.classroom }} &bull; {{ tap.rfid }}</span>
-              </div>
-              <div class="text-right shrink-0">
-                <span
-                  class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider block mb-1"
-                  :class="tap.status === 'Tepat Waktu' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
-                >
-                  {{ tap.time }}
-                </span>
-                <span class="text-[10px] text-slate-400">{{ tap.gate }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Attendance Chart in Monitoring Mode (Focused on tap slots) -->
-        <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" />
-      </div>
-
-      <!-- ============================================================= -->
       <!-- VIEW 3: REKAP PER KELAS / ROMBEL                              -->
       <!-- ============================================================= -->
       <div v-else-if="activeSubmenu === 'rombel'" class="space-y-4">
@@ -800,7 +702,7 @@ onMounted(() => {
 
               <!-- Buka Tampilan TV -->
               <NuxtLink
-                to="/absensi/10abc"
+                to="/absensi/10a"
                 target="_blank"
                 class="inline-flex items-center gap-1.5 bg-white border border-[#E7EBF2] rounded-full px-3.5 py-2 text-[13px] font-bold text-[#101828] hover:bg-[#EFF2F7] transition cursor-pointer"
               >
