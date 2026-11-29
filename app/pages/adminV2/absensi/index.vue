@@ -205,6 +205,12 @@ const terapkanTautanHalaman = () => {
 }
 watch(() => routeAbsensi.query, terapkanTautanHalaman)
 const recentTaps = computed(() => absensiData.tapsTerbaru(jenjang.value, 3))
+const tapTercatatHariIni = computed(() => currentRecords.value.filter(r => r.timeIn).length)
+const belumTercatatHariIni = computed(() => Math.max(0, totalCount.value - currentRecords.value.length))
+
+// Rekap periode Overview (harian / mingguan / bulanan) dari useAbsensiData
+const rekapMode = ref<'harian' | 'mingguan' | 'bulanan'>('harian')
+const rekapAktif = computed(() => absensiData.rekap(jenjang.value, rekapMode.value))
 
 // Select Class from Rombel Grid
 const handleSelectRombel = (className: string) => {
@@ -536,52 +542,44 @@ onMounted(() => {
         <!-- 2. Interactive Attendance Charts (7-day trend Line & Tap time Bar) -->
         <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" />
 
-        <!-- 3. Real-time Live Stream RFID Card Tap Ticker -->
-        <div class="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white rounded-[18px] p-4 sm:p-5 shadow-lg border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div class="flex items-center gap-3 shrink-0">
-            <div class="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-400/30 flex items-center justify-center text-blue-400">
-              <AdminV2Icon name="check" :size="20" />
-            </div>
+        <!-- 3. Rekap Periode: Harian / Mingguan / Bulanan (data asli attendance) -->
+        <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-white tracking-wide">Live Stream RFID Card Tap</span>
-                <span class="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider bg-[#12B76A] text-white animate-pulse">Live</span>
-              </div>
-              <p class="text-[11px] text-slate-300 font-medium">Gateway RFID Gate 1 &amp; 2 Online &bull; Terhubung ke Layar TV Lobi</p>
+              <h3 class="text-[15px] font-bold text-[#101828]">Rekap Absensi — {{ jenjang.toUpperCase() }}</h3>
+              <p class="text-xs text-[#667085] font-medium mt-0.5">Dihitung langsung dari tabel attendance. {{ rekapAktif.hariAktif }} hari tercatat pada periode ini · {{ rekapAktif.tercatat }} catatan presensi.</p>
+            </div>
+            <div class="inline-flex items-center gap-1 bg-[#EFF2F7] border border-[#E7EBF2] p-1 rounded-xl shrink-0">
+              <button v-for="m in (['harian', 'mingguan', 'bulanan'] as const)" :key="m" type="button" class="px-3 py-1.5 rounded-lg text-xs capitalize cursor-pointer" :class="rekapMode === m ? 'bg-white text-[#101828] font-bold shadow-[0_1px_3px_rgba(16,24,40,0.1)]' : 'text-[#667085] font-semibold hover:text-[#101828]'" @click="rekapMode = m">{{ m }}</button>
             </div>
           </div>
-
-          <div v-if="!recentTaps.length" class="flex-1 text-[12px] font-medium text-slate-300">Belum ada tap RFID tercatat hari ini.</div>
-          <div v-else class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            <div
-              v-for="tap in recentTaps"
-              :key="tap.id"
-              class="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between text-xs hover:bg-white/10 transition-colors"
-            >
-              <div class="min-w-0 pr-2">
-                <b class="text-white font-bold block truncate text-[12px]">{{ tap.name }}</b>
-                <span class="text-[10px] text-slate-300 font-mono">{{ tap.classroom }} &bull; {{ tap.rfid }}</span>
-              </div>
-              <div class="text-right shrink-0">
-                <span
-                  class="px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider block mb-0.5"
-                  :class="tap.status === 'Tepat Waktu' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'"
-                >
-                  {{ tap.time }}
-                </span>
-                <span class="text-[9px] text-slate-400">{{ tap.gate }}</span>
-              </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Hadir Tepat Waktu</div>
+              <div class="text-[20px] font-extrabold text-[#067647] mt-0.5">{{ rekapAktif.hadir }}</div>
+            </div>
+            <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Terlambat</div>
+              <div class="text-[20px] font-extrabold text-[#B54708] mt-0.5">{{ rekapAktif.terlambat }}</div>
+            </div>
+            <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Izin</div>
+              <div class="text-[20px] font-extrabold text-[#12459B] mt-0.5">{{ rekapAktif.izin }}</div>
+            </div>
+            <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Sakit</div>
+              <div class="text-[20px] font-extrabold text-[#6941C6] mt-0.5">{{ rekapAktif.sakit }}</div>
+            </div>
+            <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Alpa</div>
+              <div class="text-[20px] font-extrabold text-[#B42318] mt-0.5">{{ rekapAktif.alpa }}</div>
+            </div>
+            <div class="rounded-xl bg-[#EFF6FF] border border-[#D6E4F5] px-3.5 py-3">
+              <div class="text-[11px] font-semibold text-[#667085]">Tingkat Kehadiran</div>
+              <div class="text-[20px] font-extrabold text-[#12459B] mt-0.5">{{ rekapAktif.pct }}%</div>
             </div>
           </div>
         </div>
-
-        <!-- 4. Rekap Kehadiran per Masing-Masing Rombel / Kelas -->
-        <AbsensiV2RombelGrid
-          :rombels="rombelList"
-          :selected-kelas="filter.kelas"
-          :jenjang="jenjang"
-          @select-rombel="handleSelectRombel"
-        />
 
         <!-- Shortcut Action to Full Log -->
         <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shadow-xs">
@@ -609,26 +607,26 @@ onMounted(() => {
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
           <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
             <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-[#667085]">Gate 1 · Gerbang Utama</span>
+              <span class="text-xs font-bold text-[#667085]">Tap Tercatat Hari Ini</span>
               <span class="text-[10px] font-extrabold bg-[#E7F8F0] text-[#067647] px-2 py-0.5 rounded-full inline-flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#12B76A] animate-pulse" />
                 Online
               </span>
             </div>
-            <div class="text-[24px] font-extrabold text-[#101828]">782 Tap</div>
-            <div class="text-xs text-[#667085] mt-1">Reader Mifare 13.56 MHz &bull; Latensi 95ms</div>
+            <div class="text-[24px] font-extrabold text-[#101828]">{{ tapTercatatHariIni }} Tap</div>
+            <div class="text-xs text-[#667085] mt-1">Tap RFID yang tercatat di tabel attendance hari ini</div>
           </div>
 
           <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
             <div class="flex items-center justify-between mb-2">
-              <span class="text-xs font-bold text-[#667085]">Gate 2 · Lobi Depan</span>
+              <span class="text-xs font-bold text-[#667085]">Belum Tercatat</span>
               <span class="text-[10px] font-extrabold bg-[#E7F8F0] text-[#067647] px-2 py-0.5 rounded-full inline-flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-[#12B76A] animate-pulse" />
                 Online
               </span>
             </div>
-            <div class="text-[24px] font-extrabold text-[#101828]">422 Tap</div>
-            <div class="text-xs text-[#667085] mt-1">Reader Mifare 13.56 MHz &bull; Latensi 110ms</div>
+            <div class="text-[24px] font-extrabold text-[#101828]">{{ belumTercatatHariIni }} Siswa</div>
+            <div class="text-xs text-[#667085] mt-1">Belum tercatat presensinya hari ini (dari {{ totalCount }} siswa {{ jenjang.toUpperCase() }})</div>
           </div>
 
           <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs flex flex-col justify-between">
@@ -666,7 +664,8 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div v-if="!recentTaps.length" class="text-[12px] font-medium text-slate-300">Belum ada tap RFID tercatat hari ini.</div>
+          <div v-else class="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div
               v-for="tap in recentTaps"
               :key="tap.id"

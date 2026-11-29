@@ -21,10 +21,12 @@ const props = withDefaults(defineProps<Props>(), {
 // Active Chart Mode: 'trend' (7 days line) | 'slots' (tap time distribution bar)
 const chartMode = ref<'trend' | 'slots'>('trend')
 const selectedIndex = ref<number>(6) // Default ke hari terakhir (hari ini)
-watch(() => days.value.length, (n) => { if (n) selectedIndex.value = n - 1 }, { immediate: true })
 
 const days = computed(() => props.days ?? [])
 const slots = computed(() => props.slots ?? [])
+// Dipasang SETELAH days terdefinisi — watch immediate di atas definisi days
+// memicu "Cannot access 'days' before initialization" (error 500).
+watch(() => days.value.length, (n) => { if (n) selectedIndex.value = n - 1 }, { immediate: true })
 
 // SVG Coordinate Calculations for Smooth Spline Line Chart
 const svgWidth = 600

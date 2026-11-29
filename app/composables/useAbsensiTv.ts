@@ -7,7 +7,7 @@ export interface AbsensiStudent {
   className: string
   masuk: string | null
   keluar: string | null
-  status: 'menunggu' | 'tepat' | 'terlambat' | 'alpa'
+  status: 'menunggu' | 'tepat' | 'terlambat' | 'alpa' | 'izin' | 'sakit'
   flash?: 'green' | 'red' | null
   pillGlow?: boolean
 }
@@ -351,18 +351,58 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
     resetAll()
   }
 
+  // ===== Mode data ASLI: roster + presensi hari ini dari /api/absensi/tv =====
+  // Endpoint itu membaca students + attendance (sumber yang sama dengan
+  // Admin Portal & Portal Ortu). Selama endpoint menjawab, TV murni data
+  // asli dan panel demo simulasi disembunyikan. Segar ulang tiap 15 detik.
+  const modeReal = ref(false)
+  let tvTimer: any = null
+  const muatDataAsli = async () => {
+    try {
+      const params = new URLSearchParams()
+      if (kelasEksplisit.length) params.set('kelas', kelasEksplisit.join(','))
+      else params.set('kode', currentKode.value)
+      const res: any = await $fetch(`/api/absensi/tv?${params.toString()}`)
+      if (!res || !Array.isArray(res.classes)) return
+      modeReal.value = true
+      if (res.classes.length) {
+        classes.value = res.classes.map((c: any) => c.name)
+        if (!classes.value.includes(activeTab.value)) activeTab.value = classes.value[0]
+        res.classes.forEach((c: any) => {
+          db[c.name] = (c.students || []).map((s: any) => ({
+            id: s.id,
+            name: s.name,
+            nis: s.nis || '',
+            className: c.name,
+            masuk: s.masuk ?? null,
+            keluar: s.keluar ?? null,
+            status: s.status || 'menunggu',
+            flash: null,
+            pillGlow: false
+          }))
+        })
+      }
+    } catch {
+      // Endpoint belum terjangkau: tampilkan keadaan terakhir, coba lagi siklus berikutnya.
+    }
+  }
+
   onMounted(() => {
     updateClock()
     clockInterval = setInterval(updateClock, 1000)
+    void muatDataAsli()
+    tvTimer = setInterval(muatDataAsli, 15000)
   })
 
   onBeforeUnmount(() => {
     if (clockInterval) clearInterval(clockInterval)
+    if (tvTimer) clearInterval(tvTimer)
     if (simTimer) clearInterval(simTimer)
     if (toastTimer) clearTimeout(toastTimer)
   })
 
   return {
+    modeReal,
     currentKode,
     levelNum,
     classes,

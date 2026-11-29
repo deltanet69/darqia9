@@ -68,7 +68,7 @@ export const useAbsensiData = () => {
   const siswaPerJenjang = useState<Record<JenjangKecil, AbsensiSiswaRingkas[]>>('absensi-data-siswa', () => ({ smp: [], smk: [] }))
   const presensiHariIni = useState<Record<string, BarisPresensi>>('absensi-data-presensi', () => ({}))
   const rfidPerSiswa = useState<Record<string, string>>('absensi-data-rfid', () => ({}))
-  const trenPerJenjang = useState<Record<JenjangKecil, TrendDay[]>>('absensi-data-tren', () => ({ smp: [], smk: [] }))
+  const riwayatPerJenjang = useState<Record<JenjangKecil, Record<string, { hadir: number; terlambat: number; izin: number; sakit: number; alpa: number }>>>('absensi-data-riwayat', () => ({ smp: {}, smk: {} }))
   const selesai = useState<Record<string, boolean>>('absensi-data-selesai', () => ({}))
   const galat = useState<string>('absensi-data-galat', () => '')
 
@@ -83,53 +83,84 @@ export const useAbsensiData = () => {
     presensiHariIni.value = peta
   }
 
-  const muatTren = async (j: JenjangKecil, totalSiswa: number) => {
+  // Riwayat 30 hari: SATU query attendance (3 kolom) per jenjang, diagregat
+  // per tanggal di klien. Dari agregat ini diturunkan tren 7 hari (grafik)
+  // dan rekap harian/mingguan/bulanan (Overview) — tanpa query tambahan.
+  const muatRiwayat = async (j: JenjangKecil) => {
     const idSiswa = new Set(siswaPerJenjang.value[j].map(s => s.id))
-    const hari: Date[] = []
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date()
-      d.setDate(d.getDate() - i)
-      hari.push(d)
-    }
-    const tglAwal = tanggalWib(hari[0])
-    const tglAkhir = tanggalWib(hari[hari.length - 1])
+    const awal = new Date()
+    awal.setDate(awal.getDate() - 29)
     const baris = await ambilSemua((dari, sampai) => client
       .from('attendance')
       .select('student_id, attendance_date, status')
-      .gte('attendance_date', tglAwal)
-      .lte('attendance_date', tglAkhir)
+      .gte('attendance_date', tanggalWib(awal))
+      .lte('attendance_date', tanggalWib())
       .range(dari, sampai))
-    const perTanggal = new Map<string, { hadir: number; terlambat: number; izinSakit: number; alpa: number }>()
+    const perTanggal: Record<string, { hadir: number; terlambat: number; izin: number; sakit: number; alpa: number }> = {}
     for (const b of baris) {
       if (!idSiswa.has(b.student_id)) continue
       const kunci = String(b.attendance_date)
-      const agg = perTanggal.get(kunci) || { hadir: 0, terlambat: 0, izinSakit: 0, alpa: 0 }
+      const agg = perTanggal[kunci] || (perTanggal[kunci] = { hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 })
       if (b.status === 'tepat_waktu') agg.hadir++
       else if (b.status === 'terlambat') agg.terlambat++
-      else if (b.status === 'izin' || b.status === 'sakit') agg.izinSakit++
+      else if (b.status === 'izin') agg.izin++
+      else if (b.status === 'sakit') agg.sakit++
       else if (b.status === 'alpa') agg.alpa++
-      perTanggal.set(kunci, agg)
     }
+    riwayatPerJenjang.value[j] = perTanggal
+  }
+
+  const tren = (j: JenjangKecil): TrendDay[] => {
+    const totalSiswa = siswaPerJenjang.value[j].length
     const namaHari = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab']
     const namaHariPenuh = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
     const namaBulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
-    trenPerJenjang.value[j] = hari.map((d) => {
+    const hasil: TrendDay[] = []
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
       const tgl = tanggalWib(d)
-      const agg = perTanggal.get(tgl) || { hadir: 0, terlambat: 0, izinSakit: 0, alpa: 0 }
+      const agg = riwayatPerJenjang.value[j][tgl] || { hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 }
       const pct = totalSiswa ? Math.round(((agg.hadir + agg.terlambat) / totalSiswa) * 1000) / 10 : 0
       const lokal = new Date(`${tgl}T12:00:00`)
-      return {
+      hasil.push({
         dayLabel: namaHari[lokal.getDay()],
-        dateFull: `${namaHariPenuh[lokal.getDay()]}, ${lokal.getDate()} ${namaBulan[lokal.getMonth()]}${tgl === tanggalWib() ? ' (Hari Ini)' : ''}`,
+        dateFull: `${namaHariPenuh[lokal.getDay()]}, ${lokal.getDate()} ${namaBulan[lokal.getMonth()]}${i === 0 ? ' (Hari Ini)' : ''}`,
         hadirPct: pct,
         smpPct: pct,
         smkPct: pct,
         hadir: agg.hadir,
         terlambat: agg.terlambat,
-        izinSakit: agg.izinSakit,
+        izinSakit: agg.izin + agg.sakit,
         alpa: agg.alpa
-      } as TrendDay
-    })
+      })
+    }
+    return hasil
+  }
+
+  // Rekap periode Overview: harian (hari ini), mingguan (7 hari terakhir),
+  // bulanan (30 hari terakhir). Persen kehadiran dihitung per siswa-hari
+  // pada hari yang memiliki catatan presensi (hariAktif).
+  const rekap = (j: JenjangKecil, periode: 'harian' | 'mingguan' | 'bulanan') => {
+    const totalSiswa = siswaPerJenjang.value[j].length
+    const jumlahHari = periode === 'harian' ? 1 : periode === 'mingguan' ? 7 : 30
+    const total = { hadir: 0, terlambat: 0, izin: 0, sakit: 0, alpa: 0 }
+    let hariAktif = 0
+    for (let i = jumlahHari - 1; i >= 0; i--) {
+      const d = new Date()
+      d.setDate(d.getDate() - i)
+      const agg = riwayatPerJenjang.value[j][tanggalWib(d)]
+      if (!agg) continue
+      hariAktif++
+      total.hadir += agg.hadir
+      total.terlambat += agg.terlambat
+      total.izin += agg.izin
+      total.sakit += agg.sakit
+      total.alpa += agg.alpa
+    }
+    const tercatat = total.hadir + total.terlambat + total.izin + total.sakit + total.alpa
+    const pct = totalSiswa && hariAktif ? Math.round(((total.hadir + total.terlambat) / (totalSiswa * hariAktif)) * 100) : 0
+    return { ...total, tercatat, totalSiswa, hariAktif, pct }
   }
 
   const muat = async (j: JenjangKecil) => {
@@ -159,7 +190,7 @@ export const useAbsensiData = () => {
         rfidPerSiswa.value = petaRfid
         selesai.value['global'] = true
       }
-      await muatTren(j, siswaPerJenjang.value[j].length)
+      await muatRiwayat(j)
       selesai.value[j] = true
       galat.value = ''
     } catch (e: any) {
@@ -293,9 +324,9 @@ export const useAbsensiData = () => {
   }
 
   return {
-    kelasPerJenjang, siswaPerJenjang, presensiHariIni, trenPerJenjang, selesai, galat,
+    kelasPerJenjang, siswaPerJenjang, presensiHariIni, riwayatPerJenjang, selesai, galat,
     muat, muatPresensiHariIni, langgananRealtime, records, rombel, tapsTerbaru, bucketsTap, simpanKoreksi,
     totalSiswa: (j: JenjangKecil) => siswaPerJenjang.value[j].length,
-    tren: (j: JenjangKecil) => trenPerJenjang.value[j]
+    tren, rekap
   }
 }

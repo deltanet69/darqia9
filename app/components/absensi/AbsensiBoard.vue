@@ -236,6 +236,8 @@ const getPillClass = (status: AbsensiStudent['status']) => {
     case 'tepat': return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
     case 'terlambat': return 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
     case 'alpa': return 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+    case 'izin': return 'bg-sky-500/15 text-sky-300 border border-sky-500/30'
+    case 'sakit': return 'bg-violet-500/15 text-violet-300 border border-violet-500/30'
     default: return 'bg-transparent text-slate-400 border border-slate-700'
   }
 }
@@ -245,6 +247,8 @@ const getDotClass = (status: AbsensiStudent['status']) => {
     case 'tepat': return 'bg-emerald-400 shadow-[0_0_8px_#34D399]'
     case 'terlambat': return 'bg-amber-400 shadow-[0_0_8px_#FB923C]'
     case 'alpa': return 'bg-rose-400 shadow-[0_0_8px_#F87171]'
+    case 'izin': return 'bg-sky-400 shadow-[0_0_8px_#38BDF8]'
+    case 'sakit': return 'bg-violet-400 shadow-[0_0_8px_#A78BFA]'
     default: return 'bg-slate-500'
   }
 }
@@ -254,6 +258,8 @@ const getStatusLabel = (status: AbsensiStudent['status']) => {
     case 'tepat': return 'Tepat Waktu'
     case 'terlambat': return 'Terlambat'
     case 'alpa': return 'Alpa'
+    case 'izin': return 'Izin'
+    case 'sakit': return 'Sakit'
     default: return 'Menunggu'
   }
 }

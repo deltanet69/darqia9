@@ -1,0 +1,96 @@
+import { defineEventHandler, getQuery } from 'h3'
+import { serverSupabaseServiceRole } from '#supabase/server'
+
+// Data TV Absensi (halaman publik /absensi/[kode]):
+// roster siswa ASLI per kelas dari tabel students + presensi HARI INI dari
+// tabel attendance — sumber yang sama dengan Admin Portal & Portal Ortu.
+// Kelas ditentukan lewat ?kelas=Nama1,Nama2 (dari Setup Absensi) atau
+// di-resolve dari ?kode=10abc (tingkat 10, 3 kelas pertama tingkat itu).
+const PETA_TINGKAT: Record<string, string> = { '7': 'VII', '8': 'VIII', '9': 'IX', '10': 'X', '11': 'XI', '12': 'XII' }
+
+const tingkatDariNama = (nama: string): string => {
+  const bersih = String(nama || '').trim().toUpperCase()
+  const romawi = bersih.match(/^(XII|XI|IX|VIII|VII|X)(?=[\s.\-]|$)/)
+  if (romawi) return romawi[1]
+  const angka = bersih.match(/^(\d{1,2})(?=[\s.\-]|$)/)
+  if (angka && PETA_TINGKAT[angka[1]]) return PETA_TINGKAT[angka[1]]
+  return ''
+}
+
+const STATUS_TV: Record<string, string> = {
+  tepat_waktu: 'tepat', terlambat: 'terlambat', alpa: 'alpa', izin: 'izin', sakit: 'sakit'
+}
+
+export default defineEventHandler(async (event) => {
+  const q = getQuery(event)
+  const supabase = serverSupabaseServiceRole(event)
+
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+  const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]))
+  const tanggal = `${parts.year}-${parts.month}-${parts.day}`
+  const menitWib = (Number(parts.hour) % 24) * 60 + Number(parts.minute)
+  const jamDariTs = (ts: string | null) => {
+    if (!ts) return null
+    const d = new Date(ts)
+    if (Number.isNaN(d.getTime())) return null
+    return new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace(/\./g, ':')
+  }
+
+  let namaKelas: string[] = String(q.kelas || '').split(',').map(x => x.trim()).filter(Boolean)
+
+  const { data: semuaKelas } = await supabase.from('classes').select('id, name').eq('active', true).order('name')
+  const daftarKelas = semuaKelas || []
+
+  if (!namaKelas.length) {
+    const kode = String(q.kode || '10abc')
+    const cocokKode = kode.match(/^(\d+)([a-z]+)$/i)
+    const tingkat = PETA_TINGKAT[cocokKode ? cocokKode[1] : '10'] || 'X'
+    const jumlah = cocokKode ? cocokKode[2].length : 3
+    namaKelas = daftarKelas.filter(k => tingkatDariNama(k.name) === tingkat).slice(0, jumlah).map(k => k.name)
+  }
+
+  const kelasTerpilih = daftarKelas.filter(k => namaKelas.includes(k.name))
+  if (!kelasTerpilih.length) return { tanggal, classes: [] }
+
+  const { data: siswaRows } = await supabase
+    .from('students')
+    .select('id, name, nis, class_id')
+    .eq('active', true)
+    .in('class_id', kelasTerpilih.map(k => k.id))
+    .order('name')
+  const siswa = siswaRows || []
+
+  // Presensi hari ini untuk semua siswa (difilter di server per tanggal,
+  // lalu dipasangkan per siswa di sini) — satu query, tanpa N+1.
+  const { data: presRows } = await supabase
+    .from('attendance')
+    .select('student_id, time_in, time_out, status')
+    .eq('attendance_date', tanggal)
+    .limit(5000)
+  const petaPres = new Map<string, any>()
+  for (const r of presRows || []) petaPres.set(r.student_id, r)
+
+  const lewatBatasAlpa = menitWib > 7 * 60
+  const namaDariId = new Map(kelasTerpilih.map(k => [k.id, k.name]))
+
+  return {
+    tanggal,
+    classes: namaKelas.map(nama => ({
+      name: nama,
+      students: siswa
+        .filter(s => namaDariId.get(s.class_id) === nama)
+        .map(s => {
+          const pres = petaPres.get(s.id)
+          const status = pres ? (STATUS_TV[pres.status] || 'menunggu') : (lewatBatasAlpa ? 'alpa' : 'menunggu')
+          return {
+            id: s.id,
+            name: s.name,
+            nis: s.nis || '',
+            masuk: jamDariTs(pres?.time_in ?? null),
+            keluar: jamDariTs(pres?.time_out ?? null),
+            status
+          }
+        })
+    }))
+  }
+})

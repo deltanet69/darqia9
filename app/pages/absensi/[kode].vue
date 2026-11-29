@@ -44,8 +44,9 @@
       @close="absensi.closeDetail"
     />
 
-    <!-- DEMO CONTROLS -->
+    <!-- DEMO CONTROLS (hanya tampil bila data asli belum terjangkau) -->
     <AbsensiDemoPanel
+      v-if="!absensi.modeReal.value"
       :classes-count="absensi.classes.value.length"
       :sim-on="absensi.simOn.value"
       @change-count="absensi.setClassCount"
