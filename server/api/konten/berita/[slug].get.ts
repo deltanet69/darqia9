@@ -2,7 +2,15 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { keBentukPublik, normalisasiJenjang, sudahTayang, type BarisKonten } from '../../../../app/utils/kontenBerita'
 
 // GET /api/konten/berita/:slug?jenjang=smp|smk — detail satu artikel yang
-// sudah tayang; membuka detail menaikkan penghitung views satu kali.
+// sudah tayang untuk halaman detail publik /berita/[slug].
+//
+// Tayangan: setiap artikel dibuka, penghitung REAL `tayangan_asli` naik 1 —
+// angka inilah yang dilihat Admin Portal (keBentukAdmin membaca kolom ini).
+// Angka `views` yang tampil ke publik TIDAK diubah di sini: ia berisi angka
+// tampilan publik (termasuk angka awal/seed) sesuai keputusan pemilik —
+// website publik terlihat ramai, admin tetap memegang angka sebenarnya.
+// Bila migrasi 0099 belum jalan (kolom belum ada), penghitungan dilewati
+// diam-diam agar halaman detail publik tidak pernah error karenanya.
 export default defineEventHandler(async (event) => {
   const slug = String(getRouterParam(event, 'slug') || '')
   const jenjang = normalisasiJenjang(getQuery(event).jenjang)
@@ -34,8 +42,23 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 404, statusMessage: 'Berita tidak ditemukan.' })
   }
 
-  const viewsBaru = Number(baris.views || 0) + 1
-  await db.from('website_articles').update({ views: viewsBaru }).eq('id', baris.id)
+  // Naikkan tayangan REAL (untuk Admin Portal). Kegagalan diabaikan:
+  // kolom tayangan_asli mungkin belum ada sebelum migrasi 0099 dijalankan.
+  try {
+    const { data: t } = await db
+      .from('website_articles')
+      .select('tayangan_asli')
+      .eq('id', baris.id)
+      .maybeSingle()
+    if (t && typeof t.tayangan_asli === 'number') {
+      await db
+        .from('website_articles')
+        .update({ tayangan_asli: t.tayangan_asli + 1 })
+        .eq('id', baris.id)
+    }
+  } catch {
+    // abaikan — penghitungan real mulai bekerja setelah migrasi 0099
+  }
 
-  return { berita: keBentukPublik({ ...baris, views: viewsBaru }) }
+  return { berita: keBentukPublik(baris) }
 })

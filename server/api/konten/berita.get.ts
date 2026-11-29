@@ -4,8 +4,8 @@ import { keBentukPublik, normalisasiJenjang, sudahTayang, type BarisKonten } fro
 // GET /api/konten/berita?jenjang=smp|smk&limit=30 — daftar berita & artikel
 // yang sudah tayang untuk website publik. Hanya status Terbit, atau
 // Terjadwal yang tanggalnya sudah lewat. Bila tabel belum ada (migrasi
-// 0096 belum jalan) endpoint mengembalikan daftar kosong agar website
-// tetap menampilkan data cadangannya dan tidak error.
+// 0096 belum jalan) endpoint mengembalikan daftar kosong dan website
+// menampilkan daftar kosong apa adanya (tanpa data cadangan hardcode).
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const jenjang = normalisasiJenjang(query.jenjang)

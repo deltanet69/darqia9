@@ -97,7 +97,8 @@ export type BarisKonten = {
   tags?: string[] | null
   kutipan_teks?: string | null
   kutipan_penulis?: string | null
-  views?: number | null
+  views?: number | null // angka tampilan PUBLIK (boleh berisi angka awal/seed)
+  tayangan_asli?: number | null // hitungan tayangan REAL dari pembaca (untuk Admin Portal)
   deleted_at?: string | null
   created_at?: string | null
   updated_at?: string | null
@@ -148,7 +149,11 @@ export const keBentukAdmin = (b: BarisKonten) => ({
   gambarNama: '',
   featured: !!b.featured,
   tags: Array.isArray(b.tags) ? b.tags : [],
-  views: Number(b.views || 0),
+  // Admin Portal WAJIB melihat tayangan REAL (kolom tayangan_asli yang
+  // dihitung endpoint detail setiap artikel dibuka pembaca), BUKAN angka
+  // views publik yang berisi angka awal/seed agar website terlihat ramai.
+  views: Number(b.tayangan_asli || 0),
+  tayanganAsli: Number(b.tayangan_asli || 0),
   dibuatPada: b.created_at || '',
   diubahPada: b.updated_at || ''
 })

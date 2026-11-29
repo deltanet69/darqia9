@@ -9,17 +9,12 @@ const { data: feedResponse, pending: feedPending } = await useFetch('/api/instag
 const instagramPosts = computed(() => feedResponse.value?.data || [])
 const isLiveFeed = computed(() => Boolean(feedResponse.value?.isLive))
 
-// Berita & Artikel Terkini: dari endpoint konten (Admin Portal -> DB -> website).
-// Bila endpoint kosong (migrasi 0096 belum jalan) tampilkan 3 artikel bawaan.
-const beritaCadanganSmk: ArtikelPublik[] = [
-  { id: 'spmb-2027-2028-dibuka-7-rombel', slug: 'spmb-2027-2028-dibuka-7-rombel', title: 'SPMB 2027/2028 Dibuka: 7 Rombel, 3 Gelombang Pendaftaran', category: 'Pengumuman', categoryLabel: 'Pengumuman', badgeBg: 'bg-[#FEF3C7]/95', badgeText: 'text-[#92400E]', date: '4 Oktober 2026', isoDate: '2026-10-04', author: 'Panitia SPMB', authorRole: 'Sekretariat SPMB 2027', readTime: '3 mnt baca', views: 1420, image: '/asset/SMK/news-spmb.webp', featured: true, tags: ['SPMB', 'Pendaftaran'], summary: 'Penerimaan murid baru resmi dibuka dengan biaya registrasi terjangkau Rp50.000. Tersedia kuota 7 rombel dengan beasiswa tahfidz & prestasi.', content: [], isiHtml: '' },
-  { id: 'mengenal-deep-learning-kurikulum-merdeka', slug: 'mengenal-deep-learning-kurikulum-merdeka', title: 'Mengenal Deep Learning: Cara Baru Belajar di Kurikulum Merdeka', category: 'Akademik', categoryLabel: 'Artikel Edukasi', badgeBg: 'bg-[#EEF2FF]/95', badgeText: 'text-[#4338CA]', date: '28 September 2026', isoDate: '2026-09-28', author: 'Tim Kurikulum', authorRole: 'Pengembang Kurikulum Vokasi', readTime: '4 mnt baca', views: 890, image: '/asset/SMK/news-deeplearning.webp', featured: false, tags: ['Kurikulum'], summary: 'Bukan sekadar menghafal materi. Pendekatan Deep Learning mengasah penalaran kritis, kolaborasi digital, dan studi kasus riil industri.', content: [], isiHtml: '' },
-  { id: 'blk-komunitas-jembatan-sekolah-ke-dunia-industri', slug: 'blk-komunitas-jembatan-sekolah-ke-dunia-industri', title: 'BLK Komunitas: Jembatan Sekolah Menuju Dunia Industri', category: 'Kegiatan', categoryLabel: 'Berita Kejuruan', badgeBg: 'bg-[#DBEAFE]/95', badgeText: 'text-[#1D4ED8]', date: '20 September 2026', isoDate: '2026-09-20', author: 'Humas & DUDIKA', authorRole: 'Humas & DUDIKA', readTime: '3 mnt baca', views: 960, image: '/asset/SMK/news-blk.webp', featured: false, tags: ['BLK', 'Industri'], summary: 'Gedung BLK Komunitas Kemnaker RI di Attaqwa 9 menjadi pusat uji kompetensi kejuruan dengan mesin modern dan instruktur tersertifikasi.', content: [], isiHtml: '' }
-]
+// Berita & Artikel Terkini: 100% dari endpoint konten (Admin Portal -> DB -> website).
+// Tidak ada artikel cadangan hardcode: bila API kosong, section ini kosong.
 const { data: beritaResponse } = await useFetch('/api/konten/berita', { query: { jenjang: 'smk' }, default: () => ({ berita: [] as any[] }) })
 const beritaBeranda = computed<ArtikelPublik[]>(() => {
   const dariApi = (beritaResponse.value?.berita || []).map((b: any) => petakanArtikelPublik(b, 'smk')).slice(0, 3)
-  return dariApi.length ? dariApi : beritaCadanganSmk
+  return dariApi
 })
 </script>
 
@@ -563,7 +558,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
           <div
             v-for="a in beritaBeranda"
             :key="a.slug"
-            @click="$router.push(`/smk/berita?slug=${a.slug}`)"
+            @click="$router.push(`/smk/berita/${a.slug}`)"
             class="rv group bg-white border border-[#E2ECF8] rounded-[22px] overflow-hidden shadow-[0_6px_25px_rgba(10,42,92,0.06)] hover:shadow-[0_22px_45px_rgba(10,42,92,0.14)] hover:-translate-y-2 hover:border-[#1B5FD9]/30 transition-all duration-300 cursor-pointer flex flex-col"
           >
             <div class="relative h-[210px] overflow-hidden bg-[#0A2A5C]">

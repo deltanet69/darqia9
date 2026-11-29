@@ -71,8 +71,8 @@ export const petakanArtikelPublik = (b: any, jenjang: JenjangKonten): ArtikelPub
 }
 
 // Ambil artikel tayang satu jenjang dari endpoint publik. Mengembalikan
-// array kosong bila endpoint kosong/gagal — pemanggil mempertahankan
-// data cadangan (artikel hardcode lama) dalam keadaan itu.
+// array kosong bila endpoint kosong/gagal — pemanggil menampilkan daftar
+// kosong apa adanya (tidak ada data cadangan hardcode lagi).
 export const ambilArtikelPublik = async (jenjang: JenjangKonten): Promise<ArtikelPublik[]> => {
   try {
     const data = await $fetch<{ berita?: any[] }>('/api/konten/berita', { query: { jenjang } })

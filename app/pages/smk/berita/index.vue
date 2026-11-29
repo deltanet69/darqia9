@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { reactive, ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { reactive, ref, computed, watch, onMounted } from 'vue'
 import { useGsapReveal } from '~/composables/useGsapReveal'
 
 useGsapReveal()
@@ -34,236 +34,21 @@ interface Article {
   }
 }
 
-const articlesData = reactive<Article[]>([
-  {
-    id: 1,
-    slug: 'spmb-2027-2028-dibuka-7-rombel',
-    title: 'SPMB 2027/2028 Dibuka: 7 Rombel, 3 Gelombang Pendaftaran',
-    category: 'pengumuman',
-    categoryLabel: 'Pengumuman Resmi',
-    badgeBg: 'bg-[#FEF3C7]',
-    badgeText: 'text-[#92400E]',
-    date: '4 Oktober 2026',
-    isoDate: '2026-10-04',
-    author: 'Panitia SPMB',
-    authorRole: 'Sekretariat SPMB 2027',
-    readTime: '3 mnt baca',
-    views: 1420,
-    image: '/asset/SMK/news-spmb.webp',
-    featured: true,
-    tags: ['SPMB', 'Pendaftaran', 'Gelombang 1', 'Beasiswa Tahfidz'],
-    summary: 'Penerimaan murid baru tahun ajaran 2027/2028 resmi dibuka dengan tiga gelombang dan biaya registrasi hanya Rp50.000. Kuota terbatas hanya tujuh rombel — ditambah pendaftaran inden untuk 2028/2029.',
-    quote: {
-      text: 'Kami berkomitmen menjaga rasio ideal pembelajaran kejuruan dengan membatasi kuota hanya 7 rombel agar setiap santri mendapatkan porsi praktik bengkel dan lab komputer secara maksimal.',
-      author: 'Ketua Panitia SPMB 2027/2028'
-    },
-    content: [
-      'SMK IT Attaqwa 9 Babelan secara resmi membuka Penerimaan Murid Baru (SPMB) untuk Tahun Ajaran 2027/2028. Mengusung moto "Unggul dalam IMTAQ, Terdepan dalam IPTEK", proses seleksi tahun ini dirancang untuk menyaring calon santri yang siap berkomitmen mendalami keahlian vokasi industri dan pembinaan akhlak Islami.',
-      'Sesuai ketetapan musyawarah yayasan dan manajemen sekolah, kuota penerimaan tahun ini dibatasi tepat 7 rombongan belajar (rombel) yang terbagi ke dalam 6 konsentrasi keahlian: Akuntansi & Keuangan Lembaga (AKL), Otomatisasi & Tata Kelola Perkantoran (OTKP), Teknik & Bisnis Sepeda Motor (TBSM), Teknik Kendaraan Ringan (TKR), Teknik Komputer & Jaringan (TKJ), serta Desain Komunikasi Visual (DKV).',
-      'Pendaftaran dibuka dalam 3 gelombang bertahap dengan biaya registrasi terjangkau Rp50.000 (gratis khusus bagi yatim dan santri berprestasi): Gelombang 1 (Oktober – Desember 2026), Gelombang 2 (Januari – Maret 2027), dan Gelombang Tambahan (April – Juni 2027 jika kuota masih tersedia). Calon pendaftar juga dapat memanfaatkan fasilitas pendaftaran inden untuk Tahun Ajaran 2028/2029.',
-      'Calon wali murid dan santri dapat melakukan pendaftaran secara mandiri melalui portal SPMB Online di website ini atau hadir langsung ke sekretariat SPMB di Kampus SMK IT Attaqwa 9, Pondok Pesantren Attaqwa Putri/Putra Kavling Ujung Harapan, Bahagia, Babelan, Kabupaten Bekasi pada hari kerja.'
-    ]
-  },
-  {
-    id: 2,
-    slug: 'mengenal-deep-learning-kurikulum-merdeka',
-    title: 'Mengenal Deep Learning: Cara Baru Belajar di Kurikulum Merdeka',
-    category: 'artikel',
-    categoryLabel: 'Artikel Edukasi',
-    badgeBg: 'bg-[#EEF2FF]',
-    badgeText: 'text-[#4338CA]',
-    date: '28 September 2026',
-    isoDate: '2026-09-28',
-    author: 'Tim Kurikulum',
-    authorRole: 'Pengembang Kurikulum Vokasi',
-    readTime: '4 mnt baca',
-    views: 890,
-    image: '/asset/SMK/news-deeplearning.webp',
-    featured: false,
-    tags: ['Kurikulum Merdeka', 'Deep Learning', 'Metode Belajar', 'Vokasi'],
-    summary: 'Bukan sekadar menghafal — bagaimana pendekatan pembelajaran mendalam mengubah cara siswa memahami pelajaran vokasi dan pemecahan masalah kontekstual.',
-    quote: {
-      text: 'Pendidikan vokasi yang bermakna bukan diukur dari berapa banyak rumus yang dihafal, melainkan seberapa tanggap siswa memecahkan masalah riil di bengkel kerja.',
-      author: 'Wakil Kepala Sekolah Bidang Kurikulum'
-    },
-    content: [
-      'Penerapan Kurikulum Merdeka di SMK IT Attaqwa 9 diperkaya dengan pendekatan Deep Learning (pembelajaran mendalam). Berbeda dari metode ceramah tradisional yang berfokus pada hafalan teori, deep learning menempatkan siswa sebagai subjek aktif yang mengonstruksi pemahamannya melalui tiga pilar utama: Mindful Learning, Meaningful Learning, dan Joyful Learning.',
-      'Dalam konteks kejuruan teknik dan manajemen, pendekatan ini diwujudkan melalui pembelajaran berbasis proyek nyata (Project-Based Learning). Sebagai contoh, siswa jurusan TKJ tidak hanya diajarkan konfigurasi routing di atas kertas, melainkan ditantang mendesain dan mengamankan topologi jaringan LAN/WAN berstandar enterprise yang siap tahan terhadap simulasi cyber attack.',
-      'Begitu pula di bidang Desain Komunikasi Visual (DKV), santri membedah studi kasus identitas merek UMKM lokal, melakukan riset audiens pengguna, merancang antarmuka UI/UX aplikasi, hingga mempresentasikan purwarupa desain di hadapan dewan guru dan praktisi industri tamu.',
-      'Hasil evaluasi internal menunjukkan bahwa santri yang belajar dengan metode pembelajaran mendalam memiliki daya nalar kritis lebih tajam, daya ingat konsep jangka panjang yang lebih kokoh, serta kepercayaan diri tinggi saat menjalani Uji Kompetensi Kejuruan (UKK).'
-    ]
-  },
-  {
-    id: 3,
-    slug: 'blk-komunitas-jembatan-sekolah-ke-dunia-industri',
-    title: 'BLK Komunitas: Jembatan Sekolah Menuju Dunia Industri',
-    category: 'berita',
-    categoryLabel: 'Berita Kejuruan',
-    badgeBg: 'bg-[#DBEAFE]',
-    badgeText: 'text-[#1D4ED8]',
-    date: '20 September 2026',
-    isoDate: '2026-09-20',
-    author: 'Humas DUDIKA',
-    authorRole: 'Divisi Kemitraan Industri',
-    readTime: '3 mnt baca',
-    views: 960,
-    image: '/asset/SMK/news-blk.webp',
-    featured: false,
-    tags: ['BLK Komunitas', 'Kemnaker RI', 'Prakerin', 'Fasilitas Bengkel'],
-    summary: 'Gedung Balai Latihan Kerja Komunitas Kemnaker RI di SMK IT Attaqwa 9 menjadi pusat praktik kejuruan berstandar industri nasional.',
-    quote: {
-      text: 'Fasilitas BLK Komunitas memastikan santri tidak canggung saat terjun ke lingkungan pabrik atau kantor industri modern.',
-      author: 'Kepala Bengkel BLK Komunitas'
-    },
-    content: [
-      'Keberadaan gedung Balai Latihan Kerja (BLK) Komunitas bantuan Kementerian Ketenagakerjaan Republik Indonesia (Kemnaker RI) menjadi nilai pembeda strategis bagi SMK IT Attaqwa 9. Berdiri mandiri di area kampus sekolah, fasilitas ini difungsikan sebagai pusat pelatihan dan sertifikasi kompetensi terpadu.',
-      'Gedung BLK dilengkapi dengan peralatan uji mesin terkini, toolset otomotif injeksi berstandar APM, engine scanner multifungsi untuk roda dua dan empat, serta laboratorium multimedia komputer spesifikasi tinggi untuk simulasi rendering dan pemrograman jaringan.',
-      'Melalui skema link and match dengan Dunia Usaha, Dunia Industri, dan Dunia Kerja (DUDIKA), kurikulum pelatihan di BLK diselaraskan langsung dengan kebutuhan industri manufaktur di kawasan industri Cikarang dan Karawang.',
-      'Setiap tahunnya, santri tingkat akhir mengikuti sertifikasi profesi di BLK sebelum diberangkatkan menuju program Praktik Kerja Industri (Prakerin) selama 3 hingga 6 bulan di perusahaan mitra rekanan resmi sekolah.'
-    ]
-  },
-  {
-    id: 4,
-    slug: 'juara-1-lks-it-network-kabupaten-bekasi',
-    title: 'Juara 1 LKS IT Network System Administration Kab. Bekasi',
-    category: 'prestasi',
-    categoryLabel: 'Prestasi Siswa',
-    badgeBg: 'bg-[#DCFCE7]',
-    badgeText: 'text-[#166534]',
-    date: '15 September 2026',
-    isoDate: '2026-09-15',
-    author: 'Humas Sekolah',
-    authorRole: 'Biro Prestasi & Publikasi',
-    readTime: '4 mnt baca',
-    views: 1680,
-    image: '/asset/SMK/ig-4.webp',
-    featured: false,
-    tags: ['LKS SMK', 'TKJ', 'Juara 1', 'Kabupaten Bekasi', 'Prestasi'],
-    summary: 'Siswa kompetensi keahlian TKJ SMK IT Attaqwa 9 berhasil membuktikan keunggulan skill di ajang bergengsi Lomba Kompetensi Siswa (LKS) IT Network.',
-    quote: {
-      text: 'Alhamdulillah, pembinaan intensif di lab jaringan dan kebiasaan berdoa sebelum tanding menjadi kunci kemenangan di ajang LKS ini.',
-      author: 'Pembimbing Kontingen LKS SMK IT Attaqwa 9'
-    },
-    content: [
-      'Kabar membanggakan datang dari panggung Lomba Kompetensi Siswa (LKS) SMK Tingkat Kabupaten Bekasi Tahun 2026. Santri perwakilan SMK IT Attaqwa 9 sukses meraih Juara 1 pada bidang lomba IT Network System Administration setelah menyisihkan puluhan peserta dari sekolah negeri dan swasta se-Kabupaten Bekasi.',
-      'Pada kompetisi yang berlangsung selama dua hari penuh tersebut, peserta diuji dalam skenario instalasi server enterprise Debian/CentOS, konfigurasi routing BGP/OSPF MikroTik & Cisco, deployment DNS/Web/Mail Server secured dengan SSL, serta pemecahan masalah jaringan dalam batas waktu ketat.',
-      'Ketelitian konfigurasi, efisiensi dokumentasi teknis, dan etika kerja profesional santri SMK IT Attaqwa 9 mendapat apresiasi tinggi dari dewan juri yang beranggotakan praktisi industri telekomunikasi dan akademisi perguruan tinggi.',
-      'Dengan raihan medali emas ini, kontingen SMK IT Attaqwa 9 berhak melaju mewakili Kabupaten Bekasi menuju gelaran LKS SMK Tingkat Provinsi Jawa Barat yang akan digelar pada awal tahun depan.'
-    ]
-  },
-  {
-    id: 5,
-    slug: 'program-tahfidz-yanbua-target-hafalan-semester',
-    title: "Program Tahfidz Yanbu'a: Target Hafalan Setiap Semester",
-    category: 'artikel',
-    categoryLabel: 'Artikel Keagamaan',
-    badgeBg: 'bg-[#EEF2FF]',
-    badgeText: 'text-[#4338CA]',
-    date: '12 September 2026',
-    isoDate: '2026-09-12',
-    author: 'Asatidz Tahfidz',
-    authorRole: "Koordinator Tahfidz Yanbu'a",
-    readTime: '3 mnt baca',
-    views: 740,
-    image: '/asset/SMK/ig-3.webp',
-    featured: false,
-    tags: ['Tahfidz', 'Yanbua', 'Karakter Santri', 'Simaan Quran'],
-    summary: "Metode Yanbu'a membuat setoran hafalan Qur'an menjadi pembiasaan yang terukur, tartil, dan menyenangkan bagi santri sekolah kejuruan.",
-    quote: {
-      text: "Menjadi ahli teknologi bukan alasan untuk jauh dari Al-Qur'an. Keduanya justru saling melengkapi membentuk generasi tangguh berakhlak mulia.",
-      author: "Koordinator Program Keagamaan"
-    },
-    content: [
-      "Di tengah padatnya jadwal praktik kejuruan di bengkel dan lab komputer, SMK IT Attaqwa 9 tetap menempatkan pembinaan Al-Qur'an sebagai ruh utama pendidikan. Program tahfidz di sekolah ini dibimbing menggunakan metode Yanbu'a yang terkenal dengan penekanan pada ketepatan makharijul huruf, tajwid berstandar sanad, dan pembiasaan tartil.",
-      "Setiap santri dikelompokkan ke dalam halaqoh kecil beranggotakan 10–12 orang yang didampingi oleh satu ustadz/ustadzah pembimbing. Kegiatan setoran hafalan (ziyadah) dan pengulangan rutin (murojaah) dilaksanakan pada pagi hari sebelum KBM dimulai serta ba'da sholat Ashar berjamaah.",
-      "Program ini memiliki target kelulusan hafalan terstruktur setiap semesternya, mulai dari Juz 30, Juz 1, hingga Juz 29 dan surat-surat pilihan seperti Yasin, Al-Waqiah, Al-Mulk, dan Ar-Rahman. Bagi santri yang memiliki hafalan di atas 3 juz, sekolah menyediakan program kelas akselerasi tahfidz khusus.",
-      "Kemandirian dan ketahanan mental santri diperkuat melalui tradisi Sima'an Qur'an bulanan, di mana santri melantunkan hafalan di hadapan teman sebaya dan asatidz tanpa melihat mushaf."
-    ]
-  },
-  {
-    id: 6,
-    slug: 'showcase-portofolio-desain-uiux-animasi-dkv',
-    title: 'Showcase Portofolio: Desain UI/UX & Animasi Santri DKV',
-    category: 'karya',
-    categoryLabel: 'Karya Santri',
-    badgeBg: 'bg-[#FCE7F3]',
-    badgeText: 'text-[#9D174D]',
-    date: '28 Agustus 2026',
-    isoDate: '2026-08-28',
-    author: 'Jurusan DKV',
-    authorRole: 'Kaprog Keahlian DKV',
-    readTime: '3 mnt baca',
-    views: 1120,
-    image: '/asset/SMK/ig-2.webp',
-    featured: false,
-    tags: ['DKV', 'UI/UX Design', 'Motion Graphic', 'Portofolio', 'Karya Digital'],
-    summary: 'Pameran karya digital santri vokasi siap industri: prototipe aplikasi mobile interaktif, desain branding, dan kreasi visual berstandar agensi.',
-    quote: {
-      text: 'Karya santri DKV membuktikan bahwa nilai estetika modern dan pesan dakwah positif dapat berpadu menghasilkan produk desain bernilai jual tinggi.',
-      author: 'Instruktur Desain Komunikasi Visual'
-    },
-    content: [
-      'Santri Konsentrasi Keahlian Desain Komunikasi Visual (DKV) SMK IT Attaqwa 9 menyelenggarakan pameran karya digital bertajuk "Kreativitas Santri untuk Negeri". Acara tahunan ini memamerkan ratusan karya orisinal mulai dari rancangan antarmuka pengguna (UI/UX Design), identitas visual korporat, video iklan komersial, hingga animasi pendek 2D & 3D.',
-      'Salah satu karya yang menyita perhatian adalah prototipe aplikasi mobile sistem donasi masjid digital dan sistem manajemen perpustakaan pesantren karya siswa kelas XI DKV. Prototipe tersebut dirancang lengkap dengan user flow terstruktur, design system berbasis komponen rapi di Figma, serta interaksi mikro yang intuitif.',
-      'Di bidang grafis cetak dan digital, santri memamerkan poster edukasi sosial, kemasan produk UMKM, dan layout majalah sekolah. Seluruh karya dinilai secara langsung oleh kurator tamu dari studio kreatif rekanan industri.',
-      'Portofolio digital yang terkumpul diunggah ke platform Behance dan Dribbble resmi sekolah untuk mempermudah perusahaan mitra merekrut lulusan DKV saat kelulusan.'
-    ]
-  },
-  {
-    id: 7,
-    slug: 'jadwal-tes-gelombang-1-spmb-2027-2028',
-    title: 'Jadwal Tes Gelombang I SPMB 2027/2028 & Alur Seleksi',
-    category: 'pengumuman',
-    categoryLabel: 'Pengumuman Resmi',
-    badgeBg: 'bg-[#FEF3C7]',
-    badgeText: 'text-[#92400E]',
-    date: '15 Agustus 2026',
-    isoDate: '2026-08-15',
-    author: 'Panitia SPMB',
-    authorRole: 'Biro Seleksi Akademik',
-    readTime: '2 mnt baca',
-    views: 910,
-    image: '/asset/SMK/ig-1.webp',
-    featured: false,
-    tags: ['SPMB', 'Jadwal Tes', 'CBT Seleksi', 'Wawancara'],
-    summary: 'Tes seleksi gelombang pertama dilaksanakan Ahad, 27 Desember 2026. Pengumuman hasil seleksi 30 Desember 2026.',
-    content: [
-      'Bagi calon santri dan orang tua yang telah menyelesaikan formulir pendaftaran Gelombang I SPMB Tahun Ajaran 2027/2028, berikut jadwal resmi pelaksanaan tahapan seleksi masuk:',
-      '1. Pelaksanaan Tes CBT Mandiri: Ahad, 27 Desember 2026 (Pukul 08.00 – 10.30 WIB di Lab Komputer SMK IT Attaqwa 9). Materi mencakup Tes Potensi Akademik (Matematika Dasar, Bahasa Indonesia, Bahasa Inggris) dan Pemahaman Agama Islam.',
-      '2. Tes Baca Al-Qur\'an & Tahfidz: Ahad, 27 Desember 2026 (Pukul 10.45 – 12.00 WIB bersama Asatidz Penguji).',
-      '3. Wawancara Komitmen Wali Santri: Dilaksanakan paralel bersama jajaran pimpinan sekolah untuk menyelaraskan visi pendidikan pesantren.',
-      '4. Pengumuman Kelulusan Resmi: Rabu, 30 Desember 2026 melalui portal SPMB Online dan pesan WhatsApp panitia.',
-      'Peserta wajib membawa kartu pendaftaran, berpakaian muslim/muslimah rapi dan sopan, serta hadir 30 menit sebelum sesi dimulai.'
-    ]
-  },
-  {
-    id: 8,
-    slug: 'akreditasi-a-komitmen-mutu-vokasi-berkelanjutan',
-    title: 'Mempertahankan Akreditasi A: Komitmen Mutu Vokasi Berkelanjutan',
-    category: 'berita',
-    categoryLabel: 'Berita Kejuruan',
-    badgeBg: 'bg-[#DBEAFE]',
-    badgeText: 'text-[#1D4ED8]',
-    date: '1 Agustus 2026',
-    isoDate: '2026-08-01',
-    author: 'Biro Penjaminan Mutu',
-    authorRole: 'Tim Akreditasi BAN-SM',
-    readTime: '4 mnt baca',
-    views: 1240,
-    image: '/asset/SMK/gedung-smk.webp',
-    featured: false,
-    tags: ['Akreditasi A', 'Penjaminan Mutu', 'Fasilitas', 'BAN-SM'],
-    summary: 'Hasil evaluasi BAN-SM mengukuhkan SMK IT Attaqwa 9 sebagai sekolah vokasi berpredikat Unggul dengan nilai kepatuhan standar industri tinggi.',
-    content: [
-      'Badan Akreditasi Nasional Sekolah/Madrasah (BAN-SM) secara resmi menetapkan kembali status Akreditasi A (Unggul) bagi SMK IT Attaqwa 9 dengan skor penilaian mutu 94 poin dari 100.',
-      'Pencapaian ini merupakan buah dari pemenuhan delapan standar nasional pendidikan yang ditopang oleh fasilitas praktik bengkel BLK Komunitas, sarana lab komputer ber-AC, rasio guru tersertifikasi kompetensi, serta jejaring kerja sama industri yang aktif.',
-      'Tim asesor memberikan apresiasi khusus terhadap keterpaduan nilai keagamaan pesantren dengan penguasaan teknologi mutakhir (IMTAQ & IPTEK) yang tercermin dalam etos kerja santri.',
-      'Manajemen sekolah berkomitmen untuk terus meningkatkan investasi fasilitas dan pelatihan guru agar standar mutu lulusan semakin relevan dengan tuntutan revolusi industri.'
-    ]
-  }
-])
+const articlesData = reactive<Article[]>([])
 
-const petaIdLama = new Map<number, string>(articlesData.map(a => [Number(a.id), a.slug]))
+// Peta id lama (?id=1..8) -> slug: hanya untuk mengalihkan tautan lama ke
+// halaman detail, BUKAN data tampilan. Data artikel 100% dari API.
+const slugLamaSmk = [
+  'spmb-2027-2028-dibuka-7-rombel',
+  'mengenal-deep-learning-kurikulum-merdeka',
+  'blk-komunitas-jembatan-sekolah-ke-dunia-industri',
+  'juara-1-lks-it-network-kabupaten-bekasi',
+  'program-tahfidz-yanbua-target-hafalan-semester',
+  'showcase-portofolio-desain-uiux-animasi-dkv',
+  'jadwal-tes-gelombang-1-spmb-2027-2028',
+  'akreditasi-a-komitmen-mutu-vokasi-berkelanjutan'
+]
+const petaIdLama = new Map<number, string>(slugLamaSmk.map((slug, i) => [i + 1, slug]))
 
 // =========================================================================
 // STATE: SEARCH, FILTER, SORT & PAGINATION
@@ -361,80 +146,25 @@ const clearFilters = () => {
 }
 
 // =========================================================================
-// DETAIL BERITA READER MODAL
+// DETAIL BERITA = HALAMAN UTUH /smk/berita/[slug] (bukan popup/modal lagi)
 // =========================================================================
-const selectedArticle = ref<Article | null>(null)
-const isModalOpen = ref(false)
-const copiedToast = ref(false)
-
-const openArticle = (article: Article) => {
-  if (article.slug) { catatTayanganArtikel('smk', article.slug); article.views = Number(article.views || 0) + 1 }
-  selectedArticle.value = article
-  isModalOpen.value = true
-  if (typeof document !== 'undefined') {
-    document.body.style.overflow = 'hidden'
-  }
-}
-
-const closeModal = () => {
-  isModalOpen.value = false
-  if (typeof document !== 'undefined') {
-    document.body.style.overflow = ''
-  }
-  setTimeout(() => {
-    selectedArticle.value = null
-  }, 200)
-}
-
-// Berita Terkait (Selain artikel aktif, kategori sama atau artikel lain)
-const relatedArticles = computed(() => {
-  if (!selectedArticle.value) return []
-  return articlesData
-    .filter(a => a.id !== selectedArticle.value?.id)
-    .slice(0, 3)
-})
-
-const copyArticleLink = () => {
-  if (typeof window !== 'undefined' && selectedArticle.value) {
-    const url = `${window.location.origin}/smk/berita?slug=${selectedArticle.value.slug}`
-    navigator.clipboard.writeText(url).then(() => {
-      copiedToast.value = true
-      setTimeout(() => {
-        copiedToast.value = false
-      }, 2500)
-    })
-  }
-}
-
-// Keyboard ESC to close modal
-const handleKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && isModalOpen.value) {
-    closeModal()
-  }
+const goDetail = (article: Article) => {
+  if (article.slug) navigateTo(`/smk/berita/${article.slug}`)
 }
 
 onMounted(async () => {
   if (typeof window !== 'undefined') {
-    window.addEventListener('keydown', handleKeydown)
+    // Data tampilan 100% dari API: hasil API selalu menggantikan daftar
+    // (termasuk bila kosong), tidak ada data cadangan hardcode.
     const segar = await ambilArtikelPublik('smk')
-    if (segar.length) articlesData.splice(0, articlesData.length, ...(segar as unknown as Article[]))
-    
-    // Cek query param ?id=
+    articlesData.splice(0, articlesData.length, ...(segar as unknown as Article[]))
+
+    // Tautan lama ?slug= / ?id= dialihkan ke halaman detail utuh.
     const urlParams = new URLSearchParams(window.location.search)
     const slugParam = urlParams.get('slug')
     const idParam = urlParams.get('id')
     const slugTarget = slugParam || (idParam ? petaIdLama.get(Number(idParam)) : undefined)
-    if (slugTarget) {
-      const match = articlesData.find(a => a.slug === slugTarget)
-      if (match) openArticle(match)
-    }
-  }
-})
-
-onUnmounted(() => {
-  if (typeof window !== 'undefined') {
-    window.removeEventListener('keydown', handleKeydown)
-    document.body.style.overflow = ''
+    if (slugTarget) navigateTo(`/smk/berita/${slugTarget}`)
   }
 })
 </script>
@@ -588,7 +318,7 @@ onUnmounted(() => {
         <!-- 3.A. HEADLINE CARD (Bila tidak sedang mencari kata kunci) -->
         <div 
           v-if="featuredHeadline && !searchQuery"
-          @click="openArticle(featuredHeadline)"
+          @click="goDetail(featuredHeadline)"
           class="rv bg-white border border-[#E2ECF8] rounded-[24px] overflow-hidden shadow-[0_8px_30px_rgba(10,42,92,0.06)] hover:shadow-[0_24px_50px_rgba(10,42,92,0.14)] grid grid-cols-1 lg:grid-cols-12 gap-0 mb-12 hover:-translate-y-1.5 transition-all duration-300 group cursor-pointer"
         >
           <div class="lg:col-span-6 min-h-[280px] lg:min-h-[360px] relative overflow-hidden bg-[#0A2A5C]">
@@ -684,7 +414,7 @@ onUnmounted(() => {
           <div 
             v-for="article in paginatedArticles" 
             :key="article.id"
-            @click="openArticle(article)"
+            @click="goDetail(article)"
             class="rv group bg-white border border-[#E2ECF8] rounded-[22px] overflow-hidden shadow-[0_4px_20px_rgba(10,42,92,0.05)] hover:shadow-[0_20px_40px_rgba(10,42,92,0.12)] hover:-translate-y-2 transition-all duration-300 flex flex-col justify-between cursor-pointer"
           >
             <div>
@@ -810,199 +540,6 @@ onUnmounted(() => {
       </div>
     </section>
 
-    <!-- ================================================================= -->
-    <!-- 4. MODAL DETAIL BERITA (FULL ARTICLE READER) -->
-    <!-- ================================================================= -->
-    <Teleport to="body">
-      <Transition
-        enter-active-class="transition-all duration-300 ease-out"
-        enter-from-class="opacity-0"
-        enter-to-class="opacity-100"
-        leave-active-class="transition-all duration-200 ease-in"
-        leave-from-class="opacity-100"
-        leave-to-class="opacity-0"
-      >
-        <div 
-          v-if="isModalOpen && selectedArticle"
-          class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 lg:p-8 bg-[#061A3E]/80 backdrop-blur-md overflow-y-auto"
-          @click.self="closeModal"
-        >
-          
-          <!-- Modal Card Container -->
-          <div 
-            class="relative w-full max-w-3xl bg-white rounded-[26px] shadow-[0_25px_70px_rgba(0,0,0,0.35)] border border-[#E2ECF8] overflow-hidden my-auto max-h-[90vh] flex flex-col animate-in fade-in zoom-in-95 duration-200"
-          >
-            
-            <!-- Sticky Header Modal -->
-            <div class="sticky top-0 z-20 bg-white/95 backdrop-blur-md px-6 py-4 border-b border-[#E3EAF7] flex items-center justify-between gap-4">
-              <div class="flex items-center gap-2">
-                <span 
-                  class="text-[11px] font-black uppercase tracking-wider py-1 px-3 rounded-full"
-                  :class="[selectedArticle.badgeBg, selectedArticle.badgeText]"
-                >
-                  {{ selectedArticle.categoryLabel }}
-                </span>
-                <span class="text-[12px] text-[#8FA6CC] font-semibold hidden sm:inline">· {{ selectedArticle.readTime }}</span>
-              </div>
-
-              <div class="flex items-center gap-2">
-                <!-- Copy Link Button -->
-                <button 
-                  @click="copyArticleLink" 
-                  class="p-2 rounded-xl text-[#5A6B8C] hover:text-[#1B5FD9] hover:bg-[#F1F5F9] transition-all flex items-center gap-1.5 text-[12.5px] font-bold"
-                  title="Salin tautan artikel"
-                >
-                  <svg class="w-4 h-4 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
-                  <span class="hidden md:inline">Salin Link</span>
-                </button>
-
-                <!-- Close Modal Button -->
-                <button 
-                  @click="closeModal" 
-                  class="w-9 h-9 rounded-xl bg-[#F1F5F9] hover:bg-[#E2ECF8] text-[#0A2A5C] flex items-center justify-center transition-all cursor-pointer"
-                  title="Tutup (Esc)"
-                >
-                  <svg class="w-5 h-5 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-              </div>
-            </div>
-
-            <!-- Toast Notification: Link Copied -->
-            <div 
-              v-if="copiedToast" 
-              class="absolute top-16 right-6 z-30 bg-[#0A2A5C] text-white text-[12.5px] font-bold py-2 px-4 rounded-xl shadow-lg flex items-center gap-2 animate-bounce"
-            >
-              <svg class="w-4 h-4 text-[#4ADE80] stroke-current stroke-[2.5] fill-none" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-              <span>Tautan artikel berhasil disalin!</span>
-            </div>
-
-            <!-- Scrollable Article Body -->
-            <div class="overflow-y-auto px-6 sm:px-10 py-8 space-y-6">
-              
-              <!-- Title & Meta -->
-              <div>
-                <h2 class="text-[clamp(22px,3.2vw,32px)] font-black text-[#061A3E] leading-tight mb-4">
-                  {{ selectedArticle.title }}
-                </h2>
-
-                <!-- Author Chip -->
-                <div class="flex items-center gap-3.5 pb-6 border-b border-[#EEF3FA]">
-                  <div class="w-11 h-11 rounded-full bg-gradient-to-br from-[#1B5FD9] to-[#0A2A5C] text-white flex items-center justify-center font-bold text-[14px] shadow-sm">
-                    <svg class="w-5 h-5 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-                  </div>
-                  <div>
-                    <div class="text-[14.5px] font-extrabold text-[#061A3E]">{{ selectedArticle.author }}</div>
-                    <div class="text-[12px] text-[#8FA6CC] font-semibold">{{ selectedArticle.authorRole }} · {{ selectedArticle.date }}</div>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Featured Image Banner -->
-              <div class="relative rounded-[20px] overflow-hidden bg-[#0A2A5C] shadow-md">
-                <img 
-                  :src="selectedArticle.image" 
-                  :alt="selectedArticle.title" 
-                  class="w-full max-h-[380px] object-cover"
-                />
-                <div class="bg-[#0A2A5C]/90 text-[#C9D8F2] text-[12px] py-2 px-4 italic flex items-center justify-between">
-                  <span>Dokumentasi Resmi SMK IT Attaqwa 9</span>
-                  <span>{{ selectedArticle.views.toLocaleString('id-ID') }} tayangan</span>
-                </div>
-              </div>
-
-              <!-- Quote Box (Optional) -->
-              <div 
-                v-if="selectedArticle.quote" 
-                class="p-5 sm:p-6 rounded-[18px] bg-[#F0F6FE] border-l-4 border-[#1B5FD9] text-[#0A2A5C]"
-              >
-                <p class="text-[15px] sm:text-[16px] italic font-medium leading-relaxed mb-2">
-                  "{{ selectedArticle.quote.text }}"
-                </p>
-                <span class="text-[12.5px] font-bold text-[#1B5FD9] block">— {{ selectedArticle.quote.author }}</span>
-              </div>
-
-              <!-- Article Content Paragraphs -->
-              <div v-if="selectedArticle.isiHtml" class="prose max-w-none text-[#334155] text-[15.5px] sm:text-[16.5px] leading-relaxed konten-isi" v-html="selectedArticle.isiHtml"></div>
-              <div v-else class="prose max-w-none text-[#334155] text-[15.5px] sm:text-[16.5px] leading-relaxed space-y-4">
-                <p v-for="(para, idx) in selectedArticle.content" :key="idx" class="leading-[1.8]">{{ para }}</p>
-              </div>
-
-              <!-- Tags -->
-              <div class="pt-6 border-t border-[#EEF3FA]">
-                <span class="text-[12px] font-bold text-[#8FA6CC] block mb-2.5 uppercase tracking-wider">Topik Terkait:</span>
-                <div class="flex flex-wrap gap-2">
-                  <span 
-                    v-for="tag in selectedArticle.tags" 
-                    :key="tag" 
-                    class="text-[12px] font-bold text-[#1B5FD9] bg-[#E8F0FE] py-1.5 px-3.5 rounded-lg hover:bg-[#1B5FD9] hover:text-white transition-colors cursor-pointer"
-                  >
-                    #{{ tag }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Share Buttons -->
-              <div class="bg-[#F8FAFC] border border-[#E2ECF8] rounded-[20px] p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
-                <div class="text-[13.5px] font-bold text-[#0A2A5C] text-center sm:text-left">
-                  Bagikan artikel ini kepada rekan &amp; keluarga:
-                </div>
-                <div class="flex items-center gap-2">
-                  <a 
-                    :href="`https://api.whatsapp.com/send?text=${encodeURIComponent(selectedArticle.title + ' - Baca di: ')}`" 
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    class="py-2 px-3.5 rounded-xl bg-[#25D366] text-white font-bold text-[12.5px] flex items-center gap-1.5 shadow-sm hover:brightness-105 transition-all"
-                  >
-                    <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.699c.971.53 1.871.815 2.796.815 3.182 0 5.768-2.587 5.769-5.767.001-3.181-2.585-5.766-5.769-5.766zm3.435 8.204c-.144.405-.838.775-1.171.825-.31.046-.713.064-2.12-.518-1.794-.741-2.934-2.56-3.023-2.679-.089-.119-.729-.97-.729-1.85 0-.88.46-1.314.624-1.493.164-.179.358-.224.478-.224.12 0 .239.001.344.006.11.005.258-.042.404.309.15.358.513 1.25.558 1.34.045.09.075.195.015.314-.06.12-.09.195-.179.3-.09.104-.188.232-.269.313-.09.09-.184.188-.079.368.105.18.467.771 1.002 1.248.689.614 1.27.804 1.45.894.18.09.284.075.389-.045.105-.12.449-.523.569-.703.12-.179.239-.149.398-.09.16.06 1.017.48 1.192.568.175.09.292.135.337.21.045.075.045.435-.099.84z"/></svg>
-                    WhatsApp
-                  </a>
-                  <button 
-                    @click="copyArticleLink" 
-                    class="py-2 px-3.5 rounded-xl bg-white border border-[#E2ECF8] text-[#0A2A5C] font-bold text-[12.5px] hover:border-[#1B5FD9] hover:text-[#1B5FD9] transition-all flex items-center gap-1.5"
-                  >
-                    <svg class="w-4 h-4 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>
-                    Salin URL
-                  </button>
-                </div>
-              </div>
-
-              <!-- Berita Terkait -->
-              <div class="pt-6 border-t border-[#EEF3FA]">
-                <h4 class="text-[17px] font-black text-[#061A3E] mb-4">Artikel Terkait Lainnya</h4>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <div 
-                    v-for="rel in relatedArticles" 
-                    :key="rel.id"
-                    @click="openArticle(rel)"
-                    class="p-4 rounded-[16px] bg-[#F8FAFC] hover:bg-white border border-[#E2ECF8] hover:border-[#1B5FD9] hover:shadow-md transition-all cursor-pointer group"
-                  >
-                    <span class="text-[11px] font-bold text-[#1B5FD9] block mb-1.5">{{ rel.categoryLabel }}</span>
-                    <h5 class="text-[13.5px] font-extrabold text-[#061A3E] group-hover:text-[#1B5FD9] transition-colors line-clamp-2 mb-1.5">
-                      {{ rel.title }}
-                    </h5>
-                    <span class="text-[11px] text-[#8FA6CC] font-semibold">{{ rel.date }}</span>
-                  </div>
-                </div>
-              </div>
-
-            </div>
-
-            <!-- Modal Footer Action -->
-            <div class="bg-[#F8FAFC] border-t border-[#E3EAF7] px-6 py-4 flex items-center justify-between">
-              <span class="text-[12.5px] text-[#8FA6CC] font-medium hidden sm:inline">Tekan Esc atau klik luar untuk keluar</span>
-              <button 
-                @click="closeModal" 
-                class="py-2.5 px-6 rounded-xl font-extrabold text-[13.5px] text-white bg-[#0A2A5C] hover:bg-[#1B5FD9] transition-all ml-auto"
-              >
-                Tutup Pembaca
-              </button>
-            </div>
-
-          </div>
-
-        </div>
-      </Transition>
-    </Teleport>
 
     <!-- ================================================================= -->
     <!-- 5. SECTION CTA PENDAFTARAN MURID BARU (Grounded Hero Student Cutout) -->

@@ -49,7 +49,7 @@ const baris = {
   penulis: 'Humas', penulis_peran: 'Tim Humas', ringkasan: 'Ringkasan uji.',
   isi_html: '<p>Isi satu.</p><p>Isi dua.</p>', gambar_url: '/asset/uji.webp',
   featured: true, tags: ['Uji'], kutipan_teks: 'Kutipan uji.', kutipan_penulis: 'Penulis Kutipan',
-  views: 12, created_at: '2026-10-04T00:00:00+00:00', updated_at: '2026-10-05T00:00:00+00:00'
+  views: 12, tayangan_asli: 3, created_at: '2026-10-04T00:00:00+00:00', updated_at: '2026-10-05T00:00:00+00:00'
 }
 const publik = keBentukPublik(baris)
 assert.equal(publik.slug, 'judul-uji')
@@ -58,6 +58,9 @@ assert.deepEqual(publik.paragraf, ['Isi satu.', 'Isi dua.'])
 assert.deepEqual(publik.kutipan, { teks: 'Kutipan uji.', penulis: 'Penulis Kutipan' })
 assert.equal(publik.views, 12)
 const admin = keBentukAdmin(baris)
+// Admin melihat tayangan REAL (tayangan_asli), publik tetap angka views.
+assert.equal(admin.views, 3)
+assert.equal(admin.tayanganAsli, 3)
 assert.equal(admin.jenjang, 'SMK')
 assert.equal(admin.gambarUrl, '/asset/uji.webp')
 assert.equal(admin.isi, '<p>Isi satu.</p><p>Isi dua.</p>')
