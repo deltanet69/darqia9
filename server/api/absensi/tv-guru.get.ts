@@ -29,12 +29,22 @@ export default defineEventHandler(async (event) => {
   const { data: guruRows } = await query
   const guru = guruRows || []
 
-  const { data: presRows } = await supabase
+  let presRes: any = await supabase
     .from('attendance')
-    .select('teacher_id, time_in, time_out, status')
+    .select('teacher_id, time_in, time_out, status, deleted_at')
     .eq('attendance_date', tanggal)
+    .is('deleted_at', null)
     .not('teacher_id', 'is', null)
     .limit(5000)
+  if (presRes.error) {
+    presRes = await supabase
+      .from('attendance')
+      .select('teacher_id, time_in, time_out, status')
+      .eq('attendance_date', tanggal)
+    .not('teacher_id', 'is', null)
+      .limit(5000)
+  }
+  const presRows = presRes.data
   const petaPres = new Map<string, any>()
   for (const r of presRows || []) petaPres.set(r.teacher_id, r)
 

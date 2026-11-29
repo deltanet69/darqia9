@@ -15,6 +15,7 @@ const props = withDefaults(defineProps<Props>(), {
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'save', payload: { id: string; status: PresensiRecord['status']; timeIn: string; note: string; gate: string }): void
+  (e: 'hapus', payload: { id: string }): void
 }>()
 
 const status = ref<PresensiRecord['status']>('Hadir')
@@ -153,7 +154,14 @@ const handleSave = () => {
         </div>
 
         <!-- Footer Actions -->
-        <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-[#F2F4F7]">
+        <div class="flex items-center gap-2.5 pt-3 border-t border-[#F2F4F7]">
+          <button
+            type="button"
+            class="px-4 py-2 rounded-full border border-[#FECDCA] bg-white text-xs font-bold text-[#B42318] hover:bg-[#FEF3F2] transition cursor-pointer mr-auto"
+            @click="record && emit('hapus', { id: record.id })"
+          >
+            Hapus Data (Uji)
+          </button>
           <button
             type="button"
             class="px-4 py-2 rounded-full border border-[#E7EBF2] bg-white text-xs font-bold text-[#344054] hover:bg-[#EFF2F7] transition cursor-pointer"

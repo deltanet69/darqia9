@@ -73,14 +73,68 @@ export const useAbsensiData = () => {
   const galat = useState<string>('absensi-data-galat', () => '')
 
   const muatPresensiHariIni = async () => {
-    const baris = await ambilSemua((dari, sampai) => client
-      .from('attendance')
-      .select('id, student_id, time_in, time_out, status, source, notes')
-      .eq('attendance_date', tanggalWib())
-      .range(dari, sampai))
+    // Soft delete (migrasi 0105): baris bertanda deleted_at diabaikan.
+    // Bila kolom belum ada, query pertama gagal -> ulangi tanpa filter.
+    let baris: any[]
+    try {
+      baris = await ambilSemua((dari, sampai) => client
+        .from('attendance')
+        .select('id, student_id, time_in, time_out, status, source, notes, deleted_at')
+        .eq('attendance_date', tanggalWib())
+        .is('deleted_at', null)
+        .range(dari, sampai))
+    } catch {
+      baris = await ambilSemua((dari, sampai) => client
+        .from('attendance')
+        .select('id, student_id, time_in, time_out, status, source, notes')
+        .eq('attendance_date', tanggalWib())
+        .range(dari, sampai))
+    }
     const peta: Record<string, BarisPresensi> = {}
     for (const b of baris) peta[b.student_id] = b as BarisPresensi
     presensiHariIni.value = peta
+  }
+
+  // ===== Soft delete untuk pengujian (Log Presensi -> Sampah Uji) =====
+  const sampahHariIni = useState<any[]>('absensi-data-sampah', () => [])
+  const muatSampah = async (j: JenjangKecil) => {
+    try {
+      const { data, error } = await client
+        .from('attendance')
+        .select('id, student_id, time_in, status, deleted_at')
+        .eq('attendance_date', tanggalWib())
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false })
+        .limit(200)
+      if (error) throw error
+      const petaSiswa = new Map(siswaPerJenjang.value[j].map(x => [x.id, x]))
+      sampahHariIni.value = (data || [])
+        .filter((b: any) => petaSiswa.has(b.student_id))
+        .map((b: any) => ({
+          barisId: b.id,
+          studentId: b.student_id,
+          nama: petaSiswa.get(b.student_id)?.name || '-',
+          kelas: (() => { const sw = petaSiswa.get(b.student_id); const k = kelasPerJenjang.value[j].find(x => x.id === sw?.class_id); return k?.name || '-' })(),
+          status: b.status,
+          timeIn: b.time_in ? jamDariTs(b.time_in) : null
+        }))
+    } catch {
+      sampahHariIni.value = []
+    }
+  }
+  const hapusLunak = async (studentId: string) => {
+    const baris = presensiHariIni.value[studentId]
+    if (!baris?.id) throw new Error('Baris presensi tidak ditemukan.')
+    const { error } = await client.from('attendance').update({ deleted_at: new Date().toISOString() }).eq('id', baris.id)
+    if (error) throw error
+    const salin = { ...presensiHariIni.value }
+    delete salin[studentId]
+    presensiHariIni.value = salin
+  }
+  const pulihkan = async (barisId: string) => {
+    const { error } = await client.from('attendance').update({ deleted_at: null }).eq('id', barisId)
+    if (error) throw error
+    await muatPresensiHariIni()
   }
 
   // Riwayat 30 hari: SATU query attendance (3 kolom) per jenjang, diagregat
@@ -90,12 +144,23 @@ export const useAbsensiData = () => {
     const idSiswa = new Set(siswaPerJenjang.value[j].map(s => s.id))
     const awal = new Date()
     awal.setDate(awal.getDate() - 29)
-    const baris = await ambilSemua((dari, sampai) => client
-      .from('attendance')
-      .select('student_id, attendance_date, status')
-      .gte('attendance_date', tanggalWib(awal))
-      .lte('attendance_date', tanggalWib())
-      .range(dari, sampai))
+    let baris: any[]
+    try {
+      baris = await ambilSemua((dari, sampai) => client
+        .from('attendance')
+        .select('student_id, attendance_date, status, deleted_at')
+        .gte('attendance_date', tanggalWib(awal))
+        .lte('attendance_date', tanggalWib())
+        .is('deleted_at', null)
+        .range(dari, sampai))
+    } catch {
+      baris = await ambilSemua((dari, sampai) => client
+        .from('attendance')
+        .select('student_id, attendance_date, status')
+        .gte('attendance_date', tanggalWib(awal))
+        .lte('attendance_date', tanggalWib())
+        .range(dari, sampai))
+    }
     const perTanggal: Record<string, { hadir: number; terlambat: number; izin: number; sakit: number; alpa: number }> = {}
     for (const b of baris) {
       if (!idSiswa.has(b.student_id)) continue
@@ -348,7 +413,7 @@ export const useAbsensiData = () => {
 
   return {
     kelasPerJenjang, siswaPerJenjang, presensiHariIni, riwayatPerJenjang, selesai, galat,
-    muat, muatPresensiHariIni, langgananRealtime, records, rombel, tapsTerbaru, bucketsTap, ambangSiswa, fmtMenit, simpanKoreksi,
+    muat, muatPresensiHariIni, langgananRealtime, records, rombel, tapsTerbaru, bucketsTap, ambangSiswa, fmtMenit, simpanKoreksi, hapusLunak, muatSampah, sampahHariIni, pulihkan,
     totalSiswa: (j: JenjangKecil) => siswaPerJenjang.value[j].length,
     tren, rekap
   }

@@ -284,6 +284,33 @@ const handleSaveRecord = async (payload: { id: string; status: PresensiRecord['s
   editingRecord.value = null
 }
 
+// Soft delete untuk pengujian: data tidak hilang permanen, masuk Sampah Uji.
+const tampilSampah = ref(false)
+const handleHapusRecord = async (payload: { id: string }) => {
+  if (!window.confirm('Hapus data presensi ini untuk pengujian? Data masuk Sampah Uji dan bisa dipulihkan.')) return
+  try {
+    await absensiData.hapusLunak(payload.id)
+    editingRecord.value = null
+    showToast('Data presensi dipindah ke Sampah Uji (soft delete).')
+    if (tampilSampah.value) await absensiData.muatSampah(jenjang.value)
+  } catch {
+    showToast('Gagal menghapus - jalankan migrasi 0105 di Supabase.', 'error')
+  }
+}
+const pulihkanSampah = async (barisId: string) => {
+  try {
+    await absensiData.pulihkan(barisId)
+    await absensiData.muatSampah(jenjang.value)
+    showToast('Data presensi dipulihkan.')
+  } catch {
+    showToast('Gagal memulihkan data.', 'error')
+  }
+}
+const toggleSampah = async () => {
+  tampilSampah.value = !tampilSampah.value
+  if (tampilSampah.value) await absensiData.muatSampah(jenjang.value)
+}
+
 // Export CSV
 const downloadCSV = (filename: string, rows: (string | number)[][]) => {
   const csvContent = '\uFEFF' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
@@ -709,6 +736,16 @@ onMounted(() => {
                 <AdminV2Icon name="monitor" :size="15" />
                 <span>Layar TV Lobi</span>
               </NuxtLink>
+
+              <!-- Sampah Uji (soft delete) -->
+              <button
+                type="button"
+                class="inline-flex items-center gap-1.5 bg-white border border-[#FECDCA] rounded-full px-3.5 py-2 text-[13px] font-bold text-[#B42318] hover:bg-[#FEF3F2] transition cursor-pointer"
+                @click="toggleSampah"
+              >
+                <AdminV2Icon name="trash" :size="15" />
+                <span>Sampah Uji</span>
+              </button>
             </div>
           </div>
 
@@ -724,6 +761,22 @@ onMounted(() => {
             :total-count="filteredRecords.length"
             @reset="resetFilter"
           />
+
+          <!-- Panel Sampah Uji: baris presensi yang di-soft-delete hari ini -->
+          <div v-if="tampilSampah" class="mb-4 rounded-2xl border border-[#FECDCA] bg-[#FFFBEB] p-4">
+            <h4 class="text-[13px] font-bold text-[#B42318]">Sampah Uji - data presensi terhapus (soft delete) hari ini</h4>
+            <p class="text-[12px] text-[#667085] font-medium mt-0.5">Data di sini tidak tampil di portal, TV, maupun Portal Ortu. Pulihkan untuk mengembalikannya; tap ulang kartu juga memulihkan barisnya.</p>
+            <div class="mt-2.5 divide-y divide-[#FDE68A]">
+              <div v-for="sb in absensiData.sampahHariIni.value" :key="sb.barisId" class="flex items-center justify-between gap-3 py-2">
+                <div class="min-w-0">
+                  <span class="text-[13px] font-semibold text-[#101828]">{{ sb.nama }}</span>
+                  <span class="text-[12px] text-[#667085] font-medium"> - {{ sb.kelas }} - status {{ sb.status }} - masuk {{ sb.timeIn || '-' }}</span>
+                </div>
+                <button type="button" class="shrink-0 text-[11.5px] font-bold px-3 py-1.5 rounded-full bg-white border border-[#E7EBF2] text-[#027A48] hover:bg-[#ECFDF3] cursor-pointer" @click="pulihkanSampah(sb.barisId)">Pulihkan</button>
+              </div>
+              <p v-if="!absensiData.sampahHariIni.value.length" class="py-2 text-[12.5px] font-medium text-[#667085]">Tidak ada data terhapus hari ini untuk jenjang ini.</p>
+            </div>
+          </div>
 
           <!-- Table View -->
           <AbsensiV2Table
@@ -754,6 +807,7 @@ onMounted(() => {
       :jenjang="jenjang"
       @close="editingRecord = null"
       @save="handleSaveRecord"
+      @hapus="handleHapusRecord"
     />
 
     <!-- BOTTOM NAV (Mobile) -->

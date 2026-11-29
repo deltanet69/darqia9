@@ -11,13 +11,18 @@ const jamWib = (iso: string | null) => iso
 
 // bulan = 'YYYY-MM'. Kosong = belum ada data bulan itu (UI menampilkan keadaan kosong, tanpa angka karangan).
 export async function ambilPresensiHarian(db: any, studentId: string, bulan: string): Promise<PresensiHarian[]> {
-  // TODO(rfid): /api/absensi/tap belum menyimpan ke tabel attendance; begitu tersambung data tap langsung terbaca di sini.
+  // Data tap gerbang/NFC tersimpan di tabel attendance dan langsung terbaca di sini.
   const [y, m] = bulan.split('-').map(Number)
   const awal = `${bulan}-01`
   const akhir = `${bulan}-${String(new Date(y!, m!, 0).getDate()).padStart(2, '0')}`
-  const [hadir, agenda] = await Promise.all([
-    db.from('attendance').select('attendance_date, time_in, status').eq('student_id', studentId)
-      .gte('attendance_date', awal).lte('attendance_date', akhir).order('attendance_date').limit(62),
+  let hadir = await db.from('attendance').select('attendance_date, time_in, status').eq('student_id', studentId)
+    .gte('attendance_date', awal).lte('attendance_date', akhir).is('deleted_at', null).order('attendance_date').limit(62)
+  if (hadir.error) {
+    // Kolom deleted_at belum ada (migrasi 0105 belum jalan): baca tanpa filter.
+    hadir = await db.from('attendance').select('attendance_date, time_in, status').eq('student_id', studentId)
+      .gte('attendance_date', awal).lte('attendance_date', akhir).order('attendance_date').limit(62)
+  }
+  const [agenda] = await Promise.all([
     // S/I/A dari buku agenda guru (per pertemuan mapel) melengkapi hari yang belum punya data tap.
     db.from('agenda_kehadiran').select('buku_id, pertemuan_ke, status').eq('siswa_id', studentId).limit(1000)
   ])

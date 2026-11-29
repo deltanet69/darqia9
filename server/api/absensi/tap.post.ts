@@ -89,13 +89,26 @@ export default defineEventHandler(async (event) => {
   const TOL_MAX = guruId ? keMenit(aturRow?.guru_toleransi_max, 420) : keMenit(aturRow?.siswa_toleransi_max, 420)
   const status = menitWib <= TEPAT_MAX ? 'tepat_waktu' : menitWib <= TOL_MAX ? 'terlambat' : 'alpa'
 
-  // Baris hari ini untuk pemilik ini (siswa atau guru)
-  let query = supabase.from('attendance').select('id, time_in, time_out').eq('attendance_date', tanggal)
+  // Baris hari ini untuk pemilik ini (siswa atau guru). Baris yang sudah
+  // di-soft-delete (pengujian) DIPULIHKAN oleh tap baru, bukan diduplikat.
+  let query = supabase.from('attendance').select('id, time_in, time_out, deleted_at').eq('attendance_date', tanggal)
   query = siswaId ? query.eq('student_id', siswaId) : query.eq('teacher_id', guruId as string)
-  const { data: sudahAda } = await query.maybeSingle()
+  let hasilAda = await query.maybeSingle()
+  if (hasilAda.error) {
+    let q2 = supabase.from('attendance').select('id, time_in, time_out').eq('attendance_date', tanggal)
+    q2 = siswaId ? q2.eq('student_id', siswaId) : q2.eq('teacher_id', guruId as string)
+    hasilAda = await q2.maybeSingle() as any
+  }
+  const sudahAda: any = hasilAda.data
 
   let mode: 'masuk' | 'pulang' = 'masuk'
-  if (sudahAda?.time_in && !sudahAda.time_out) {
+  if (sudahAda?.deleted_at) {
+    const { error } = await supabase.from('attendance').update({
+      deleted_at: null, time_in: now.toISOString(), time_out: null, status,
+      source: sumber === 'nfc' ? 'nfc' : 'rfid'
+    }).eq('id', sudahAda.id)
+    if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal memulihkan presensi.' })
+  } else if (sudahAda?.time_in && !sudahAda.time_out) {
     mode = 'pulang'
     const { error } = await supabase.from('attendance').update({ time_out: now.toISOString() }).eq('id', sudahAda.id)
     if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan jam pulang.' })

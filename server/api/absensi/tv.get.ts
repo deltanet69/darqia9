@@ -98,11 +98,20 @@ export default defineEventHandler(async (event) => {
 
   // Presensi hari ini untuk semua siswa (difilter di server per tanggal,
   // lalu dipasangkan per siswa di sini) — satu query, tanpa N+1.
-  const { data: presRows } = await supabase
+  let presRes: any = await supabase
     .from('attendance')
-    .select('student_id, time_in, time_out, status')
+    .select('student_id, time_in, time_out, status, deleted_at')
     .eq('attendance_date', tanggal)
+    .is('deleted_at', null)
     .limit(5000)
+  if (presRes.error) {
+    presRes = await supabase
+      .from('attendance')
+      .select('student_id, time_in, time_out, status')
+      .eq('attendance_date', tanggal)
+      .limit(5000)
+  }
+  const presRows = presRes.data
   const petaPres = new Map<string, any>()
   for (const r of presRows || []) petaPres.set(r.student_id, r)
 
