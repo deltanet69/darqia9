@@ -56,7 +56,7 @@ function mulberry32(a: number) {
   }
 }
 
-export const useAbsensiTv = (initialKode: string = '10abc') => {
+export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: string[] = []) => {
   const currentKode = ref(initialKode)
 
   // Parse code into classes
@@ -76,7 +76,18 @@ export const useAbsensiTv = (initialKode: string = '10abc') => {
 
   const parsed = parseKodeToClasses(currentKode.value)
   const levelNum = ref(parsed.levelNum)
-  const classes = ref<string[]>(parsed.classes)
+  // Daftar kelas eksplisit dari Setup Absensi (?kelas=X AK,X TKJ 1,...):
+  // nama kelas asli yang tampil di TV persis nama di Manajemen Kelas,
+  // bukan lagi nama rekaan dari huruf kode (10A, 10B, ...).
+  const classes = ref<string[]>(kelasEksplisit.length ? kelasEksplisit : parsed.classes)
+  if (kelasEksplisit.length) {
+    const kepala = kelasEksplisit[0].trim().toUpperCase()
+    const angkaDepan = kepala.match(/^(\d{1,2})/)
+    const romawi: Record<string, string> = { VII: '7', VIII: '8', IX: '9', X: '10', XI: '11', XII: '12' }
+    const token = kepala.split(/[\s.\-]+/)[0]
+    if (angkaDepan) levelNum.value = angkaDepan[1]
+    else if (token && romawi[token]) levelNum.value = romawi[token]
+  }
   const activeTab = ref<string>(classes.value[0] || '10A')
 
   // Realtime clock

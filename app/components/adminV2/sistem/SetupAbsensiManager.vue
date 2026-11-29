@@ -39,6 +39,13 @@ const kelasPerTingkat = computed<Record<string, string[]>>(() => {
   return peta
 })
 
+// Kelas aktif yang namanya tidak terpetakan ke tingkat mana pun (mis. kelas uji
+// "DEV TESTING"). Kelas ini TETAP terhitung sebagai rombel di Manajemen Kelas,
+// jadi ditampilkan terbuka di sini — tidak dibuang diam-diam agar jumlah
+// rombel halaman ini selalu sama dengan Manajemen Kelas.
+const kelasTakTerpetakan = computed(() =>
+  namaKelas.value.filter(n => !tingkatList.value.includes(tingkatDariNamaKelasAbsensi(n))))
+
 const bagiPerTingkat = computed(() => {
   const hasil: Record<string, ReturnType<typeof bagiHalamanAbsensi<string>>> = {}
   for (const t of tingkatList.value) {
@@ -52,6 +59,17 @@ const bagiPerTingkat = computed(() => {
 // (Rekap per Kelas) yang sudah tersaring ke tingkat + halaman ini.
 const tautanHalaman = (tingkat: string, halaman: 'A' | 'B') =>
   `/adminV2/absensi?tab=rombel&tingkat=${tingkat}&halaman=${halaman}&jenjang=${jenjang.value.toLowerCase()}`
+
+// Tautan TV Display (halaman absensi siswa yang tampil di TV per lantai):
+// kode rute tetap pola angka+huruf, daftar kelas ASLI halaman ini dikirim
+// lewat ?kelas= agar nama kelas di TV persis nama di Manajemen Kelas.
+const tautanTv = (tingkat: string, halaman: 'A' | 'B') => {
+  const bagi = bagiPerTingkat.value[tingkat]
+  const daftar = bagi ? (halaman === 'A' ? bagi.halamanA : bagi.halamanB) : []
+  const angka: Record<string, string> = { VII: '7', VIII: '8', IX: '9', X: '10', XI: '11', XII: '12' }
+  const huruf = 'abcdefgh'.slice(0, Math.max(daftar.length, 1))
+  return `/absensi/${angka[tingkat] || '10'}${huruf}?kelas=${encodeURIComponent(daftar.join(','))}`
+}
 
 const muatSemua = async () => {
   const cfg = await setup.muat(jenjang.value)
@@ -112,6 +130,14 @@ const simpan = async () => {
       <div v-if="belumMigrasi" class="mt-3 rounded-xl bg-[#FFFAEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] font-medium text-[#92400E]">
         Tabel pengaturan belum ada di database — jalankan migrasi <b>0098_absensi_settings.sql</b> di Supabase agar setup ini tersimpan permanen. Sementara, nilai bawaan yang dipakai halaman absensi.
       </div>
+      <p class="mt-2 text-[12.5px] font-semibold text-[#344054]">
+        Total rombel aktif {{ jenjang }}: {{ namaKelas.length }} rombel — sama dengan jumlah di Manajemen Kelas.
+      </p>
+      <div v-if="kelasTakTerpetakan.length" class="mt-3 rounded-xl bg-[#FFFAEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] font-medium text-[#92400E]">
+        {{ kelasTakTerpetakan.length }} kelas aktif belum terpetakan ke tingkat: <b>{{ kelasTakTerpetakan.join(', ') }}</b>.
+        Kelas ini terhitung sebagai rombel di Manajemen Kelas tapi tidak masuk Halaman A/B tingkat mana pun.
+        Ganti namanya di Manajemen Kelas agar diawali tingkat (mis. "X ...", "XII ...", "8.1"), atau nonaktifkan bila kelas uji.
+      </div>
       <div v-if="kelasGalat" class="mt-3 rounded-xl bg-[#FEF3F2] border border-[#FECDCA] px-3.5 py-2.5 text-[12px] font-medium text-[#B42318]">
         Data kelas {{ jenjang }} belum terbaca dari tabel classes — angka tetap bisa diatur, nama kelas per halaman belum bisa ditampilkan.
       </div>
@@ -152,11 +178,13 @@ const simpan = async () => {
           <span class="font-bold text-[#12459B]">Halaman A:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanA.length ? bagiPerTingkat[t].halamanA.join(', ') : '—' }}</span>
           <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanHalaman(t, 'A')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman A →</NuxtLink>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanTv(t, 'A')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display — Halaman A →</NuxtLink>
         </div>
         <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-2.5">
           <span class="font-bold text-[#12459B]">Halaman B:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanB.length ? bagiPerTingkat[t].halamanB.join(', ') : '—' }}</span>
           <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanHalaman(t, 'B')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman B →</NuxtLink>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanTv(t, 'B')" target="_blank" class="block mt-0.5 font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Display — Halaman B →</NuxtLink>
         </div>
       </div>
       <p v-if="bagiPerTingkat[t]?.sisa.length" class="mt-2.5 text-[12px] font-semibold text-[#B54708]">

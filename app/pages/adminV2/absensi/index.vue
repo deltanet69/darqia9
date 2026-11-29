@@ -156,7 +156,69 @@ const activeSubmenu = ref<AbsensiSubmenuId>('overview')
 const tabTerlihat = useRbac().jagaSubmenu('Absensi Siswa', ABSENSI_TABS, activeSubmenu)
 
 // Computed Rombel Breakdown & Recent RFID Taps
-const rombelList = computed(() => computeRombelPresensi(currentRecords.value, jenjang.value))
+// Daftar rombel diambil dari tabel classes (sumber yang sama dengan
+// Manajemen Kelas & Setup Absensi) agar jumlah dan nama rombel selalu
+// sama persis di ketiga halaman. Jumlah siswa per rombel dihitung dari
+// tabel students. Angka kehadiran per rombel diisi dari data presensi
+// yang namanya kelasnya cocok; rombel tanpa data presensi tampil 0
+// (belum tersambung tap RFID — tidak diisi angka rekaan, pola yang sama
+// dengan Manajemen Kelas). Selama data asli belum termuat, daftar lama
+// dipakai sebagai tampilan awal sesaat.
+const clientAbsensi = useSupabaseClient()
+const rombelReal = useState<Record<'smp' | 'smk', RombelPresensi[]>>('absensi-rombel-real', () => ({ smp: [], smk: [] }))
+const rombelRealSelesai = useState<Record<'smp' | 'smk', boolean>>('absensi-rombel-real-selesai', () => ({ smp: false, smk: false }))
+const muatRombelReal = async (j: 'smp' | 'smk') => {
+  if (rombelRealSelesai.value[j]) return
+  const grade = j.toUpperCase() as 'SMP' | 'SMK'
+  try {
+    const { data: kelasRows, error: errKelas } = await clientAbsensi
+      .from('classes')
+      .select('id, name, major, room, teachers(name)')
+      .eq('active', true)
+      .eq('grade', grade)
+      .order('name')
+    if (errKelas) throw errKelas
+    const rows = kelasRows || []
+    const hitung = new Map<string, number>()
+    if (rows.length) {
+      const { data: siswaRows } = await clientAbsensi
+        .from('students')
+        .select('class_id')
+        .eq('active', true)
+        .in('class_id', rows.map((k: any) => k.id))
+      for (const r of siswaRows || []) hitung.set(r.class_id, (hitung.get(r.class_id) ?? 0) + 1)
+    }
+    rombelReal.value[j] = rows.map((k: any) => {
+      const recs = currentRecords.value.filter(r => r.className === k.name)
+      const total = hitung.get(k.id) ?? recs.length
+      const hadir = recs.filter(r => r.status === 'Hadir').length
+      const terlambat = recs.filter(r => r.status === 'Terlambat').length
+      const izin = recs.filter(r => r.status === 'Izin').length
+      const sakit = recs.filter(r => r.status === 'Sakit').length
+      const alpa = recs.filter(r => r.status === 'Alpa').length
+      return {
+        name: k.name,
+        level: j,
+        room: k.room || 'Ruang Belajar',
+        wali: (k as any).teachers?.name || '-',
+        totalSiswa: total,
+        hadirCount: hadir,
+        terlambatCount: terlambat,
+        izinCount: izin,
+        sakitCount: sakit,
+        alpaCount: alpa,
+        attPct: recs.length && total ? Math.round(((hadir + terlambat) / total) * 100) : 0,
+        gradeAvg: 0
+      } as RombelPresensi
+    })
+    rombelRealSelesai.value[j] = true
+  } catch {
+    // Gagal membaca classes: biarkan tampilan awal lama, jangan jatuhkan halaman.
+  }
+}
+const rombelList = computed(() => rombelRealSelesai.value[jenjang.value]
+  ? rombelReal.value[jenjang.value]
+  : computeRombelPresensi(currentRecords.value, jenjang.value))
 
 // Integrasi Setup Absensi (Sistem Apps > Setup Absensi): pembagian Halaman A/B
 // per tingkat dibaca dari absensi_settings lewat composable yang sama dengan
@@ -232,6 +294,7 @@ const setJenjang = (j: 'smp' | 'smk') => {
   setupTingkatAktif.value = ''
   setupHalamanAktif.value = 'A'
   void absensiSetup.muat(j.toUpperCase() as 'SMP' | 'SMK')
+  void muatRombelReal(j)
   resetFilter()
   filter.value.q = ''
   triggerToast(`Beralih ke jenjang ${j.toUpperCase()} (${j === 'smp' ? 'SMP IT BCA' : 'SMK IT Attaqwa 9'})`)
@@ -362,6 +425,7 @@ const handleSelectModule = (title: string) => {
 const todayFormatted = ref('')
 onMounted(() => {
   void absensiSetup.muat(jenjang.value.toUpperCase() as 'SMP' | 'SMK')
+  void muatRombelReal(jenjang.value)
   terapkanTautanHalaman()
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
   const mo = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']

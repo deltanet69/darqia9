@@ -72,7 +72,9 @@ definePageMeta({
 
 const route = useRoute()
 const kodeParam = (route.params.kode as string) || '10abc'
-const absensi = useAbsensiTv(kodeParam)
+// Setup Absensi mengirim daftar kelas asli halaman ini lewat ?kelas=Nama1,Nama2
+const kelasQuery = String(route.query.kelas || '').split(',').map(x => x.trim()).filter(Boolean)
+const absensi = useAbsensiTv(kodeParam, kelasQuery)
 
 useHead({
   title: 'TV Absensi Siswa — SMK IT Attaqwa 9',
