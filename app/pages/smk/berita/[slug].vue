@@ -5,7 +5,7 @@
 // menaikkan tayangan REAL untuk Admin Portal di server).
 import { petakanArtikelPublik, type ArtikelPublik } from '~/composables/useBeritaPublik'
 
-definePageMeta({ layout: 'smk' })
+definePageMeta({ layout: 'smk', headerSolid: true })
 
 const route = useRoute()
 const slug = String(route.params.slug || '')

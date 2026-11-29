@@ -72,7 +72,7 @@ onUnmounted(() => { window.removeEventListener('scroll', onScroll) })
     <div class="fixed top-0 left-0 h-[3px] z-[60] bg-[var(--accent)] transition-[width] duration-150" :style="{ width: `${progress}%` }" />
 
     <main class="max-w-[1180px] mx-auto px-5 lg:px-6">
-      <article class="max-w-[760px] mx-auto pt-[118px] sm:pt-[150px] lg:pt-[168px] pb-2">
+      <article class="max-w-[760px] mx-auto pt-[116px] sm:pt-[122px] lg:pt-[130px] pb-2">
         <!-- Breadcrumb -->
         <nav class="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold mb-5" :class="kelas.sub" aria-label="Breadcrumb">
           <NuxtLink :to="`/${jenjang}`" class="hover:underline">Beranda</NuxtLink>

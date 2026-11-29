@@ -245,11 +245,15 @@ import { useRoute } from 'vue-router'
 // Di domain live path tampil tanpa /smp; menu aktif tetap dicocokkan dengan path /smp/...
 const route = useRoute()
 const halaman = computed(() => route.path.startsWith('/smp') ? route.path : `/smp${route.path === '/' ? '' : route.path}`)
-const isScrolled = ref(false)
+const gulir = ref(false)
 const isMobileMenuOpen = ref(false)
+// Halaman tanpa hero (mis. detail berita) menandai meta rutenya headerSolid agar header
+// langsung tampil solid sesuai branding (latar putih, teks gelap) sejak SSR, bukan transparan.
+const paksaSolid = computed(() => route.meta.headerSolid === true)
+const isScrolled = computed(() => gulir.value || paksaSolid.value)
 
 const handleScroll = () => {
-  isScrolled.value = window.scrollY > 25
+  gulir.value = window.scrollY > 25
 }
 
 onMounted(() => {

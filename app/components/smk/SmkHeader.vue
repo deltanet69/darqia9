@@ -108,7 +108,7 @@
               to="/smk/berita" 
               :class="[
                 'py-[8px] px-[12px] rounded-[10px] font-semibold text-[15px] whitespace-nowrap transition-all duration-200',
-                halaman === '/smk/berita' 
+                halaman.startsWith('/smk/berita') 
                   ? (isScrolled ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : 'bg-white/20 text-white font-bold')
                   : (isScrolled ? 'text-[#2A3A58] hover:bg-[#E8F0FE] hover:text-[#1B5FD9]' : 'text-[#E8EFFC] hover:bg-white/15 hover:text-white')
               ]"
@@ -211,7 +211,7 @@
           to="/smk/berita" 
           @click="isMobileMenuOpen = false" 
           class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman === '/smk/berita' ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
+          :class="halaman.startsWith('/smk/berita') ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
         >
           Berita &amp; Artikel
         </NuxtLink>
@@ -245,11 +245,15 @@ import { useRoute } from 'vue-router'
 // Di domain live path tampil tanpa /smk; menu aktif tetap dicocokkan dengan path /smk/...
 const route = useRoute()
 const halaman = computed(() => route.path.startsWith('/smk') ? route.path : `/smk${route.path === '/' ? '' : route.path}`)
-const isScrolled = ref(false)
+const gulir = ref(false)
 const isMobileMenuOpen = ref(false)
+// Halaman tanpa hero (mis. detail berita) menandai meta rutenya headerSolid agar header
+// langsung tampil solid sesuai branding (latar putih, teks gelap) sejak SSR, bukan transparan.
+const paksaSolid = computed(() => route.meta.headerSolid === true)
+const isScrolled = computed(() => gulir.value || paksaSolid.value)
 
 const handleScroll = () => {
-  isScrolled.value = window.scrollY > 25
+  gulir.value = window.scrollY > 25
 }
 
 onMounted(() => {
