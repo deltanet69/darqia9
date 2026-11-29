@@ -83,11 +83,11 @@ export const useDashboard = () => {
     const [siswa, siswaHadir, rombel, guru, guruHadir, ujian, pengumuman, pembayaran, siswaTercatat, guruTercatat] = await Promise.allSettled([
       hitung(client.from('students').select('id', { count: 'exact', head: true }).eq('grade', grade).eq('active', true)),
       hitung(client.from('attendance').select('id, students!inner(grade)', { count: 'exact', head: true })
-        .eq('students.grade', grade).eq('attendance_date', hariIni).in('status', HADIR)),
+        .eq('students.grade', grade).eq('attendance_date', hariIni).is('deleted_at', null).in('status', HADIR)),
       hitung(client.from('classes').select('id', { count: 'exact', head: true }).eq('grade', grade).eq('active', true)),
       idGuru.then(ids => ids.length),
       idGuru.then(ids => ids.length ? hitung(client.from('attendance').select('id, teachers!inner(id)', { count: 'exact', head: true })
-        .in('teachers.id', ids).eq('attendance_date', hariIni).in('status', HADIR)) : 0),
+        .in('teachers.id', ids).eq('attendance_date', hariIni).is('deleted_at', null).in('status', HADIR)) : 0),
       muatUjianMentah([grade]).then(d => kelompokkanUjian(d)),
       muatPengumuman([grade], false),
       denganKeuangan
@@ -103,9 +103,9 @@ export const useDashboard = () => {
           })
         : Promise.resolve([] as BarisPembayaran[]),
       hitung(client.from('attendance').select('id, students!inner(grade)', { count: 'exact', head: true })
-        .eq('students.grade', grade).eq('attendance_date', hariIni)),
+        .eq('students.grade', grade).eq('attendance_date', hariIni).is('deleted_at', null)),
       idGuru.then(ids => ids.length ? hitung(client.from('attendance').select('id, teachers!inner(id)', { count: 'exact', head: true })
-        .in('teachers.id', ids).eq('attendance_date', hariIni)) : 0)
+        .in('teachers.id', ids).eq('attendance_date', hariIni).is('deleted_at', null)) : 0)
     ])
     const nilai = <T>(r: PromiseSettledResult<T>, cadangan: T) => r.status === 'fulfilled' ? r.value : cadangan
     const galat = [siswa, siswaHadir, rombel, guru, guruHadir, ujian, pengumuman, pembayaran, siswaTercatat, guruTercatat]
@@ -133,7 +133,7 @@ export const useDashboard = () => {
     const hari = hariJadwalWib()
     const hariIni = tanggalWib()
     const [absensi, ajar, sesi] = await Promise.allSettled([
-      client.from('attendance').select('status').eq('teacher_id', guruId).gte('attendance_date', awal).lte('attendance_date', akhir)
+      client.from('attendance').select('status').eq('teacher_id', guruId).is('deleted_at', null).gte('attendance_date', awal).lte('attendance_date', akhir)
         .then(({ data, error }) => { if (error) throw new Error(error.message); return rekapAbsensi((data ?? []).map((r: any) => r.status)) }),
       client.from('class_schedules').select('id, class_id, subject_id, day_of_week, starts_at, ends_at, room, classes!inner(name, grade, active), subjects(name)')
         .eq('teacher_id', guruId).eq('active', true).eq('classes.active', true).order('starts_at')

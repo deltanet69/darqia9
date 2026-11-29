@@ -14,10 +14,11 @@
       {{ data.className }}
     </span>
     <span v-if="data.mode" class="px-2 py-0.5 rounded bg-white/10 border border-white/25 text-white font-bold text-[10px] uppercase tracking-wider">
-      {{ data.mode === 'pulang' ? 'Pulang' : 'Masuk' }}
+      {{ data.mode === 'pulang' ? 'Pulang' : data.mode === 'ulang' ? 'Sudah tercatat' : 'Masuk' }}
     </span>
     <span class="font-mono text-slate-400 text-xs">{{ data.time }}</span>
     <span
+      v-if="!data.galat"
       class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"
       :class="getPillClass(data.status)"
     >

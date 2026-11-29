@@ -61,18 +61,6 @@ export interface ClassAttendanceDaily {
   note?: string
 }
 
-export interface ClassGradeItem {
-  studentId: string
-  name: string
-  nisn: string
-  tugas: number
-  uts: number
-  uas: number
-  finalScore: number
-  predikat: 'A' | 'B' | 'C' | 'D'
-  tuntas: boolean
-}
-
 export interface ClassExamItem {
   id: string
   code: string
@@ -129,28 +117,6 @@ export const getAvatarColor = (name: string): string => {
   let sum = 0
   for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i)
   return gradients[sum % gradients.length] || gradients[0]!
-}
-
-export const generateMockGrades = (students: ClassStudentItem[]): ClassGradeItem[] => {
-  return students.map((s, idx) => {
-    const tugas = 75 + ((idx * 17) % 23)
-    const uts = 70 + ((idx * 13) % 28)
-    const uas = 72 + ((idx * 19) % 26)
-    const finalScore = Math.round((tugas * 0.3) + (uts * 0.3) + (uas * 0.4))
-    const predikat: 'A' | 'B' | 'C' | 'D' = finalScore >= 88 ? 'A' : finalScore >= 78 ? 'B' : finalScore >= 70 ? 'C' : 'D'
-
-    return {
-      studentId: s.id,
-      name: s.name,
-      nisn: s.nisn,
-      tugas,
-      uts,
-      uas,
-      finalScore,
-      predikat,
-      tuntas: finalScore >= 75
-    }
-  })
 }
 
 export const generateMockExams = (className: string, level: 'SMP' | 'SMK'): ClassExamItem[] => {

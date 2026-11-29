@@ -49,22 +49,9 @@ const kirimTap = async (uidMentah: string) => {
   }
 }
 
-// Tangkap ketikan RFID reader USB: karakter cepat berurutan + Enter.
-let buffer = ''
-let waktuCharTerakhir = 0
-const padaTekan = (e: KeyboardEvent) => {
-  const target = e.target as HTMLElement | null
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
-  const now = Date.now()
-  if (now - waktuCharTerakhir > 120) buffer = ''
-  waktuCharTerakhir = now
-  if (e.key === 'Enter') {
-    if (buffer.length >= 4) kirimTap(buffer)
-    buffer = ''
-  } else if (e.key.length === 1) {
-    buffer += e.key
-  }
-}
+// Antre: kartu yang ditap saat tap sebelumnya masih diproses tidak hilang.
+let antreanTap = Promise.resolve()
+useRfidReader((uid) => { antreanTap = antreanTap.then(() => kirimTap(uid)) })
 
 const memindaiNfc = ref(false)
 const bacaNfc = async () => {
@@ -89,12 +76,10 @@ const bacaNfc = async () => {
 onMounted(() => {
   segarkanJam()
   timerJam = setInterval(segarkanJam, 1000)
-  window.addEventListener('keydown', padaTekan)
 })
 onBeforeUnmount(() => {
   if (timerJam) clearInterval(timerJam)
   if (timerHasil) clearTimeout(timerHasil)
-  window.removeEventListener('keydown', padaTekan)
 })
 </script>
 
@@ -114,7 +99,7 @@ onBeforeUnmount(() => {
     <main class="flex-1 flex flex-col items-center justify-center px-6 py-8 gap-6">
       <!-- Hasil tap -->
       <div v-if="hasil" class="w-full max-w-2xl rounded-3xl border border-emerald-400/40 bg-emerald-400/10 px-8 py-8 text-center">
-        <div class="text-[13px] font-bold tracking-widest text-emerald-300">TAP {{ hasil.mode === 'pulang' ? 'PULANG' : 'MASUK' }} TERCATAT · {{ hasil.jam }}</div>
+        <div class="text-[13px] font-bold tracking-widest text-emerald-300">{{ hasil.mode === 'ulang' ? 'SUDAH TERCATAT HARI INI' : `TAP ${hasil.mode === 'pulang' ? 'PULANG' : 'MASUK'} TERCATAT` }} · {{ hasil.jam }}</div>
         <div class="mt-2 text-[34px] font-extrabold leading-tight">{{ hasil.nama }}</div>
         <div class="mt-1 text-[16px] text-white/70 font-semibold">{{ hasil.kelas || 'Guru / Staff' }} · {{ labelStatus[hasil.status] || hasil.status }}</div>
       </div>
@@ -139,7 +124,7 @@ onBeforeUnmount(() => {
         <div class="divide-y divide-white/8 rounded-2xl border border-white/10 bg-white/[0.03]">
           <div v-for="(h, i) in riwayat" :key="i" class="flex items-center justify-between px-4 py-2.5">
             <span class="text-[14px] font-semibold">{{ h.nama }} <span class="text-white/45 font-medium">· {{ h.kelas || 'Guru' }}</span></span>
-            <span class="text-[12.5px] font-bold text-white/60">{{ h.mode === 'pulang' ? 'PULANG' : 'MASUK' }} · {{ h.jam }}</span>
+            <span class="text-[12.5px] font-bold text-white/60">{{ h.mode === 'ulang' ? 'SUDAH TERCATAT' : h.mode === 'pulang' ? 'PULANG' : 'MASUK' }} · {{ h.jam }}</span>
           </div>
         </div>
       </div>

@@ -17,15 +17,12 @@ import KelasDetailNilai from '~/components/adminV2/kelas/detail/KelasDetailNilai
 import KelasDetailUjian from '~/components/adminV2/kelas/detail/KelasDetailUjian.vue'
 import KelasV2MoveStudentModal from '~/components/adminV2/kelas/KelasV2MoveStudentModal.vue'
 import KelasDetailTambahSiswaModal from '~/components/adminV2/kelas/KelasDetailTambahSiswaModal.vue'
-import KelasDetailImportModal from '~/components/adminV2/kelas/detail/KelasDetailImportModal.vue'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import { useAdminCbtData } from '~/composables/useAdminCbtData'
 import {
-  generateMockGrades,
   generateMockExams,
   type ClassRombel,
   type ClassStudentItem,
-  type ClassGradeItem,
   type ClassExamItem
 } from '~/components/adminV2/kelas/kelasV2Data'
 
@@ -165,13 +162,12 @@ watch(() => currentClass.value.id, (id) => {
   if (id) void loadRoster(id, currentClass.value.name)
 }, { immediate: true })
 
-const gradesList = ref<ClassGradeItem[]>([])
 const examsList = ref<ClassExamItem[]>([])
+const tahunAjaranKelas = computed(() => cbtData.classes.value.find(item => item.id === currentClass.value.id)?.academicYear ?? '')
 
 watch(
-  [studentsList, currentClass],
-  ([roster, cls]) => {
-    gradesList.value = generateMockGrades(roster)
+  currentClass,
+  (cls) => {
     examsList.value = generateMockExams(cls.name, cls.level)
   },
   { immediate: true }
@@ -238,12 +234,6 @@ const handleDeleteStudent = async (student: ClassStudentItem) => {
   triggerToast(`Siswa ${student.name} dinonaktifkan dari rombel.`)
 }
 
-// Modal 3: Impor Nilai Excel
-const isImportModalOpen = ref(false)
-const handleImportGradesDone = (fileName: string) => {
-  triggerToast(`Berkas ${fileName} berhasil diimpor ke template penilaian rombel.`)
-}
-
 // Export Student List to CSV (1:1 Versi Asli)
 const exportStudentList = () => {
   const headers = ['No', 'NIS', 'NISN', 'Nama Siswa', 'Gender', 'Status']
@@ -306,7 +296,6 @@ onMounted(async () => {
     if (e.key === 'Escape') {
       closeAllModals()
       isMoveStudentModalOpen.value = false
-      isImportModalOpen.value = false
     }
   })
 })
@@ -494,12 +483,10 @@ onMounted(async () => {
 
         <KelasDetailNilai
           v-else-if="activeSubmenu === 'nilai'"
-          :grades="gradesList"
+          :class-id="currentClass.id"
           :class-name="currentClass.name"
+          :academic-year="tahunAjaranKelas"
           :jenjang="jenjang"
-          @export-grades="triggerToast('Nilai rombel diekspor ke Excel.')"
-          @import-grades="isImportModalOpen = true"
-          @print-leger="triggerToast('Mencetak leger nilai rombel...')"
         />
 
         <KelasDetailUjian
@@ -530,15 +517,6 @@ onMounted(async () => {
       :jenjang="jenjang"
       @close="isAddStudentModalOpen = false"
       @add="handleAddStudents"
-    />
-
-    <!-- MODAL 3: IMPOR NILAI EXCEL -->
-    <KelasDetailImportModal
-      :open="isImportModalOpen"
-      :class-name="currentClass.name"
-      :jenjang="jenjang"
-      @close="isImportModalOpen = false"
-      @imported="handleImportGradesDone"
     />
 
     <!-- BOTTOM BAR NAVIGATION (Mobile) -->

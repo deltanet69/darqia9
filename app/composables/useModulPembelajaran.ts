@@ -219,45 +219,6 @@ export const barisDariModul =(m: ModulPembelajaran): Record<string, any> => ({
   deleted_at: m.deletedAt, updated_at: new Date().toISOString()
 })
 
-const teksAman = (s: string): string => String(s ?? '').replace(/</g, '&lt;')
-
-// HTML mandiri untuk Unduh PDF (dibuka di tab baru lalu dicetak guru).
-export const buatHtmlCetak = (m: ModulPembelajaran): string => {
-  const barisKriteria = m.isi.kriteria.map(k => `<tr><td><b>${teksAman(k.aspek)}</b></td><td>${teksAman(k.sb)}</td><td>${teksAman(k.b)}</td><td>${teksAman(k.c)}</td><td>${teksAman(k.pb)}</td></tr>`).join('')
-  const barisLangkah = m.isi.langkah.map((l, i) => `<tr><td>${i + 1}. ${teksAman(l.tahap)}</td><td>${teksAman(l.guru)}</td><td>${teksAman(l.siswa)}</td><td>${l.jp || 0} JP</td></tr>`).join('')
-  const barisBobot = m.isi.bobot.map(b => `<tr><td>${teksAman(b.komponen)}</td><td>${b.persen}%</td><td>${teksAman(b.instrumen)}</td></tr>`).join('')
-  const daftar = (arr: string[]) => arr.filter(Boolean).map((t, i) => `<div>${i + 1}. ${teksAman(t)}</div>`).join('')
-  return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${teksAman(m.judul)}</title>
-<style>body{font-family:Georgia,serif;color:#111;max-width:760px;margin:32px auto;padding:0 20px;line-height:1.55}h1{font-size:22px}h2{font-size:15px;margin-top:22px;border-bottom:1px solid #999;padding-bottom:4px}table{border-collapse:collapse;width:100%;font-size:12.5px}td,th{border:1px solid #999;padding:5px 7px;text-align:left;vertical-align:top}.meta{color:#444;font-size:13px}</style></head><body>
-<p class="meta">MODUL ${m.jenis === 'projek' ? 'AJAR PROJEK' : 'AJAR'} · ${teksAman(m.satuan)}</p>
-<h1>${teksAman(m.judul)}</h1>
-<h2>A. Identitas Modul</h2>
-<p>Nama Penyusun: ${teksAman(m.penyusun)}<br>Satuan Pendidikan: ${teksAman(m.satuan)}<br>Mata Pelajaran: ${teksAman(m.mapel)}<br>Fase / Kelas: ${teksAman(m.fase)} / ${teksAman(m.kelas)}<br>Alokasi Waktu: ${m.alokasiJp ?? '—'} JP · ${m.jumlahPertemuan ?? '—'} pertemuan · ${m.durasiMinggu ?? '—'} minggu</p>
-<h2>B. Komponen Inti</h2>
-<p><b>Capaian Pembelajaran (${teksAman(m.isi.cpReferensi)}):</b> ${teksAman(m.isi.cp)}</p>
-<p><b>Dimensi Profil Lulusan:</b> ${m.isi.dimensi.map(teksAman).join(', ')}</p>
-<p><b>Tujuan Pembelajaran:</b></p>${daftar(m.isi.tujuan)}
-<p><b>Pemahaman Bermakna:</b> ${teksAman(m.isi.pemahamanBermakna)}</p>
-<p><b>Pertanyaan Pemantik:</b></p>${daftar(m.isi.pertanyaanPemantik)}
-<p><b>Target Peserta Didik:</b> ${teksAman(m.isi.targetPeserta)}<br><b>Model Pembelajaran:</b> ${teksAman(m.isi.model)}<br><b>Sarana dan Prasarana:</b> ${teksAman(m.isi.sarana)}</p>
-<h2>C. Produk Projek</h2>
-<p><b>Produk akhir:</b> ${teksAman(m.isi.produkDeskripsi)}<br><b>Mitra / DU-DI:</b> ${teksAman(m.isi.mitra)}</p>
-<table><tr><th>Aspek</th><th>Sangat Baik (4)</th><th>Baik (3)</th><th>Cukup (2)</th><th>Perlu Bimbingan (1)</th></tr>${barisKriteria}</table>
-<h2>D. Langkah Kegiatan (Sintaks PjBL)</h2>
-<table><tr><th>Tahap</th><th>Kegiatan Guru</th><th>Kegiatan Siswa</th><th>Waktu</th></tr>${barisLangkah}</table>
-<h2>E. Asesmen</h2>
-<p><b>Awal (diagnostik):</b> ${teksAman(m.isi.asesmen.diagnostik)}<br><b>Proses (formatif):</b> ${teksAman(m.isi.asesmen.formatif)}<br><b>Produk (sumatif):</b> ${teksAman(m.isi.asesmen.sumatif)}<br><b>Dimensi Profil Lulusan:</b> ${teksAman(m.isi.asesmen.profil)}</p>
-<table><tr><th>Komponen</th><th>Bobot</th><th>Instrumen</th></tr>${barisBobot}</table>
-<h2>F. Diferensiasi</h2>
-<p><b>Remedial:</b> ${teksAman(m.isi.diferensiasi.remedial)}<br><b>Pengayaan:</b> ${teksAman(m.isi.diferensiasi.pengayaan)}</p>
-<h2>G. Refleksi</h2>
-<p><b>Guru:</b> ${teksAman(m.isi.refleksi.guru)}<br><b>Siswa:</b> ${teksAman(m.isi.refleksi.siswa)}</p>
-<h2>H. Lampiran</h2>
-<p>${m.isi.lampiran.map(l => `${teksAman(l.jenis)} — ${teksAman(l.judul)}`).join('<br>')}<br><b>Glosarium:</b> ${teksAman(m.isi.glosarium)}<br><b>Daftar pustaka:</b> ${teksAman(m.isi.daftarPustaka)}</p>
-<p class="meta">Disusun oleh ${teksAman(m.penyusun)} · Disetujui oleh ${teksAman(m.approvedBy || '—')} (${ringkasTanggal(m.approvedAt)})</p>
-</body></html>`
-}
-
 export const useModulPembelajaran = () => {
   const client = useSupabaseClient()
   const rbac = useRbac()

@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
       <div class="flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/5 px-5 py-3.5">
         <div>
           <div class="text-[10px] font-bold tracking-[0.2em] text-blue-300 uppercase">Darqia 9 · Presensi Guru &amp; Staff</div>
-          <h1 class="text-xl sm:text-2xl font-extrabold leading-tight">Absensi Guru</h1>
+          <h1 class="text-xl sm:text-2xl font-extrabold leading-tight">Absensi Guru Darqia Attaqwa</h1>
           <div class="text-[12px] text-slate-300 font-medium">{{ tanggalLine }}</div>
         </div>
         <div class="text-right shrink-0">

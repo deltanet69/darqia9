@@ -37,6 +37,7 @@ export interface UjianOrtu {
   tanggal: string // ISO
   selesai: boolean
   tidakIkut: boolean // waktu ujian sudah lewat dan siswa tidak pernah memulai
+  ditahan: boolean // PTS/PAS sudah dikerjakan, nilai menunggu seluruh PTS/PAS semester itu selesai (0107)
   total: number
   benar: number
   salah: number

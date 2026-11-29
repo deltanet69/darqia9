@@ -2,9 +2,10 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   useModulPembelajaran, bolehSunting, bolehSetujui, bolehArsip, LABEL_STATUS,
-  petaPertemuan, ringkasTanggal, buatHtmlCetak,
+  petaPertemuan, ringkasTanggal,
   type ModulPembelajaran, type PeranModul
 } from '~/composables/useModulPembelajaran'
+import { unduhDocxModul, unduhPdfModul } from '~/utils/modulCetak'
 
 const props = defineProps<{ id: string; jenjang: 'SMP' | 'SMK'; role: PeranModul }>()
 const store = useModulPembelajaran()
@@ -37,11 +38,10 @@ const doKembalikan = () => { if (modul.value) aksi(() => store.kembalikan(modul.
 const doArsipkan = () => { if (modul.value) aksi(() => store.arsipkan(modul.value as ModulPembelajaran), 'Modul diarsipkan (soft delete). Pulihkan dari daftar modul.') }
 const doAturTahap = (ev: Event) => { if (modul.value) aksi(() => store.aturTahap(modul.value as ModulPembelajaran, Number((ev.target as HTMLSelectElement).value)), 'Tahap pelaksanaan diperbarui.') }
 
-const unduhPdf = () => {
+const unduhPdf = () => { if (modul.value) unduhPdfModul(modul.value) }
+const unduhDocx = async () => {
   if (!modul.value) return
-  const blob = new Blob([buatHtmlCetak(modul.value)], { type: 'text/html' })
-  const url = URL.createObjectURL(blob)
-  window.open(url, '_blank')
+  try { await unduhDocxModul(modul.value) } catch { catatan.value = 'Berkas Word gagal dibuat — coba lagi.' }
 }
 </script>
 
@@ -60,6 +60,7 @@ const unduhPdf = () => {
             <span v-if="modul.deletedAt" class="inline-block text-[11px] font-semibold rounded px-2 py-1 bg-red-100 text-red-600">TERARSIP</span>
             <span class="ml-auto flex gap-2">
               <NuxtLink v-if="sayaPenulis" :to="`/adminV2/modul-ajar/${modul.id}/sunting`" class="text-[12.5px] font-medium text-slate-600 border border-slate-200 hover:bg-slate-50 rounded-lg px-3 py-1.5 transition">Sunting</NuxtLink>
+              <button v-if="sayaPenulis" class="text-[12.5px] font-medium text-blue-700 border border-blue-200 hover:bg-blue-50 rounded-lg px-3 py-1.5 transition" @click="unduhDocx">Unduh Word (.docx)</button>
               <button v-if="sayaPenulis" class="text-[12.5px] font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg px-3 py-1.5 transition" @click="unduhPdf">Unduh PDF</button>
             </span>
           </div>
@@ -247,7 +248,7 @@ const unduhPdf = () => {
           <div class="border-t border-slate-100 pt-4 flex flex-wrap gap-6 text-[12.5px] text-slate-500">
             <div>Disusun oleh<br><span class="font-medium text-slate-700">{{ modul.penyusun }}</span><br>{{ ringkasTanggal(modul.createdAt) }}</div>
             <div v-if="modul.status === 'disetujui'">Disetujui oleh<br><span class="font-medium text-slate-700">{{ modul.approvedBy || 'Admin Darqia' }}</span><br>{{ ringkasTanggal(modul.approvedAt) }}</div>
-            <span class="ml-auto text-slate-400">Dokumen ini yang diunduh guru sebagai PDF untuk arsip &amp; supervisi.</span>
+            <span class="ml-auto text-slate-400">Dokumen ini yang diunduh guru sebagai PDF / Word untuk arsip, cetak &amp; supervisi.</span>
           </div>
         </div>
       </div>

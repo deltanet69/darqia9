@@ -182,7 +182,7 @@ const kepala = computed(() => ({
   pas: { t: 'Penilaian Akhir Semester', s: jadwalTeks('PAS') }
 }[tab.value]))
 const kosong = computed(() => tab.value === 'pts' || tab.value === 'pas'
-  ? `Nilai ${tab.value.toUpperCase()} muncul setelah ujian dilaksanakan.`
+  ? `Nilai ${tab.value.toUpperCase()} diumumkan setelah seluruh ${tab.value.toUpperCase()} selesai berlangsung.`
   : 'Belum ada nilai pada semester ini.')
 
 const barisNilai = computed(() => {
@@ -204,7 +204,7 @@ const barisNilai = computed(() => {
     return {
       k: u.id, n: u.mapel, s: ada ? String(Math.round(u.nilai!)) : '', w: '', buka: false, split: ada,
       bw: ada ? `${u.benar / u.total * 100}%` : '', sw: ada ? `${u.salah / u.total * 100}%` : '',
-      baris: ada ? `${u.benar} benar · ${u.salah} salah dari ${u.total} soal` : u.tidakIkut ? `Tidak mengikuti ujian (${tgl(u.tanggal)})` : u.mapel ? `Dijadwalkan ${tgl(u.tanggal)}` : 'Mapel dan jadwal rinci diumumkan H-2 sebelum ujian'
+      baris: ada ? `${u.benar} benar · ${u.salah} salah dari ${u.total} soal` : u.ditahan ? `Sudah dikerjakan · nilai diumumkan setelah ${u.jenis} selesai` : u.tidakIkut ? `Tidak mengikuti ujian (${tgl(u.tanggal)})` : u.mapel ? `Dijadwalkan ${tgl(u.tanggal)}` : 'Mapel dan jadwal rinci diumumkan H-2 sebelum ujian'
     }
   })
 })

@@ -16,7 +16,8 @@ export interface AbsensiToastData {
   show: boolean
   isAlpa: boolean
   isAutoGate?: boolean
-  mode?: 'masuk' | 'pulang'
+  mode?: 'masuk' | 'pulang' | 'ulang'
+  galat?: boolean
   name: string
   className?: string
   time: string
@@ -207,6 +208,7 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
       isAlpa: data.status === 'alpa',
       isAutoGate: !!data.isAutoGate,
       mode: data.mode,
+      galat: !!data.galat,
       name: data.name || '',
       className: data.className || '',
       time: data.time || '',
@@ -379,12 +381,17 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
     showToast(berikut)
     setTimeout(() => { antreJalan = false; pompaToast() }, 3900)
   }
+  // Nomor muatan: hasil fetch yang dimulai sebelum tap lokal dibuang agar
+  // tidak menimpa baris yang baru di-tap (dan memicu popup dobel).
+  let nomorMuat = 0
   const muatDataAsli = async () => {
+    const nomor = ++nomorMuat
     try {
       const params = new URLSearchParams()
       if (kelasEksplisit.length) params.set('kelas', kelasEksplisit.join(','))
       else params.set('kode', currentKode.value)
       const res: any = await $fetch(`/api/absensi/tv?${params.toString()}`)
+      if (nomor !== nomorMuat) return
       if (!res || !Array.isArray(res.classes)) return
       modeReal.value = true
       if (res.classes.length) {
@@ -429,6 +436,42 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
       // Endpoint belum terjangkau: tampilkan keadaan terakhir, coba lagi siklus berikutnya.
     }
   }
+
+  // RFID reader USB yang terpasang di PC TV: tap dikirim ke endpoint gerbang
+  // yang sama (tersimpan ke attendance -> Admin & Portal Ortu), popup langsung
+  // dari respons, baris siswa di papan ikut diperbarui.
+  const STATUS_TAP: Record<string, 'tepat' | 'terlambat' | 'alpa' | 'izin' | 'sakit'> = {
+    tepat_waktu: 'tepat', terlambat: 'terlambat', alpa: 'alpa', izin: 'izin', sakit: 'sakit'
+  }
+  const tapKartu = async (uidMentah: string) => {
+    const uid = uidMentah.replace(/[^0-9a-zA-Z]/g, '').toUpperCase()
+    if (!uid) return
+    try {
+      const res: any = await $fetch('/api/absensi/tap', { method: 'POST', body: { rfid_uid: uid } })
+      const d = res?.data || {}
+      const statusBaris = STATUS_TAP[d.status] || 'tepat'
+      const statusToast = statusBaris === 'terlambat' || statusBaris === 'alpa' ? statusBaris : 'tepat'
+      const murid = d.student_id ? Object.values(db).flat().find(s => s.id === d.student_id) : null
+      if (murid && d.mode !== 'ulang') {
+        nomorMuat++
+        if (d.mode === 'pulang') murid.keluar = d.jam
+        else { murid.masuk = d.jam; murid.keluar = null }
+        murid.status = statusBaris
+        murid.flash = statusBaris === 'alpa' ? 'red' : 'green'
+        murid.pillGlow = true
+        setTimeout(() => { murid.flash = null }, 1800)
+        potretTap.set(murid.id, { masuk: murid.masuk, keluar: murid.keluar })
+      }
+      antreToast.push({ name: d.nama || '(tanpa nama)', className: d.kelas || 'Guru / Staff', time: d.jam, status: statusToast, mode: d.mode })
+      pompaToast()
+    } catch (e: any) {
+      antreToast.push({ galat: true, status: 'alpa', name: e?.data?.statusMessage || e?.statusMessage || 'Tap gagal — periksa koneksi.', time: uid })
+      pompaToast()
+    }
+  }
+  // Antre: kartu yang ditap saat tap sebelumnya masih diproses tidak hilang.
+  let antreanTap = Promise.resolve()
+  useRfidReader((uid) => { antreanTap = antreanTap.then(() => tapKartu(uid)) })
 
   onMounted(() => {
     updateClock()

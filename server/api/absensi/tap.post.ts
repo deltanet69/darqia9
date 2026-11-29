@@ -45,7 +45,8 @@ export default defineEventHandler(async (event) => {
     studentIdBody = byNis.id
   }
 
-  const cardUid = rfid_uid || card_id
+  // UID dari reader/NFC dinormalisasi; cocokkan tanpa peka huruf (kartu lama dari form siswa bisa huruf kecil).
+  const cardUid = String(rfid_uid || card_id || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase()
   if (!cardUid && !studentIdBody) {
     throw createError({
       statusCode: 400,
@@ -60,7 +61,7 @@ export default defineEventHandler(async (event) => {
     const { data: kartu, error: errKartu } = await supabase
       .from('rfid_cards')
       .select('student_id, teacher_id')
-      .eq('uid', cardUid)
+      .ilike('uid', cardUid)
       .eq('active', true)
       .maybeSingle()
     if (errKartu) throw createError({ statusCode: 500, statusMessage: 'Gagal membaca data kartu RFID.' })
@@ -70,7 +71,7 @@ export default defineEventHandler(async (event) => {
       const { data: guruByUid } = await supabase
         .from('teachers')
         .select('id')
-        .eq('rfid_uid', cardUid)
+        .ilike('rfid_uid', cardUid)
         .eq('active', true)
         .maybeSingle()
       if (!guruByUid) throw createError({ statusCode: 404, statusMessage: 'Kartu RFID tidak terdaftar / tidak aktif.' })
@@ -103,25 +104,32 @@ export default defineEventHandler(async (event) => {
 
   // Baris hari ini untuk pemilik ini (siswa atau guru). Baris yang sudah
   // di-soft-delete (pengujian) DIPULIHKAN oleh tap baru, bukan diduplikat.
-  let query = supabase.from('attendance').select('id, time_in, time_out, deleted_at').eq('attendance_date', tanggal)
+  let query = supabase.from('attendance').select('id, time_in, time_out, status, deleted_at').eq('attendance_date', tanggal)
   query = siswaId ? query.eq('student_id', siswaId) : query.eq('teacher_id', guruId as string)
   let hasilAda = await query.maybeSingle()
   if (hasilAda.error) {
-    let q2 = supabase.from('attendance').select('id, time_in, time_out').eq('attendance_date', tanggal)
+    let q2 = supabase.from('attendance').select('id, time_in, time_out, status').eq('attendance_date', tanggal)
     q2 = siswaId ? q2.eq('student_id', siswaId) : q2.eq('teacher_id', guruId as string)
     hasilAda = await q2.maybeSingle() as any
   }
   const sudahAda: any = hasilAda.data
 
-  let mode: 'masuk' | 'pulang' = 'masuk'
+  let mode: 'masuk' | 'pulang' | 'ulang' = 'masuk'
+  // Status hari itu ditentukan tap masuk; tap pulang/ulang tidak mengubahnya.
+  let statusHari = status
   if (sudahAda?.deleted_at) {
     const { error } = await supabase.from('attendance').update({
       deleted_at: null, time_in: now.toISOString(), time_out: null, status,
       source: sumber === 'nfc' ? 'nfc' : 'rfid'
     }).eq('id', sudahAda.id)
     if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal memulihkan presensi.' })
+  } else if (sudahAda?.time_in && !sudahAda.time_out && now.getTime() - new Date(sudahAda.time_in).getTime() < 30 * 60 * 1000) {
+    // Tap ulang < 30 menit setelah masuk = kartu ketempel dua kali, bukan pulang.
+    mode = 'ulang'
+    statusHari = sudahAda.status || status
   } else if (sudahAda?.time_in && !sudahAda.time_out) {
     mode = 'pulang'
+    statusHari = sudahAda.status || status
     const { error } = await supabase.from('attendance').update({ time_out: now.toISOString() }).eq('id', sudahAda.id)
     if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan jam pulang.' })
   } else if (!sudahAda) {
@@ -134,6 +142,10 @@ export default defineEventHandler(async (event) => {
       source: sumber === 'nfc' ? 'nfc' : 'rfid'
     })
     if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan presensi masuk.' })
+  } else {
+    // Masuk & pulang sudah lengkap (atau baris izin/sakit tanpa jam): tidak ada yang ditulis.
+    mode = 'ulang'
+    statusHari = sudahAda.status || status
   }
 
   // Nama + kelas untuk respons perangkat / TV
@@ -154,7 +166,7 @@ export default defineEventHandler(async (event) => {
   const pad = (n: number) => String(n).padStart(2, '0')
   return {
     status: 'success',
-    message: mode === 'masuk' ? 'Tap RFID masuk tercatat' : 'Tap RFID pulang tercatat',
+    message: mode === 'masuk' ? 'Tap RFID masuk tercatat' : mode === 'pulang' ? 'Tap RFID pulang tercatat' : 'Sudah tercatat hari ini — tap ulang diabaikan',
     data: {
       rfid_uid: cardUid || null,
       student_id: siswaId,
@@ -162,7 +174,7 @@ export default defineEventHandler(async (event) => {
       nama,
       kelas,
       jam: `${pad(Math.floor(menitWib / 60))}:${pad(menitWib % 60)}`,
-      status,
+      status: statusHari,
       mode,
       tanggal
     }
