@@ -106,7 +106,14 @@ export default defineEventHandler(async (event) => {
   const petaPres = new Map<string, any>()
   for (const r of presRows || []) petaPres.set(r.student_id, r)
 
-  const lewatBatasAlpa = menitWib > 7 * 60
+  // Batas alpa mengikuti ambang Setup Absensi (kolom siswa_toleransi_max).
+  let batasAlpa = 7 * 60
+  try {
+    const { data: aturTv } = await supabase.from('absensi_pengaturan').select('siswa_toleransi_max').eq('id', 1).maybeSingle()
+    const m = String((aturTv as any)?.siswa_toleransi_max || '').match(/^(\d{1,2}):(\d{2})$/)
+    if (m) batasAlpa = Number(m[1]) * 60 + Number(m[2])
+  } catch { /* pakai bawaan 07:00 */ }
+  const lewatBatasAlpa = menitWib > batasAlpa
   const namaDariId = new Map(kelasTerpilih.map(k => [k.id, k.name]))
 
   return {

@@ -18,12 +18,14 @@ export default defineEventHandler(async (event) => {
   // (sumber 'nfc-siswa'); NFC guru (sumber 'nfc') OTOMATIS AKTIF dan
   // digerbang geofence di halaman guru. Tabel belum ada -> fitur aktif,
   // NFC siswa nonaktif (aman).
+  let aturRow: any = null
   try {
     const { data: atur } = await supabase
       .from('absensi_pengaturan')
-      .select('fitur_aktif, nfc_siswa_aktif')
+      .select('fitur_aktif, nfc_siswa_aktif, siswa_tepat_max, siswa_toleransi_max, guru_tepat_max, guru_toleransi_max')
       .eq('id', 1)
       .maybeSingle()
+    aturRow = atur
     if (atur && atur.fitur_aktif === false) {
       throw createError({ statusCode: 403, statusMessage: 'Fitur absensi sedang dinonaktifkan dari Setup Absensi.' })
     }
@@ -76,8 +78,15 @@ export default defineEventHandler(async (event) => {
   const tanggal = `${parts.year}-${parts.month}-${parts.day}`
   const menitWib = (Number(parts.hour) % 24) * 60 + Number(parts.minute)
 
-  const TEPAT_MAX = 6 * 60 + 45
-  const TOL_MAX = 7 * 60
+  // Ambang jam dari Setup Absensi (absensi_pengaturan) — terpisah siswa &
+  // guru, global (tidak terikat jenjang). Bawaan: tepat s/d 06:45,
+  // terlambat s/d 07:00, lewat itu alpa.
+  const keMenit = (teks: any, bawaanMenit: number) => {
+    const m = String(teks || '').match(/^(\d{1,2}):(\d{2})$/)
+    return m ? Number(m[1]) * 60 + Number(m[2]) : bawaanMenit
+  }
+  const TEPAT_MAX = guruId ? keMenit(aturRow?.guru_tepat_max, 405) : keMenit(aturRow?.siswa_tepat_max, 405)
+  const TOL_MAX = guruId ? keMenit(aturRow?.guru_toleransi_max, 420) : keMenit(aturRow?.siswa_toleransi_max, 420)
   const status = menitWib <= TEPAT_MAX ? 'tepat_waktu' : menitWib <= TOL_MAX ? 'terlambat' : 'alpa'
 
   // Baris hari ini untuk pemilik ini (siswa atau guru)

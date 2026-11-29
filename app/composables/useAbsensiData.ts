@@ -165,6 +165,7 @@ export const useAbsensiData = () => {
 
   const muat = async (j: JenjangKecil) => {
     if (selesai.value[j]) return
+    void muatAmbang()
     const grade = j.toUpperCase() as JenjangBesar
     try {
       const [kelasRows, siswaRows] = await Promise.all([
@@ -299,14 +300,36 @@ export const useAbsensiData = () => {
       }))
   }
 
+  // Ambang jam SISWA dari absensi_pengaturan (Setup Absensi) — dipakai
+  // bucket grafik & label ketentuan. Bawaan 06:45 / 07:00.
+  const ambangSiswa = useState<{ tepat: number; toleransi: number }>('absensi-data-ambang', () => ({ tepat: 6 * 60 + 45, toleransi: 7 * 60 }))
+  const fmtMenit = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+  const muatAmbang = async () => {
+    try {
+      const { data, error } = await client.from('absensi_pengaturan').select('siswa_tepat_max, siswa_toleransi_max').eq('id', 1).maybeSingle()
+      if (!error && data) {
+        const keMenit = (t: any, b: number) => {
+          const mm = String(t || '').match(/^(\d{1,2}):(\d{2})$/)
+          return mm ? Number(mm[1]) * 60 + Number(mm[2]) : b
+        }
+        ambangSiswa.value = {
+          tepat: keMenit(data.siswa_tepat_max, 6 * 60 + 45),
+          toleransi: keMenit(data.siswa_toleransi_max, 7 * 60)
+        }
+      }
+    } catch { /* tabel belum ada: pakai bawaan */ }
+  }
+
   const bucketsTap = (j: JenjangKecil): TapBucket[] => {
     const recs = records(j).filter(r => r.timeIn)
     const hitung = (pred: (m: number) => boolean) => recs.filter(r => pred(menitDariJam(r.timeIn))).length
+    const { tepat, toleransi } = ambangSiswa.value
+    const tengah = Math.max(0, tepat - 15)
     return [
-      { slot: '06:00–06:30', label: 'Lebih Awal', count: hitung(m => m < 6 * 60 + 31), status: 'ok' },
-      { slot: '06:31–06:45', label: 'Tepat Waktu', count: hitung(m => m >= 6 * 60 + 31 && m <= 6 * 60 + 45), status: 'ok' },
-      { slot: '06:46–07:00', label: 'Terlambat', count: hitung(m => m > 6 * 60 + 45 && m <= 7 * 60), status: 'late' },
-      { slot: '> 07:00', label: 'Alpa / Lewat Batas', count: hitung(m => m > 7 * 60), status: 'alpa' }
+      { slot: `${fmtMenit(Math.max(0, tengah - 30))}–${fmtMenit(tengah)}`, label: 'Lebih Awal', count: hitung(m => m <= tengah), status: 'ok' },
+      { slot: `${fmtMenit(tengah + 1)}–${fmtMenit(tepat)}`, label: 'Tepat Waktu', count: hitung(m => m > tengah && m <= tepat), status: 'ok' },
+      { slot: `${fmtMenit(tepat + 1)}–${fmtMenit(toleransi)}`, label: 'Terlambat', count: hitung(m => m > tepat && m <= toleransi), status: 'late' },
+      { slot: `> ${fmtMenit(toleransi)}`, label: 'Alpa / Lewat Batas', count: hitung(m => m > toleransi), status: 'alpa' }
     ]
   }
 
@@ -325,7 +348,7 @@ export const useAbsensiData = () => {
 
   return {
     kelasPerJenjang, siswaPerJenjang, presensiHariIni, riwayatPerJenjang, selesai, galat,
-    muat, muatPresensiHariIni, langgananRealtime, records, rombel, tapsTerbaru, bucketsTap, simpanKoreksi,
+    muat, muatPresensiHariIni, langgananRealtime, records, rombel, tapsTerbaru, bucketsTap, ambangSiswa, fmtMenit, simpanKoreksi,
     totalSiswa: (j: JenjangKecil) => siswaPerJenjang.value[j].length,
     tren, rekap
   }

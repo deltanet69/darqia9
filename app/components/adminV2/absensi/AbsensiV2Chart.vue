@@ -12,6 +12,8 @@ interface Props {
   // Tanpa data, grafik tampil kosong — tidak ada lagi angka contoh bawaan.
   days?: TrendDay[]
   slots?: TapBucket[]
+  ambangTepat?: string
+  ambangToleransi?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -131,6 +133,16 @@ const totalTapCount = computed(() => {
 })
 
 // Statistik ringkas ASLI dari data grafik (bukan angka contoh):
+const ambangToleransiLabel = computed(() => {
+  const keMenit = (t?: string, b = 0) => {
+    const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/)
+    return m ? Number(m[1]) * 60 + Number(m[2]) : b
+  }
+  const fmt = (menit: number) => `${String(Math.floor(menit / 60)).padStart(2, '0')}:${String(menit % 60).padStart(2, '0')}`
+  const mulai = keMenit(props.ambangTepat, 6 * 60 + 45) + 1
+  const akhir = keMenit(props.ambangToleransi, 7 * 60)
+  return `${fmt(mulai)} – ${fmt(akhir)} WIB`
+})
 const rataRata7 = computed(() => {
   const d = days.value
   if (!d.length) return '0,0%'
@@ -385,13 +397,13 @@ const persenSlot = (count: number) => (totalTapCount.value ? ((count / totalTapC
           <div class="bg-white p-2.5 rounded-xl border border-[#E7EBF2] shadow-2xs">
             <span class="block text-[11px] font-bold text-[#067647] uppercase tracking-wider">Hadir Tepat</span>
             <b class="text-base sm:text-lg font-mono font-extrabold text-[#101828]">{{ activeData.hadir }}</b>
-            <span class="block text-[10.5px] text-[#667085] mt-0.5">&le; 06:45 WIB</span>
+            <span class="block text-[10.5px] text-[#667085] mt-0.5">&le; {{ ambangTepat || '06:45' }} WIB</span>
           </div>
 
           <div class="bg-white p-2.5 rounded-xl border border-[#E7EBF2] shadow-2xs">
             <span class="block text-[11px] font-bold text-[#B54708] uppercase tracking-wider">Terlambat</span>
             <b class="text-base sm:text-lg font-mono font-extrabold text-[#B54708]">{{ activeData.terlambat }}</b>
-            <span class="block text-[10.5px] text-[#667085] mt-0.5">06:46 &ndash; 07:00 WIB</span>
+            <span class="block text-[10.5px] text-[#667085] mt-0.5">{{ ambangToleransiLabel }}</span>
           </div>
 
           <div class="bg-white p-2.5 rounded-xl border border-[#E7EBF2] shadow-2xs">
@@ -506,7 +518,7 @@ const persenSlot = (count: number) => (totalTapCount.value ? ((count / totalTapC
       <div class="p-3 rounded-xl bg-[#EFF2F7] border border-[#E7EBF2] flex items-center gap-2.5 text-xs text-[#475467]">
         <AdminV2Icon name="info" :size="16" class="text-[#1B5FD9] shrink-0" />
         <span>
-          <b>Ketentuan Gerbang:</b> Batas toleransi kehadiran tepat waktu adalah pukul 06:45 WIB. Siswa yang melakukan tap lewat pukul 06:45 otomatis terhitung terlambat pada sistem dan layar TV lobi.
+          <b>Ketentuan Gerbang:</b> Batas toleransi kehadiran tepat waktu adalah pukul {{ ambangTepat || '06:45' }} WIB (diatur di Setup Absensi). Siswa yang melakukan tap lewat pukul {{ ambangTepat || '06:45' }} otomatis terhitung terlambat pada sistem dan layar TV lobi.
         </span>
       </div>
     </div>

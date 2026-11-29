@@ -97,6 +97,7 @@ onMounted(muatSemua)
 watch(jenjang, muatSemua)
 
 // ===== Pengaturan global: on/off fitur + NFC guru + geolokasi =====
+const tabAtur = ref<'umum' | 'siswa' | 'guru'>('umum')
 const aturStore = useAbsensiPengaturan()
 const atur = aturStore.pengaturan
 const menyimpanAtur = ref(false)
@@ -177,6 +178,11 @@ const simpan = async () => {
       <p class="text-[12px] text-[#667085] font-medium mt-0.5">Berlaku global untuk SMP &amp; SMK: gerbang RFID, TV Absensi, dan absensi NFC smartphone guru.</p>
       <div v-if="aturStore.galat.value" class="mt-3 rounded-xl bg-[#FFFAEB] border border-[#FDE68A] px-3.5 py-2.5 text-[12px] font-medium text-[#92400E]">{{ aturStore.galat.value }}</div>
 
+      <div class="mt-4 inline-flex items-center gap-1 bg-[#EFF2F7] border border-[#E7EBF2] p-1 rounded-xl">
+        <button v-for="t in (['umum', 'siswa', 'guru'] as const)" :key="t" type="button" class="px-3.5 py-1.5 rounded-lg text-xs cursor-pointer" :class="tabAtur === t ? 'bg-white text-[#101828] font-bold shadow-[0_1px_3px_rgba(16,24,40,0.1)]' : 'text-[#667085] font-semibold hover:text-[#101828]'" @click="tabAtur = t">{{ t === 'umum' ? 'Umum' : t === 'siswa' ? 'Absensi Siswa' : 'Absensi Guru' }}</button>
+      </div>
+
+      <div v-show="tabAtur === 'umum'">
       <div class="mt-4 space-y-3">
         <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
           <div>
@@ -218,6 +224,35 @@ const simpan = async () => {
         </label>
       </div>
       <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Radius NFC guru spesifik 5–10 meter dari titik Gedung BLK. Catatan: akurasi GPS HP umumnya 5–20 m, jadi pakai 10 m agar tap guru yang sah tidak tertolak. Koordinat bisa disalin dari Google Maps (tekan lama titik lokasi), atau tekan tombol lokasi saat berdiri di titiknya.</p>
+      </div>
+
+      <div v-show="tabAtur === 'siswa'" class="mt-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-[11.5px] font-semibold text-[#475467]">Hadir Tepat Waktu — sampai jam</span>
+            <input v-model="atur.siswaTepatMax" type="time" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+          </label>
+          <label class="block">
+            <span class="text-[11.5px] font-semibold text-[#475467]">Terlambat — sampai jam</span>
+            <input v-model="atur.siswaToleransiMax" type="time" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+          </label>
+        </div>
+        <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Siswa tap s/d <b>{{ atur.siswaTepatMax }}</b> = Tepat Waktu · lewat itu s/d <b>{{ atur.siswaToleransiMax }}</b> = Terlambat · lewat <b>{{ atur.siswaToleransiMax }}</b> = Alpa. Berlaku global (SMP &amp; SMK) di gerbang RFID, NFC, TV Absensi, dan grafik Admin Portal.</p>
+      </div>
+
+      <div v-show="tabAtur === 'guru'" class="mt-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="block">
+            <span class="text-[11.5px] font-semibold text-[#475467]">Hadir Tepat Waktu — sampai jam</span>
+            <input v-model="atur.guruTepatMax" type="time" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+          </label>
+          <label class="block">
+            <span class="text-[11.5px] font-semibold text-[#475467]">Terlambat — sampai jam</span>
+            <input v-model="atur.guruToleransiMax" type="time" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+          </label>
+        </div>
+        <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Guru tap s/d <b>{{ atur.guruTepatMax }}</b> = Tepat Waktu · lewat itu s/d <b>{{ atur.guruToleransiMax }}</b> = Terlambat · lewat <b>{{ atur.guruToleransiMax }}</b> = Alpa. Berlaku global di gerbang RFID, NFC guru, dan TV Absensi Guru.</p>
+      </div>
 
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" :disabled="menyimpanAtur" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[12.5px] font-bold text-white bg-[#1B5FD9] hover:bg-[#12459B] transition cursor-pointer disabled:opacity-60" @click="simpanPengaturan">

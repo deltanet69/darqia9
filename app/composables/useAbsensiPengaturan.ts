@@ -12,6 +12,10 @@ export interface PengaturanAbsensi {
   lokasiLat: number | null
   lokasiLng: number | null
   radiusM: number
+  siswaTepatMax: string
+  siswaToleransiMax: string
+  guruTepatMax: string
+  guruToleransiMax: string
 }
 
 const bawaan = (): PengaturanAbsensi => ({
@@ -20,7 +24,11 @@ const bawaan = (): PengaturanAbsensi => ({
   lokasiLabel: 'Gedung BLK',
   lokasiLat: null,
   lokasiLng: null,
-  radiusM: 10
+  radiusM: 10,
+  siswaTepatMax: '06:45',
+  siswaToleransiMax: '07:00',
+  guruTepatMax: '06:45',
+  guruToleransiMax: '07:00'
 })
 
 export function useAbsensiPengaturan() {
@@ -35,7 +43,7 @@ export function useAbsensiPengaturan() {
     galat.value = ''
     const { data, error } = await client
       .from('absensi_pengaturan')
-      .select('fitur_aktif, nfc_siswa_aktif, lokasi_label, lokasi_lat, lokasi_lng, radius_m')
+      .select('fitur_aktif, nfc_siswa_aktif, lokasi_label, lokasi_lat, lokasi_lng, radius_m, siswa_tepat_max, siswa_toleransi_max, guru_tepat_max, guru_toleransi_max')
       .eq('id', 1)
       .maybeSingle()
     memuat.value = false
@@ -52,7 +60,11 @@ export function useAbsensiPengaturan() {
         lokasiLabel: data.lokasi_label || 'Gedung BLK',
         lokasiLat: data.lokasi_lat ?? null,
         lokasiLng: data.lokasi_lng ?? null,
-        radiusM: data.radius_m || 10
+        radiusM: data.radius_m || 10,
+        siswaTepatMax: data.siswa_tepat_max || '06:45',
+        siswaToleransiMax: data.siswa_toleransi_max || '07:00',
+        guruTepatMax: data.guru_tepat_max || '06:45',
+        guruToleransiMax: data.guru_toleransi_max || '07:00'
       }
     }
   }
@@ -69,6 +81,10 @@ export function useAbsensiPengaturan() {
         lokasi_lat: p.lokasiLat,
         lokasi_lng: p.lokasiLng,
         radius_m: Math.min(10, Math.max(5, Math.round(p.radiusM || 10))),
+        siswa_tepat_max: p.siswaTepatMax || '06:45',
+        siswa_toleransi_max: p.siswaToleransiMax || '07:00',
+        guru_tepat_max: p.guruTepatMax || '06:45',
+        guru_toleransi_max: p.guruToleransiMax || '07:00',
         updated_at: new Date().toISOString()
       }, { onConflict: 'id' })
     if (error) {

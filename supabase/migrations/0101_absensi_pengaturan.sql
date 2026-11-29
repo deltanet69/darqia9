@@ -12,6 +12,10 @@ create table if not exists public.absensi_pengaturan (
   lokasi_lat double precision,
   lokasi_lng double precision,
   radius_m integer not null default 10,
+  siswa_tepat_max text not null default '06:45',
+  siswa_toleransi_max text not null default '07:00',
+  guru_tepat_max text not null default '06:45',
+  guru_toleransi_max text not null default '07:00',
   updated_at timestamptz not null default now()
 );
 

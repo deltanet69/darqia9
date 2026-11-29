@@ -535,7 +535,7 @@ onMounted(() => {
         />
 
         <!-- 2. Interactive Attendance Charts (7-day trend Line & Tap time Bar) -->
-        <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" />
+        <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" :ambang-tepat="absensiData.fmtMenit(absensiData.ambangSiswa.value.tepat)" :ambang-toleransi="absensiData.fmtMenit(absensiData.ambangSiswa.value.toleransi)" />
 
         <!-- 3. Rekap Periode: Harian / Mingguan / Bulanan (data asli attendance) -->
         <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 sm:p-5 shadow-xs">
