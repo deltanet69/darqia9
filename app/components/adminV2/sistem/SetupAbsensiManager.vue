@@ -266,6 +266,7 @@ const simpan = async () => {
         <NuxtLink to="/absensi-nfc" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka Halaman Absensi NFC Guru →</NuxtLink>
         <NuxtLink to="/absensi/guru" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Absensi Guru →</NuxtLink>
         <NuxtLink to="/adminV2/absensi/kartu" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Registrasi Kartu RFID / NFC →</NuxtLink>
+        <NuxtLink to="/absensi/tap" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka Halaman Tap Gerbang (Reader USB) →</NuxtLink>
         <p v-if="pesanAtur" class="text-[12.5px] font-semibold" :class="pesanAtur.jenis === 'ok' ? 'text-[#067647]' : 'text-[#B42318]'">{{ pesanAtur.teks }}</p>
       </div>
     </div>

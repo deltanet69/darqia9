@@ -64,9 +64,21 @@ export default defineEventHandler(async (event) => {
       .eq('active', true)
       .maybeSingle()
     if (errKartu) throw createError({ statusCode: 500, statusMessage: 'Gagal membaca data kartu RFID.' })
-    if (!kartu) throw createError({ statusCode: 404, statusMessage: 'Kartu RFID tidak terdaftar / tidak aktif.' })
-    siswaId = kartu.student_id || null
-    guruId = kartu.teacher_id || null
+    if (!kartu) {
+      // Fallback: UID yang diisi lewat form Data Induk Guru tersimpan di
+      // kolom teachers.rfid_uid (bukan rfid_cards) — hormati juga jalur itu.
+      const { data: guruByUid } = await supabase
+        .from('teachers')
+        .select('id')
+        .eq('rfid_uid', cardUid)
+        .eq('active', true)
+        .maybeSingle()
+      if (!guruByUid) throw createError({ statusCode: 404, statusMessage: 'Kartu RFID tidak terdaftar / tidak aktif.' })
+      guruId = guruByUid.id
+    } else {
+      siswaId = kartu.student_id || null
+      guruId = kartu.teacher_id || null
+    }
     if (!siswaId && !guruId) throw createError({ statusCode: 422, statusMessage: 'Kartu RFID belum terhubung ke siswa/guru.' })
   }
 
