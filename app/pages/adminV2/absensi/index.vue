@@ -16,6 +16,7 @@ import AbsensiV2Table from '~/components/adminV2/absensi/AbsensiV2Table.vue'
 import AbsensiV2DetailModal from '~/components/adminV2/absensi/AbsensiV2DetailModal.vue'
 import AbsensiV2ManualModal from '~/components/adminV2/absensi/AbsensiV2ManualModal.vue'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
+import { useAbsensiSettings, tingkatDariNamaKelasAbsensi, bagiHalamanAbsensi, LABEL_TINGKAT } from '~/composables/useAbsensiSettings'
 import {
   INITIAL_PRESENSI_SMK,
   INITIAL_PRESENSI_SMP,
@@ -156,6 +157,33 @@ const tabTerlihat = useRbac().jagaSubmenu('Absensi Siswa', ABSENSI_TABS, activeS
 
 // Computed Rombel Breakdown & Recent RFID Taps
 const rombelList = computed(() => computeRombelPresensi(currentRecords.value, jenjang.value))
+
+// Integrasi Setup Absensi (Sistem Apps > Setup Absensi): pembagian Halaman A/B
+// per tingkat dibaca dari absensi_settings lewat composable yang sama dengan
+// halaman Setup — satu sumber, satu query per jenjang (di-cache).
+const absensiSetup = useAbsensiSettings()
+const setupTingkatAktif = ref('')
+const setupHalamanAktif = ref<'A' | 'B'>('A')
+const tingkatTersedia = computed(() => {
+  const set = new Set<string>()
+  for (const r of rombelList.value) {
+    const t = tingkatDariNamaKelasAbsensi(r.name)
+    if (t) set.add(t)
+  }
+  return [...set]
+})
+const setupConfigTingkat = computed(() => {
+  const cfg = absensiSetup.config(jenjang.value.toUpperCase() as 'SMP' | 'SMK')
+  return (setupTingkatAktif.value && cfg[setupTingkatAktif.value]) || { a: 3, b: 3 }
+})
+const rombelSatuTingkat = computed(() => setupTingkatAktif.value
+  ? rombelList.value.filter(r => tingkatDariNamaKelasAbsensi(r.name) === setupTingkatAktif.value)
+  : [])
+const rombelBagi = computed(() => bagiHalamanAbsensi(rombelSatuTingkat.value, setupConfigTingkat.value))
+const rombelTampil = computed(() => {
+  if (!setupTingkatAktif.value) return rombelList.value
+  return setupHalamanAktif.value === 'A' ? rombelBagi.value.halamanA : rombelBagi.value.halamanB
+})
 const recentTaps = computed(() => RECENT_RFID_TAPS[jenjang.value] || [])
 
 // Select Class from Rombel Grid
@@ -177,6 +205,9 @@ const editingRecord = ref<PresensiRecord | null>(null)
 // Actions
 const setJenjang = (j: 'smp' | 'smk') => {
   jenjang.value = j
+  setupTingkatAktif.value = ''
+  setupHalamanAktif.value = 'A'
+  void absensiSetup.muat(j.toUpperCase() as 'SMP' | 'SMK')
   resetFilter()
   filter.value.q = ''
   triggerToast(`Beralih ke jenjang ${j.toUpperCase()} (${j === 'smp' ? 'SMP IT BCA' : 'SMK IT Attaqwa 9'})`)
@@ -306,6 +337,7 @@ const handleSelectModule = (title: string) => {
 // Greeting Date
 const todayFormatted = ref('')
 onMounted(() => {
+  void absensiSetup.muat(jenjang.value.toUpperCase() as 'SMP' | 'SMK')
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
   const mo = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
   const now = new Date()
@@ -632,8 +664,21 @@ onMounted(() => {
       <!-- VIEW 3: REKAP PER KELAS / ROMBEL                              -->
       <!-- ============================================================= -->
       <div v-else-if="activeSubmenu === 'rombel'" class="space-y-4">
+        <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-4 shadow-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-bold text-[#475467] uppercase tracking-wider mr-1">Halaman per Tingkat (Setup Absensi):</span>
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer" :class="!setupTingkatAktif ? 'bg-[#101828] text-white border-[#101828]' : 'bg-white text-[#344054] border-[#E7EBF2] hover:bg-[#F8FAFD]'" @click="setupTingkatAktif = ''">Semua Tingkat</button>
+            <button v-for="t in tingkatTersedia" :key="t" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer" :class="setupTingkatAktif === t ? 'bg-[#101828] text-white border-[#101828]' : 'bg-white text-[#344054] border-[#E7EBF2] hover:bg-[#F8FAFD]'" @click="setupTingkatAktif = t; setupHalamanAktif = 'A'">{{ LABEL_TINGKAT[t] || t }}</button>
+            <NuxtLink to="/adminV2/setup-absensi" class="ml-auto text-xs font-bold text-[#1B5FD9] hover:text-[#12459B]">Atur di Sistem Apps &gt; Setup Absensi</NuxtLink>
+          </div>
+          <div v-if="setupTingkatAktif" class="flex flex-wrap items-center gap-2 mt-3">
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer" :class="setupHalamanAktif === 'A' ? 'bg-[#1B5FD9] text-white border-[#1B5FD9]' : 'bg-white text-[#344054] border-[#E7EBF2] hover:bg-[#F8FAFD]'" @click="setupHalamanAktif = 'A'">Halaman A ({{ rombelBagi.halamanA.length }} kelas)</button>
+            <button type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer" :class="setupHalamanAktif === 'B' ? 'bg-[#1B5FD9] text-white border-[#1B5FD9]' : 'bg-white text-[#344054] border-[#E7EBF2] hover:bg-[#F8FAFD]'" @click="setupHalamanAktif = 'B'">Halaman B ({{ rombelBagi.halamanB.length }} kelas)</button>
+            <span v-if="rombelBagi.sisa.length" class="text-xs font-semibold text-[#B54708]">{{ rombelBagi.sisa.length }} kelas tingkat ini belum masuk Halaman A/B — naikkan di Setup Absensi.</span>
+          </div>
+        </div>
         <AbsensiV2RombelGrid
-          :rombels="rombelList"
+          :rombels="rombelTampil"
           :selected-kelas="filter.kelas"
           :jenjang="jenjang"
           @select-rombel="handleSelectRombel"

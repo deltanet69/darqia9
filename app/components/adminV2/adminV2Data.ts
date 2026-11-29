@@ -77,6 +77,7 @@ export const GROUPS: GroupItem[] = [
       ['Hak Akses (RBAC)', 'Peran & izin', 'i-shield'],
       ['Log Aktivitas', 'Audit trail', 'i-doc'],
       ['Tiketing', 'Aduan & bantuan pengguna', 'i-mail'],
+      ['Setup Absensi', 'Halaman A & B absensi', 'i-clock'],
       ['Pengaturan', 'Konfigurasi', 'i-gear'],
       ['Profil saya', 'Akun admin', 'i-users']
     ]
@@ -107,6 +108,7 @@ export const ADMIN_DESTINATIONS: Record<string, string> = {
   'Hak Akses (RBAC)': '/adminV2/rbac',
   'Log Aktivitas': '/adminV2/log-aktivitas',
   'Tiketing': '/adminV2/tiketing',
+  'Setup Absensi': '/adminV2/setup-absensi',
   'Profil saya': '/adminV2/profil',
   'Pengaturan': '/adminV2/profil?tab=pengaturan'
 }
@@ -120,6 +122,7 @@ export const getAdminDestination = (title: string): string => {
   if (t === 'lms' || t.includes('ujian harian')) return '/adminV2/lms'
   if (t.includes('cbt') || t.includes('ujian digital')) return '/adminV2/cbt'
   if (t.includes('siswa') && !t.includes('kelas') && !t.includes('raport') && !t.includes('rapor')) return '/adminV2/siswa'
+  if (t.includes('setup') && t.includes('absensi')) return '/adminV2/setup-absensi'
   if (t.includes('absensi') && (t.includes('guru') || t.includes('staff'))) return '/adminV2/absensi-guru'
   if (t.includes('absensi')) return '/adminV2/absensi'
   if (t.includes('kelas') || t.includes('rombel')) return '/adminV2/kelas'
