@@ -1,14 +1,17 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import {
-  ATTENDANCE_TREND_7_DAYS,
-  TAP_TIME_SLOTS,
-  type TrendDay
+  type TrendDay,
+  type TapBucket
 } from './absensiV2Data'
 
 interface Props {
   jenjang?: 'smp' | 'smk'
+  // Data asli dari useAbsensiData (tren 7 hari & sebaran jam tap hari ini).
+  // Tanpa data, grafik tampil kosong — tidak ada lagi angka contoh bawaan.
+  days?: TrendDay[]
+  slots?: TapBucket[]
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -17,10 +20,11 @@ const props = withDefaults(defineProps<Props>(), {
 
 // Active Chart Mode: 'trend' (7 days line) | 'slots' (tap time distribution bar)
 const chartMode = ref<'trend' | 'slots'>('trend')
-const selectedIndex = ref<number>(4) // Default to today (index 4)
+const selectedIndex = ref<number>(6) // Default ke hari terakhir (hari ini)
+watch(() => days.value.length, (n) => { if (n) selectedIndex.value = n - 1 }, { immediate: true })
 
-const days = ATTENDANCE_TREND_7_DAYS
-const slots = TAP_TIME_SLOTS
+const days = computed(() => props.days ?? [])
+const slots = computed(() => props.slots ?? [])
 
 // SVG Coordinate Calculations for Smooth Spline Line Chart
 const svgWidth = 600
@@ -38,7 +42,7 @@ const maxPct = 100
 const yTicks = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100]
 
 const getX = (index: number) => {
-  return paddingLeft + (index / (days.length - 1)) * innerWidth
+  return paddingLeft + (index / Math.max(1, days.value.length - 1)) * innerWidth
 }
 
 const getY = (pct: number) => {
@@ -49,7 +53,7 @@ const getY = (pct: number) => {
 
 // Points for current jenjang
 const points = computed(() => {
-  return days.map((d, i) => {
+  return days.value.map((d, i) => {
     const val = props.jenjang === 'smp' ? d.smpPct : d.smkPct
     return {
       x: getX(i),
@@ -101,11 +105,11 @@ const smoothAreaString = computed(() => {
 })
 
 const activeData = computed<TrendDay>(() => {
-  return days[selectedIndex.value] || days[4] || days[0]!
+  return days.value[selectedIndex.value] || days.value[days.value.length - 1] || { dayLabel: '', dateFull: 'Belum ada data', hadirPct: 0, smpPct: 0, smkPct: 0, hadir: 0, terlambat: 0, izinSakit: 0, alpa: 0 }
 })
 
 const activePoint = computed(() => {
-  return points.value[selectedIndex.value] || points.value[4]
+  return points.value[selectedIndex.value] || points.value[points.value.length - 1]
 })
 
 // Tooltip kartu HTML: menempel di bawah titik aktif (titik selalu di pita atas skala penuh)
@@ -121,7 +125,7 @@ const tooltipCardStyle = computed(() => {
 
 // Total count for bar chart calculations
 const totalTapCount = computed(() => {
-  return slots.reduce((acc, s) => acc + s.count, 0) || 1235
+  return slots.value.reduce((acc, s) => acc + s.count, 0)
 })
 </script>
 

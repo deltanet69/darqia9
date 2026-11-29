@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import AdminV2Header from '~/components/adminV2/AdminV2Header.vue'
 import AdminV2MegaPanel from '~/components/adminV2/AdminV2MegaPanel.vue'
 import AdminV2BottomNav from '~/components/adminV2/AdminV2BottomNav.vue'
@@ -18,15 +18,12 @@ import AbsensiV2ManualModal from '~/components/adminV2/absensi/AbsensiV2ManualMo
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import { useAbsensiSettings, tingkatDariNamaKelasAbsensi, bagiHalamanAbsensi, LABEL_TINGKAT, TINGKAT_PER_JENJANG } from '~/composables/useAbsensiSettings'
 import {
-  INITIAL_PRESENSI_SMK,
-  INITIAL_PRESENSI_SMP,
-  computeRombelPresensi,
-  RECENT_RFID_TAPS,
   type PresensiRecord,
   type AbsensiFilter,
   type RombelPresensi,
   type RecentTap
 } from '~/components/adminV2/absensi/absensiV2Data'
+import { useAbsensiData } from '~/composables/useAbsensiData'
 
 definePageMeta({
   layout: false
@@ -65,13 +62,12 @@ const triggerToast = (msg: string) => {
   }, 2400)
 }
 
-// Attendance Database
-const smkRecords = ref<PresensiRecord[]>([...INITIAL_PRESENSI_SMK])
-const smpRecords = ref<PresensiRecord[]>([...INITIAL_PRESENSI_SMP])
-
-const currentRecords = computed(() => {
-  return jenjang.value === 'smp' ? smpRecords.value : smkRecords.value
-})
+// Attendance Database — DATA REAL dari useAbsensiData (classes + students +
+// attendance + rfid_cards). Tidak ada lagi data dummy: siswa yang belum
+// tercatat presensinya hari ini memang tidak muncul di daftar ini.
+const absensiData = useAbsensiData()
+const galatAbsensi = computed(() => absensiData.galat.value)
+const currentRecords = computed(() => absensiData.records(jenjang.value))
 
 // Filters
 const filter = ref<AbsensiFilter>({
@@ -93,10 +89,7 @@ const resetFilter = () => {
   }
 }
 
-const kelasList = computed(() => {
-  const set = new Set(currentRecords.value.map(x => x.className))
-  return [...set].sort()
-})
+const kelasList = computed(() => absensiData.kelasPerJenjang.value[jenjang.value].map(k => k.name))
 
 // Filtered and Paginated Records
 const filteredRecords = computed(() => {
@@ -124,7 +117,7 @@ const pagedRecords = computed(() => {
 })
 
 // KPIs Metrics
-const totalCount = computed(() => currentRecords.value.length)
+const totalCount = computed(() => absensiData.totalSiswa(jenjang.value))
 const hadirCount = computed(() => currentRecords.value.filter(r => r.status === 'Hadir').length)
 const terlambatCount = computed(() => currentRecords.value.filter(r => r.status === 'Terlambat').length)
 const izinCount = computed(() => currentRecords.value.filter(r => r.status === 'Izin').length)
@@ -147,7 +140,7 @@ interface AbsensiTabItem {
 
 const ABSENSI_TABS: AbsensiTabItem[] = [
   { id: 'overview', label: 'Ringkasan', icon: 'grid' },
-  { id: 'monitoring', label: 'Monitoring RFID', icon: 'screen', live: true, badgeText: '2 Live' },
+  { id: 'monitoring', label: 'Monitoring RFID', icon: 'screen', live: true, badgeText: 'Live' },
   { id: 'rombel', label: 'Rekap per Kelas', icon: 'layers' },
   { id: 'detail', label: 'Log Presensi Siswa', icon: 'users' }
 ]
@@ -156,69 +149,10 @@ const activeSubmenu = ref<AbsensiSubmenuId>('overview')
 const tabTerlihat = useRbac().jagaSubmenu('Absensi Siswa', ABSENSI_TABS, activeSubmenu)
 
 // Computed Rombel Breakdown & Recent RFID Taps
-// Daftar rombel diambil dari tabel classes (sumber yang sama dengan
-// Manajemen Kelas & Setup Absensi) agar jumlah dan nama rombel selalu
-// sama persis di ketiga halaman. Jumlah siswa per rombel dihitung dari
-// tabel students. Angka kehadiran per rombel diisi dari data presensi
-// yang namanya kelasnya cocok; rombel tanpa data presensi tampil 0
-// (belum tersambung tap RFID — tidak diisi angka rekaan, pola yang sama
-// dengan Manajemen Kelas). Selama data asli belum termuat, daftar lama
-// dipakai sebagai tampilan awal sesaat.
-const clientAbsensi = useSupabaseClient()
-const rombelReal = useState<Record<'smp' | 'smk', RombelPresensi[]>>('absensi-rombel-real', () => ({ smp: [], smk: [] }))
-const rombelRealSelesai = useState<Record<'smp' | 'smk', boolean>>('absensi-rombel-real-selesai', () => ({ smp: false, smk: false }))
-const muatRombelReal = async (j: 'smp' | 'smk') => {
-  if (rombelRealSelesai.value[j]) return
-  const grade = j.toUpperCase() as 'SMP' | 'SMK'
-  try {
-    const { data: kelasRows, error: errKelas } = await clientAbsensi
-      .from('classes')
-      .select('id, name, major, room, teachers(name)')
-      .eq('active', true)
-      .eq('grade', grade)
-      .order('name')
-    if (errKelas) throw errKelas
-    const rows = kelasRows || []
-    const hitung = new Map<string, number>()
-    if (rows.length) {
-      const { data: siswaRows } = await clientAbsensi
-        .from('students')
-        .select('class_id')
-        .eq('active', true)
-        .in('class_id', rows.map((k: any) => k.id))
-      for (const r of siswaRows || []) hitung.set(r.class_id, (hitung.get(r.class_id) ?? 0) + 1)
-    }
-    rombelReal.value[j] = rows.map((k: any) => {
-      const recs = currentRecords.value.filter(r => r.className === k.name)
-      const total = hitung.get(k.id) ?? recs.length
-      const hadir = recs.filter(r => r.status === 'Hadir').length
-      const terlambat = recs.filter(r => r.status === 'Terlambat').length
-      const izin = recs.filter(r => r.status === 'Izin').length
-      const sakit = recs.filter(r => r.status === 'Sakit').length
-      const alpa = recs.filter(r => r.status === 'Alpa').length
-      return {
-        name: k.name,
-        level: j,
-        room: k.room || 'Ruang Belajar',
-        wali: (k as any).teachers?.name || '-',
-        totalSiswa: total,
-        hadirCount: hadir,
-        terlambatCount: terlambat,
-        izinCount: izin,
-        sakitCount: sakit,
-        alpaCount: alpa,
-        attPct: recs.length && total ? Math.round(((hadir + terlambat) / total) * 100) : 0,
-        gradeAvg: 0
-      } as RombelPresensi
-    })
-    rombelRealSelesai.value[j] = true
-  } catch {
-    // Gagal membaca classes: biarkan tampilan awal lama, jangan jatuhkan halaman.
-  }
-}
-const rombelList = computed(() => rombelRealSelesai.value[jenjang.value]
-  ? rombelReal.value[jenjang.value]
-  : computeRombelPresensi(currentRecords.value, jenjang.value))
+// Rombel dari useAbsensiData: tabel classes + hitungan students + presensi
+// hari ini dari tabel attendance — sumber yang sama persis dengan
+// Manajemen Kelas & Setup Absensi, jadi jumlah & nama rombel selalu sama.
+const rombelList = computed(() => absensiData.rombel(jenjang.value))
 
 // Integrasi Setup Absensi (Sistem Apps > Setup Absensi): pembagian Halaman A/B
 // per tingkat dibaca dari absensi_settings lewat composable yang sama dengan
@@ -270,7 +204,7 @@ const terapkanTautanHalaman = () => {
   }
 }
 watch(() => routeAbsensi.query, terapkanTautanHalaman)
-const recentTaps = computed(() => RECENT_RFID_TAPS[jenjang.value] || [])
+const recentTaps = computed(() => absensiData.tapsTerbaru(jenjang.value, 3))
 
 // Select Class from Rombel Grid
 const handleSelectRombel = (className: string) => {
@@ -294,7 +228,7 @@ const setJenjang = (j: 'smp' | 'smk') => {
   setupTingkatAktif.value = ''
   setupHalamanAktif.value = 'A'
   void absensiSetup.muat(j.toUpperCase() as 'SMP' | 'SMK')
-  void muatRombelReal(j)
+  void absensiData.muat(j)
   resetFilter()
   filter.value.q = ''
   triggerToast(`Beralih ke jenjang ${j.toUpperCase()} (${j === 'smp' ? 'SMP IT BCA' : 'SMK IT Attaqwa 9'})`)
@@ -338,21 +272,13 @@ const openEdit = (record: PresensiRecord) => {
   editingRecord.value = record
 }
 
-const handleSaveRecord = (payload: { id: string; status: PresensiRecord['status']; timeIn: string; note: string; gate: string }) => {
-  const list = jenjang.value === 'smp' ? smpRecords.value : smkRecords.value
-  const idx = list.findIndex(r => r.id === payload.id)
-  const record = idx >= 0 ? list[idx] : undefined
-  if (record) {
-    record.status = payload.status
-    record.timeIn = payload.timeIn
-    record.note = payload.note
-    record.gate = payload.gate
-    if (payload.status === 'Terlambat') {
-      record.lateMinutes = 10
-    } else {
-      record.lateMinutes = 0
-    }
-    triggerToast(`Status presensi ${record.name} berhasil diubah ke ${payload.status}.`)
+const handleSaveRecord = async (payload: { id: string; status: PresensiRecord['status']; timeIn: string; note: string; gate: string }) => {
+  try {
+    await absensiData.simpanKoreksi(payload.id, { status: payload.status, timeIn: payload.timeIn, note: payload.note })
+    const rec = currentRecords.value.find(r => r.id === payload.id)
+    triggerToast(`Status presensi ${rec?.name || ''} berhasil diubah ke ${payload.status} dan tersimpan di database.`)
+  } catch (e: any) {
+    triggerToast(`Gagal menyimpan ke database: ${e?.message || 'kesalahan tidak dikenal'}`)
   }
   editingRecord.value = null
 }
@@ -423,10 +349,23 @@ const handleSelectModule = (title: string) => {
 
 // Greeting Date
 const todayFormatted = ref('')
+let hentiRealtimeAbsensi: (() => void) | null = null
+let jedaSegarAbsensi: ReturnType<typeof setInterval> | null = null
+onBeforeUnmount(() => {
+  if (hentiRealtimeAbsensi) hentiRealtimeAbsensi()
+  if (jedaSegarAbsensi) clearInterval(jedaSegarAbsensi)
+})
+
 onMounted(() => {
   void absensiSetup.muat(jenjang.value.toUpperCase() as 'SMP' | 'SMK')
-  void muatRombelReal(jenjang.value)
+  void absensiData.muat(jenjang.value)
   terapkanTautanHalaman()
+  void absensiData.muat(jenjang.value)
+  // Realtime: tap RFID baru langsung masuk tanpa refresh. Cadangan muat
+  // ulang presensi hari ini tiap 60 detik (1 query ringan) bila kanal
+  // Realtime database belum aktif.
+  hentiRealtimeAbsensi = absensiData.langgananRealtime()
+  jedaSegarAbsensi = setInterval(() => { void absensiData.muatPresensiHariIni().catch(() => {}) }, 60000)
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
   const mo = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
   const now = new Date()
@@ -571,6 +510,10 @@ onMounted(() => {
       </div>
 
       <!-- ============================================================= -->
+      <div v-if="galatAbsensi" class="mb-4 rounded-[14px] bg-[#FEF3F2] border border-[#FECDCA] px-4 py-3 text-[12.5px] font-semibold text-[#B42318]">
+        Data absensi asli belum bisa dibaca dari database: {{ galatAbsensi }} Periksa koneksi / jalankan migrasi 0100_absensi_realtime_rls.sql di Supabase.
+      </div>
+
       <!-- VIEW 1: OVERVIEW & ANALITIK (Cards, Charts, Ticker, Rombel)  -->
       <!-- ============================================================= -->
       <div v-if="activeSubmenu === 'overview'" class="space-y-5">
@@ -591,7 +534,7 @@ onMounted(() => {
         />
 
         <!-- 2. Interactive Attendance Charts (7-day trend Line & Tap time Bar) -->
-        <AbsensiV2Chart :jenjang="jenjang" />
+        <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" />
 
         <!-- 3. Real-time Live Stream RFID Card Tap Ticker -->
         <div class="bg-gradient-to-r from-[#0F172A] via-[#1E293B] to-[#0F172A] text-white rounded-[18px] p-4 sm:p-5 shadow-lg border border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -608,7 +551,8 @@ onMounted(() => {
             </div>
           </div>
 
-          <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div v-if="!recentTaps.length" class="flex-1 text-[12px] font-medium text-slate-300">Belum ada tap RFID tercatat hari ini.</div>
+          <div v-else class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div
               v-for="tap in recentTaps"
               :key="tap.id"
@@ -746,7 +690,7 @@ onMounted(() => {
         </div>
 
         <!-- Attendance Chart in Monitoring Mode (Focused on tap slots) -->
-        <AbsensiV2Chart :jenjang="jenjang" />
+        <AbsensiV2Chart :jenjang="jenjang" :days="absensiData.tren(jenjang)" :slots="absensiData.bucketsTap(jenjang)" />
       </div>
 
       <!-- ============================================================= -->

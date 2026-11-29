@@ -1,5 +1,12 @@
 import { defineEventHandler, readBody, createError } from 'h3'
+import { serverSupabaseServiceRole } from '#supabase/server'
 
+// Tap RFID gerbang sekolah -> tersimpan ke tabel attendance (sumber tunggal
+// presensi; dibaca Portal Ortu, Admin Portal, dan TV Absensi).
+// Alur: uid kartu -> rfid_cards -> siswa/guru -> baris attendance hari ini.
+// Tap pertama hari itu = time_in; tap berikutnya (sudah ada time_in dan
+// belum ada time_out) = time_out. Status mengikuti aturan sekolah:
+// <= 06:45 tepat_waktu, 06:46-07:00 terlambat, > 07:00 alpa (jam WIB).
 export default defineEventHandler(async (event) => {
   const body = await readBody(event)
   const { rfid_uid, card_id, timestamp, student_id } = body || {}
@@ -12,37 +19,88 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // Parse time
+  const supabase = serverSupabaseServiceRole(event)
+
+  // Resolusi pemilik kartu / siswa
+  let siswaId: string | null = student_id || null
+  let guruId: string | null = null
+  if (cardUid) {
+    const { data: kartu, error: errKartu } = await supabase
+      .from('rfid_cards')
+      .select('student_id, teacher_id')
+      .eq('uid', cardUid)
+      .eq('active', true)
+      .maybeSingle()
+    if (errKartu) throw createError({ statusCode: 500, statusMessage: 'Gagal membaca data kartu RFID.' })
+    if (!kartu) throw createError({ statusCode: 404, statusMessage: 'Kartu RFID tidak terdaftar / tidak aktif.' })
+    siswaId = kartu.student_id || null
+    guruId = kartu.teacher_id || null
+    if (!siswaId && !guruId) throw createError({ statusCode: 422, statusMessage: 'Kartu RFID belum terhubung ke siswa/guru.' })
+  }
+
+  // Waktu WIB dari timestamp perangkat (atau sekarang)
   const now = timestamp ? new Date(timestamp) : new Date()
-  const hours = now.getHours()
-  const minutes = now.getMinutes()
-  const currentMins = hours * 60 + minutes
+  if (Number.isNaN(now.getTime())) throw createError({ statusCode: 400, statusMessage: 'Format timestamp tidak valid.' })
+  const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+  const parts = Object.fromEntries(fmt.formatToParts(now).map(p => [p.type, p.value]))
+  const tanggal = `${parts.year}-${parts.month}-${parts.day}`
+  const menitWib = (Number(parts.hour) % 24) * 60 + Number(parts.minute)
 
-  // Config bounds
-  const TEPAT_MAX = 6 * 60 + 45 // <= 06:45
-  const TOL_MAX = 7 * 60        // <= 07:00
+  const TEPAT_MAX = 6 * 60 + 45
+  const TOL_MAX = 7 * 60
+  const status = menitWib <= TEPAT_MAX ? 'tepat_waktu' : menitWib <= TOL_MAX ? 'terlambat' : 'alpa'
 
-  let status: 'tepat' | 'terlambat' | 'alpa' = 'tepat'
-  if (currentMins <= TEPAT_MAX) {
-    status = 'tepat'
-  } else if (currentMins <= TOL_MAX) {
-    status = 'terlambat'
-  } else {
-    status = 'alpa'
+  // Baris hari ini untuk pemilik ini (siswa atau guru)
+  let query = supabase.from('attendance').select('id, time_in, time_out').eq('attendance_date', tanggal)
+  query = siswaId ? query.eq('student_id', siswaId) : query.eq('teacher_id', guruId as string)
+  const { data: sudahAda } = await query.maybeSingle()
+
+  let mode: 'masuk' | 'pulang' = 'masuk'
+  if (sudahAda?.time_in && !sudahAda.time_out) {
+    mode = 'pulang'
+    const { error } = await supabase.from('attendance').update({ time_out: now.toISOString() }).eq('id', sudahAda.id)
+    if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan jam pulang.' })
+  } else if (!sudahAda) {
+    const { error } = await supabase.from('attendance').insert({
+      student_id: siswaId,
+      teacher_id: guruId,
+      attendance_date: tanggal,
+      time_in: now.toISOString(),
+      status,
+      source: 'rfid'
+    })
+    if (error) throw createError({ statusCode: 500, statusMessage: 'Gagal menyimpan presensi masuk.' })
+  }
+
+  // Nama + kelas untuk respons perangkat / TV
+  let nama: string | null = null
+  let kelas: string | null = null
+  if (siswaId) {
+    const { data: siswa } = await supabase.from('students').select('name, class_id').eq('id', siswaId).maybeSingle()
+    nama = siswa?.name || null
+    if (siswa?.class_id) {
+      const { data: kls } = await supabase.from('classes').select('name').eq('id', siswa.class_id).maybeSingle()
+      kelas = kls?.name || null
+    }
+  } else if (guruId) {
+    const { data: guru } = await supabase.from('teachers').select('name').eq('id', guruId).maybeSingle()
+    nama = guru?.name || null
   }
 
   const pad = (n: number) => String(n).padStart(2, '0')
-  const formattedTime = `${pad(hours)}:${pad(minutes)}`
-
   return {
     status: 'success',
-    message: 'Tap RFID berhasil dicatat',
+    message: mode === 'masuk' ? 'Tap RFID masuk tercatat' : 'Tap RFID pulang tercatat',
     data: {
-      rfid_uid: cardUid,
-      student_id: student_id || 'SMK-26270120001',
-      jam_masuk: formattedTime,
+      rfid_uid: cardUid || null,
+      student_id: siswaId,
+      teacher_id: guruId,
+      nama,
+      kelas,
+      jam: `${pad(Math.floor(menitWib / 60))}:${pad(menitWib % 60)}`,
       status,
-      timestamp: now.toISOString()
+      mode,
+      tanggal
     }
   }
 })
