@@ -13,6 +13,9 @@
     <span v-if="data.className" class="px-2 py-0.5 rounded bg-blue-500/20 border border-blue-400/30 text-blue-300 font-bold text-[10px]">
       {{ data.className }}
     </span>
+    <span v-if="data.mode" class="px-2 py-0.5 rounded bg-white/10 border border-white/25 text-white font-bold text-[10px] uppercase tracking-wider">
+      {{ data.mode === 'pulang' ? 'Pulang' : 'Masuk' }}
+    </span>
     <span class="font-mono text-slate-400 text-xs">{{ data.time }}</span>
     <span
       class="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider inline-flex items-center gap-1.5"

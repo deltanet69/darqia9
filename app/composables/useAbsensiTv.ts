@@ -16,6 +16,7 @@ export interface AbsensiToastData {
   show: boolean
   isAlpa: boolean
   isAutoGate?: boolean
+  mode?: 'masuk' | 'pulang'
   name: string
   className?: string
   time: string
@@ -205,6 +206,7 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
       show: true,
       isAlpa: data.status === 'alpa',
       isAutoGate: !!data.isAutoGate,
+      mode: data.mode,
       name: data.name || '',
       className: data.className || '',
       time: data.time || '',
@@ -359,9 +361,24 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
   // ===== Mode data ASLI: roster + presensi hari ini dari /api/absensi/tv =====
   // Endpoint itu membaca students + attendance (sumber yang sama dengan
   // Admin Portal & Portal Ortu). Selama endpoint menjawab, TV murni data
-  // asli dan panel demo simulasi disembunyikan. Segar ulang tiap 15 detik.
+  // asli dan panel demo simulasi disembunyikan. Segar ulang tiap 5 detik.
   const modeReal = ref(false)
   let tvTimer: any = null
+  // Popup kehadiran: bandingkan potret tap sebelumnya dengan hasil muat
+  // terbaru — siswa yang jam masuk/pulangnya BARU muncul memicu toast
+  // (antre bila banyak tap bersamaan) + flash pada baris namanya.
+  let potretTap = new Map<string, { masuk: string | null; keluar: string | null }>()
+  let muatanPertamaAsli = true
+  const antreToast: Array<Partial<AbsensiToastData>> = []
+  let antreJalan = false
+  const pompaToast = () => {
+    if (antreJalan) return
+    const berikut = antreToast.shift()
+    if (!berikut) return
+    antreJalan = true
+    showToast(berikut)
+    setTimeout(() => { antreJalan = false; pompaToast() }, 3900)
+  }
   const muatDataAsli = async () => {
     try {
       const params = new URLSearchParams()
@@ -373,6 +390,7 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
       if (res.classes.length) {
         classes.value = res.classes.map((c: any) => c.name)
         if (!classes.value.includes(activeTab.value)) activeTab.value = classes.value[0]
+        const potretBaru = new Map<string, { masuk: string | null; keluar: string | null }>()
         res.classes.forEach((c: any) => {
           db[c.name] = (c.students || []).map((s: any) => ({
             id: s.id,
@@ -385,7 +403,27 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
             flash: null,
             pillGlow: false
           }))
+          for (const murid of db[c.name]) {
+            potretBaru.set(murid.id, { masuk: murid.masuk, keluar: murid.keluar })
+            if (muatanPertamaAsli) continue
+            const dulu = potretTap.get(murid.id)
+            const statusToast = (murid.status === 'terlambat' || murid.status === 'alpa') ? murid.status : 'tepat'
+            if (murid.masuk && !dulu?.masuk) {
+              murid.flash = murid.status === 'alpa' ? 'red' : 'green'
+              murid.pillGlow = true
+              setTimeout(() => { murid.flash = null }, 1800)
+              antreToast.push({ name: murid.name, className: c.name, time: murid.masuk, status: statusToast as any, mode: 'masuk' })
+            } else if (murid.keluar && !dulu?.keluar) {
+              murid.flash = 'green'
+              murid.pillGlow = true
+              setTimeout(() => { murid.flash = null }, 1800)
+              antreToast.push({ name: murid.name, className: c.name, time: murid.keluar, status: statusToast as any, mode: 'pulang' })
+            }
+          }
         })
+        potretTap = potretBaru
+        muatanPertamaAsli = false
+        if (antreToast.length) pompaToast()
       }
     } catch {
       // Endpoint belum terjangkau: tampilkan keadaan terakhir, coba lagi siklus berikutnya.
@@ -396,7 +434,7 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
     updateClock()
     clockInterval = setInterval(updateClock, 1000)
     void muatDataAsli()
-    tvTimer = setInterval(muatDataAsli, 15000)
+    tvTimer = setInterval(muatDataAsli, 5000)
   })
 
   onBeforeUnmount(() => {

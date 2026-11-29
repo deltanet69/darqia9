@@ -68,6 +68,7 @@ const muat = async () => {
     const { data, error } = await supabase
       .from('attendance')
       .select('student_id, attendance_date, time_in, status')
+      .is('deleted_at', null)
       .in('student_id', ids)
       .gte('attendance_date', dari)
       .lte('attendance_date', sampai)
