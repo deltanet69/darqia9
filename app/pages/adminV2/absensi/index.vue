@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import AdminV2Header from '~/components/adminV2/AdminV2Header.vue'
 import AdminV2MegaPanel from '~/components/adminV2/AdminV2MegaPanel.vue'
 import AdminV2BottomNav from '~/components/adminV2/AdminV2BottomNav.vue'
@@ -16,7 +16,7 @@ import AbsensiV2Table from '~/components/adminV2/absensi/AbsensiV2Table.vue'
 import AbsensiV2DetailModal from '~/components/adminV2/absensi/AbsensiV2DetailModal.vue'
 import AbsensiV2ManualModal from '~/components/adminV2/absensi/AbsensiV2ManualModal.vue'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
-import { useAbsensiSettings, tingkatDariNamaKelasAbsensi, bagiHalamanAbsensi, LABEL_TINGKAT } from '~/composables/useAbsensiSettings'
+import { useAbsensiSettings, tingkatDariNamaKelasAbsensi, bagiHalamanAbsensi, LABEL_TINGKAT, TINGKAT_PER_JENJANG } from '~/composables/useAbsensiSettings'
 import {
   INITIAL_PRESENSI_SMK,
   INITIAL_PRESENSI_SMP,
@@ -184,6 +184,30 @@ const rombelTampil = computed(() => {
   if (!setupTingkatAktif.value) return rombelList.value
   return setupHalamanAktif.value === 'A' ? rombelBagi.value.halamanA : rombelBagi.value.halamanB
 })
+
+// Tautan langsung dari Setup Absensi (Sistem Apps): setiap halaman yang
+// sudah di-set punya alamat sendiri, contoh:
+// /adminV2/absensi?tab=rombel&tingkat=XII&halaman=A&jenjang=smk
+const routeAbsensi = useRoute()
+const terapkanTautanHalaman = () => {
+  const q = routeAbsensi.query
+  const jenjangQ = String(q.jenjang || '').toLowerCase()
+  if (jenjangQ === 'smp' || jenjangQ === 'smk') {
+    if (jenjang.value !== jenjangQ) jenjang.value = jenjangQ as 'smp' | 'smk'
+    void absensiSetup.muat(jenjangQ.toUpperCase() as 'SMP' | 'SMK')
+  }
+  const tingkatQ = String(q.tingkat || '').toUpperCase()
+  const halamanQ = String(q.halaman || '').toUpperCase()
+  const jenjangAktif = jenjang.value.toUpperCase() as 'SMP' | 'SMK'
+  if (tingkatQ && TINGKAT_PER_JENJANG[jenjangAktif].includes(tingkatQ)) {
+    setupTingkatAktif.value = tingkatQ
+    if (halamanQ === 'A' || halamanQ === 'B') setupHalamanAktif.value = halamanQ as 'A' | 'B'
+    activeSubmenu.value = 'rombel'
+  } else if (String(q.tab || '') === 'rombel') {
+    activeSubmenu.value = 'rombel'
+  }
+}
+watch(() => routeAbsensi.query, terapkanTautanHalaman)
 const recentTaps = computed(() => RECENT_RFID_TAPS[jenjang.value] || [])
 
 // Select Class from Rombel Grid
@@ -338,6 +362,7 @@ const handleSelectModule = (title: string) => {
 const todayFormatted = ref('')
 onMounted(() => {
   void absensiSetup.muat(jenjang.value.toUpperCase() as 'SMP' | 'SMK')
+  terapkanTautanHalaman()
   const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
   const mo = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
   const now = new Date()

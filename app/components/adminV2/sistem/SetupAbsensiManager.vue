@@ -48,6 +48,11 @@ const bagiPerTingkat = computed(() => {
   return hasil
 })
 
+// Tautan langsung ke halaman yang sudah di-set: membuka Absensi Siswa
+// (Rekap per Kelas) yang sudah tersaring ke tingkat + halaman ini.
+const tautanHalaman = (tingkat: string, halaman: 'A' | 'B') =>
+  `/adminV2/absensi?tab=rombel&tingkat=${tingkat}&halaman=${halaman}&jenjang=${jenjang.value.toLowerCase()}`
+
 const muatSemua = async () => {
   const cfg = await setup.muat(jenjang.value)
   draf.value = JSON.parse(JSON.stringify(cfg))
@@ -146,10 +151,12 @@ const simpan = async () => {
         <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-2.5">
           <span class="font-bold text-[#12459B]">Halaman A:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanA.length ? bagiPerTingkat[t].halamanA.join(', ') : '—' }}</span>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanA.length" :to="tautanHalaman(t, 'A')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman A →</NuxtLink>
         </div>
         <div class="rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-2.5">
           <span class="font-bold text-[#12459B]">Halaman B:</span>
           <span class="text-[#344054]"> {{ bagiPerTingkat[t]?.halamanB.length ? bagiPerTingkat[t].halamanB.join(', ') : '—' }}</span>
+          <NuxtLink v-if="bagiPerTingkat[t]?.halamanB.length" :to="tautanHalaman(t, 'B')" class="block mt-1.5 font-bold text-[#1B5FD9] hover:text-[#12459B]">Buka {{ LABEL_TINGKAT[t] }} — Halaman B →</NuxtLink>
         </div>
       </div>
       <p v-if="bagiPerTingkat[t]?.sisa.length" class="mt-2.5 text-[12px] font-semibold text-[#B54708]">
