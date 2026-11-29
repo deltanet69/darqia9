@@ -74,11 +74,16 @@ export const useAbsensiSettings = () => {
     memuat.value = true
     try {
       const { data, error } = await client.from('absensi_settings').select('config').eq('jenjang', jenjang).maybeSingle()
-      if (!error && data?.config) {
-        cache.value[jenjang] = rapikanAbsensiSettings(jenjang, data.config)
+      if (!error) {
+        // Tabel ADA (query lolos). Baris belum ada = setup belum pernah
+        // disimpan: pakai nilai bawaan, tapi tabel dianggap TERSEDIA —
+        // jangan tampilkan peringatan "tabel belum ada".
         dariDb.value[jenjang] = true
+        cache.value[jenjang] = data?.config
+          ? rapikanAbsensiSettings(jenjang, data.config)
+          : absensiSettingsBawaan(jenjang)
       } else {
-        // Tabel belum ada / belum terisi: pakai bawaan, halaman tetap jalan.
+        // Query gagal (tabel belum dibuat / RLS): pakai bawaan + peringatan.
         cache.value[jenjang] = absensiSettingsBawaan(jenjang)
         dariDb.value[jenjang] = false
       }
