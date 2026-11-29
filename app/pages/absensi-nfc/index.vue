@@ -12,7 +12,7 @@ definePageMeta({ layout: false })
 
 interface Atur {
   fitur_aktif: boolean
-  nfc_guru_aktif: boolean
+  nfc_siswa_aktif: boolean
   lokasi_label: string
   lokasi_lat: number | null
   lokasi_lng: number | null
@@ -36,7 +36,7 @@ const jarak = computed(() => {
   return jarakMeter(posisi.value.lat, posisi.value.lng, atur.value.lokasi_lat, atur.value.lokasi_lng)
 })
 const dalamRadius = computed(() => jarak.value !== null && atur.value !== null && jarak.value <= (atur.value.radius_m || 20))
-const siap = computed(() => !!atur.value?.fitur_aktif && !!atur.value?.nfc_guru_aktif && dalamRadius.value)
+const siap = computed(() => !!atur.value?.fitur_aktif && dalamRadius.value)
 
 const ambilPosisi = () => {
   galatPosisi.value = ''
@@ -120,11 +120,11 @@ onMounted(async () => {
 
       <template v-else>
         <div v-if="!atur?.fitur_aktif" class="bg-[#FEF3F2] border border-[#FECDCA] rounded-2xl p-4 text-[13px] font-semibold text-[#B42318]">Fitur absensi sedang NONAKTIF dari Setup Absensi.</div>
-        <div v-else-if="!atur?.nfc_guru_aktif" class="bg-[#FFFAEB] border border-[#FDE68A] rounded-2xl p-4 text-[13px] font-semibold text-[#92400E]">Absensi NFC guru belum diaktifkan. Aktifkan switch "Absensi NFC Smartphone (Guru)" di Admin Portal → Sistem Apps → Setup Absensi.</div>
+        <div v-else class="bg-[#ECFDF3] border border-[#A6F4C5] rounded-2xl p-4 text-[13px] font-semibold text-[#027A48]">NFC guru otomatis aktif — halaman ini hanya bekerja di dalam radius Gedung BLK yang diatur di Setup Absensi.</div>
 
         <div class="bg-white border border-[#E7EBF2] rounded-2xl p-4 space-y-2">
           <div class="flex items-center justify-between">
-            <span class="text-[13px] font-bold">Lokasi: {{ atur?.lokasi_label || 'Kantor BLK' }}</span>
+            <span class="text-[13px] font-bold">Lokasi: {{ atur?.lokasi_label || 'Gedung BLK' }}</span>
             <button type="button" class="text-[12px] font-bold text-[#1B5FD9]" @click="ambilPosisi">Segarkan GPS</button>
           </div>
           <p v-if="!atur?.lokasi_lat" class="text-[12.5px] font-medium text-[#B54708]">Titik lokasi belum diatur di Setup Absensi — geofence belum bisa memeriksa posisi.</p>

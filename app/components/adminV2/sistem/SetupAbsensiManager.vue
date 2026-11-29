@@ -190,11 +190,11 @@ const simpan = async () => {
 
         <div class="flex items-center justify-between gap-3 rounded-xl bg-[#F8FAFD] border border-[#EEF2F7] px-3.5 py-3">
           <div>
-            <div class="text-[13px] font-bold text-[#101828]">Absensi NFC Smartphone (Guru)</div>
-            <div class="text-[11.5px] text-[#667085] font-medium">Guru menempelkan kartu siswa ke HP (Chrome Android). Khusus guru — tidak diumumkan ke siswa. Wajib di dalam radius lokasi di bawah.</div>
+            <div class="text-[13px] font-bold text-[#101828]">Absensi NFC Siswa</div>
+            <div class="text-[11.5px] text-[#667085] font-medium">Switch ini HANYA untuk siswa. Untuk guru, NFC otomatis aktif — digerbang geofence Gedung BLK (radius 5–10 meter di bawah).</div>
           </div>
-          <button type="button" role="switch" :aria-checked="atur.nfcGuruAktif" class="w-12 h-7 rounded-full p-1 transition shrink-0 cursor-pointer" :class="atur.nfcGuruAktif ? 'bg-[#12B76A]' : 'bg-[#D0D5DD]'" @click="atur.nfcGuruAktif = !atur.nfcGuruAktif">
-            <span class="block w-5 h-5 rounded-full bg-white shadow transition-transform" :class="atur.nfcGuruAktif ? 'translate-x-5' : 'translate-x-0'" />
+          <button type="button" role="switch" :aria-checked="atur.nfcSiswaAktif" class="w-12 h-7 rounded-full p-1 transition shrink-0 cursor-pointer" :class="atur.nfcSiswaAktif ? 'bg-[#12B76A]' : 'bg-[#D0D5DD]'" @click="atur.nfcSiswaAktif = !atur.nfcSiswaAktif">
+            <span class="block w-5 h-5 rounded-full bg-white shadow transition-transform" :class="atur.nfcSiswaAktif ? 'translate-x-5' : 'translate-x-0'" />
           </button>
         </div>
       </div>
@@ -202,7 +202,7 @@ const simpan = async () => {
       <div class="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <label class="block">
           <span class="text-[11.5px] font-semibold text-[#475467]">Nama Lokasi</span>
-          <input v-model="atur.lokasiLabel" type="text" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="Kantor BLK" />
+          <input v-model="atur.lokasiLabel" type="text" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="Gedung BLK" />
         </label>
         <label class="block">
           <span class="text-[11.5px] font-semibold text-[#475467]">Latitude</span>
@@ -213,11 +213,11 @@ const simpan = async () => {
           <input v-model.number="atur.lokasiLng" type="number" step="any" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" placeholder="106.xxxxx" />
         </label>
         <label class="block">
-          <span class="text-[11.5px] font-semibold text-[#475467]">Radius Absensi (meter)</span>
-          <input v-model.number="atur.radiusM" type="number" min="5" max="100" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
+          <span class="text-[11.5px] font-semibold text-[#475467]">Radius NFC Guru — Gedung BLK (meter)</span>
+          <input v-model.number="atur.radiusM" type="number" min="5" max="10" class="mt-1 w-full rounded-xl border border-[#E7EBF2] bg-white px-3 py-2 text-[13px] font-medium text-[#101828]" />
         </label>
       </div>
-      <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Radius yang diminta 10–20 meter dari titik lokasi (akurasi GPS HP umumnya 5–20 m — bila tap guru sering tertolak, naikkan sedikit). Koordinat bisa disalin dari Google Maps (tekan lama titik lokasi), atau tekan tombol lokasi saat berdiri di titiknya.</p>
+      <p class="mt-2 text-[11.5px] text-[#667085] font-medium">Radius NFC guru spesifik 5–10 meter dari titik Gedung BLK. Catatan: akurasi GPS HP umumnya 5–20 m, jadi pakai 10 m agar tap guru yang sah tidak tertolak. Koordinat bisa disalin dari Google Maps (tekan lama titik lokasi), atau tekan tombol lokasi saat berdiri di titiknya.</p>
 
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" :disabled="menyimpanAtur" class="inline-flex items-center gap-2 px-4 py-2 rounded-full text-[12.5px] font-bold text-white bg-[#1B5FD9] hover:bg-[#12459B] transition cursor-pointer disabled:opacity-60" @click="simpanPengaturan">
@@ -229,6 +229,7 @@ const simpan = async () => {
           <span>Pakai Lokasi Saya Sekarang</span>
         </button>
         <NuxtLink to="/absensi-nfc" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka Halaman Absensi NFC Guru →</NuxtLink>
+        <NuxtLink to="/absensi/guru" target="_blank" class="text-[12.5px] font-bold text-[#027A48] hover:text-[#05603A]">Buka TV Absensi Guru →</NuxtLink>
         <p v-if="pesanAtur" class="text-[12.5px] font-semibold" :class="pesanAtur.jenis === 'ok' ? 'text-[#067647]' : 'text-[#B42318]'">{{ pesanAtur.teks }}</p>
       </div>
     </div>

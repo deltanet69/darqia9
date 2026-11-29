@@ -1,15 +1,17 @@
 -- Pengaturan global Absensi: on/off fitur, absensi NFC guru (smartphone),
 -- dan titik geolokasi + radius geofence. Satu baris (id = 1).
+-- Model NFC: switch hanya untuk NFC SISWA; NFC guru otomatis aktif
+-- (digerbang geofence Gedung BLK, radius 5-10 meter).
 -- Dijalankan manual di Supabase SQL Editor.
 
 create table if not exists public.absensi_pengaturan (
   id integer primary key default 1 check (id = 1),
   fitur_aktif boolean not null default true,
-  nfc_guru_aktif boolean not null default false,
-  lokasi_label text not null default 'Kantor BLK',
+  nfc_siswa_aktif boolean not null default false,
+  lokasi_label text not null default 'Gedung BLK',
   lokasi_lat double precision,
   lokasi_lng double precision,
-  radius_m integer not null default 20,
+  radius_m integer not null default 10,
   updated_at timestamptz not null default now()
 );
 

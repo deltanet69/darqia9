@@ -14,20 +14,21 @@ export default defineEventHandler(async (event) => {
   const supabase = serverSupabaseServiceRole(event)
 
   // Gerbang pengaturan (Setup Absensi -> absensi_pengaturan, migrasi 0101):
-  // fitur mati = semua tap ditolak; sumber 'nfc' (smartphone guru) hanya
-  // boleh bila switch NFC guru aktif. Tabel belum ada -> fitur dianggap
-  // aktif, NFC tetap nonaktif (aman).
+  // fitur mati = semua tap ditolak. Switch NFC hanya untuk SISWA
+  // (sumber 'nfc-siswa'); NFC guru (sumber 'nfc') OTOMATIS AKTIF dan
+  // digerbang geofence di halaman guru. Tabel belum ada -> fitur aktif,
+  // NFC siswa nonaktif (aman).
   try {
     const { data: atur } = await supabase
       .from('absensi_pengaturan')
-      .select('fitur_aktif, nfc_guru_aktif')
+      .select('fitur_aktif, nfc_siswa_aktif')
       .eq('id', 1)
       .maybeSingle()
     if (atur && atur.fitur_aktif === false) {
       throw createError({ statusCode: 403, statusMessage: 'Fitur absensi sedang dinonaktifkan dari Setup Absensi.' })
     }
-    if (sumber === 'nfc' && (!atur || atur.nfc_guru_aktif !== true)) {
-      throw createError({ statusCode: 403, statusMessage: 'Absensi NFC guru belum diaktifkan di Setup Absensi.' })
+    if (sumber === 'nfc-siswa' && (!atur || atur.nfc_siswa_aktif !== true)) {
+      throw createError({ statusCode: 403, statusMessage: 'Absensi NFC siswa belum diaktifkan di Setup Absensi.' })
     }
   } catch (e: any) {
     if (e?.statusCode) throw e

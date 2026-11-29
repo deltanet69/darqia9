@@ -2,11 +2,12 @@ import { ref } from 'vue'
 import { useSupabaseClient } from '#imports'
 
 // Pengaturan global Absensi (tabel absensi_pengaturan, migrasi 0101):
-// on/off fitur absensi, switch absensi NFC guru, titik geolokasi + radius.
+// on/off fitur absensi, switch absensi NFC SISWA (guru otomatis aktif),
+// titik geolokasi Gedung BLK + radius geofence NFC guru (5-10 meter).
 // Dibaca/ditulis dari Setup Absensi (staff, lewat RLS is_staff).
 export interface PengaturanAbsensi {
   fiturAktif: boolean
-  nfcGuruAktif: boolean
+  nfcSiswaAktif: boolean
   lokasiLabel: string
   lokasiLat: number | null
   lokasiLng: number | null
@@ -15,11 +16,11 @@ export interface PengaturanAbsensi {
 
 const bawaan = (): PengaturanAbsensi => ({
   fiturAktif: true,
-  nfcGuruAktif: false,
-  lokasiLabel: 'Kantor BLK',
+  nfcSiswaAktif: false,
+  lokasiLabel: 'Gedung BLK',
   lokasiLat: null,
   lokasiLng: null,
-  radiusM: 20
+  radiusM: 10
 })
 
 export function useAbsensiPengaturan() {
@@ -34,7 +35,7 @@ export function useAbsensiPengaturan() {
     galat.value = ''
     const { data, error } = await client
       .from('absensi_pengaturan')
-      .select('fitur_aktif, nfc_guru_aktif, lokasi_label, lokasi_lat, lokasi_lng, radius_m')
+      .select('fitur_aktif, nfc_siswa_aktif, lokasi_label, lokasi_lat, lokasi_lng, radius_m')
       .eq('id', 1)
       .maybeSingle()
     memuat.value = false
@@ -47,11 +48,11 @@ export function useAbsensiPengaturan() {
       dariDb.value = true
       pengaturan.value = {
         fiturAktif: data.fitur_aktif !== false,
-        nfcGuruAktif: data.nfc_guru_aktif === true,
-        lokasiLabel: data.lokasi_label || 'Kantor BLK',
+        nfcSiswaAktif: data.nfc_siswa_aktif === true,
+        lokasiLabel: data.lokasi_label || 'Gedung BLK',
         lokasiLat: data.lokasi_lat ?? null,
         lokasiLng: data.lokasi_lng ?? null,
-        radiusM: data.radius_m || 20
+        radiusM: data.radius_m || 10
       }
     }
   }
@@ -63,11 +64,11 @@ export function useAbsensiPengaturan() {
       .upsert({
         id: 1,
         fitur_aktif: p.fiturAktif,
-        nfc_guru_aktif: p.nfcGuruAktif,
-        lokasi_label: p.lokasiLabel || 'Kantor BLK',
+        nfc_siswa_aktif: p.nfcSiswaAktif,
+        lokasi_label: p.lokasiLabel || 'Gedung BLK',
         lokasi_lat: p.lokasiLat,
         lokasi_lng: p.lokasiLng,
-        radius_m: Math.min(100, Math.max(5, Math.round(p.radiusM || 20))),
+        radius_m: Math.min(10, Math.max(5, Math.round(p.radiusM || 10))),
         updated_at: new Date().toISOString()
       }, { onConflict: 'id' })
     if (error) {
