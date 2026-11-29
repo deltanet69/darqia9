@@ -3,6 +3,7 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import type { StaffItem } from '~/composables/useAdminTeachers'
 import { JENIS_NOMOR_OPSI, PENDIDIKAN_OPSI, jenisNomorDari, labelAsalInstitusi } from '~/composables/guruCore'
+import { bacaUidNfc } from '~/composables/useRfidReader'
 
 const props = defineProps<{
   isOpen: boolean
@@ -17,6 +18,22 @@ const emit = defineEmits<{
 
 const activeTab = ref<'identitas' | 'kontak_alamat' | 'kepegawaian'>('identitas')
 const syncUserAccount = ref(true)
+
+const memindaiNfc = ref(false)
+const pesanNfc = ref('')
+const isiUidDariNfc = async () => {
+  if (memindaiNfc.value) return
+  pesanNfc.value = ''
+  memindaiNfc.value = true
+  try {
+    formData.value.rfidUid = await bacaUidNfc()
+    pesanNfc.value = `Kartu terbaca: ${formData.value.rfidUid}. Simpan untuk menerapkan.`
+  } catch (e: any) {
+    pesanNfc.value = e?.message || 'Kartu tidak terbaca.'
+  } finally {
+    memindaiNfc.value = false
+  }
+}
 
 const formData = ref<Omit<StaffItem, 'id'> & { id?: string }>({
   nip: '',
@@ -49,6 +66,7 @@ watch(
   () => props.isOpen,
   (open) => {
     errorMessage.value = ''
+    pesanNfc.value = ''
     activeTab.value = 'identitas'
     if (open) {
       if (props.editingStaff) {
@@ -478,13 +496,24 @@ const handleSubmit = () => {
 
             <div>
               <label class="block text-xs font-bold text-[#344054] mb-1.5">UID Kartu Absensi RFID</label>
-              <input
-                v-model="formData.rfidUid"
-                placeholder="Contoh: E28068940001"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-[#D0D5DD] bg-[#F8FAFC] focus:bg-white focus:border-[#1B5FD9] outline-none text-xs sm:text-sm font-mono font-bold text-[#101828] transition-all"
-              />
+              <div class="flex gap-2">
+                <input
+                  v-model="formData.rfidUid"
+                  placeholder="Contoh: E28068940001"
+                  class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-[#D0D5DD] bg-[#F8FAFC] focus:bg-white focus:border-[#1B5FD9] outline-none text-xs sm:text-sm font-mono font-bold text-[#101828] transition-all"
+                />
+                <button
+                  type="button"
+                  :disabled="memindaiNfc"
+                  class="shrink-0 px-3 rounded-xl text-xs font-bold text-white bg-[#6D28D9] hover:bg-[#5B21B6] disabled:opacity-60 transition cursor-pointer"
+                  @click="isiUidDariNfc"
+                >
+                  {{ memindaiNfc ? 'Tempelkan kartu…' : 'Tap NFC HP' }}
+                </button>
+              </div>
+              <span v-if="pesanNfc" class="text-[11px] font-semibold text-[#5B21B6] mt-1 block" role="status">{{ pesanNfc }}</span>
               <span class="text-[11px] text-[#667085] mt-1 block">
-                ID RFID digunakan untuk tap in/out kehadiran guru pada reader fisik.
+                ID RFID digunakan untuk tap in/out kehadiran guru pada reader fisik atau NFC. Ketik manual, atau tap kartu ke HP (Chrome Android).
               </span>
             </div>
 

@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import type { StaffItem } from '~/composables/useAdminTeachers'
 import { jenisNomorDari, labelAsalInstitusi, nomorAktif } from '~/composables/guruCore'
+import { bacaUidNfc } from '~/composables/useRfidReader'
 
 const jenisNomor = computed(() => jenisNomorDari(props.staff?.jenisNomor, props.staff?.nip, props.staff?.nuptk))
 const nomorPegawai = computed(() => nomorAktif(jenisNomor.value, props.staff?.nip, props.staff?.nuptk))
@@ -16,7 +17,24 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'edit', staff: StaffItem): void
   (e: 'sync-user', staff: StaffItem): void
+  (e: 'simpan-rfid', staff: StaffItem, uid: string): void
 }>()
+
+const memindaiNfc = ref(false)
+const galatNfc = ref('')
+watch(() => props.staff?.id, () => { galatNfc.value = '' })
+const tapNfc = async () => {
+  if (!props.staff || memindaiNfc.value) return
+  galatNfc.value = ''
+  memindaiNfc.value = true
+  try {
+    emit('simpan-rfid', props.staff, await bacaUidNfc())
+  } catch (e: any) {
+    galatNfc.value = e?.message || 'Kartu tidak terbaca.'
+  } finally {
+    memindaiNfc.value = false
+  }
+}
 
 const formattedBirthDate = computed(() => {
   if (!props.staff?.birthDate) return '-'
@@ -262,6 +280,15 @@ const formattedBirthDate = computed(() => {
                   <AdminV2Icon name="card" :size="14" />
                   <span>{{ staff.rfidUid || '-' }}</span>
                 </b>
+                <button
+                  type="button"
+                  :disabled="memindaiNfc"
+                  class="mt-2 w-full min-h-9 px-2.5 py-1.5 rounded-lg text-[11.5px] font-bold text-white bg-[#6D28D9] hover:bg-[#5B21B6] disabled:opacity-60 transition cursor-pointer"
+                  @click="tapNfc"
+                >
+                  {{ memindaiNfc ? 'Tempelkan kartu ke HP…' : staff.rfidUid ? 'Ganti via NFC HP' : 'Tambah via NFC HP' }}
+                </button>
+                <p v-if="galatNfc" class="mt-1.5 text-[11px] font-semibold text-[#B42318]" role="alert">{{ galatNfc }}</p>
               </div>
             </div>
           </div>

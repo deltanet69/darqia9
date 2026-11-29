@@ -154,7 +154,8 @@ export const useAdminTeachers = () => {
     payload.kab_kota = optStr(s.kabKota)
     payload.education = optStr(normalisasiPendidikan(s.education) || s.education)
     payload.asal_institusi = optStr(s.asalInstitusi)
-    payload.rfid_uid = optStr(s.rfidUid)
+    // Format sama dengan endpoint tap (huruf/angka saja, huruf besar) agar kartu langsung cocok.
+    payload.rfid_uid = optStr(String(s.rfidUid || '').replace(/[^0-9a-zA-Z]/g, '').toUpperCase())
     payload.subject = optStr(s.subject)
 
     // Sanitasi Tanggal Lahir — format YYYY-MM-DD wajib untuk tipe DATE PostgreSQL
@@ -384,6 +385,23 @@ export const useAdminTeachers = () => {
     }
   }
 
+  // Satu kartu satu orang: UID tidak boleh dipakai kartu aktif orang lain (rfid_cards) atau guru lain
+  // (teachers.rfid_uid) — dua jalur yang sama-sama dibaca endpoint tap. null = aman dipakai.
+  const cekPemilikUidGuru = async (uidMentah: string, teacherId: string): Promise<string | null> => {
+    const uid = uidMentah.replace(/[^0-9a-zA-Z]/g, '').toUpperCase()
+    if (!uid) return null
+    const [kartu, guru] = await Promise.all([
+      supabase.from('rfid_cards').select('teacher_id, students(name), teachers(name)').ilike('uid', uid).eq('active', true),
+      supabase.from('teachers').select('id, name').ilike('rfid_uid', uid)
+    ])
+    if (kartu.error || guru.error) return 'Kartu belum bisa diperiksa — periksa koneksi lalu coba lagi.'
+    const k: any = (kartu.data || []).find((r: any) => r.teacher_id !== teacherId)
+    if (k) return `UID ${uid} sudah terdaftar atas nama ${k.students?.name || k.teachers?.name || 'orang lain'}.`
+    const g: any = (guru.data || []).find((r: any) => r.id !== teacherId)
+    if (g) return `UID ${uid} sudah dipakai ${g.name}.`
+    return null
+  }
+
   return {
     grade,
     staffList,
@@ -392,6 +410,7 @@ export const useAdminTeachers = () => {
     isDbConnected,
     fetchTeachersFromDb,
     saveStaffToDb,
+    cekPemilikUidGuru,
     batchImportTeachersToDb,
     syncTeacherAccounts,
     deleteStaffFromDb,

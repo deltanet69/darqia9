@@ -37,6 +37,7 @@ const {
   syncAttendanceFromStaff,
   fetchTeachersFromDb,
   saveStaffToDb,
+  cekPemilikUidGuru,
   batchImportTeachersToDb,
   syncTeacherAccounts,
   deleteStaffFromDb,
@@ -185,6 +186,12 @@ const syncAllToUserManagement = () => {
 
 // Simpan Data Guru (Tambah / Edit)
 const handleSaveStaff = async (data: Omit<StaffItem, 'id'> & { id?: string; syncUser?: boolean }) => {
+  // Cek kartu dulu, sebelum daftar lokal diubah: UID milik orang lain ditolak dan form tetap terbuka.
+  const bentrok = await cekPemilikUidGuru(data.rfidUid || '', editingStaff.value?.id || '')
+  if (bentrok) {
+    triggerToast(bentrok, 6000)
+    return
+  }
   let targetStaff: StaffItem
   if (editingStaff.value) {
     const idx = staffList.value.findIndex(item => item.id === editingStaff.value?.id)
@@ -222,6 +229,23 @@ const handleSaveStaff = async (data: Omit<StaffItem, 'id'> & { id?: string; sync
   if (!dbRes.success) {
     triggerToast(`Tersimpan lokal. Status database: ${dbRes.error || 'Perlu migrasi Supabase'}`)
   }
+}
+
+// Kartu ditap ke NFC HP dari detail guru: simpan langsung ke data induk (teachers.rfid_uid, dibaca endpoint tap).
+const simpanRfidNfc = async (staff: StaffItem, uid: string) => {
+  const bentrok = await cekPemilikUidGuru(uid, staff.id)
+  if (bentrok) {
+    triggerToast(bentrok, 6000)
+    return
+  }
+  const res = await saveStaffToDb({ ...staff, rfidUid: uid })
+  if (!res.success) {
+    triggerToast(`UID gagal disimpan: ${res.error || 'periksa koneksi'}`, 6000)
+    return
+  }
+  staff.rfidUid = uid
+  syncAttendanceFromStaff(staff)
+  triggerToast(`Kartu ${uid} tersimpan untuk ${staff.name}.`)
 }
 
 // Impor Massal dari Berkas CSV
@@ -670,6 +694,7 @@ onMounted(() => {
       @close="isDetailModalOpen = false"
       @edit="(s) => { isDetailModalOpen = false; openEditModal(s) }"
       @sync-user="syncStaffToUserManagement"
+      @simpan-rfid="simpanRfidNfc"
     />
 
     <!-- MODAL UNGGAH DATA GURU & TEMPLATE EXCEL -->
