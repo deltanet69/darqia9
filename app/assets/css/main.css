@@ -169,3 +169,20 @@
   --m-d2: 20 83 45;
   --m-d3: 22 101 52;
 }
+
+/* Tabel panel admin → kartu di HP (<768px): satu baris data = satu kartu, tanpa scroll horizontal.
+   Pakai class "tabel-kartu" pada <table> dan data-label pada tiap <td> yang butuh judul. */
+@media (max-width: 767px) {
+  .tabel-kartu, .tabel-kartu tbody, .tabel-kartu tr, .tabel-kartu td { display: block; width: 100%; min-width: 0 !important; max-width: 100%; }
+  .tabel-kartu thead { display: none; }
+  .tabel-kartu tr { padding: .75rem 1rem; border-top: 1px solid rgb(148 163 184 / .25); }
+  .tabel-kartu td { padding: .3rem 0 !important; text-align: left !important; overflow-wrap: anywhere; }
+  .tabel-kartu td[data-label]::before {
+    content: attr(data-label); display: block; margin-bottom: .1rem;
+    font-size: .68rem; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: rgb(100 116 139);
+  }
+  .tabel-kartu td[colspan] { text-align: center !important; }
+  .tabel-kartu .whitespace-nowrap { white-space: normal; }
+  .tabel-kartu input:not([type='checkbox']), .tabel-kartu select { width: 100% !important; max-width: 100%; }
+  .tabel-kartu .truncate, .tabel-kartu [class*='max-w-['] { max-width: 100%; white-space: normal; overflow: visible; }
+}

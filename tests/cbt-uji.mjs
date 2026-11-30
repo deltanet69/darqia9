@@ -1,6 +1,6 @@
 // Uji logika murni Uji Bank Soal — jalankan: node --experimental-strip-types tests/cbt-uji.mjs
 import assert from 'node:assert/strict'
-import { JUMLAH_BAWAAN, bacaOpsiUji, pilihSoalUji, ringkasUji, hostProduksi, tautanUji, teksLaporan, jumlahSoal, hasilLaporan } from '../app/utils/cbtUji.ts'
+import { JUMLAH_BAWAAN, bacaOpsiUji, pilihSoalUji, ringkasUji, hostProduksi, tautanUji, teksLaporan, jumlahSoal, hasilLaporan, statusUjiBank } from '../app/utils/cbtUji.ts'
 
 let lulus = 0
 const cek = (nama, fn) => { fn(); lulus++; console.log('ok -', nama) }
@@ -126,6 +126,17 @@ cek('hasilLaporan: hasil tersimpan datar dipetakan ke ringkasan tanpa soal', () 
   assert.equal(hasilLaporan(null), null)
   const s = { penguji: 'X', dikumpulkan: null, acak: false, jumlah: 1, pelanggaran: 0, hasil: hasilLaporan(datar), soal: [] }
   assert.match(teksLaporan('J', [s]), /Nilai 50 \(benar 1, salah 1, kosong 0\)/)
+})
+
+cek('statusUjiBank: penguji per bank dan yang sudah mengumpulkan minimal satu sesi', () => {
+  const baris = [
+    { bank_id: 'b1', uji_bank_sesi: [{ dikumpulkan: '2026-12-01T00:00:00Z' }, { dikumpulkan: '2026-12-02T00:00:00Z' }] },
+    { bank_id: 'b1', uji_bank_sesi: [{ dikumpulkan: null }] },
+    { bank_id: 'b1', uji_bank_sesi: [] },
+    { bank_id: 'b2', uji_bank_sesi: null }
+  ]
+  assert.deepEqual(statusUjiBank(baris), { b1: { penguji: 3, sudah: 1 }, b2: { penguji: 1, sudah: 0 } })
+  assert.deepEqual(statusUjiBank([]), {})
 })
 
 console.log(`\n${lulus} uji lulus`)

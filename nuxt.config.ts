@@ -59,7 +59,25 @@ export default defineNuxtConfig({
     '/ortu/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } }
   },
   nitro: {
-    compressPublicAssets: true
+    compressPublicAssets: true,
+    // pdfjs-dist dimuat dinamis di server (ekstrak teks buku): worker, cmaps, dan font standar tidak terlacak otomatis
+    externals: {
+      traceInclude: [
+        'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+        'node_modules/pdfjs-dist/cmaps/**',
+        'node_modules/pdfjs-dist/standard_fonts/**'
+      ]
+    },
+    hooks: {
+      // traceInclude tidak mengembang glob folder: salin cmaps dan standard_fonts langsung ke hasil build
+      async compiled(nitro) {
+        const { cpSync } = await import('node:fs')
+        const { join } = await import('node:path')
+        for (const d of ['cmaps', 'standard_fonts']) {
+          cpSync(join(nitro.options.rootDir, 'node_modules/pdfjs-dist', d), join(nitro.options.output.serverDir, 'node_modules/pdfjs-dist', d), { recursive: true })
+        }
+      }
+    }
   },
   runtimeConfig: {
     // Kredensial server-only (tidak bocor ke browser)

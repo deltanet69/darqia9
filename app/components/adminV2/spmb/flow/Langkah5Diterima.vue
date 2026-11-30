@@ -25,7 +25,7 @@ async function masukkan() {
     <p class="mt-1 text-[13.5px] text-slate-500">Daftar ini hanya berisi anak yang keputusannya Lulus. Centang lalu klik tombolnya — anak langsung tercatat sebagai siswa di kelas khusus SPMB 2027/2028 (sesuai jenjangnya), lengkap dengan NIS urut dan data orang tuanya. Nanti saat tahun ajaran dimulai, petugas memindahkan mereka ke rombel aslinya lewat menu Manajemen Kelas atau tab Penempatan Kelas.</p>
 
     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-      <table class="w-full min-w-[760px] text-left text-sm font-normal">
+      <table class="tabel-kartu w-full min-w-[760px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="w-10 px-4 py-2.5" />
@@ -40,13 +40,13 @@ async function masukkan() {
             <td class="px-4 py-3">
               <input v-if="!b.studentId" type="checkbox" class="h-4 w-4 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
             </td>
-            <td class="px-3 py-3">
+            <td data-label="Pendaftar" class="px-3 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
             </td>
-            <td class="px-3 py-3">{{ jenjang }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</td>
-            <td class="whitespace-nowrap px-3 py-3">SPMB 2027/2028</td>
-            <td class="px-3 py-3">
+            <td data-label="Jenjang &amp; Jurusan" class="px-3 py-3">{{ jenjang }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</td>
+            <td data-label="Kelas Tujuan" class="whitespace-nowrap px-3 py-3">SPMB 2027/2028</td>
+            <td data-label="Status" class="px-3 py-3">
               <span v-if="b.studentId" class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sudah masuk database · Kelas SPMB 2027/2028 · NIS {{ b.nis || '—' }}</span>
               <span v-else class="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Belum masuk database</span>
             </td>

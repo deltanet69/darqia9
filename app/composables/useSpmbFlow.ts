@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
 import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import {
   estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
-  jadwalKartu, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
+  jadwalKartu, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
 import { cetakKartuSpmb, type KartuSpmb } from '~/utils/spmbKartuCetak'
 
@@ -240,7 +240,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
         method: 'POST',
         body: { templateId: tplPilihId.value, regIds: [...pilihWa.value] }
       })
-      toast(`WA masuk antrean: ${r.diantrikan} pesan (dikirim satu per satu, jeda acak 15–30 detik).${r.tanpaNomor ? ` Tanpa nomor valid: ${r.tanpaNomor}.` : ''}`)
+      toast(pesanAntrean(r))
       pilihWa.value = new Set()
       await muat()
     } catch (e: any) { toast(galat(e, 'Pengiriman gagal.')) } finally { mengirimWa.value = false }
@@ -257,7 +257,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     setLinkKirim(id, true)
     try {
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', { method: 'POST', body: { kunci: 'linktes', regIds: [id] } })
-      toast(r.diantrikan ? 'Link tes masuk antrean WA.' : 'Link tes belum terkirim — periksa nomor WA wali.')
+      toast(r.diantrikan ? pesanAntrean(r) : 'Link tes belum masuk antrean — periksa nomor WA wali.')
       await muat()
     } catch (e: any) { toast(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
   }

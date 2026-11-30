@@ -132,6 +132,23 @@ const restoreFormDraft = () => {
 // Import modal state
 const isImportModalOpen = ref(false)
 const ujiBank = ref<{ id: string, judul: string } | null>(null)
+// Status uji per bank (diuji X dari Y penguji). Galat/migrasi belum ada = label tidak tampil.
+const statusUji = ref<Record<string, { penguji: number, sudah: number }> | null>(null)
+const muatStatusUji = async () => {
+  try { statusUji.value = await $fetch('/api/cbt-uji/status', { query: { source: props.source ?? 'cbt' } }) } catch { /* label disembunyikan */ }
+}
+onMounted(muatStatusUji)
+watch(ujiBank, (v) => { if (!v) void muatStatusUji() })
+const teksStatusUji = (id: string) => {
+  if (!statusUji.value) return ''
+  const s = statusUji.value[id]
+  return s ? `Diuji ${s.sudah} dari ${s.penguji} penguji` : 'Belum ada penguji'
+}
+const kelasStatusUji = (id: string) => {
+  const s = statusUji.value?.[id]
+  if (!s) return 'bg-[#EFF2F7] text-[#475467]'
+  return s.sudah >= s.penguji ? 'bg-[#ECFDF3] text-[#027A48]' : 'bg-[#FFFAEB] text-[#B54708]'
+}
 const importPreview = ref<WordBankPreview | null>(null)
 const importError = ref('')
 const isImporting = ref(false)
@@ -579,6 +596,7 @@ const confirmImport = async () => {
               <h3 class="text-sm font-semibold text-[#101828] break-words">{{ p.name }}</h3>
               <p class="mt-0.5 text-xs text-[#667085]">{{ p.subject }} · {{ p.classroom }} · {{ p.updatedAt }}</p>
               <p v-if="p.description" class="mt-0.5 text-xs text-[#344054] break-words">{{ p.description }}</p>
+              <span v-if="teksStatusUji(p.id)" class="mt-1.5 inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold" :class="kelasStatusUji(p.id)">{{ teksStatusUji(p.id) }}</span>
             </div>
             <span class="shrink-0 rounded-lg bg-[#EFF2F7] px-2 py-1 text-[11px] font-bold text-[#344054]">{{ p.questions.length }} soal</span>
           </div>
@@ -639,6 +657,7 @@ const confirmImport = async () => {
                   <strong class="block text-xs font-bold text-[#101828]">{{ p.name }}</strong>
                   <span class="block text-[11px] text-[#667085]">{{ p.subject }} · {{ p.classroom }} · {{ p.updatedAt }}</span>
                   <span v-if="p.description" class="block text-[11px] text-[#344054]">{{ p.description }}</span>
+                  <span v-if="teksStatusUji(p.id)" class="mt-1 inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold" :class="kelasStatusUji(p.id)">{{ teksStatusUji(p.id) }}</span>
                 </td>
                 <td class="py-3 px-4 font-semibold text-[#344054]">{{ p.teacherName }}</td>
                 <td class="py-3 px-4">

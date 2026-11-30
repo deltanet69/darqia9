@@ -189,7 +189,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
         <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Tombol Kirim Link Tes memasukkan pesan berisi link tes anak ke antrean WA (Langkah 2).</p>
       </div>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-        <table class="w-full min-w-[760px] text-left text-sm font-normal">
+        <table class="tabel-kartu w-full min-w-[760px] text-left text-sm font-normal">
           <thead>
             <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <th class="px-4 py-2.5 font-medium">No. Pendaftaran</th>
@@ -203,12 +203,12 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
           </thead>
           <tbody>
             <tr v-for="b in flow.baris" :key="b.id" class="border-t border-slate-100 align-top">
-              <td class="whitespace-nowrap px-4 py-3 text-slate-500">{{ b.id }}</td>
-              <td class="px-3 py-3">{{ b.r.s_nama }}</td>
-              <td class="px-3 py-3">{{ b.gel }}</td>
-              <td class="whitespace-nowrap px-3 py-3">{{ b.tes ? `${b.tes.benar}/${b.tes.total}` : '—' }}</td>
-              <td class="px-3 py-3">{{ b.tes ? b.tes.skor : '—' }}</td>
-              <td class="px-3 py-3">
+              <td data-label="No. Pendaftaran" class="whitespace-nowrap px-4 py-3 text-slate-500">{{ b.id }}</td>
+              <td data-label="Nama" class="px-3 py-3">{{ b.r.s_nama }}</td>
+              <td data-label="Gel." class="px-3 py-3">{{ b.gel }}</td>
+              <td data-label="Benar" class="whitespace-nowrap px-3 py-3">{{ b.tes ? `${b.tes.benar}/${b.tes.total}` : '—' }}</td>
+              <td data-label="Skor" class="px-3 py-3">{{ b.tes ? b.tes.skor : '—' }}</td>
+              <td data-label="Status" class="px-3 py-3">
                 <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusTes(b).kelas">{{ statusTes(b).teks }}</span>
               </td>
               <td class="px-4 py-3 text-right">
@@ -236,7 +236,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
         >{{ f.l }}</button>
       </div>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-        <table class="w-full min-w-[860px] text-left text-sm font-normal">
+        <table class="tabel-kartu w-full min-w-[860px] text-left text-sm font-normal">
           <thead>
             <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <th class="px-4 py-2.5 font-medium">Pendaftar</th>
@@ -250,23 +250,23 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
           </thead>
           <tbody>
             <tr v-for="b in barisWawancara" :key="b.id" class="border-t border-slate-100 align-top">
-              <td class="px-4 py-3">
+              <td data-label="Pendaftar" class="px-4 py-3">
                 {{ b.r.s_nama }}
                 <span class="block text-xs text-slate-400">{{ b.id }}</span>
               </td>
-              <td class="px-3 py-3">{{ b.r.o_nama }}</td>
-              <td class="whitespace-nowrap px-3 py-3 text-slate-500">{{ flow.gelDari(b.gel)?.wawancara_tgl || '—' }}</td>
-              <td class="px-3 py-3">
+              <td data-label="Wali" class="px-3 py-3">{{ b.r.o_nama }}</td>
+              <td data-label="Tanggal" class="whitespace-nowrap px-3 py-3 text-slate-500">{{ flow.gelDari(b.gel)?.wawancara_tgl || '—' }}</td>
+              <td data-label="Status" class="px-3 py-3">
                 <select v-model="flow.wawForm[b.id]!.status" :aria-label="`Status wawancara ${b.r.s_nama}`" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
                   <option>Belum Dijadwalkan</option>
                   <option>Terjadwal</option>
                   <option>Selesai</option>
                 </select>
               </td>
-              <td class="px-3 py-3">
+              <td data-label="Skor" class="px-3 py-3">
                 <input v-model="flow.wawForm[b.id]!.skor" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
               </td>
-              <td class="px-3 py-3">
+              <td data-label="Catatan" class="px-3 py-3">
                 <input v-model="flow.wawForm[b.id]!.catatan" placeholder="Catatan singkat" :aria-label="`Catatan wawancara ${b.r.s_nama}`" class="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
               </td>
               <td class="px-4 py-3 text-right">

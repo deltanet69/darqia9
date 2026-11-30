@@ -13,4 +13,13 @@
 import SmpHeader from '~/components/smp/SmpHeader.vue'
 import SmpFooter from '~/components/smp/SmpFooter.vue'
 import ChatbotAI from '~/components/ChatbotAI.vue'
+
+// Ikon tab dan ikon layar utama memakai logo SMP (bawaan situs adalah logo SMK).
+useHead({
+  meta: [{ name: 'theme-color', content: '#15803d' }],
+  link: [
+    { key: 'ikon', rel: 'icon', type: 'image/webp', href: '/asset/logosmp.webp' },
+    { key: 'ikon-apple', rel: 'apple-touch-icon', href: '/icons/smp-192.png' }
+  ]
+})
 </script>

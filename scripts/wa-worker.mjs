@@ -10,7 +10,7 @@
 //
 // Aturan anti-ban lapis aplikasi (di luar governor pacing OpenWA):
 //  1. Jam aktif 06:00–21:00 WIB.
-//  2. Jeda acak 25–60 detik antar pesan. Tidak pernah burst.
+//  2. Jeda acak 15–30 detik antar pesan. Tidak pernah burst.
 //  3. Maks 3 percobaan; 429 SEND_PACING_LIMITED dihormati persis
 //     retryAfterSeconds-nya dan TIDAK dihitung sebagai percobaan.
 //  4. Sesi tidak siap -> berhenti mengirim, antrean menunggu.

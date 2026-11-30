@@ -56,7 +56,7 @@ const kelasStatus = (status: string, bayar: boolean) =>
     </div>
 
     <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-      <table class="w-full min-w-[820px] text-left text-sm font-normal">
+      <table class="tabel-kartu w-full min-w-[820px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="px-4 py-2.5 font-medium">Calon Siswa</th>
@@ -69,23 +69,23 @@ const kelasStatus = (status: string, bayar: boolean) =>
         </thead>
         <tbody>
           <tr v-for="b in tampil" :key="b.id" class="border-t border-slate-100 align-top">
-            <td class="px-4 py-3">
+            <td data-label="Calon Siswa" class="px-4 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }} · NISN {{ b.r.s_nisn || '—' }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</span>
             </td>
-            <td class="px-3 py-3">
+            <td data-label="Orang Tua / Wali" class="px-3 py-3">
               {{ b.r.o_nama }}
               <span class="block text-xs text-slate-400">{{ b.r.o_hp }}</span>
             </td>
-            <td class="px-3 py-3">
+            <td data-label="Berkas" class="px-3 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="b.berkas >= JUMLAH_BERKAS ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">
                 {{ b.berkas >= JUMLAH_BERKAS ? `Lengkap (${b.berkas}/${JUMLAH_BERKAS})` : `${b.berkas} dari ${JUMLAH_BERKAS} berkas` }}
               </span>
             </td>
-            <td class="px-3 py-3">
+            <td data-label="Status" class="px-3 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="kelasStatus(b.r.status, b.bayar)">{{ b.r.status }}</span>
             </td>
-            <td class="whitespace-nowrap px-3 py-3 text-slate-500">{{ flow.fmtWaktu(b.r.waktu) }}</td>
+            <td data-label="Waktu Daftar" class="whitespace-nowrap px-3 py-3 text-slate-500">{{ flow.fmtWaktu(b.r.waktu) }}</td>
             <td class="px-4 py-3 text-right">
               <button type="button" class="whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="emit('detail', b.id)">Lihat Detail &amp; Dokumen</button>
             </td>

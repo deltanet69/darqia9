@@ -98,7 +98,7 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
       >{{ p.l }}</button>
     </div>
     <div class="mt-2 overflow-x-auto rounded-xl border border-slate-200">
-      <table class="w-full min-w-[940px] text-left text-sm font-normal">
+      <table class="tabel-kartu w-full min-w-[940px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="w-10 px-3 py-2.5" />
@@ -113,25 +113,25 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
         <tbody>
           <tr v-for="b in flow.baris" :key="b.id" class="border-t border-slate-100 align-top">
             <td class="px-3 py-3"><input type="checkbox" class="h-4 w-4 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihWa.has(b.id)" @change="flow.toggleWa(b.id, ($event.target as HTMLInputElement).checked)"></td>
-            <td class="px-2 py-3">
+            <td data-label="Anak" class="px-2 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }} · Gel. {{ b.gel }}</span>
             </td>
-            <td class="px-2 py-3">
+            <td data-label="Wali &amp; WA" class="px-2 py-3">
               {{ b.r.o_nama }}
               <span class="block text-xs text-slate-400">{{ b.r.o_hp }}</span>
             </td>
-            <td class="px-2 py-3">
+            <td data-label="Pendaftaran" class="px-2 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="b.bayar ? pill.ok : b.ditolak ? pill.bad : pill.warn">{{ b.bayar ? 'Terbayar' : b.ditolak ? 'Ditolak' : 'Menunggu Verifikasi' }}</span>
               <span class="mt-1 block text-xs text-slate-500">{{ b.berkas }}/5 berkas</span>
             </td>
-            <td class="px-2 py-3">
+            <td data-label="Tes &amp; Wawancara" class="px-2 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="b.tes ? pill.ok : pill.bad">{{ b.tes ? `Sudah Tes · Skor ${b.tes.skor}` : 'Belum Tes' }}</span>
               <span class="mt-1 block">
                 <span class="inline-block whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="b.waw?.status === 'Selesai' ? pill.ok : pill.mut">{{ b.waw?.status === 'Selesai' ? `Sudah Wawancara · ${b.waw.skor ?? '—'}` : b.waw?.status === 'Terjadwal' ? 'Wawancara Terjadwal' : 'Belum Wawancara' }}</span>
               </span>
             </td>
-            <td class="px-3 py-3 text-[13px]">
+            <td data-label="Riwayat WA" class="px-3 py-3 text-[13px]">
               <template v-if="b.riw && b.riw.total">
                 {{ b.riw.terakhirLabel }} · {{ flow.fmtWaktu(b.riw.terakhirWaktu) }}
                 <span v-if="ringkasJenis(b.riw.perJenis)" class="block text-xs text-slate-400">{{ ringkasJenis(b.riw.perJenis) }}</span>
@@ -149,13 +149,13 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
     <!-- (d) kirim -->
     <div class="mt-3 flex flex-wrap items-center gap-3">
       <button type="button" :disabled="flow.mengirimWa || !flow.pilihWa.size" class="rounded-lg bg-[#128C4B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimWa()">
-        {{ flow.mengirimWa ? 'Memasukkan ke Antrean…' : `Masukkan ke Antrean Kirim (${flow.pilihWa.size})` }}
+        {{ flow.mengirimWa ? 'Memproses…' : `Kirim Notifikasi (${flow.pilihWa.size})` }}
       </button>
       <button type="button" :disabled="!flow.pilihWa.size" class="rounded-lg border border-[#2563EB] px-4 py-2.5 text-sm font-semibold text-[#2563EB] transition hover:bg-blue-50 disabled:opacity-50" @click="flow.cetakKartu([...flow.pilihWa])">Cetak Kartu Tes ({{ flow.pilihWa.size }})</button>
       <p v-if="flow.tplBerubah" class="rounded-lg bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700">Isi template sudah diubah tapi belum disimpan — klik Simpan Template dulu, karena yang terkirim adalah versi yang tersimpan.</p>
       <p class="text-xs text-slate-500">
-        <template v-if="flow.pilihWa.size">{{ flow.pilihWa.size }} pesan akan dikirim satu per satu, perkiraan {{ flow.estimasiWa }} (jeda acak 15–30 detik).</template>
-        <template v-else>Centang penerima dulu. Pesan dikirim satu per satu dengan jeda acak 15–30 detik.</template>
+        <template v-if="flow.pilihWa.size">Klik Kirim: {{ flow.pilihWa.size }} pesan masuk antrean lalu dikirim otomatis di latar belakang, satu per satu, perkiraan {{ flow.estimasiWa }} (jeda acak 15–30 detik, aman dari banned).</template>
+        <template v-else>Centang penerima dulu. Setelah klik Kirim, pesan masuk antrean dan dikirim otomatis satu per satu (jeda acak 15–30 detik, pukul 06.00–21.00 WIB).</template>
       </p>
     </div>
 

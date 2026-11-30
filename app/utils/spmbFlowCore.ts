@@ -128,3 +128,27 @@ export function jadwalKartu(tesAt: string | null | undefined, durasiMenit: numbe
     durasi: durasiMenit
   }
 }
+
+/** Worker WA hanya mengirim 06.00–20.59 WIB; di luar itu antrean menunggu. */
+export function dalamJamKirim(sekarang: Date = new Date()): boolean {
+  const jam = new Date(sekarang.getTime() + 7 * 3600_000).getUTCHours()
+  return jam >= 6 && jam < 21
+}
+
+/** Pesan toast setelah klik kirim: apa adanya soal yang masuk antrean, yang gagal, dan kapan dikirim. */
+export function pesanAntrean(
+  r: { diantrikan?: number, sudahAntre?: number, tanpaNomor?: number, gagal?: number },
+  sekarang: Date = new Date()
+): string {
+  const masuk = r.diantrikan || 0
+  const catatan = [
+    r.tanpaNomor ? `${r.tanpaNomor} tanpa nomor WA valid` : '',
+    r.gagal ? `${r.gagal} gagal dimasukkan, coba lagi` : '',
+    r.sudahAntre ? `${r.sudahAntre} sudah ada di antrean` : ''
+  ].filter(Boolean).join(', ')
+  if (!masuk) return `Tidak ada pesan yang masuk antrean${catatan ? ` (${catatan})` : ''}.`
+  const jadwal = dalamJamKirim(sekarang)
+    ? 'Sistem mengirimnya otomatis satu per satu di latar belakang (jeda acak 15–30 detik), halaman ini boleh ditutup.'
+    : 'Sekarang di luar jam kirim, pesan menunggu jam kirim 06.00–21.00 WIB lalu terkirim otomatis satu per satu.'
+  return `${masuk} pesan masuk antrean. ${jadwal}${catatan ? ` Catatan: ${catatan}.` : ''}`
+}

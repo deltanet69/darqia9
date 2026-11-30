@@ -136,7 +136,7 @@ function tambahRombel() {
       <div class="rounded-2xl border border-[#E7EBF2] bg-white">
         <div class="border-b border-[#EFF2F7] px-4 py-3"><h3 class="font-semibold">Belum Ditempatkan</h3></div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[430px] text-left text-sm">
+          <table class="tabel-kartu w-full min-w-[430px] text-left text-sm">
             <thead>
               <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
                 <th class="px-4 py-2.5 font-medium"><input type="checkbox" class="h-4 w-4 accent-[#1B5FD9]" @change="toggleSemua(($event.target as HTMLInputElement).checked)"></th>
@@ -148,9 +148,9 @@ function tambahRombel() {
             <tbody>
               <tr v-for="s in pool" :key="s.id" class="border-b border-[#F5F7FA]">
                 <td class="px-4 py-3"><input type="checkbox" class="h-4 w-4 accent-[#1B5FD9]" :checked="terpilih.has(s.id)" @change="togglePilih(s.id, ($event.target as HTMLInputElement).checked)"></td>
-                <td class="px-2 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
-                <td class="px-2 py-3 text-[#475467]">{{ s.s_nisn }}</td>
-                <td class="px-4 py-3 text-[#475467]">{{ jenjang === 'SMK' ? (s.jurusan || '-') : s.s_sekolah }}</td>
+                <td data-label="Calon Siswa" class="px-2 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
+                <td data-label="NISN" class="px-2 py-3 text-[#475467]">{{ s.s_nisn }}</td>
+                <td data-label="Asal / Jurusan" class="px-4 py-3 text-[#475467]">{{ jenjang === 'SMK' ? (s.jurusan || '-') : s.s_sekolah }}</td>
               </tr>
               <tr v-if="!pool.length"><td colspan="4" class="px-4 py-8 text-center text-[#667085]">Semua siswa diterima sudah ditempatkan.</td></tr>
             </tbody>
@@ -162,7 +162,7 @@ function tambahRombel() {
       <div class="rounded-2xl border border-[#E7EBF2] bg-white">
         <div class="border-b border-[#EFF2F7] px-4 py-3"><h3 class="font-semibold">Sudah Ditempatkan — Data Siswa Resmi</h3></div>
         <div class="overflow-x-auto">
-          <table class="w-full min-w-[430px] text-left text-sm">
+          <table class="tabel-kartu w-full min-w-[430px] text-left text-sm">
             <thead>
               <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
                 <th class="px-4 py-2.5 font-medium">Siswa</th>
@@ -173,9 +173,9 @@ function tambahRombel() {
             </thead>
             <tbody>
               <tr v-for="s in placed" :key="s.id" class="border-b border-[#F5F7FA]">
-                <td class="px-4 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
-                <td class="px-2 py-3 text-[#475467]">{{ s.nis }}</td>
-                <td class="px-2 py-3 text-[#475467]">{{ s.kelas }}</td>
+                <td data-label="Siswa" class="px-4 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
+                <td data-label="NIS" class="px-2 py-3 text-[#475467]">{{ s.nis }}</td>
+                <td data-label="Kelas" class="px-2 py-3 text-[#475467]">{{ s.kelas }}</td>
                 <td class="px-4 py-3 text-right"><button type="button" class="text-sm font-medium text-[#B42318]" @click="batalkan(s.id)">Batalkan</button></td>
               </tr>
               <tr v-if="!placed.length"><td colspan="4" class="px-4 py-8 text-center text-[#667085]">Belum ada siswa yang ditempatkan.</td></tr>

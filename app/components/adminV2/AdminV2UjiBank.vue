@@ -2,11 +2,13 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { hostProduksi, tautanUji } from '~/utils/cbtUji'
 
-// Pintasan penguji: bank soal yang ditugaskan kepada akun ini. Tanpa penugasan atau saat galat, kartu tidak tampil.
+// Pintasan penguji: bank soal yang ditugaskan kepada akun ini untuk diuji coba di CBT Darqia.
 interface Baris { id: string, nama: string, mapel: string, kelas: string }
 
 const emit = defineEmits<{ (e: 'toast', pesan: string): void }>()
 const daftar = ref<Baris[]>([])
+const memuat = ref(true)
+const galat = ref(false)
 const membuka = ref('')
 
 // Tombol Kembali memulihkan halaman dari bfcache dengan state lama; setel ulang agar tidak macet di "Membuka…".
@@ -18,7 +20,7 @@ onMounted(async () => {
   try {
     const r = await $fetch<{ ujian?: Baris[] }>('/api/cbt-uji/login', { method: 'POST', body: { grade: 'SMK' } })
     daftar.value = r.ujian ?? []
-  } catch { daftar.value = [] }
+  } catch { galat.value = true } finally { memuat.value = false }
 })
 
 const uji = async (b: Baris) => {
@@ -41,9 +43,13 @@ const uji = async (b: Baris) => {
 </script>
 
 <template>
-  <section v-if="daftar.length" aria-labelledby="judul-uji-dashboard" class="bg-white border border-[#E7EBF2] rounded-[18px] p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.1)]">
-    <h3 id="judul-uji-dashboard" class="text-[15px] font-extrabold text-[#101828] mb-3">Pengujian Bank Soal</h3>
-    <ul class="flex flex-col divide-y divide-[#EFF2F7]">
+  <section aria-labelledby="judul-uji-dashboard" class="bg-white border border-[#E7EBF2] rounded-[18px] p-[18px] shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.1)]">
+    <h3 id="judul-uji-dashboard" class="text-[15px] font-extrabold text-[#101828]">Pengujian Bank Soal</h3>
+    <p class="text-[11.5px] text-[#667085] mt-0.5 mb-3">Bank soal yang dapat Anda uji coba di CBT Darqia sebelum dirilis kepada siswa.</p>
+    <p v-if="memuat" class="text-xs text-[#667085]" role="status">Memuat daftar pengujian…</p>
+    <p v-else-if="galat" class="text-xs text-[#B42318]" role="alert">Daftar pengujian belum dapat dimuat. Muat ulang halaman ini.</p>
+    <p v-else-if="!daftar.length" class="text-xs text-[#667085]">Belum ada bank soal yang ditugaskan kepada Anda untuk diuji.</p>
+    <ul v-else class="flex flex-col divide-y divide-[#EFF2F7]">
       <li v-for="b in daftar" :key="b.id" class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:gap-3">
         <div class="min-w-0 flex-1">
           <b class="block text-[13px] font-bold text-[#101828] break-words">{{ b.nama }}</b>

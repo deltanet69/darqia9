@@ -72,7 +72,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
     </button>
 
     <!-- HERO -->
-    <div class="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#081C3F] via-[#0A2A5C] to-[#1B5FD9] px-6 py-6 text-white shadow-[0_24px_48px_-16px_rgba(10,42,92,0.45)] sm:px-8 sm:py-7">
+    <div class="relative overflow-hidden rounded-[28px] bg-gradient-to-br from-[#081C3F] via-[#0A2A5C] to-[#1B5FD9] px-4 py-5 text-white sm:px-6 sm:py-6 shadow-[0_24px_48px_-16px_rgba(10,42,92,0.45)] sm:px-8 sm:py-7">
       <div class="pointer-events-none absolute inset-0 opacity-[0.05]" style="background-image: radial-gradient(circle at 1px 1px, #fff 1px, transparent 0); background-size: 22px 22px" />
       <div class="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#38BDF8]/20 blur-3xl" />
       <div class="pointer-events-none absolute -bottom-28 left-1/3 h-56 w-56 rounded-full bg-[#1B5FD9]/50 blur-3xl" />
@@ -133,17 +133,17 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
       </div>
     </div>
 
-    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_370px]">
+    <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_370px] [&>*]:min-w-0">
       <div class="space-y-5">
         <!-- DATA SISWA -->
         <section class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
             </span>
             <h3 class="text-[15px] font-bold text-slate-900">Data Siswa</h3>
           </div>
-          <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
+          <dl class="grid gap-x-8 gap-y-5 p-4 text-sm sm:grid-cols-2 sm:p-6 [&_dd]:min-w-0 [&_dd]:break-words">
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama lengkap siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_nama }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NISN</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ x.s_nisn }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Jenis kelamin</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_jk }}</dd></div>
@@ -175,13 +175,13 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
 
         <!-- ORANG TUA -->
         <section class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
             </span>
             <h3 class="text-[15px] font-bold text-slate-900">{{ x.notif_ke ? `Penerima Notifikasi — ${PERAN_LABEL[x.notif_ke] || x.notif_ke}` : 'Informasi Orang Tua' }}</h3>
           </div>
-          <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
+          <dl class="grid gap-x-8 gap-y-5 p-4 text-sm sm:grid-cols-2 sm:p-6 [&_dd]:min-w-0 [&_dd]:break-words">
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{{ x.notif_ke ? 'Nama lengkap' : 'Nama lengkap wali' }}</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_nama }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Hubungan dengan siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_hub }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ samarNik(x.o_nik) }}</dd></div>
@@ -195,7 +195,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Tanggal lahir wali</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ fmtTanggalPanjang(x.o_tgl) }}</dd></div>
             <div class="sm:col-span-2"><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Alamat tinggal wali</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_alamat }}</dd></div>
           </dl>
-          <div class="flex flex-wrap gap-2.5 border-t border-slate-100 bg-slate-50/60 px-6 py-4">
+          <div class="flex flex-wrap gap-2.5 border-t border-slate-100 bg-slate-50/60 px-4 py-4 sm:px-6">
             <a :href="waHref" target="_blank" rel="noopener" class="inline-flex min-h-10 items-center gap-2 rounded-full bg-[#027A48] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#01653D]">
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
               Hubungi via WhatsApp
@@ -209,14 +209,14 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
 
         <!-- AYAH / IBU / WALI (formulir lengkap) -->
         <section v-for="b in blokOrtu" :key="b.kunci" class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
             </span>
             <h3 class="text-[15px] font-bold text-slate-900">Data {{ PERAN_LABEL[b.kunci] }}</h3>
             <span v-if="x.notif_ke === b.kunci" class="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-100">PENERIMA NOTIFIKASI</span>
           </div>
-          <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
+          <dl class="grid gap-x-8 gap-y-5 p-4 text-sm sm:grid-cols-2 sm:p-6 [&_dd]:min-w-0 [&_dd]:break-words">
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama lengkap</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.nama || '-' }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Hubungan dengan siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.hubungan || '-' }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ samarNik(String(b.o.nik || '')) }}</dd></div>
@@ -234,14 +234,14 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
 
         <!-- ORANG TUA KANDUNG -->
         <section v-if="x.ot_nama || x.ot_nik || x.ot_hp || x.ot_alamat" class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" /></svg>
             </span>
             <h3 class="text-[15px] font-bold text-slate-900">Informasi Orang Tua Kandung</h3>
             <span class="ml-auto rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500">OPSIONAL</span>
           </div>
-          <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
+          <dl class="grid gap-x-8 gap-y-5 p-4 text-sm sm:grid-cols-2 sm:p-6 [&_dd]:min-w-0 [&_dd]:break-words">
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama lengkap orang tua</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.ot_nama || '-' }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Hubungan dengan siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.ot_hub || '-' }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ samarNik(x.ot_nik) }}</dd></div>
@@ -257,7 +257,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
       <div class="space-y-5 xl:sticky xl:top-6">
         <!-- PEMBAYARAN -->
         <section class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>
             </span>
@@ -291,16 +291,16 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
 
         <!-- DOKUMEN -->
         <section class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" /></svg>
             </span>
             <h3 class="text-[15px] font-bold text-slate-900">Dokumen Pendukung</h3>
           </div>
-          <div class="space-y-4 p-6 text-sm">
+          <div class="space-y-4 p-4 text-sm sm:p-6">
             <template v-if="x.via !== 'Manual'">
               <div v-for="kunci in urutanDokumen" :key="kunci">
-                <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
                   <span class="text-[13px] font-semibold text-slate-600">{{ SPMB_DOKUMEN_LABEL[kunci] }}</span>
                   <span v-if="dokumenSaya[kunci]" class="flex shrink-0 items-center gap-2 text-xs font-bold">
                     <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600 ring-1 ring-emerald-100">Terunggah</span>
@@ -309,7 +309,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
                   </span>
                   <span v-else class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-600 ring-1 ring-amber-100">Belum diunggah</span>
                 </div>
-                <a v-if="dokumenSaya[kunci] && /\.(jpe?g|png|webp)$/i.test(dokumenSaya[kunci])" :href="urlBukti(dokumenSaya[kunci])" target="_blank" rel="noopener" class="mt-2 block overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200">
+                <a v-if="dokumenSaya[kunci] && /\.(jpe?g|png|webp)$/i.test(dokumenSaya[kunci])" :href="urlBukti(dokumenSaya[kunci])" target="_blank" rel="noopener" class="mt-2 block max-w-full overflow-hidden rounded-xl bg-slate-50 ring-1 ring-slate-200">
                   <img :src="urlBukti(dokumenSaya[kunci])" :alt="SPMB_DOKUMEN_LABEL[kunci]" class="max-h-44 w-full object-contain" loading="lazy">
                 </a>
               </div>
@@ -321,7 +321,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
 
         <!-- TINDAKAN -->
         <section class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
-          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-4 sm:px-6">
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></svg>
             </span>

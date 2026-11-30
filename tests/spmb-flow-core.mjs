@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, pilihCepat, ringkasanAlur,
-  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, jadwalKartu
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, jadwalKartu, dalamJamKirim, pesanAntrean
 } from '../app/utils/spmbFlowCore.ts'
 
 let lolos = 0
@@ -172,6 +172,25 @@ cek('jadwalKartu: hari, tanggal, jam WIB pasti dari tes_at (UTC)', () => {
 cek('jadwalKartu: belum diatur / tidak valid -> null', () => {
   assert.equal(jadwalKartu(null, 60), null)
   assert.equal(jadwalKartu('bukan-tanggal', 60), null)
+})
+
+cek('dalamJamKirim: 06.00-20.59 WIB boleh, di luar itu menunggu', () => {
+  assert.equal(dalamJamKirim(new Date('2026-12-14T23:00:00Z')), true)  // 06.00 WIB
+  assert.equal(dalamJamKirim(new Date('2026-12-14T13:59:00Z')), true)  // 20.59 WIB
+  assert.equal(dalamJamKirim(new Date('2026-12-14T14:00:00Z')), false) // 21.00 WIB
+  assert.equal(dalamJamKirim(new Date('2026-12-14T22:59:00Z')), false) // 05.59 WIB
+})
+
+cek('pesanAntrean: jujur soal antre, gagal, tanpa nomor, dan di luar jam kirim', () => {
+  const siang = new Date('2026-12-14T05:00:00Z')
+  const malam = new Date('2026-12-14T16:00:00Z')
+  const ok = pesanAntrean({ diantrikan: 3, sudahAntre: 0, tanpaNomor: 0, gagal: 0 }, siang)
+  assert.match(ok, /3 pesan masuk antrean/); assert.match(ok, /otomatis/); assert.doesNotMatch(ok, /menunggu jam/)
+  assert.match(pesanAntrean({ diantrikan: 2, tanpaNomor: 1 }, siang), /1 tanpa nomor WA valid/)
+  assert.match(pesanAntrean({ diantrikan: 2, gagal: 1 }, siang), /1 gagal dimasukkan/)
+  assert.match(pesanAntrean({ diantrikan: 2 }, malam), /menunggu jam kirim 06\.00/)
+  assert.match(pesanAntrean({ diantrikan: 0, gagal: 2 }, siang), /^Tidak ada pesan yang masuk antrean/)
+  assert.match(pesanAntrean({ diantrikan: 0, sudahAntre: 2 }, siang), /sudah ada di antrean/)
 })
 
 console.log(`\n${lolos} tes lolos`)

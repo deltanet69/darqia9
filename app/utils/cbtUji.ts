@@ -116,6 +116,17 @@ export const hasilLaporan = (hasil: Record<string, unknown> | null | undefined) 
   return { ringkasan }
 }
 
+// Ringkasan per bank untuk daftar bank soal: jumlah penguji dan yang sudah mengumpulkan minimal satu pengujian.
+export function statusUjiBank(baris: { bank_id: string, uji_bank_sesi: { dikumpulkan: string | null }[] | null }[]) {
+  const hasil: Record<string, { penguji: number, sudah: number }> = {}
+  for (const b of baris) {
+    const s = (hasil[b.bank_id] ??= { penguji: 0, sudah: 0 })
+    s.penguji++
+    if ((b.uji_bank_sesi || []).some(x => x.dikumpulkan)) s.sudah++
+  }
+  return hasil
+}
+
 export const jumlahSoal = (s: { jumlah: number | Record<string, number>, soal: unknown[] }): number =>
   s.soal.length || (typeof s.jumlah === 'number' ? s.jumlah : Object.values(s.jumlah || {}).reduce((a, b) => a + (Number(b) || 0), 0))
 

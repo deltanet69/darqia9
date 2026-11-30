@@ -298,15 +298,15 @@ function eksporCsv() {
             <div class="flex flex-wrap items-center gap-2">
               <select v-if="jenjang === 'SMK'" v-model="filterJurusan" class="min-h-10 rounded-full border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-blue-400"><option>Semua jurusan</option><option v-for="j in SPMB_JURUSAN_SMK" :key="j">{{ j }}</option></select>
               <select v-model="filterSumber" class="min-h-10 rounded-full border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-blue-400"><option>Semua sumber</option><option>Online</option><option>Manual</option></select>
-              <div class="relative">
+              <div class="relative w-full sm:w-auto">
                 <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>
-                <input v-model="cari" type="text" placeholder="Cari nama, NISN, atau ID" class="min-h-10 w-[200px] rounded-full border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
+                <input v-model="cari" type="text" placeholder="Cari nama, NISN, atau ID" class="min-h-10 w-full rounded-full sm:w-[200px] border border-slate-200 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50">
               </div>
               <select v-model="urut" class="min-h-10 rounded-full border border-slate-200 bg-white px-3 text-sm text-slate-600 outline-none focus:border-blue-400"><option>Terbaru</option><option>Terlama</option><option>Nama A–Z</option></select>
             </div>
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[880px] text-left text-sm">
+            <table class="tabel-kartu w-full min-w-[880px] text-left text-sm">
               <thead>
                 <tr class="bg-slate-50/80 text-[11px] uppercase tracking-wider text-slate-400">
                   <th class="px-4 py-3 font-bold">ID Pendaftaran</th>
@@ -321,8 +321,8 @@ function eksporCsv() {
               </thead>
               <tbody>
                 <tr v-for="r in tersaring" :key="r.id" class="border-t border-slate-50 transition hover:bg-blue-50/40">
-                  <td class="px-4 py-3"><span class="font-mono text-xs text-slate-500">{{ r.id }}</span></td>
-                  <td class="px-4 py-3">
+                  <td data-label="ID" class="px-4 py-3"><span class="font-mono text-xs text-slate-500">{{ r.id }}</span></td>
+                  <td data-label="Calon Siswa" class="px-4 py-3">
                     <div class="flex items-center gap-3">
                       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-black text-blue-600 ring-1 ring-blue-100">{{ inisialNama(r.s_nama) }}</span>
                       <div class="min-w-0">
@@ -331,11 +331,11 @@ function eksporCsv() {
                       </div>
                     </div>
                   </td>
-                  <td v-if="jenjang === 'SMK'" class="px-4 py-3 text-slate-500">{{ r.jurusan || '-' }}</td>
-                  <td class="px-4 py-3"><span class="block max-w-[180px] truncate text-slate-500">{{ r.s_sekolah }}</span></td>
-                  <td class="px-4 py-3"><span class="font-medium text-slate-700">{{ r.o_nama }}</span><br><a :href="`https://wa.me/62${r.o_hp.replace(/\D/g, '').replace(/^0/, '')}`" target="_blank" rel="noopener" class="text-[13px] font-semibold text-[#027A48]">{{ r.o_hp }}</a></td>
-                  <td class="whitespace-nowrap px-4 py-3 text-[13px] text-slate-500">{{ fmtWaktuSpmb(r.waktu) }}</td>
-                  <td class="px-4 py-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold" :class="chipStatusKelas[r.status]"><span class="h-1.5 w-1.5 rounded-full" :class="titikStatusKelas[r.status]" />{{ r.status }}</span></td>
+                  <td data-label="Jurusan" v-if="jenjang === 'SMK'" class="px-4 py-3 text-slate-500">{{ r.jurusan || '-' }}</td>
+                  <td data-label="Asal Sekolah" class="px-4 py-3"><span class="block max-w-[180px] truncate text-slate-500">{{ r.s_sekolah }}</span></td>
+                  <td data-label="Orang Tua / Wali" class="px-4 py-3"><span class="font-medium text-slate-700">{{ r.o_nama }}</span><br><a :href="`https://wa.me/62${r.o_hp.replace(/\D/g, '').replace(/^0/, '')}`" target="_blank" rel="noopener" class="text-[13px] font-semibold text-[#027A48]">{{ r.o_hp }}</a></td>
+                  <td data-label="Waktu Daftar" class="whitespace-nowrap px-4 py-3 text-[13px] text-slate-500">{{ fmtWaktuSpmb(r.waktu) }}</td>
+                  <td data-label="Status" class="px-4 py-3"><span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold" :class="chipStatusKelas[r.status]"><span class="h-1.5 w-1.5 rounded-full" :class="titikStatusKelas[r.status]" />{{ r.status }}</span></td>
                   <td class="whitespace-nowrap px-4 py-3 text-right">
                     <template v-if="tampilSampah">
                       <button type="button" class="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100" @click="bukaDetail(r.id)">Detail</button>
