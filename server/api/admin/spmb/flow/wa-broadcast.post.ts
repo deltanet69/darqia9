@@ -1,0 +1,44 @@
+import { serverSupabaseServiceRole } from '#supabase/server'
+import { wajibStaf } from '../../../../utils/wajibStaf'
+import { antrikanWaFlow, renderTemplateFlow, type BarisGelombang, type BarisRegFlow } from '../../../../utils/spmbFlow'
+
+// POST /api/admin/spmb/flow/wa-broadcast
+// Kirim satu template WA (buatan admin / sistem) ke banyak pendaftar sekaligus.
+// Pesan masuk antrean wa_outbox; worker mengirimnya satu per satu dengan
+// jeda acak anti-ban. Tag {nama_wali} dkk. diisi dari data tiap pendaftar.
+export default defineEventHandler(async (event) => {
+  await wajibStaf(event)
+  const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
+  const regIds = Array.isArray(b?.regIds) ? (b.regIds as unknown[]).filter(x => typeof x === 'string') as string[] : []
+  if (!regIds.length) throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu penerima.' })
+  if (regIds.length > 500) throw createError({ statusCode: 400, statusMessage: 'Maksimal 500 penerima sekali kirim.' })
+
+  const admin = await serverSupabaseServiceRole(event)
+  let tplQ = admin.from('spmb_wa_templates').select('*')
+  tplQ = typeof b?.templateId === 'string' && b.templateId
+    ? tplQ.eq('id', b.templateId)
+    : tplQ.eq('kunci', String(b?.kunci || ''))
+  const { data: tpl } = await tplQ.maybeSingle()
+  if (!tpl) throw createError({ statusCode: 404, statusMessage: 'Template tidak ditemukan. Jalankan migrasi 0110 bila template sistem belum ada.' })
+
+  const { data: regs } = await admin.from('spmb_registrations')
+    .select('id, jenjang, jurusan, s_nama, o_nama, o_hp, status, gelombang, keputusan_tes')
+    .in('id', regIds)
+  const { data: gels } = await admin.from('spmb_gelombang').select('*')
+  const gelMap = new Map<number, BarisGelombang>((gels || []).map((g: any) => [g.gelombang, g]))
+
+  const batch = Date.now().toString(36)
+  const kunciLabel = (tpl as any).kunci || (tpl as any).id
+  const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, tidakDitemukan: 0 }
+  for (const id of regIds) {
+    const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
+    if (!r) { hasil.tidakDitemukan++; continue }
+    const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null)
+    const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`)
+    if (keadaan === 'antre') hasil.diantrikan++
+    else if (keadaan === 'sudah_antre') hasil.sudahAntre++
+    else if (keadaan === 'tanpa_nomor') hasil.tanpaNomor++
+    else hasil.gagal++
+  }
+  return { ok: true, ...hasil }
+})

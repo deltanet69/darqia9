@@ -20,8 +20,8 @@ import { createClient } from '@supabase/supabase-js'
 
 const JAM_MULAI = 6
 const JAM_SELESAI = 21
-const JEDA_MIN = 25_000
-const JEDA_MAKS = 60_000
+const JEDA_MIN = 15_000
+const JEDA_MAKS = 30_000
 const MAKS_COBA = 3
 
 const OW = (process.env.OPENWA_URL || 'http://127.0.0.1:2786').replace(/\/$/, '')

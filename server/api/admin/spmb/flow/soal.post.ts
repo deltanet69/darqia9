@@ -1,0 +1,24 @@
+import { serverSupabaseServiceRole } from '#supabase/server'
+import { wajibStaf } from '../../../../utils/wajibStaf'
+
+// POST /api/admin/spmb/flow/soal — tambah satu soal ke Bank Soal SPMB.
+export default defineEventHandler(async (event) => {
+  await wajibStaf(event)
+  const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
+  const setId = typeof b?.set_id === 'string' ? b.set_id : ''
+  const pertanyaan = typeof b?.pertanyaan === 'string' ? b.pertanyaan.trim() : ''
+  const opsi = Array.isArray(b?.opsi) ? (b.opsi as unknown[]).map(x => String(x ?? '').trim()) : []
+  const kunci = Number(b?.kunci)
+  if (!setId) throw createError({ statusCode: 400, statusMessage: 'Set soal wajib dipilih.' })
+  if (!pertanyaan) throw createError({ statusCode: 400, statusMessage: 'Pertanyaan wajib diisi.' })
+  if (opsi.length !== 4 || opsi.some(o => !o)) throw createError({ statusCode: 400, statusMessage: 'Keempat pilihan jawaban wajib diisi.' })
+  if (![0, 1, 2, 3].includes(kunci)) throw createError({ statusCode: 400, statusMessage: 'Kunci jawaban tidak valid.' })
+
+  const admin = await serverSupabaseServiceRole(event)
+  const { count } = await admin.from('spmb_soal').select('id', { count: 'exact', head: true }).eq('set_id', setId)
+  const { data, error } = await admin.from('spmb_soal')
+    .insert({ set_id: setId, pertanyaan, opsi, kunci, urutan: (count || 0) + 1 })
+    .select('*').single()
+  if (error) throw createError({ statusCode: 502, statusMessage: 'Soal gagal disimpan: ' + error.message })
+  return { ok: true, soal: data }
+})

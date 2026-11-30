@@ -1,0 +1,130 @@
+<script setup lang="ts">
+// Halaman Hasil SPMB untuk orang tua.
+// Alamat: https://spmb.<domain-sekolah>/hasil/<no-pendaftaran>
+// Verifikasi memakai NISN anak. Skor & keputusan hanya tampil setelah
+// panitia menayangkan hasil gelombang (diatur di panel admin Langkah 4).
+definePageMeta({ layout: false })
+useHead({
+  title: 'Hasil SPMB — Darqia Attaqwa',
+  meta: [{ name: 'color-scheme', content: 'light' }]
+})
+
+const route = useRoute()
+const id = computed(() => String(route.params.id || ''))
+const nisn = ref('')
+const memuat = ref(false)
+const galat = ref('')
+const hasil = ref<any>(null)
+
+async function cek() {
+  galat.value = ''
+  if (!/^\d{10}$/.test(nisn.value.trim())) {
+    galat.value = 'NISN harus tepat 10 digit angka.'
+    return
+  }
+  memuat.value = true
+  try {
+    hasil.value = await $fetch('/api/spmb/hasil', { method: 'POST', body: { id: id.value, nisn: nisn.value.trim() } })
+  } catch (e: any) {
+    galat.value = e?.data?.statusMessage || 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.'
+  } finally {
+    memuat.value = false
+  }
+}
+
+const langkah = computed(() => {
+  const h = hasil.value
+  if (!h) return []
+  return [
+    {
+      judul: '1. Pendaftaran & Pembayaran',
+      isi: h.status === 'Pembayaran Terverifikasi' || h.status === 'Diterima'
+        ? 'Selesai — pembayaran sudah terverifikasi panitia.'
+        : `Status saat ini: ${h.status}.`,
+      selesai: h.status !== 'Menunggu verifikasi'
+    },
+    {
+      judul: '2. Tes Masuk',
+      isi: !h.tes.sudah
+        ? `Belum dikerjakan. Jadwal: ${h.jadwalTes}. Link tes dikirim lewat WhatsApp.`
+        : h.tes.skor !== null && h.tes.skor !== undefined
+          ? `Sudah dikerjakan — skor ananda: ${h.tes.skor}.`
+          : 'Sudah dikerjakan. Nilai diumumkan bersama hasil akhir.',
+      selesai: h.tes.sudah
+    },
+    {
+      judul: '3. Wawancara Orang Tua',
+      isi: h.wawancara.status === 'Selesai'
+        ? 'Sudah dilaksanakan.' + (h.wawancara.skor !== null && h.wawancara.skor !== undefined ? ` Skor wawancara: ${h.wawancara.skor}.` : '')
+        : h.wawancara.tanggal
+          ? `Terjadwal — tanggal wawancara gelombang ini: ${h.wawancara.tanggal}.`
+          : 'Jadwal menyusul dari panitia.',
+      selesai: h.wawancara.status === 'Selesai'
+    },
+    {
+      judul: '4. Hasil Akhir',
+      isi: !h.publikasi
+        ? 'Masih diproses panitia. Hasil resmi akan muncul di sini dan dikabari lewat WhatsApp.'
+        : h.keputusan === 'Lulus'
+          ? 'LULUS 🎉 Selamat! Ananda diterima di Darqia Attaqwa Tahun Ajaran 2027/2028.' + (h.penempatan ? ` Ananda sudah tercatat sebagai siswa di kelas ${h.penempatan.kelas}${h.penempatan.nis ? ` dengan NIS ${h.penempatan.nis}` : ''}.` : ' Petugas akan memasukkan ananda ke data siswa; informasi daftar ulang menyusul lewat WhatsApp.')
+          : h.keputusan === 'Tidak Lulus'
+            ? 'Belum lulus pada gelombang ini. Terima kasih atas kepercayaan Bapak/Ibu; semoga ananda sukses di sekolah pilihannya.'
+            : h.keputusan === 'Cadangan'
+              ? 'Ananda masuk daftar cadangan. Panitia akan menghubungi bila ada kursi yang kosong.'
+              : 'Keputusan masih diproses panitia.',
+      selesai: h.publikasi && (h.keputusan === 'Lulus' || h.keputusan === 'Tidak Lulus')
+    }
+  ]
+})
+</script>
+
+<template>
+  <div class="min-h-screen bg-[#F6F8FC] px-4 py-8 text-slate-800" style="color-scheme: light">
+    <div class="mx-auto w-full max-w-2xl">
+      <div class="rounded-3xl bg-[#0B2A5B] px-6 py-6 text-white shadow-lg">
+        <p class="text-xs font-semibold uppercase tracking-widest text-sky-300">SPMB Darqia Attaqwa · 2027/2028</p>
+        <h1 class="mt-1 text-2xl font-bold">Hasil & Perkembangan Pendaftaran</h1>
+        <p class="mt-1 text-sm text-sky-100">No. Pendaftaran: {{ id }}</p>
+      </div>
+
+      <div v-if="!hasil" class="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="font-bold">Verifikasi Orang Tua</h2>
+        <p class="mt-1 text-sm text-slate-500">Masukkan NISN ananda untuk melihat perkembangan pendaftarannya.</p>
+        <label class="mt-4 block text-sm font-medium text-slate-600">NISN Anak</label>
+        <input
+          v-model="nisn" inputmode="numeric" maxlength="10" placeholder="Contoh: 0098765432"
+          class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-[#1B5FD9]"
+          @keyup.enter="cek"
+        >
+        <p v-if="galat" class="mt-3 rounded-xl bg-rose-50 px-4 py-2.5 text-sm text-rose-700">{{ galat }}</p>
+        <button
+          type="button" :disabled="memuat"
+          class="mt-4 w-full rounded-2xl bg-[#1B5FD9] px-5 py-3 font-semibold text-white disabled:opacity-60"
+          @click="cek"
+        >
+          {{ memuat ? 'Memeriksa…' : 'Lihat Hasil' }}
+        </button>
+      </div>
+
+      <div v-else class="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+        <h2 class="text-lg font-bold">Halo, keluarga {{ hasil.nama }}</h2>
+        <p class="mt-0.5 text-sm text-slate-500">{{ hasil.jenjang }}{{ hasil.jurusan ? ` — ${hasil.jurusan}` : '' }} · {{ hasil.gelombangLabel }}</p>
+        <ol class="mt-5 space-y-4">
+          <li v-for="(l, i) in langkah" :key="i" class="flex gap-3">
+            <span
+              class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-sm font-bold"
+              :class="l.selesai ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'"
+            >{{ l.selesai ? '✓' : i + 1 }}</span>
+            <span>
+              <span class="block font-semibold">{{ l.judul }}</span>
+              <span class="block text-sm text-slate-500">{{ l.isi }}</span>
+            </span>
+          </li>
+        </ol>
+        <button type="button" class="mt-6 text-sm font-medium text-[#1B5FD9]" @click="hasil = null; nisn = ''">← Periksa pendaftaran lain</button>
+      </div>
+
+      <p class="mt-6 text-center text-xs text-slate-400">Darqia Attaqwa · SMP IT Bina Cendekia Assalam & SMK IT Attaqwa 9</p>
+    </div>
+  </div>
+</template>

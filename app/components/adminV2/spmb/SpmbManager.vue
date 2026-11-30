@@ -16,7 +16,7 @@ onMounted(() => admin.muat())
 
 type Tampilan = 'daftar' | 'detail' | 'formulir'
 const tampilan = ref<Tampilan>('daftar')
-const tabAktif = ref<'pendaftar' | 'penempatan'>('pendaftar')
+const tabAktif = ref<'pendaftar' | 'alur' | 'penempatan'>('pendaftar')
 const pilihanId = ref('')
 const editId = ref('')
 const tampilSampah = ref(false)
@@ -249,11 +249,13 @@ function eksporCsv() {
       <div>
         <div class="inline-flex rounded-full bg-slate-100 p-1">
           <button type="button" class="min-h-9 rounded-full px-4 text-sm font-semibold transition" :class="tabAktif === 'pendaftar' ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-700'" @click="tabAktif = 'pendaftar'">Pendaftar</button>
+        <button type="button" class="min-h-9 rounded-full px-4 text-sm font-semibold transition" :class="tabAktif === 'alur' ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-700'" @click="tabAktif = 'alur'">Tes &amp; Kelulusan</button>
           <button type="button" class="min-h-9 rounded-full px-4 text-sm font-semibold transition" :class="tabAktif === 'penempatan' ? 'bg-white text-slate-900 shadow' : 'text-slate-500 hover:text-slate-700'" @click="tabAktif = 'penempatan'">Penempatan Kelas <span v-if="belumDitempatkan" class="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">{{ belumDitempatkan }} menunggu</span></button>
         </div>
       </div>
 
-      <SpmbPlacement v-if="tabAktif === 'penempatan'" :jenjang="jenjang" @toast="toast" />
+      <SpmbFlow v-if="tabAktif === 'alur'" :jenjang="jenjang" @toast="toast" />
+        <SpmbPlacement v-if="tabAktif === 'penempatan'" :jenjang="jenjang" @toast="toast" />
 
       <template v-else>
         <div class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
