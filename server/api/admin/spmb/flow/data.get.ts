@@ -24,7 +24,7 @@ export default defineEventHandler(async (event) => {
     admin.from('spmb_tes').select('reg_id, set_id, skor, benar, total, submitted_at'),
     admin.from('spmb_wawancara').select('reg_id, status, skor, catatan, updated_at'),
     admin.from('spmb_registrations').select('id, gelombang, keputusan_tes, student_id, ditempatkan_at, kelas, nis').is('deleted_at', null),
-    admin.from('wa_outbox').select('reg_id, status, keadaan, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000)
+    admin.from('wa_outbox').select('reg_id, status, keadaan, tujuan, galat, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000)
   ])
 
   const setList = (sets.data || []).map((s: any) => ({
@@ -51,6 +51,12 @@ export default defineEventHandler(async (event) => {
     if (label.startsWith('hasil')) cur.hasilTerkirim = true
   }
 
+  // Antrean WA terakhir (untuk panel antrean Langkah 2).
+  const antrean = ((outbox.data || []) as any[]).slice(0, 40).map(o => ({
+    reg_id: o.reg_id, status: o.status, keadaan: o.keadaan, tujuan: o.tujuan,
+    galat: o.galat, terkirim_at: o.terkirim_at, dibuat_at: o.dibuat_at
+  }))
+
   return {
     siap: true,
     gelombang: gel.data || [],
@@ -59,6 +65,7 @@ export default defineEventHandler(async (event) => {
     tes: tesMap,
     wawancara: wawMap,
     alur: alurMap,
-    riwayat
+    riwayat,
+    antrean
   }
 })

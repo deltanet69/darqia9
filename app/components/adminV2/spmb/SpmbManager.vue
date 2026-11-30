@@ -115,6 +115,7 @@ function inisialNama(nama: string): string {
 }
 
 function bukaDetail(id: string) { pilihanId.value = id; tampilan.value = 'detail' }
+function bukaDetailDariFlow(id: string) { tabAktif.value = 'pendaftar'; bukaDetail(id) }
 function bukaFormulir(id = '') { editId.value = id; tampilan.value = 'formulir' }
 
 async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
@@ -254,7 +255,7 @@ function eksporCsv() {
         </div>
       </div>
 
-      <SpmbFlow v-if="tabAktif === 'alur'" :jenjang="jenjang" @toast="toast" />
+      <SpmbFlow v-if="tabAktif === 'alur'" :jenjang="jenjang" @toast="toast" @detail="bukaDetailDariFlow" />
         <SpmbPlacement v-if="tabAktif === 'penempatan'" :jenjang="jenjang" @toast="toast" />
 
       <template v-else>

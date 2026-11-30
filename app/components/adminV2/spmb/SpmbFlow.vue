@@ -14,7 +14,7 @@ import {
 // kartu pertama di sini ringkasannya. Semua data alur lewat endpoint
 // server /api/admin/spmb/flow/* (service role), bukan tebakan klien.
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
-const emit = defineEmits<{ toast: [pesan: string] }>()
+const emit = defineEmits<{ toast: [pesan: string], detail: [id: string] }>()
 
 const admin = useSpmbAdmin()
 
@@ -36,6 +36,12 @@ const tesMap = ref<Record<string, TesRow>>({})
 const wawMap = ref<Record<string, WawRow>>({})
 const alurMap = ref<Record<string, { gelombang: number, keputusan_tes: string, student_id: string | null, kelas: string | null, nis: string | null }>>({})
 const riwMap = ref<Record<string, RiwRow>>({})
+const antrean = ref<Array<{ reg_id: string, status: string, keadaan: string, tujuan: string, galat: string | null, terkirim_at: string | null, dibuat_at: string }>>([])
+const antreanJenjang = computed(() => {
+  const ids = new Set(records.value.map(r => r.id))
+  return antrean.value.filter(a => ids.has(a.reg_id))
+})
+const namaDariReg = (regId: string) => records.value.find(r => r.id === regId)?.s_nama || regId
 
 const records = computed(() => admin.records.value.filter(r => !r.deleted && jenjangKeyDari(r) === props.jenjang))
 interface Baris {
@@ -100,6 +106,7 @@ async function muatFlow() {
       wawMap.value = d.wawancara
       alurMap.value = d.alur
       riwMap.value = d.riwayat
+      antrean.value = d.antrean || []
       isiFormGelombang()
       isiFormWawancara()
       isiFormKeputusan()
@@ -392,7 +399,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">1</span>
           <div>
             <h3 class="text-lg font-semibold">Data Pendaftar</h3>
-            <p class="text-sm text-slate-500">Daftar lengkap, detail data, dan file dokumen ({{ Object.keys(labelDokumen).length }} jenis) ada di tab <b>Pendaftar</b>. Ringkasan {{ jenjang }} di sini:</p>
+            <p class="text-sm text-slate-500">Semua pendaftar {{ jenjang }} beserta status berkasnya. Klik <b>Lihat Detail &amp; Dokumen</b> untuk membuka data lengkap dan semua file dokumennya.</p>
           </div>
         </div>
         <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
@@ -406,6 +413,35 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
             <p class="text-xs text-slate-500">{{ item.l }}</p>
           </div>
         </div>
+        <div class="mt-4 overflow-x-auto rounded-2xl border border-slate-200">
+          <table class="w-full min-w-[760px] text-left text-sm">
+            <thead>
+              <tr class="border-b border-slate-100 text-xs text-slate-500">
+                <th class="px-4 py-2.5 font-medium">Calon Siswa</th><th class="px-2 py-2.5 font-medium">Orang Tua / Wali</th>
+                <th class="px-2 py-2.5 font-medium">Berkas</th><th class="px-2 py-2.5 font-medium">Status</th>
+                <th class="px-2 py-2.5 font-medium">Waktu Daftar</th><th class="px-4 py-2.5 font-medium">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="b in baris" :key="b.r.id" class="border-b border-slate-50">
+                <td class="px-4 py-3"><span class="font-medium">{{ b.r.s_nama }}</span><br><span class="text-xs text-slate-400">{{ b.r.id }} · NISN {{ b.r.s_nisn || '—' }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</span></td>
+                <td class="px-2 py-3">{{ b.r.o_nama }}<br><span class="text-xs text-slate-400">{{ b.r.o_hp }}</span></td>
+                <td class="px-2 py-3">
+                  <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="berkasAda(b.r) >= 5 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ berkasAda(b.r) }}/5 berkas</span>
+                </td>
+                <td class="px-2 py-3">
+                  <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="b.r.status === 'Diterima' ? 'bg-emerald-50 text-emerald-700' : b.r.status === 'Ditolak' ? 'bg-rose-50 text-rose-600' : b.r.status === 'Pembayaran Terverifikasi' ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'">{{ b.r.status }}</span>
+                </td>
+                <td class="px-2 py-3 text-slate-500">{{ fmtWaktu(b.r.waktu) }}</td>
+                <td class="px-4 py-3">
+                  <button type="button" class="rounded-full bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 transition hover:bg-blue-100" @click="emit('detail', b.r.id)">Lihat Detail & Dokumen</button>
+                </td>
+              </tr>
+              <tr v-if="!baris.length"><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada pendaftar {{ jenjang }}.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2 text-xs text-slate-400">Tombol detail membuka halaman detail resmi (data lengkap + semua file dokumen + kirim WA status) yang sama dengan tab Pendaftar.</p>
       </section>
 
       <!-- LANGKAH 2 — notifikasi WA -->
@@ -507,6 +543,23 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
               {{ mengirimWa ? 'Memasukkan ke Antrean…' : `Kirim WA ke ${pilihWa.size} Wali Terpilih` }}
             </button>
             <p class="mt-1.5 text-xs text-slate-400">Pesan masuk antrean dan terkirim satu per satu (jeda acak 15–30 detik, hanya pukul 06.00–21.00 WIB).</p>
+
+            <div class="mt-4 rounded-2xl border border-slate-200">
+              <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h4 class="text-sm font-semibold">Antrean Pengiriman WA</h4>
+                <button type="button" class="text-xs font-medium text-[#1B5FD9]" @click="muatFlow">Segarkan</button>
+              </div>
+              <div v-if="antreanJenjang.length" class="divide-y divide-slate-50">
+                <div v-for="(a, i) in antreanJenjang" :key="i" class="flex flex-wrap items-center gap-2 px-4 py-2.5 text-sm">
+                  <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="a.keadaan === 'terkirim' ? 'bg-emerald-50 text-emerald-700' : a.keadaan === 'gagal' ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-700'">{{ a.keadaan === 'terkirim' ? 'Terkirim' : a.keadaan === 'gagal' ? 'Gagal' : 'Dalam Antrean' }}</span>
+                  <span class="font-medium">{{ namaDariReg(a.reg_id) }}</span>
+                  <span class="text-slate-500">{{ a.status }}</span>
+                  <span class="text-xs text-slate-400">{{ a.tujuan }} · {{ fmtWaktu(a.terkirim_at || a.dibuat_at) }}</span>
+                  <span v-if="a.keadaan === 'gagal' && a.galat" class="w-full text-xs text-rose-500">{{ a.galat }}</span>
+                </div>
+              </div>
+              <p v-else class="px-4 py-6 text-center text-sm text-slate-400">Antrean kosong — belum ada pesan WA untuk {{ jenjang }}.</p>
+            </div>
           </div>
         </div>
       </section>
