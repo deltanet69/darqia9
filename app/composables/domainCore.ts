@@ -26,8 +26,9 @@ const HOST: Record<string, { modul: Modul, jenjang?: Jenjang }> = {
   [`parent.${SMK}`]: { modul: 'parent', jenjang: 'smk' }
 }
 
-// Halaman awal tiap modul. Modul tanpa halaman (Absensi Guru) belum dibangun.
+// Halaman awal tiap modul. absen.darqiaattaqwa.sch.id = TV/papan Absensi Guru (/guru).
 const beranda = (modul: Modul, jenjang?: Jenjang): string | null => {
+  if (modul === 'absen-guru') return '/guru'
   if (modul === 'yayasan') return '/'
   if (modul === 'sekolah') return `/${jenjang}`
   if (modul === 'portal') return '/adminV2'
@@ -55,6 +56,7 @@ const pemilik = (path: string): { modul: Modul, jenjang?: Jenjang } | 'bebas' | 
   if (awal('/spmb')) return { modul: 'spmb' }
   if (awal('/cbt')) return { modul: 'cbt' }
   if (awal('/perpus')) return { modul: 'perpus' }
+  if (awal('/guru') || awal('/absensi/guru')) return { modul: 'absen-guru' }
   if (awal('/absensi')) return { modul: 'absen' }
   if (awal('/ortu')) return { modul: 'parent' }
   if (p.startsWith('/admin')) return { modul: 'portal' }

@@ -20,7 +20,6 @@ import KelasDetailTambahSiswaModal from '~/components/adminV2/kelas/KelasDetailT
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import { useAdminCbtData } from '~/composables/useAdminCbtData'
 import {
-  generateMockExams,
   type ClassRombel,
   type ClassStudentItem,
   type ClassExamItem
@@ -121,6 +120,7 @@ const rosterCache = useState<Record<string, ClassStudentItem[]>>('kelas-roster',
 const rosterLoading = ref(false)
 const rosterError = ref('')
 const studentsList = computed<ClassStudentItem[]>(() => rosterCache.value[currentClass.value.id] ?? [])
+const studentIds = computed(() => studentsList.value.map(s => s.id))
 
 const loadRoster = async (classId: string, className: string) => {
   rosterLoading.value = true
@@ -162,16 +162,64 @@ watch(() => currentClass.value.id, (id) => {
   if (id) void loadRoster(id, currentClass.value.name)
 }, { immediate: true })
 
-const examsList = ref<ClassExamItem[]>([])
+// Jadwal ujian rombel: CBT (exams: PTS/PAS) + LMS (ujian_harian: UH/PR) yang sudah terjadwal, di-cache per kelas.
+const examsCache = useState<Record<string, ClassExamItem[]>>('kelas-exams', () => ({}))
+const examsError = ref('')
+const examsList = computed<ClassExamItem[]>(() => examsCache.value[currentClass.value.id] ?? [])
 const tahunAjaranKelas = computed(() => cbtData.classes.value.find(item => item.id === currentClass.value.id)?.academicYear ?? '')
 
-watch(
-  currentClass,
-  (cls) => {
-    examsList.value = generateMockExams(cls.name, cls.level)
-  },
-  { immediate: true }
-)
+const jamWib = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':')
+const statusUjian = (db: string, mulai: number, selesai: number): ClassExamItem['status'] => {
+  if (db === 'selesai') return 'Selesai'
+  if (db === 'berlangsung' || db === 'dibekukan') return 'Berlangsung'
+  const t = Date.now()
+  return t >= selesai ? 'Selesai' : t >= mulai ? 'Berlangsung' : 'Terjadwal'
+}
+const unik = (list: (string | undefined)[]) => [...new Set(list.filter(Boolean))].join(', ')
+
+const loadExams = async (classId: string) => {
+  examsError.value = ''
+  const [cbt, lms] = await Promise.all([
+    supabase.from('exams')
+      .select('id, code, name, jenis, starts_at, duration_minutes, status, subjects(name), teachers!supervisor_id(name), exam_room_exams(exam_rooms(name), teachers!supervisor_id(name))')
+      .eq('class_id', classId).not('starts_at', 'is', null).not('status', 'in', '(draf,dibatalkan)').order('starts_at'),
+    supabase.from('ujian_harian')
+      .select('id, code, name, tipe, starts_at, duration_minutes, status, subjects(name), teachers!supervisor_id(name)')
+      .eq('class_id', classId).not('starts_at', 'is', null).not('status', 'in', '(draf,dibatalkan)').order('starts_at')
+  ])
+  if (cbt.error || lms.error) {
+    examsError.value = 'Jadwal ujian gagal dimuat: ' + (cbt.error || lms.error)!.message
+    return
+  }
+  const ubah = (r: any, category: ClassExamItem['category'], room: string, supervisor: string): ClassExamItem => {
+    const mulai = new Date(r.starts_at)
+    const selesai = new Date(mulai.getTime() + r.duration_minutes * 60000)
+    return {
+      id: r.id,
+      code: r.code,
+      category,
+      title: r.name,
+      subject: r.subjects?.name ?? '-',
+      startsAt: r.starts_at,
+      endsAt: selesai.toISOString(),
+      date: mulai.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }),
+      time: `${jamWib(mulai)}–${jamWib(selesai)} WIB`,
+      room,
+      supervisor: supervisor || 'Belum ditetapkan',
+      status: statusUjian(r.status, mulai.getTime(), selesai.getTime())
+    }
+  }
+  const list = [
+    ...(cbt.data ?? []).map((r: any) => ubah(r, r.jenis === 'tengah_semester' ? 'PTS' : 'PAS',
+      unik((r.exam_room_exams ?? []).map((x: any) => x.exam_rooms?.name)),
+      unik([...(r.exam_room_exams ?? []).map((x: any) => x.teachers?.name), r.teachers?.name]))),
+    ...(lms.data ?? []).map((r: any) => ubah({ ...r, code: r.tipe === 'pr' ? `PR · ${r.code}` : r.code }, 'UH', '', r.teachers?.name))
+  ].sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+  examsCache.value = { ...examsCache.value, [classId]: list }
+}
+watch(() => currentClass.value.id, (id) => {
+  if (id) void loadExams(id)
+}, { immediate: true })
 
 const submenus = computed(() => [
   { id: 'overview' as const, label: 'Overview', icon: 'grid' },
@@ -347,12 +395,12 @@ onMounted(async () => {
     <!-- MAIN CONTAINER -->
     <main class="max-w-[1440px] mx-auto px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6 space-y-4">
       <div
-        v-if="(rosterLoading && !studentsList.length) || cbtData.loading.value || rosterError || cbtData.error.value"
+        v-if="(rosterLoading && !studentsList.length) || cbtData.loading.value || rosterError || examsError || cbtData.error.value"
         class="rounded-2xl border px-4 py-3 text-xs font-semibold"
-        :class="rosterError || cbtData.error.value ? 'border-[#F5C6C0] bg-[#FFF8F7] text-[#B42318]' : 'border-[#C9DCFB] bg-[#F5F8FF] text-[#12459B]'"
+        :class="rosterError || examsError || cbtData.error.value ? 'border-[#F5C6C0] bg-[#FFF8F7] text-[#B42318]' : 'border-[#C9DCFB] bg-[#F5F8FF] text-[#12459B]'"
         role="status"
       >
-        {{ rosterError || cbtData.error.value || 'Memuat data rombel, wali kelas, dan siswa…' }}
+        {{ rosterError || examsError || cbtData.error.value || 'Memuat data rombel, wali kelas, dan siswa…' }}
       </div>
 
       <!-- Breadcrumb & Top Section -->
@@ -452,7 +500,7 @@ onMounted(async () => {
         <KelasDetailOverview
           v-if="activeSubmenu === 'overview'"
           :cls="currentClass"
-          :schedule="[]"
+          :student-ids="studentIds"
           :exams="examsList"
           :jenjang="jenjang"
         />

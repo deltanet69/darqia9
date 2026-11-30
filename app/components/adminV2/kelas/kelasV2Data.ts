@@ -20,16 +20,13 @@ export interface ClassRombel {
 
 export interface ClassScheduleItem {
   id: string
-  day: 'Senin' | 'Selasa' | 'Rabu' | 'Kamis' | 'Jumat'
   time: string
   session: number
   subject: string
   teacher: string
   room: string
-  guruPresent: boolean
-  isCurrentPeriod?: boolean
-  classAttendanceDone?: boolean
-  alpaStudents?: string[]
+  guru: 'Hadir' | 'Tidak Hadir' | 'Menunggu'
+  isCurrentPeriod: boolean
 }
 
 export interface ClassStudentItem {
@@ -64,10 +61,11 @@ export interface ClassAttendanceDaily {
 export interface ClassExamItem {
   id: string
   code: string
-  category: 'UH' | 'UTS' | 'UAS'
-  categoryLabel: string
+  category: 'UH' | 'PTS' | 'PAS'
   title: string
   subject: string
+  startsAt: string
+  endsAt: string
   date: string
   time: string
   room: string
@@ -117,61 +115,4 @@ export const getAvatarColor = (name: string): string => {
   let sum = 0
   for (let i = 0; i < name.length; i++) sum += name.charCodeAt(i)
   return gradients[sum % gradients.length] || gradients[0]!
-}
-
-export const generateMockExams = (className: string, level: 'SMP' | 'SMK'): ClassExamItem[] => {
-  return [
-    {
-      id: 'uh-1',
-      code: 'UH-101',
-      category: 'UH',
-      categoryLabel: 'Ujian Harian',
-      title: level === 'SMK' ? 'Ulangan Harian 1: Pemrograman Modular' : 'Ulangan Harian 1: Bilangan Bulat',
-      subject: level === 'SMK' ? 'Pemrograman Berorientasi Objek' : 'Matematika',
-      date: '22 Okt 2026',
-      time: '08:00–09:30 WIB',
-      room: className.includes('RPL') ? 'Lab RPL 1' : 'Ruang Kelas',
-      supervisor: 'Wali Kelas',
-      status: 'Terjadwal'
-    },
-    {
-      id: 'uh-2',
-      code: 'UH-102',
-      category: 'UH',
-      categoryLabel: 'Ujian Harian',
-      title: level === 'SMK' ? 'Kuis Teori: Normalisasi Basis Data' : 'Ulangan Harian 2: Struktur Tumbuhan',
-      subject: level === 'SMK' ? 'Basis Data & SQL' : 'IPA Terpadu',
-      date: '24 Okt 2026',
-      time: '10:15–11:45 WIB',
-      room: 'Ruang Kelas',
-      supervisor: 'Guru Pengampu',
-      status: 'Terjadwal'
-    },
-    {
-      id: 'uts-1',
-      code: 'UTS-GANJIL',
-      category: 'UTS',
-      categoryLabel: 'Ujian Tengah Semester',
-      title: 'Ujian Tengah Semester Ganjil 2026/2027',
-      subject: 'Serentak Seluruh Mapel (8 Mapel)',
-      date: '27 Okt – 02 Nov 2026',
-      time: '07:30–12:00 WIB',
-      room: 'Ruang Ujian Terpadu',
-      supervisor: 'Pengawas Silang CBT',
-      status: 'Terjadwal'
-    },
-    {
-      id: 'uas-1',
-      code: 'UAS-GANJIL',
-      category: 'UAS',
-      categoryLabel: 'Ujian Akhir Semester',
-      title: 'Penilaian Akhir Semester (PAS) Ganjil',
-      subject: 'Seluruh Mapel Kurikulum',
-      date: '08 – 14 Des 2026',
-      time: '07:30–12:30 WIB',
-      room: 'Ruang CBT & Lab',
-      supervisor: 'Panitia Asesmen Semester',
-      status: 'Terjadwal'
-    }
-  ]
 }

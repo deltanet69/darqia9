@@ -53,9 +53,11 @@ const catatTap = async (payload: Record<string, string>) => {
   hasil.value = null
   try {
     const res: any = await $fetch('/api/absensi/tap', { method: 'POST', body: { ...payload, sumber: 'nfc' } })
-    const jam = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
-    hasil.value = { jenis: 'ok', teks: `${res.nama || 'Siswa'} (${res.kelas || '-'}) — tap ${res.mode === 'pulang' ? 'pulang' : 'masuk'} tercatat ${jam} WIB.` }
-    riwayat.value.unshift({ nama: res.nama || 'Siswa', kelas: res.kelas || '-', mode: res.mode || 'masuk', jam })
+    const d = res?.data || {}
+    const jam = d.jam || new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    const kelas = d.kelas || 'Guru / Staff'
+    hasil.value = { jenis: 'ok', teks: d.mode === 'ulang' ? `${d.nama || '-'} (${kelas}) — sudah tercatat hari ini, tap ulang diabaikan.` : `${d.nama || '-'} (${kelas}) — tap ${d.mode === 'pulang' ? 'pulang' : 'masuk'} tercatat ${jam} WIB.` }
+    riwayat.value.unshift({ nama: d.nama || '-', kelas, mode: d.mode || 'masuk', jam })
   } catch (e: any) {
     hasil.value = { jenis: 'galat', teks: e?.data?.statusMessage || e?.statusMessage || 'Tap gagal tercatat — periksa koneksi lalu coba lagi.' }
   } finally {

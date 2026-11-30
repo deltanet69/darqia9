@@ -49,7 +49,7 @@ const pilihFile = async (event: Event) => {
     hasil.value = await bacaExcelKeuangan(file, {
       grade: grade.value,
       kodeAda: new Set(paketGrade.value.map(p => p.kode)),
-      nisInduk: new Set(siswaGrade.value.map(s => s.nis))
+      siswa: siswaGrade.value
     })
     fileName.value = file.name
     phase.value = 'siap'
@@ -100,7 +100,7 @@ const jalankan = async () => {
           <button type="button" class="mt-3 cursor-pointer rounded-xl bg-[#1B5FD9] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#154EBC]" @click="fileInput?.click()">Pilih File .xlsx</button>
         </div>
         <div class="rounded-xl bg-[#E8F0FE] px-3.5 py-3 text-xs font-semibold leading-relaxed text-[#0A2A5C]">
-          Kode yang sama diperbarui, kode baru ditambahkan. Siswa tanpa kode di file dilewati (kode lamanya tidak berubah). Kolom Nama dan Kelas hanya informasi, tidak diimpor.
+          Sheet Kode Siswa: isi NIS, NISN, atau Nama siswa di kolom pertama. Untuk satu rombel sekaligus, kosongkan kolom pertama dan isi Rombel (mis. X AK 1). Baris per siswa mengalahkan baris rombel. Kode yang sama diperbarui, kode baru ditambahkan; siswa tanpa kode dilewati (kode lamanya tidak berubah).
         </div>
         <p v-if="galat" class="text-xs font-bold text-[#B42318]">{{ galat }}</p>
       </template>

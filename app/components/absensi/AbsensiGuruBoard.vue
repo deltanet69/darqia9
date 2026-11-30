@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import AbsensiToast from './AbsensiToast.vue'
+import type { AbsensiToastData } from '~/composables/useAbsensiTv'
+import { useRfidReader } from '~/composables/useRfidReader'
+import { jarakMeter } from '~/composables/useAbsensiPengaturan'
 
 // TV Absensi Guru — papan display seperti TV Absensi Siswa:
 // jam realtime, statistik, dan kartu per guru (nama, jenjang/jabatan,
@@ -62,7 +66,80 @@ const muat = async () => {
   } catch { /* tampilkan data terakhir */ }
 }
 
+// Popup hasil tap (komponen yang sama dengan TV siswa).
+const toast = reactive<AbsensiToastData>({ show: false, isAlpa: false, name: '', time: '', status: 'tepat' })
+let toastTimer: ReturnType<typeof setTimeout> | null = null
+const popup = (d: Partial<AbsensiToastData>) => {
+  Object.assign(toast, { show: true, isAlpa: d.status === 'alpa', galat: !!d.galat, mode: d.mode, name: d.name || '', className: d.className || '', time: d.time || '', status: d.status || 'tepat' })
+  if (toastTimer) clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { toast.show = false }, 4000)
+}
+
+// Tap dikirim ke endpoint gerbang yang sama (tabel attendance -> Admin Portal), lalu papan disegarkan.
+const STATUS_TAP: Record<string, AbsensiToastData['status']> = { tepat_waktu: 'tepat', terlambat: 'terlambat', alpa: 'alpa' }
+const kirimTap = async (uidMentah: string, sumber?: 'nfc') => {
+  const uid = uidMentah.replace(/[^0-9a-zA-Z]/g, '').toUpperCase()
+  if (!uid) return
+  try {
+    const res: any = await $fetch('/api/absensi/tap', { method: 'POST', body: { rfid_uid: uid, ...(sumber ? { sumber } : {}) } })
+    const d = res?.data || {}
+    popup({ name: d.nama || '(tanpa nama)', className: d.kelas || 'Guru / Staff', time: d.jam, status: STATUS_TAP[d.status] || 'tepat', mode: d.mode })
+    void muat()
+  } catch (e: any) {
+    popup({ galat: true, status: 'alpa', name: e?.data?.statusMessage || e?.statusMessage || 'Tap gagal — periksa koneksi.', time: uid })
+  }
+}
+// Antre: kartu yang ditap saat tap sebelumnya masih diproses tidak hilang.
+let antreanTap = Promise.resolve()
+const antre = (uid: string, sumber?: 'nfc') => { antreanTap = antreanTap.then(() => kirimTap(uid, sumber)) }
+useRfidReader(uid => antre(uid))
+
+// NFC HP (Chrome Android) hanya sah di dalam radius lokasi Setup Absensi (aturan geofence NFC guru,
+// sama dengan /absensi-nfc). Posisi diperiksa ulang setiap tap, bukan hanya saat NFC diaktifkan.
+const nfcDidukung = ref(false)
+const nfcAktif = ref(false)
+const pesanNfc = ref('')
+let hentiNfc: AbortController | null = null
+const cekLokasi = async (): Promise<string | null> => {
+  const atur: any = await $fetch('/api/absensi/pengaturan').catch(() => null)
+  if (!atur) return 'Pengaturan absensi gagal dimuat — periksa koneksi.'
+  if (!atur.fitur_aktif) return 'Fitur absensi sedang nonaktif dari Setup Absensi.'
+  if (!atur.lokasi_lat || !atur.lokasi_lng) return 'Titik lokasi absensi belum diatur di Setup Absensi.'
+  const pos = await new Promise<GeolocationPosition | null>(selesai => navigator.geolocation
+    ? navigator.geolocation.getCurrentPosition(selesai, () => selesai(null), { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 })
+    : selesai(null))
+  if (!pos) return 'Izin lokasi ditolak — aktifkan GPS & izin lokasi browser.'
+  const radius = atur.radius_m || 20
+  const m = Math.round(jarakMeter(pos.coords.latitude, pos.coords.longitude, atur.lokasi_lat, atur.lokasi_lng))
+  return m <= radius ? null : `Di luar area absensi: ${m} m dari ${atur.lokasi_label || 'titik absensi'} (maks ${radius} m).`
+}
+const aktifkanNfc = async () => {
+  if (nfcAktif.value) return
+  pesanNfc.value = ''
+  const reader = new (window as any).NDEFReader()
+  hentiNfc = new AbortController()
+  try {
+    // Dipanggil langsung dari klik: izin NFC butuh gestur pengguna, jadi cek lokasi sesudahnya.
+    await reader.scan({ signal: hentiNfc.signal })
+  } catch {
+    pesanNfc.value = 'Izin NFC ditolak / NFC HP mati — aktifkan NFC lalu coba lagi.'
+    return
+  }
+  const diluar = await cekLokasi()
+  if (diluar) { hentiNfc.abort(); pesanNfc.value = diluar; return }
+  nfcAktif.value = true
+  reader.onreading = async (ev: any) => {
+    const uid = String(ev.serialNumber || '')
+    if (!uid) return
+    const salah = await cekLokasi()
+    if (salah) { popup({ galat: true, status: 'alpa', name: salah, time: '' }); return }
+    antre(uid, 'nfc')
+  }
+  reader.onreadingerror = () => popup({ galat: true, status: 'alpa', name: 'Kartu tidak terbaca — tempelkan lagi perlahan.', time: '' })
+}
+
 onMounted(() => {
+  nfcDidukung.value = 'NDEFReader' in window
   updateClock()
   clockTimer = setInterval(updateClock, 1000)
   void muat()
@@ -71,6 +148,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (clockTimer) clearInterval(clockTimer)
   if (dataTimer) clearInterval(dataTimer)
+  if (toastTimer) clearTimeout(toastTimer)
+  hentiNfc?.abort()
 })
 </script>
 
@@ -88,6 +167,21 @@ onBeforeUnmount(() => {
           <div class="font-mono text-2xl sm:text-3xl font-extrabold tabular-nums">{{ jam }}</div>
           <div class="text-[11px] text-slate-300 font-medium">WIB · diperbarui otomatis</div>
         </div>
+      </div>
+
+      <!-- NFC HP (hanya tampil di browser yang mendukung Web NFC) -->
+      <div v-if="nfcDidukung" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5">
+        <button
+          type="button"
+          :disabled="nfcAktif"
+          class="min-h-10 px-4 rounded-xl text-[13px] font-bold text-white bg-violet-600 hover:bg-violet-700 disabled:bg-emerald-600 disabled:cursor-default transition cursor-pointer"
+          @click="aktifkanNfc"
+        >
+          {{ nfcAktif ? 'NFC aktif — tempelkan kartu ke HP' : 'Aktifkan NFC HP' }}
+        </button>
+        <span class="text-[12px] font-medium" :class="pesanNfc ? 'text-rose-300' : 'text-slate-300'" role="status">
+          {{ pesanNfc || 'Hanya berlaku di dalam area absensi (GPS dicek setiap tap).' }}
+        </span>
       </div>
 
       <!-- STATS -->
@@ -129,5 +223,7 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </div>
+
+    <AbsensiToast :data="toast" />
   </div>
 </template>

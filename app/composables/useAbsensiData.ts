@@ -49,7 +49,7 @@ const menitDariJam = (jam: string): number => {
 
 // Ambil semua baris dengan paginasi range 1000 (batas default PostgREST)
 // agar hasil tidak pernah terpotong diam-diam.
-const ambilSemua = async (buatQuery: (dari: number, sampai: number) => PromiseLike<{ data: any[] | null; error: any }>): Promise<any[]> => {
+export const ambilSemua = async (buatQuery: (dari: number, sampai: number) => PromiseLike<{ data: any[] | null; error: any }>): Promise<any[]> => {
   const hasil: any[] = []
   for (let dari = 0; ; dari += 1000) {
     const { data, error } = await buatQuery(dari, dari + 999)

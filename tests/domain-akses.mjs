@@ -1,6 +1,6 @@
 // Tes aturan akses domain — jalankan: node tests/domain-akses.mjs
 import assert from 'node:assert/strict'
-import { arahkanDomain as a, jenjangHost } from '../app/composables/domainCore.ts'
+import { arahkanDomain as a, berandaHost, jenjangHost } from '../app/composables/domainCore.ts'
 
 // Tidak dibatasi: localhost, staging Vercel, host asing
 for (const h of ['localhost', 'darqia9.vercel.app', '127.0.0.1']) {
@@ -63,7 +63,17 @@ assert.equal(a('parent.smkitattaqwa9.sch.id', '/cbt'), 'https://cbt.smkitattaqwa
 assert.equal(a('smkitattaqwa9.sch.id', '/ortu/login'), 'https://parent.smkitattaqwa9.sch.id/ortu/login')
 assert.equal(a('cbt.smpitbca.sch.id', '/ortu'), 'https://parent.smpitbca.sch.id/')
 assert.equal(jenjangHost('parent.smpitbca.sch.id'), 'smp')
-assert.equal(a('absen.darqiaattaqwa.sch.id', '/absensi'), 'https://darqiaattaqwa.sch.id/')
+// Absensi Guru: absen.darqiaattaqwa.sch.id/ = papan /guru; rute guru di domain lain dialihkan ke sana
+assert.equal(a('absen.darqiaattaqwa.sch.id', '/'), null)
+assert.equal(a('absen.darqiaattaqwa.sch.id', '/guru'), '/')
+assert.equal(a('absen.darqiaattaqwa.sch.id', '/absensi/guru'), null)
+assert.equal(a('absen.darqiaattaqwa.sch.id', '/absensi'), '/')
+assert.equal(a('darqiaattaqwa.sch.id', '/guru'), 'https://absen.darqiaattaqwa.sch.id/')
+assert.equal(a('portal.darqiaattaqwa.sch.id', '/guru'), 'https://absen.darqiaattaqwa.sch.id/')
+assert.equal(a('portal.darqiaattaqwa.sch.id', '/absensi/guru'), 'https://absen.darqiaattaqwa.sch.id/absensi/guru')
+assert.equal(a('absen.smkitattaqwa9.sch.id', '/guru'), 'https://absen.darqiaattaqwa.sch.id/')
+assert.equal(a('absen.smkitattaqwa9.sch.id', '/absensi/10a'), '/10a')
+assert.equal(berandaHost('absen.darqiaattaqwa.sch.id'), '/guru')
 
 // Awalan tidak boleh salah cocok (/smpx bukan /smp)
 assert.equal(a('smpitbca.sch.id', '/smpx'), null)

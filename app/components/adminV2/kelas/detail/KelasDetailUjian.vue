@@ -13,12 +13,34 @@ const props = withDefaults(defineProps<Props>(), {
   jenjang: 'smk'
 })
 
-const activeSubCategory = ref<'UH' | 'UTS' | 'UAS'>('UH')
-const timeFilter = ref<'harian' | 'mingguan' | 'bulanan'>('bulanan')
+const activeSubCategory = ref<'UH' | 'PTS' | 'PAS'>('UH')
+const timeFilter = ref<'semua' | 'harian' | 'mingguan' | 'bulanan'>('semua')
 
-const filteredExams = computed(() => {
-  return props.exams.filter(e => e.category === activeSubCategory.value)
+// Rentang periode dihitung dari hari ini (waktu lokal), dibandingkan dengan waktu mulai ujian.
+const rentang = computed(() => {
+  const d = new Date()
+  d.setHours(0, 0, 0, 0)
+  if (timeFilter.value === 'harian') return [d.getTime(), d.getTime() + 864e5]
+  if (timeFilter.value === 'mingguan') {
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+    return [d.getTime(), d.getTime() + 7 * 864e5]
+  }
+  if (timeFilter.value === 'bulanan') return [new Date(d.getFullYear(), d.getMonth(), 1).getTime(), new Date(d.getFullYear(), d.getMonth() + 1, 1).getTime()]
+  return null
 })
+
+const jumlah = computed(() => ({
+  UH: props.exams.filter(e => e.category === 'UH').length,
+  PTS: props.exams.filter(e => e.category === 'PTS').length,
+  PAS: props.exams.filter(e => e.category === 'PAS').length
+}))
+
+const filteredExams = computed(() => props.exams.filter((e) => {
+  if (e.category !== activeSubCategory.value) return false
+  if (!rentang.value) return true
+  const t = new Date(e.startsAt).getTime()
+  return t >= rentang.value[0]! && t < rentang.value[1]!
+}))
 </script>
 
 <template>
@@ -36,6 +58,14 @@ const filteredExams = computed(() => {
 
       <!-- Time Filter: Harian, Mingguan, Bulanan -->
       <div class="inline-flex items-center bg-[#EFF2F7] border border-[#E7EBF2] p-1 rounded-xl">
+        <button
+          type="button"
+          class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
+          :class="timeFilter === 'semua' ? 'bg-white text-[#101828] shadow-xs' : 'text-[#667085] hover:text-[#101828]'"
+          @click="timeFilter = 'semua'"
+        >
+          Semua
+        </button>
         <button
           type="button"
           class="px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer"
@@ -64,7 +94,7 @@ const filteredExams = computed(() => {
     </div>
 
     <!-- Category Sub-Menu (Sesuai kelasdetail.md: Ujian harian / UTS / Ujian akhir) -->
-    <div class="flex items-center gap-2 border-b border-[#E7EBF2] pb-2">
+    <div class="flex items-center gap-2 border-b border-[#E7EBF2] pb-2 overflow-x-auto">
       <button
         type="button"
         class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
@@ -74,31 +104,31 @@ const filteredExams = computed(() => {
         @click="activeSubCategory = 'UH'"
       >
         <AdminV2Icon name="doc" :size="14" />
-        <span>Ujian Harian (UH)</span>
+        <span>Ujian Harian (UH) &middot; {{ jumlah.UH }}</span>
       </button>
 
       <button
         type="button"
         class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-        :class="activeSubCategory === 'UTS'
+        :class="activeSubCategory === 'PTS'
           ? (jenjang === 'smp' ? 'bg-[#E7F6ED] text-[#166534]' : 'bg-[#E8F0FE] text-[#12459B]')
           : 'text-[#667085] hover:bg-[#EFF2F7]'"
-        @click="activeSubCategory = 'UTS'"
+        @click="activeSubCategory = 'PTS'"
       >
         <AdminV2Icon name="cal" :size="14" />
-        <span>Ujian Tengah Semester (UTS)</span>
+        <span>Penilaian Tengah Semester (PTS) &middot; {{ jumlah.PTS }}</span>
       </button>
 
       <button
         type="button"
         class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5"
-        :class="activeSubCategory === 'UAS'
+        :class="activeSubCategory === 'PAS'
           ? (jenjang === 'smp' ? 'bg-[#E7F6ED] text-[#166534]' : 'bg-[#E8F0FE] text-[#12459B]')
           : 'text-[#667085] hover:bg-[#EFF2F7]'"
-        @click="activeSubCategory = 'UAS'"
+        @click="activeSubCategory = 'PAS'"
       >
         <AdminV2Icon name="monitor" :size="14" />
-        <span>Ujian Akhir Semester (UAS)</span>
+        <span>Penilaian Akhir Semester (PAS) &middot; {{ jumlah.PAS }}</span>
       </button>
     </div>
 
@@ -127,8 +157,10 @@ const filteredExams = computed(() => {
               <span class="font-bold text-[#344054]">Mapel: {{ exam.subject }}</span>
               <span>&bull;</span>
               <span class="font-mono">{{ exam.date }} &bull; {{ exam.time }}</span>
-              <span>&bull;</span>
-              <span>Ruang: {{ exam.room }}</span>
+              <template v-if="exam.room">
+                <span>&bull;</span>
+                <span>Ruang: {{ exam.room }}</span>
+              </template>
               <span>&bull;</span>
               <span>Pengawas: {{ exam.supervisor }}</span>
             </div>
@@ -148,16 +180,16 @@ const filteredExams = computed(() => {
           </span>
 
           <NuxtLink
-            to="/adminV2/cbt"
+            :to="exam.category === 'UH' ? '/adminV2/lms' : '/adminV2/cbt'"
             class="px-3 py-1.5 rounded-xl text-xs font-bold bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] text-[#344054] transition shadow-2xs"
           >
-            Buka CBT →
+            {{ exam.category === 'UH' ? 'Buka LMS →' : 'Buka CBT →' }}
           </NuxtLink>
         </div>
       </div>
 
       <div v-if="filteredExams.length === 0" class="py-8 text-center text-[#98A2B3] text-xs">
-        Belum ada jadwal asesmen untuk kategori ini.
+        {{ timeFilter === 'semua' ? 'Belum ada ujian terjadwal untuk kategori ini.' : 'Tidak ada ujian kategori ini pada periode terpilih.' }}
       </div>
     </div>
   </div>

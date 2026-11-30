@@ -95,8 +95,10 @@ export interface HasilKirimWa {
   retryAfterSeconds?: number
 }
 
-/** Kirim satu pesan teks notifikasi. idemKey mencegah dobel per status. */
-export async function kirimWaOpenwa(event: any, nomor62: string, isi: string, idemKey: string): Promise<HasilKirimWa> {
+export interface DokumenWa { base64: string, filename: string, mimetype: string }
+
+/** Kirim satu pesan teks notifikasi, atau dokumen (isi jadi caption). idemKey mencegah dobel per status. */
+export async function kirimWaOpenwa(event: any, nomor62: string, isi: string, idemKey: string, dokumen?: DokumenWa): Promise<HasilKirimWa> {
   const s = await sesiOpenwa(event)
   const status = String(s.status || '')
   if (!['ready', 'connected'].includes(status)) {
@@ -111,12 +113,13 @@ export async function kirimWaOpenwa(event: any, nomor62: string, isi: string, id
     }
   } catch { /* pemeriksaan gagal tidak menghalangi kirim */ }
   try {
-    await ow(event, `/sessions/${s.id}/messages/send-text`, {
+    const chatId = `${nomor62}@c.us`
+    await ow(event, `/sessions/${s.id}/messages/${dokumen ? 'send-document' : 'send-text'}`, {
       method: 'POST',
       headers: { 'Idempotency-Key': idemKey.replace(/[^\x21-\x7E]/g, '-').slice(0, 255) },
-      body: JSON.stringify({ chatId: `${nomor62}@c.us`, text: isi })
+      body: JSON.stringify(dokumen ? { chatId, ...dokumen, caption: isi.slice(0, 1024) } : { chatId, text: isi })
     })
-    return { ok: true, keadaan: 'terkirim', pesan: 'Notifikasi WhatsApp terkirim ke wali.' }
+    return { ok: true, keadaan: 'terkirim', pesan: dokumen ? 'PDF terkirim ke WhatsApp wali.' : 'Notifikasi WhatsApp terkirim ke wali.' }
   } catch (e: any) {
     if (e?.status === 429 && e?.code === 'SEND_PACING_LIMITED') {
       return {

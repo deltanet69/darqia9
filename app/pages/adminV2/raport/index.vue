@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminV2Header from '~/components/adminV2/AdminV2Header.vue'
 import AdminV2MegaPanel from '~/components/adminV2/AdminV2MegaPanel.vue'
@@ -9,7 +9,9 @@ import AdminV2Popovers from '~/components/adminV2/AdminV2Popovers.vue'
 import AdminV2Toast from '~/components/adminV2/AdminV2Toast.vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
-import RaportPreviewModal, { type ReportStudent } from '~/components/adminV2/raport/RaportPreviewModal.vue'
+import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.vue'
+import type { RaportSiswa } from '~/composables/raportCore'
+import { tanggalWib } from '~/composables/dashboardCore'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
 definePageMeta({
@@ -58,69 +60,70 @@ const triggerToast = (msg: string) => {
 const selectedClass = ref('all')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
-const activePreviewStudent = ref<ReportStudent | null>(null)
+const activePreviewStudent = ref<RaportSiswa | null>(null)
 
-const smpClasses = ['VII-A', 'VII-B', 'VIII-A', 'VIII-B', 'IX-A', 'IX-B']
-const smkClasses = ['X RPL 1', 'X TKJ 1', 'XI RPL 1', 'XI TKJ 1', 'XII RPL 1', 'XII TKJ 1']
+// Data asli: rombel, siswa aktif, dan nilai dari buku Agenda Mengajar (lihat raportCore.ts).
+const { tahun } = useTahunAjaran()
+const semester = ref<1 | 2>(Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
+const raport = useRaportSiswa()
+const classes = ref<{ id: string, name: string }[]>([])
+const reportStudents = ref<RaportSiswa[]>([])
+const loading = ref(false)
+const loadError = ref('')
 
-const availableClasses = computed(() => grade.value === 'SMP' ? smpClasses : smkClasses)
+let loadNo = 0
+const loadReports = async () => {
+  const no = ++loadNo
+  loading.value = true
+  loadError.value = ''
+  try {
+    const res = await raport.muat(grade.value, tahun.value, semester.value)
+    if (no !== loadNo) return
+    classes.value = res.kelas
+    reportStudents.value = res.siswa
+    if (selectedClass.value !== 'all' && !res.kelas.some(k => k.id === selectedClass.value)) selectedClass.value = 'all'
+  } catch (e: any) {
+    if (no !== loadNo) return
+    classes.value = []
+    reportStudents.value = []
+    loadError.value = 'Data rapor gagal dimuat: ' + (e?.message || 'periksa koneksi.')
+  } finally {
+    if (no === loadNo) loading.value = false
+  }
+}
 
-// Auto reset class filter if switched jenjang
-watch(jenjang, () => {
-  selectedClass.value = 'all'
-})
-
-// Report Students Master Data (Identik 1:1 Versi Asli admin/raport/index.vue)
-const reportStudents = ref<ReportStudent[]>([
-  // SMP Students
-  { id: 'RS-01', nisn: '0089123401', nis: '242507001', name: 'Ahmad Faiz Ramadhan', className: 'VII-A', gender: 'L', averageScore: 88.4, rank: 1, kkmStatus: 'Tuntas', reportStatus: 'Diterbitkan', grade: 'SMP' },
-  { id: 'RS-02', nisn: '0089123402', nis: '242507002', name: 'Aisyah Putri Azzahra', className: 'VII-A', gender: 'P', averageScore: 86.9, rank: 2, kkmStatus: 'Tuntas', reportStatus: 'Diterbitkan', grade: 'SMP' },
-  { id: 'RS-03', nisn: '0089123403', nis: '242507003', name: 'Bilal Al-Ghifari', className: 'VII-A', gender: 'L', averageScore: 81.2, rank: 3, kkmStatus: 'Tuntas', reportStatus: 'Siap Cetak', grade: 'SMP' },
-  { id: 'RS-04', nisn: '0089123404', nis: '242507004', name: 'Fatimah Zahra', className: 'VIII-A', gender: 'P', averageScore: 89.0, rank: 1, kkmStatus: 'Tuntas', reportStatus: 'Siap Cetak', grade: 'SMP' },
-  { id: 'RS-05', nisn: '0089123405', nis: '242507005', name: 'Hafiz Muhammad', className: 'VIII-A', gender: 'L', averageScore: 74.0, rank: 14, kkmStatus: 'Remedial', reportStatus: 'Draft', grade: 'SMP' },
-  { id: 'RS-06', nisn: '0089123406', nis: '242507006', name: 'Nabila Syakira', className: 'IX-A', gender: 'P', averageScore: 91.5, rank: 1, kkmStatus: 'Tuntas', reportStatus: 'Diterbitkan', grade: 'SMP' },
-
-  // SMK Students
-  { id: 'RS-07', nisn: '3095100998', nis: '242510001', name: 'A. Sauqi Nur Kamil', className: 'X RPL 1', gender: 'L', averageScore: 87.6, rank: 1, kkmStatus: 'Tuntas', reportStatus: 'Diterbitkan', grade: 'SMK' },
-  { id: 'RS-08', nisn: '3095100999', nis: '242510002', name: 'Abdurrahman Al-Farisi', className: 'X RPL 1', gender: 'L', averageScore: 83.2, rank: 2, kkmStatus: 'Tuntas', reportStatus: 'Siap Cetak', grade: 'SMK' },
-  { id: 'RS-09', nisn: '3095101000', nis: '242510003', name: 'Adinda Nurhaliza', className: 'X TKJ 1', gender: 'P', averageScore: 85.0, rank: 1, kkmStatus: 'Tuntas', reportStatus: 'Diterbitkan', grade: 'SMK' },
-  { id: 'RS-10', nisn: '3095101001', nis: '242510004', name: 'Arya Putra Pratama', className: 'XI RPL 1', gender: 'L', averageScore: 80.5, rank: 4, kkmStatus: 'Tuntas', reportStatus: 'Siap Cetak', grade: 'SMK' },
-  { id: 'RS-11', nisn: '3095101002', nis: '242510005', name: 'Bagas Wahyu Hidayat', className: 'XII TKJ 1', gender: 'L', averageScore: 72.8, rank: 18, kkmStatus: 'Remedial', reportStatus: 'Draft', grade: 'SMK' }
-])
+onMounted(loadReports)
+watch([grade, tahun, semester], () => { void loadReports() })
 
 // Class Pill Options with Count
-const classPills = computed(() => {
-  const currentGradeStudents = reportStudents.value.filter(s => s.grade === grade.value)
-  return [
-    { label: 'Semua Rombel', value: 'all', count: currentGradeStudents.length },
-    ...availableClasses.value.map(c => ({
-      label: c,
-      value: c,
-      count: currentGradeStudents.filter(s => s.className === c).length
-    }))
-  ]
-})
+const classPills = computed(() => [
+  { label: 'Semua Rombel', value: 'all', count: reportStudents.value.length },
+  ...classes.value.map(c => ({
+    label: c.name,
+    value: c.id,
+    count: reportStudents.value.filter(s => s.classId === c.id).length
+  }))
+])
 
 // Filtered List
 const filteredList = computed(() => {
+  const q = searchQuery.value.trim().toLowerCase()
   return reportStudents.value.filter(s => {
-    if (s.grade !== grade.value) return false
-    if (selectedClass.value !== 'all' && s.className !== selectedClass.value) return false
-    if (selectedStatus.value !== 'all' && s.reportStatus !== selectedStatus.value) return false
-    if (searchQuery.value) {
-      const q = searchQuery.value.toLowerCase()
-      return s.name.toLowerCase().includes(q) || s.nisn.includes(q) || s.nis.includes(q)
-    }
+    if (selectedClass.value !== 'all' && s.classId !== selectedClass.value) return false
+    if (selectedStatus.value !== 'all' && s.status !== selectedStatus.value) return false
+    if (q) return s.name.toLowerCase().includes(q) || s.nisn.includes(q) || s.nis.includes(q)
     return true
   })
 })
 
-const completedCount = computed(() => filteredList.value.filter(s => s.kkmStatus === 'Tuntas').length)
-const completionRate = computed(() => filteredList.value.length ? Math.round((completedCount.value / filteredList.value.length) * 100) : 0)
-const publishedCount = computed(() => filteredList.value.filter(s => s.reportStatus === 'Diterbitkan').length)
-const readyCount = computed(() => filteredList.value.filter(s => s.reportStatus === 'Siap Cetak').length)
+const gradedCount = computed(() => filteredList.value.filter(s => s.ketuntasan !== 'Belum Dinilai').length)
+const completedCount = computed(() => filteredList.value.filter(s => s.ketuntasan === 'Tuntas').length)
+const completionRate = computed(() => gradedCount.value ? Math.round((completedCount.value / gradedCount.value) * 100) : 0)
+const readyCount = computed(() => filteredList.value.filter(s => s.status === 'Siap Cetak').length)
+const incompleteCount = computed(() => filteredList.value.length - readyCount.value)
+const selectedClassName = computed(() => classes.value.find(c => c.id === selectedClass.value)?.name ?? '')
 
-const openPreview = (s: ReportStudent) => {
+const openPreview = (s: RaportSiswa) => {
   activePreviewStudent.value = s
 }
 
@@ -212,7 +215,7 @@ const handleSelectModule = (title: string) => {
             >
               {{ schoolName }}
             </span>
-            <span class="text-xs font-semibold text-[#667085]">Semester Ganjil &bull; T.A 2026/2027</span>
+            <span class="text-xs font-semibold text-[#667085]">Semester {{ semester === 1 ? 'Ganjil' : 'Genap' }} &bull; T.A {{ tahun }}</span>
           </div>
           <h1 class="text-2xl sm:text-3xl font-extrabold text-[#101828] tracking-tight">
             Raport Siswa (Berdasarkan Kelas)
@@ -266,26 +269,26 @@ const handleSelectModule = (title: string) => {
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Total Siswa Terdaftar</span>
           <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ filteredList.length }} Siswa</b>
           <span class="text-xs text-[#667085] block mt-1">
-            {{ selectedClass === 'all' ? 'Seluruh Rombel' : 'Rombel ' + selectedClass }}
+            {{ selectedClass === 'all' ? 'Seluruh Rombel' : 'Rombel ' + selectedClassName }}
           </span>
         </div>
 
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Ketuntasan Belajar</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#059669] block mt-1.5">{{ completionRate }}%</b>
-          <span class="text-xs text-[#667085] block mt-1">{{ completedCount }} siswa tuntas KKM</span>
-        </div>
-
-        <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
-          <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Rapor Diterbitkan</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#1B5FD9] block mt-1.5">{{ publishedCount }}</b>
-          <span class="text-xs text-[#667085] block mt-1">Tervalidasi Kepala Sekolah</span>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#059669] block mt-1.5">{{ gradedCount ? completionRate + '%' : '—' }}</b>
+          <span class="text-xs text-[#667085] block mt-1">{{ completedCount }} dari {{ gradedCount }} siswa bernilai tuntas KKM</span>
         </div>
 
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Rapor Siap Cetak</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ readyCount }}</b>
-          <span class="text-xs text-[#667085] block mt-1">Menunggu penandatanganan</span>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#1B5FD9] block mt-1.5">{{ readyCount }}</b>
+          <span class="text-xs text-[#667085] block mt-1">Nilai akhir semua mapel lengkap</span>
+        </div>
+
+        <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
+          <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Belum Lengkap</span>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ incompleteCount }}</b>
+          <span class="text-xs text-[#667085] block mt-1">Masih menunggu nilai / PAS</span>
         </div>
       </div>
 
@@ -306,7 +309,16 @@ const handleSelectModule = (title: string) => {
           class="w-full sm:w-48 px-3.5 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl outline-none focus:bg-white focus:border-[#1B5FD9] font-bold text-[#344054] cursor-pointer"
         >
           <option value="all">Semua Rombel</option>
-          <option v-for="c in availableClasses" :key="c" :value="c">{{ c }}</option>
+          <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
+
+        <select
+          v-model="semester"
+          aria-label="Semester"
+          class="w-full sm:w-40 px-3.5 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl outline-none focus:bg-white focus:border-[#1B5FD9] font-bold text-[#344054] cursor-pointer"
+        >
+          <option :value="1">Semester Ganjil</option>
+          <option :value="2">Semester Genap</option>
         </select>
 
         <select
@@ -314,11 +326,13 @@ const handleSelectModule = (title: string) => {
           class="w-full sm:w-48 px-3.5 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl outline-none focus:bg-white focus:border-[#1B5FD9] font-bold text-[#344054] cursor-pointer"
         >
           <option value="all">Semua Status Rapor</option>
-          <option value="Diterbitkan">Diterbitkan</option>
           <option value="Siap Cetak">Siap Cetak</option>
-          <option value="Draft">Draft</option>
+          <option value="Belum Lengkap">Belum Lengkap</option>
+          <option value="Belum Ada Nilai">Belum Ada Nilai</option>
         </select>
       </div>
+
+      <p v-if="loadError" class="text-xs font-semibold text-[#D92D20] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3 py-2">{{ loadError }}</p>
 
       <!-- Report Table -->
       <div class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
@@ -343,7 +357,8 @@ const handleSelectModule = (title: string) => {
                 class="hover:bg-[#F8FAFC] transition-colors"
               >
                 <td class="py-3.5 px-4 font-extrabold text-[#101828] font-mono text-center">
-                  <span class="px-2 py-0.5 rounded-lg bg-[#EFF2F7]">#{{ s.rank }}</span>
+                  <span v-if="s.peringkat" class="px-2 py-0.5 rounded-lg bg-[#EFF2F7]">#{{ s.peringkat }}</span>
+                  <span v-else class="text-[#98A2B3]">—</span>
                 </td>
                 <td class="py-3.5 px-4 font-mono">
                   <b class="text-[#101828] block">{{ s.nisn }}</b>
@@ -356,26 +371,30 @@ const handleSelectModule = (title: string) => {
                   </span>
                 </td>
                 <td class="py-3.5 px-4 text-center font-mono font-extrabold text-[#1B5FD9] text-sm">
-                  {{ s.averageScore }}
+                  {{ s.rataRata ?? '—' }}
                 </td>
                 <td class="py-3.5 px-4 text-center">
                   <span
-                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border"
-                    :class="s.kkmStatus === 'Tuntas' ? 'bg-[#E7F6ED] text-[#166534] border-[#A6E9C5]' : 'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]'"
+                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap"
+                    :class="{
+                      'bg-[#E7F6ED] text-[#166534] border-[#A6E9C5]': s.ketuntasan === 'Tuntas',
+                      'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]': s.ketuntasan === 'Remedial',
+                      'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.ketuntasan === 'Belum Dinilai'
+                    }"
                   >
-                    {{ s.kkmStatus }}
+                    {{ s.ketuntasan }}
                   </span>
                 </td>
                 <td class="py-3.5 px-4 text-center">
                   <span
-                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border"
+                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap"
                     :class="{
-                      'bg-[#EFF4FF] text-[#1B5FD9] border-[#B2CCFF]': s.reportStatus === 'Diterbitkan',
-                      'bg-[#FEF6EE] text-[#B93815] border-[#F9DBAF]': s.reportStatus === 'Siap Cetak',
-                      'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.reportStatus === 'Draft'
+                      'bg-[#EFF4FF] text-[#1B5FD9] border-[#B2CCFF]': s.status === 'Siap Cetak',
+                      'bg-[#FEF6EE] text-[#B93815] border-[#F9DBAF]': s.status === 'Belum Lengkap',
+                      'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.status === 'Belum Ada Nilai'
                     }"
                   >
-                    {{ s.reportStatus }}
+                    {{ s.status }}
                   </span>
                 </td>
                 <td class="py-3.5 px-4 text-right">
@@ -390,7 +409,7 @@ const handleSelectModule = (title: string) => {
               </tr>
               <tr v-if="filteredList.length === 0">
                 <td colspan="8" class="py-12 text-center text-[#98A2B3] font-medium">
-                  Tidak ada data rapor siswa ditemukan pada rombel ini.
+                  {{ loading ? 'Memuat data rapor…' : 'Tidak ada data rapor siswa ditemukan pada rombel ini.' }}
                 </td>
               </tr>
             </tbody>
@@ -403,7 +422,8 @@ const handleSelectModule = (title: string) => {
     <RaportPreviewModal
       :student="activePreviewStudent"
       :school-name="schoolName"
-      :grade="grade"
+      :semester="semester"
+      :academic-year="tahun"
       @close="activePreviewStudent = null"
     />
 

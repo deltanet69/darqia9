@@ -72,6 +72,26 @@ watch(() => props.siswa, () => {
   generateQR()
 })
 
+// Kwitansi -> PDF A4 satu lembar (gambar dari kertas di layar) -> server kirim ke WA wali lewat OpenWA.
+const kertasKwitansi = ref<HTMLElement | null>(null)
+const kirimWa = ref<{ proses: boolean, ok?: boolean, pesan?: string }>({ proses: false })
+const kirimPdfWa = async () => {
+  if (!kertasKwitansi.value || !props.bayar?.id || kirimWa.value.proses) return
+  kirimWa.value = { proses: true }
+  try {
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
+    const kanvas = await html2canvas(kertasKwitansi.value, { scale: 2, backgroundColor: '#FFFFFF', useCORS: true })
+    const doc = new jsPDF({ format: 'a4', unit: 'mm' })
+    const lebar = 182 // A4 210mm - margin 14mm kiri kanan
+    doc.addImage(kanvas.toDataURL('image/jpeg', 0.92), 'JPEG', 14, 12, lebar, Math.min(273, lebar * kanvas.height / kanvas.width))
+    const pdf = doc.output('datauristring').split(',')[1]
+    const r = await $fetch<{ ok: boolean, pesan: string }>('/api/admin/keuangan/wa-kwitansi', { method: 'POST', body: { id: props.bayar.id, pdf } })
+    kirimWa.value = { proses: false, ok: r.ok, pesan: r.pesan }
+  } catch (e: any) {
+    kirimWa.value = { proses: false, ok: false, pesan: e?.data?.statusMessage || e?.message || 'Gagal mengirim PDF ke WhatsApp.' }
+  }
+}
+
 const teksWA = computed(() => {
   const s = props.siswa
   const per = s.hitung.per.map((v, t) => v.sisa > 0 ? `- ${LABEL_TINGKAT[s.grade][t]}: sisa ${rp(v.sisa)}` : `- ${LABEL_TINGKAT[s.grade][t]}: Lunas`).join('\n')
@@ -84,7 +104,8 @@ const tautanWA = computed(() => {
 </script>
 
 <template>
-  <div class="fixed inset-0 z-[80] flex items-end justify-center bg-[#101828]/60 backdrop-blur-xs sm:items-center sm:p-4" @click.self="emit('tutup')">
+  <Teleport to="body">
+  <div class="keu-cetak fixed inset-0 z-[80] flex items-end justify-center bg-[#101828]/60 backdrop-blur-xs sm:items-center sm:p-4" @click.self="emit('tutup')">
     <div class="max-h-[94vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-white p-4 sm:p-6 sm:rounded-2xl shadow-2xl">
       <!-- WA NOTIFIKASI -->
       <template v-if="jenis === 'wa'">
@@ -230,7 +251,7 @@ const tautanWA = computed(() => {
         </div>
 
         <!-- Tombol Aksi Modal -->
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-2.5">
+        <div class="keu-aksi mt-4 flex flex-wrap items-center justify-between gap-2.5">
           <a :href="tautanVerifikasi" target="_blank" class="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3.5 py-2 text-[12.5px] font-semibold text-[#1B5FD9] hover:bg-blue-100 transition-colors">
             <span>Buka Halaman Verifikasi Tagihan &rarr;</span>
           </a>
@@ -247,7 +268,7 @@ const tautanWA = computed(() => {
 
       <!-- INVOICE PEMBAYARAN -->
       <template v-else-if="bayar">
-        <div class="keu-paper rounded-xl border border-slate-300 bg-white p-6 sm:p-8 text-[12.5px] leading-relaxed text-slate-800 shadow-sm print:border-none print:p-0">
+        <div ref="kertasKwitansi" class="keu-paperrounded-xl border border-slate-300 bg-white p-6 sm:p-8 text-[12.5px] leading-relaxed text-slate-800 shadow-sm print:border-none print:p-0">
           <div class="mb-4 overflow-hidden border-b-2 border-slate-900 pb-2">
             <img :src="kopSurat" alt="Kop Surat Resmi" class="w-full object-contain max-h-32 mx-auto" />
           </div>
@@ -320,11 +341,35 @@ const tautanWA = computed(() => {
           </div>
         </div>
 
-        <div class="mt-4 flex justify-end gap-2">
+        <p v-if="kirimWa.pesan" class="keu-aksi mt-3 text-right text-[12px] font-semibold" :class="kirimWa.ok ? 'text-[#067647]' : 'text-[#B42318]'" role="status">{{ kirimWa.pesan }}</p>
+        <div class="keu-aksi mt-4 flex flex-wrap justify-end gap-2">
           <button type="button" @click="emit('tutup')" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50 transition-colors">Tutup</button>
+          <button
+            v-if="bayar.id"
+            type="button"
+            :disabled="kirimWa.proses"
+            :title="`Kirim PDF ke WA wali ${siswa.hpWali || '(nomor belum diisi)'}`"
+            class="rounded-xl bg-[#067647] px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-[#05603a] transition-colors disabled:opacity-60"
+            @click="kirimPdfWa"
+          >
+            {{ kirimWa.proses ? 'Mengirim PDF...' : 'Kirim PDF ke WA Wali' }}
+          </button>
           <button type="button" onclick="window.print()" class="rounded-xl bg-[#1B5FD9] px-4 py-2 text-[12.5px] font-semibold text-white hover:bg-[#154cb0] transition-colors">Cetak Kwitansi</button>
         </div>
       </template>
     </div>
   </div>
+  </Teleport>
 </template>
+
+<style>
+/* Cetak hanya kertasnya: modal di-teleport ke body, sisa halaman admin disembunyikan agar jadi satu lembar A4. */
+@media print {
+  @page { size: A4 portrait; margin: 0; }
+  body > :not(.keu-cetak) { display: none !important; }
+  .keu-cetak { position: static !important; display: block !important; padding: 0 !important; background: none !important; backdrop-filter: none !important; }
+  .keu-cetak > div { max-width: none !important; max-height: none !important; overflow: visible !important; padding: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+  .keu-cetak .keu-paper { padding: 12mm 14mm !important; box-shadow: none !important; break-inside: avoid; }
+  .keu-cetak .keu-aksi { display: none !important; }
+}
+</style>
