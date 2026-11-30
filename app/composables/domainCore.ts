@@ -2,7 +2,7 @@
 // Host yang tidak terdaftar (localhost, staging Vercel, IP) tidak dibatasi sama sekali.
 // Murni fungsi tanpa Nuxt agar bisa diuji (tests/domain-akses.mjs).
 export type Jenjang = 'smp' | 'smk'
-export type Modul = 'yayasan' | 'sekolah' | 'portal' | 'spmb' | 'cbt' | 'perpus' | 'absen' | 'absen-guru' | 'parent'
+export type Modul = 'yayasan' | 'sekolah' | 'portal' | 'spmb' | 'cbt' | 'cbt-uji' | 'perpus' | 'absen' | 'absen-guru' | 'parent'
 
 const SMP = 'smpitbca.sch.id'
 const SMK = 'smkitattaqwa9.sch.id'
@@ -17,6 +17,7 @@ const HOST: Record<string, { modul: Modul, jenjang?: Jenjang }> = {
   [`spmb.${SMK}`]: { modul: 'spmb', jenjang: 'smk' },
   [`cbt.${SMP}`]: { modul: 'cbt', jenjang: 'smp' },
   [`cbt.${SMK}`]: { modul: 'cbt', jenjang: 'smk' },
+  [`cbt.${YAYASAN}`]: { modul: 'cbt-uji' },
   [`perpus.${SMP}`]: { modul: 'perpus', jenjang: 'smp' },
   [`perpus.${SMK}`]: { modul: 'perpus', jenjang: 'smk' },
   [`absen.${YAYASAN}`]: { modul: 'absen-guru' },
@@ -34,6 +35,7 @@ const beranda = (modul: Modul, jenjang?: Jenjang): string | null => {
   if (modul === 'portal') return '/adminV2'
   if (modul === 'spmb') return `/spmb/${jenjang}`
   if (modul === 'cbt') return '/cbt'
+  if (modul === 'cbt-uji') return '/cbt/uji'
   if (modul === 'perpus') return '/perpus'
   if (modul === 'absen') return '/absensi'
   if (modul === 'parent') return '/ortu'
@@ -54,6 +56,8 @@ const pemilik = (path: string): { modul: Modul, jenjang?: Jenjang } | 'bebas' | 
   if (awal('/spmb/smp')) return { modul: 'spmb', jenjang: 'smp' }
   if (awal('/spmb/smk')) return { modul: 'spmb', jenjang: 'smk' }
   if (awal('/spmb')) return { modul: 'spmb' }
+  // /cbt/uji dicek sebelum /cbt karena modulnya terpisah (domain cbt.darqiaattaqwa.sch.id)
+  if (awal('/cbt/uji')) return { modul: 'cbt-uji' }
   if (awal('/cbt')) return { modul: 'cbt' }
   if (awal('/perpus')) return { modul: 'perpus' }
   if (awal('/guru') || awal('/absensi/guru')) return { modul: 'absen-guru' }

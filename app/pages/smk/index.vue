@@ -3,6 +3,7 @@ import { useGsapReveal } from "~/composables/useGsapReveal";
 import { petakanArtikelPublik, type ArtikelPublik } from "~/composables/useBeritaPublik";
 useGsapReveal();
 definePageMeta({ layout: 'smk' })
+useHead({ title: 'SMK IT Attaqwa 9 — Babelan, Bekasi' })
 
 // Integrasi Feed Instagram (Live dari Meta Graph API dengan Curated Fallback)
 const { data: feedResponse, pending: feedPending } = await useFetch('/api/instagram/feed')

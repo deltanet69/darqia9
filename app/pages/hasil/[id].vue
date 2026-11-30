@@ -9,6 +9,8 @@ useHead({
   meta: [{ name: 'color-scheme', content: 'light' }]
 })
 
+import { cetakKartuSpmb } from '~/utils/spmbKartuCetak'
+
 const route = useRoute()
 const id = computed(() => String(route.params.id || ''))
 const nisn = ref('')
@@ -38,10 +40,10 @@ const langkah = computed(() => {
   return [
     {
       judul: '1. Pendaftaran & Pembayaran',
-      isi: h.status === 'Pembayaran Terverifikasi' || h.status === 'Diterima'
+      isi: h.sudahBayar
         ? 'Selesai — pembayaran sudah terverifikasi panitia.'
         : `Status saat ini: ${h.status}.`,
-      selesai: h.status !== 'Menunggu verifikasi'
+      selesai: h.sudahBayar
     },
     {
       judul: '2. Tes Masuk',
@@ -76,6 +78,14 @@ const langkah = computed(() => {
     }
   ]
 })
+
+const galatKartu = ref('')
+async function unduhKartu() {
+  galatKartu.value = ''
+  const k = hasil.value?.kartu
+  if (k) galatKartu.value = await cetakKartuSpmb([k])
+}
+const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => b.ada).length)
 </script>
 
 <template>
@@ -121,6 +131,35 @@ const langkah = computed(() => {
             </span>
           </li>
         </ol>
+
+        <div class="mt-6 rounded-2xl border border-slate-200 p-4">
+          <h3 class="font-semibold">Jadwal &amp; Kartu Tes</h3>
+          <template v-if="hasil.kartu">
+            <p class="mt-2 text-base font-bold text-[#123A7D]">{{ hasil.kartu.jadwal.hari }}, {{ hasil.kartu.jadwal.tanggal }}</p>
+            <p class="text-sm text-slate-600">Pukul {{ hasil.kartu.jadwal.jam }} · {{ hasil.kartu.jadwal.durasi }} menit · Ruang: {{ hasil.kartu.ruang || 'menyusul' }}</p>
+            <p class="mt-1 text-xs text-slate-500">Link tes di kartu terbuka 10 menit sebelum jadwal.</p>
+            <button type="button" class="mt-3 w-full rounded-2xl bg-[#1B5FD9] px-5 py-3 font-semibold text-white" @click="unduhKartu">Unduh / Cetak Kartu Tes</button>
+            <p v-if="galatKartu" class="mt-2 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{{ galatKartu }}</p>
+          </template>
+          <p v-else class="mt-2 text-sm text-slate-500">Jadwal tes belum ditetapkan panitia. Kartu tes akan tersedia di sini setelah jadwal ditetapkan.</p>
+        </div>
+
+        <div class="mt-4 rounded-2xl border border-slate-200 p-4">
+          <h3 class="font-semibold">Kelengkapan Berkas</h3>
+          <p class="mt-0.5 text-sm text-slate-500">{{ berkasAda }} dari {{ hasil.berkas.length }} berkas lengkap</p>
+          <ul class="mt-3 space-y-2">
+            <li v-for="b in hasil.berkas" :key="b.kunci" class="flex items-center justify-between gap-3 text-sm">
+              <span>{{ b.label }}</span>
+              <span
+                class="rounded-full px-3 py-1 text-xs font-semibold"
+                :class="b.ada ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'"
+              >{{ b.ada ? 'Sudah Ada' : 'Belum Ada' }}</span>
+            </li>
+          </ul>
+          <p v-if="berkasAda < hasil.berkas.length" class="mt-3 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+            Mohon lengkapi berkas yang belum ada dengan menghubungi panitia SPMB.
+          </p>
+        </div>
         <button type="button" class="mt-6 text-sm font-medium text-[#1B5FD9]" @click="hasil = null; nisn = ''">← Periksa pendaftaran lain</button>
       </div>
 

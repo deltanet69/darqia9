@@ -1,4 +1,4 @@
-import { ref, reactive } from 'vue'
+import { ref, reactive, watch, onMounted } from 'vue'
 
 export interface SpmbRegistration {
   id: string
@@ -6,51 +6,90 @@ export interface SpmbRegistration {
   jurusan?: string
   s_nama: string
   s_nisn: string
-  s_jk: string
-  s_ttl: string
-  s_hp: string
-  s_email: string
   s_sekolah: string
-  s_alsekolah: string
   o_nama: string
   o_hub: string
-  o_nik: string
   o_hp: string
-  o_email: string
-  o_ttl: string
-  o_alamat: string
-  ot_nama?: string
-  ot_hub?: string
-  ot_nik?: string
-  ot_hp?: string
-  ot_email?: string
-  ot_ttl?: string
-  ot_tempat?: string
-  ot_tgl?: string
-  ot_alamat?: string
   waktu: string
   status: string
-  s_tempat?: string
-  s_tgl?: string
-  o_tempat?: string
-  o_tgl?: string
-  via?: string
-  oleh?: string
-  metode?: string
-  dokumen?: Record<string, string>
-  bukti?: string
-  kelas?: string
-  nis?: string
-  deleted?: boolean
 }
+
+// Pilihan dropdown — persis docs/SPMB/formspmb.md.
+export const SPMB_AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'] as const
+export const SPMB_UKURAN_BAJU = ['S', 'M', 'L', 'XL'] as const
+export const SPMB_STATUS_ANAK = ['Anak Kandung', 'Anak Tiri'] as const
+export const SPMB_PENDIDIKAN = ['SD', 'SMP', 'SMA/SMK', 'D3', 'S1', 'S2', 'S3'] as const
+export const SPMB_PEKERJAAN_LAIN = 'Pekerja Lainnya'
+const PEKERJAAN = ['Karyawan Swasta', 'Karyawan BUMN', 'ASN', 'PNS', 'Guru/Dosen', 'Wirausaha', 'Wiraswasta']
+export const SPMB_PEKERJAAN = {
+  ayah: [...PEKERJAAN, SPMB_PEKERJAAN_LAIN],
+  ibu: [...PEKERJAAN, 'Ibu Rumah Tangga', SPMB_PEKERJAAN_LAIN],
+  wali: [...PEKERJAAN, 'Ibu Rumah Tangga', SPMB_PEKERJAAN_LAIN]
+} as const
+export const SPMB_PENGHASILAN = [
+  'Tidak berpenghasilan – < Rp2.000.000',
+  'Rp2.000.000 – Rp5.000.000',
+  'Rp5.000.000 – Rp10.000.000',
+  'Rp10.000.000 – Rp20.000.000',
+  'Di atas Rp20.000.000'
+] as const
+export const SPMB_HUBUNGAN = {
+  ayah: ['Ayah Kandung', 'Ayah Tiri'],
+  ibu: ['Ibu Kandung', 'Ibu Tiri'],
+  wali: ['Kakek', 'Nenek', 'Paman', 'Bibi', 'Kakak', 'Saudara Lainnya', 'Lainnya']
+} as const
+export const SPMB_METODE = { transfer: 'Transfer Bank BSI', tu: 'Bayar langsung ke Staf TU' } as const
 
 export const SPMB_DOKUMEN_JENIS = [
   { kunci: 'kk', label: 'Kartu Keluarga (KK)', wajib: true },
   { kunci: 'akta', label: 'Akta Kelahiran Siswa', wajib: true },
-  { kunci: 'ktp', label: 'KTP Orang Tua / Wali', wajib: true },
-  { kunci: 'ijazah', label: 'Ijazah / SKL Terakhir', wajib: true },
-  { kunci: 'foto', label: 'Pas Foto Siswa', wajib: false }
+  { kunci: 'ktp_ayah', label: 'KTP Ayah', wajib: true },
+  { kunci: 'ktp_ibu', label: 'KTP Ibu', wajib: true },
+  { kunci: 'ktp_wali', label: 'KTP Wali', wajib: true, hanyaWaliLain: true },
+  { kunci: 'ijazah', label: 'Ijazah Terakhir (boleh menyusul)', wajib: false },
+  { kunci: 'foto', label: 'Pas Foto Siswa', wajib: true }
 ] as const
+
+export type SpmbPeran = 'ayah' | 'ibu' | 'wali'
+
+export interface SpmbAlamat {
+  provinsi: string
+  kabupaten_kota: string
+  kecamatan: string
+  desa_kelurahan: string
+  kode_pos: string
+}
+
+const ortuKosong = () => reactive({
+  nama: '', hubungan: '', nik: '', no_kk: '', tempat_lahir: '', tgl_lahir: '', email: '', wa: '',
+  pendidikan: '', pekerjaan: '', pekerjaan_lain: '', penghasilan: '',
+  alamat: '', provinsi: '', kabupaten_kota: '', kecamatan: '', desa_kelurahan: '', kode_pos: ''
+})
+export type SpmbOrtu = ReturnType<typeof ortuKosong>
+
+/** 'Jl. X, Desa, Kec. Y, Kab, Provinsi 17610' — alamat lengkap satu baris. */
+export function gabungAlamat(a: { alamat?: string, alamat_jalan?: string | null } & Partial<SpmbAlamat>): string {
+  const wil = [a.desa_kelurahan, a.kecamatan && `Kec. ${a.kecamatan}`, a.kabupaten_kota, a.provinsi].filter(Boolean).join(', ')
+  return [a.alamat ?? a.alamat_jalan, wil].filter(Boolean).join(', ') + (a.kode_pos ? ` ${a.kode_pos}` : '')
+}
+
+const NIK = /^\d{16}$/
+const HP = /^08\d{7,12}$/
+const isEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
+
+/**
+ * Isi formulir dari draf tersimpan, field demi field: objek bersarang (sekolah, ayah, ...)
+ * tetap objek reaktif aslinya, kunci yang tidak dikenal dan `jenjang` diabaikan.
+ */
+export function isiDraf(form: Record<string, unknown>, draf: unknown) {
+  if (!draf || typeof draf !== 'object') return
+  for (const [k, v] of Object.entries(draf)) {
+    if (k === 'jenjang' || !(k in form)) continue
+    const lama = form[k]
+    if (lama && typeof lama === 'object') { if (v && typeof v === 'object') isiDraf(lama as Record<string, unknown>, v) }
+    else if (typeof v === typeof lama) form[k] = v
+  }
+}
 
 export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
   const step = ref(1)
@@ -59,130 +98,135 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
 
   const form = reactive({
     jenjang: initialJenjang,
-    jurusan: initialJenjang === 'smk' ? 'Teknik Komputer & Jaringan' : '',
+    jurusan: '',
     s_nama: '',
     s_nisn: '',
+    s_nik: '',
     s_jk: '',
     s_tempat: '',
     s_tgl: '',
-    s_hp: '',
-    s_email: '',
-    s_sekolah: '',
-    s_alsekolah: '',
-    o_nama: '',
-    o_hub: '',
-    o_nik: '',
-    o_hp: '',
-    o_email: '',
-    o_tempat: '',
-    o_tgl: '',
-    o_alamat: '',
-    ot_nama: '',
-    ot_hub: '',
-    ot_nik: '',
-    ot_hp: '',
-    ot_email: '',
-    ot_tempat: '',
-    ot_tgl: '',
-    ot_alamat: '',
+    s_status_anak: '',
+    s_anak_ke: '',
+    s_jml_saudara: '',
+    s_agama: '',
+    s_ukuran_baju: '',
+    sekolah: reactive({
+      manual: false, nama: '', npsn: '', nsm: '', jenjang: '', status: '',
+      alamat_jalan: '', provinsi: '', kabupaten_kota: '', kecamatan: '', desa_kelurahan: '', kode_pos: ''
+    }),
+    ayah: ortuKosong(),
+    ibu: ortuKosong(),
+    wali: ortuKosong(),
+    wali_sumber: 'ayah' as 'ayah' | 'ibu' | 'lain',
+    notif_ke: '' as '' | SpmbPeran,
+    metode: '' as '' | 'transfer' | 'tu',
     agree: false
   })
+
+  // Autosave: isian bertahan saat halaman dimuat ulang, hilang saat tab ditutup
+  // (sessionStorage). File unggahan tidak ikut tersimpan. `pulih` naik setelah draf
+  // dipulihkan, dipakai halaman sebagai :key agar formulir memuat ulang daftar wilayah.
+  const kunciDraf = `spmb_draf_${initialJenjang}`
+  const pulih = ref(0)
+  onMounted(() => {
+    try {
+      const d = JSON.parse(sessionStorage.getItem(kunciDraf) || 'null')
+      if (d) {
+        isiDraf(form, d.form)
+        if ([1, 2, 3].includes(d.step)) step.value = d.step
+        pulih.value++
+      }
+    } catch { /* draf rusak / storage diblokir: mulai kosong */ }
+    watch([form, step], () => {
+      try { sessionStorage.setItem(kunciDraf, JSON.stringify({ form, step: step.value })) } catch { /* storage penuh/diblokir */ }
+    }, { deep: true })
+  })
+
+  // Kunci galat: nama field siswa, 'sekolah.<field>', '<peran>.<field>', 'dok.<jenis>', dst.
+  const errs = reactive<Record<string, boolean>>({})
+  const clearErr = (key: string) => { errs[key] = false }
+
+  const angka = (v: string, maks: number) => (v || '').replace(/\D/g, '').slice(0, maks)
+  const hp = (v: string) => {
+    let x = (v || '').replace(/\D/g, '')
+    if (x.startsWith('62')) x = '0' + x.substring(2)
+    return x
+  }
+
+  // Satu nomor WA saja yang menerima notifikasi: centang ulang untuk melepas.
+  const toggleNotif = (p: SpmbPeran) => {
+    form.notif_ke = form.notif_ke === p ? '' : p
+    clearErr('notif_ke')
+  }
+  const waliLain = () => form.wali_sumber === 'lain'
+  const dokumenAktif = () => SPMB_DOKUMEN_JENIS.filter(d => !('hanyaWaliLain' in d) || waliLain())
+
+  const cekOrtu = (p: SpmbPeran): boolean => {
+    const o = form[p]
+    const gagal = (f: string, salah: boolean) => { if (salah) errs[`${p}.${f}`] = true; return salah }
+    return ![
+      gagal('nama', !o.nama.trim()),
+      gagal('hubungan', !o.hubungan),
+      gagal('nik', !NIK.test(o.nik)),
+      gagal('no_kk', !NIK.test(o.no_kk)),
+      gagal('tempat_lahir', !o.tempat_lahir.trim()),
+      gagal('tgl_lahir', !o.tgl_lahir),
+      gagal('email', !isEmail(o.email)),
+      gagal('wa', !HP.test(o.wa)),
+      gagal('pendidikan', !o.pendidikan),
+      gagal('pekerjaan', !o.pekerjaan || (o.pekerjaan === SPMB_PEKERJAAN_LAIN && !o.pekerjaan_lain.trim())),
+      gagal('penghasilan', !o.penghasilan),
+      gagal('alamat', !o.alamat.trim()),
+      gagal('wilayah', !o.desa_kelurahan)
+    ].some(Boolean)
+  }
+
+  const validStep = (n: number): boolean => {
+    let ok = true
+    const cek = (key: string, salah: boolean) => { if (salah) { errs[key] = true; ok = false } }
+    if (n === 1) {
+      const s = form.sekolah
+      cek('jurusan', form.jenjang === 'smk' && !form.jurusan)
+      cek('s_nama', !form.s_nama.trim())
+      cek('s_nisn', !/^\d{10}$/.test(form.s_nisn))
+      cek('s_nik', !!form.s_nik && !NIK.test(form.s_nik))
+      cek('s_jk', !form.s_jk)
+      cek('s_tempat', !form.s_tempat.trim())
+      cek('s_tgl', !form.s_tgl)
+      cek('s_status_anak', !form.s_status_anak)
+      const ke = Number(form.s_anak_ke)
+      const dari = Number(form.s_jml_saudara)
+      cek('s_anak_ke', !(ke >= 1 && dari >= 1 && ke <= dari))
+      cek('s_agama', !form.s_agama)
+      cek('s_ukuran_baju', !form.s_ukuran_baju)
+      if (!s.manual) {
+        cek('sekolah.pilih', !s.nama)
+      } else {
+        cek('sekolah.nama', !s.nama.trim())
+        cek('sekolah.npsn', !!s.npsn && !/^\d{8}$/.test(s.npsn))
+        cek('sekolah.alamat_jalan', !s.alamat_jalan.trim())
+        cek('sekolah.wilayah', !s.desa_kelurahan)
+      }
+    } else if (n === 2) {
+      const peran: SpmbPeran[] = waliLain() ? ['ayah', 'ibu', 'wali'] : ['ayah', 'ibu']
+      for (const p of peran) if (!cekOrtu(p)) ok = false
+      cek('notif_ke', !form.notif_ke || (form.notif_ke === 'wali' && !waliLain()))
+      for (const d of dokumenAktif()) cek(`dok.${d.kunci}`, d.wajib && !dokumenFiles[d.kunci])
+    } else if (n === 3) {
+      cek('metode', !form.metode)
+      cek('bukti', form.metode === 'transfer' && !fileObj.value)
+      cek('agree', !form.agree)
+    }
+    return ok
+  }
+
+  // ---------- Berkas ----------
+  const berkasOk = (f: File) => (/^image\//.test(f.type) || f.type === 'application/pdf') && f.size <= 5 * 1024 * 1024
 
   const fileObj = ref<File | null>(null)
   const filePreview = ref('')
   const fileIsImg = ref(false)
   const fileName = ref('')
-
-  const errs = reactive({
-    s_nama: false,
-    s_nisn: false,
-    s_jk: false,
-    s_tempat: false,
-    s_tgl: false,
-    s_hp: false,
-    s_email: false,
-    s_sekolah: false,
-    s_alsekolah: false,
-    o_nama: false,
-    o_hub: false,
-    o_nik: false,
-    o_hp: false,
-    o_email: false,
-    o_tempat: false,
-    o_tgl: false,
-    o_alamat: false,
-    ot_nik: false,
-    ot_hp: false,
-    ot_email: false,
-    bukti: false,
-    agree: false
-  })
-
-  const clearErr = (key: keyof typeof errs) => {
-    errs[key] = false
-  }
-
-  const numericOnly = (key: 's_nisn' | 'o_nik' | 'ot_nik') => {
-    const v = (form[key] || '').replace(/\D/g, '')
-    form[key] = v
-  }
-
-  const phoneOnly = (key: 's_hp' | 'o_hp' | 'ot_hp') => {
-    let v = (form[key] || '').replace(/\D/g, '')
-    if (v.startsWith('62')) v = '0' + v.substring(2)
-    form[key] = v
-  }
-
-  // Blok Orang Tua Kandung (opsional): saklar tampil + salin cepat dari data wali.
-  const isiOrtu = ref(false)
-  const salinWaliKeOrtu = () => {
-    form.ot_nama = form.o_nama
-    form.ot_hub = form.o_hub === 'Ayah' || form.o_hub === 'Ibu' ? form.o_hub : ''
-    form.ot_nik = form.o_nik
-    form.ot_hp = form.o_hp
-    form.ot_email = form.o_email
-    form.ot_tempat = form.o_tempat
-    form.ot_tgl = form.o_tgl
-    form.ot_alamat = form.o_alamat
-  }
-
-  const isEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
-
-  const validStep = (n: number): boolean => {
-    let ok = true
-    if (n === 1) {
-      if (!form.s_nama.trim()) { errs.s_nama = true; ok = false }
-      if (!/^\d{10}$/.test(form.s_nisn)) { errs.s_nisn = true; ok = false }
-      if (!form.s_jk) { errs.s_jk = true; ok = false }
-      if (!form.s_tempat.trim()) { errs.s_tempat = true; ok = false }
-      if (!form.s_tgl) { errs.s_tgl = true; ok = false }
-      if (form.s_hp && !/^08\d{7,12}$/.test(form.s_hp)) { errs.s_hp = true; ok = false }
-      if (form.s_email && !isEmail(form.s_email)) { errs.s_email = true; ok = false }
-      if (!form.s_sekolah.trim()) { errs.s_sekolah = true; ok = false }
-      if (!form.s_alsekolah.trim()) { errs.s_alsekolah = true; ok = false }
-    } else if (n === 2) {
-      if (!form.o_nama.trim()) { errs.o_nama = true; ok = false }
-      if (!form.o_hub) { errs.o_hub = true; ok = false }
-      if (!/^\d{16}$/.test(form.o_nik)) { errs.o_nik = true; ok = false }
-      if (!form.o_hp || !/^08\d{7,12}$/.test(form.o_hp)) { errs.o_hp = true; ok = false }
-      if (form.o_email && !isEmail(form.o_email)) { errs.o_email = true; ok = false }
-      if (!form.o_tempat.trim()) { errs.o_tempat = true; ok = false }
-      if (!form.o_tgl) { errs.o_tgl = true; ok = false }
-      if (!form.o_alamat.trim()) { errs.o_alamat = true; ok = false }
-      if (isiOrtu.value) {
-        if (form.ot_nik && !/^\d{16}$/.test(form.ot_nik)) { errs.ot_nik = true; ok = false }
-        if (form.ot_hp && !/^08\d{7,12}$/.test(form.ot_hp)) { errs.ot_hp = true; ok = false }
-        if (form.ot_email && !isEmail(form.ot_email)) { errs.ot_email = true; ok = false }
-      }
-      for (const d of SPMB_DOKUMEN_JENIS) {
-        if (d.wajib && !dokumenFiles[d.kunci]) { dokumenErr[d.kunci] = true; ok = false }
-      }
-    } else if (n === 3) {
-      if (!fileObj.value) { errs.bukti = true; ok = false }
-      if (!form.agree) { errs.agree = true; ok = false }
-    }
-    return ok
-  }
 
   const onFileChange = (e: Event) => {
     const target = e.target as HTMLInputElement
@@ -193,8 +237,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
       fileObj.value = null
       return
     }
-    const okType = /^image\//.test(f.type) || f.type === 'application/pdf'
-    if (!okType || f.size > 5 * 1024 * 1024) {
+    if (!berkasOk(f)) {
       errs.bukti = true
       target.value = ''
       fileObj.value = null
@@ -218,23 +261,17 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
   // Dokumen pendukung (Step 2): satu berkas per jenis dokumen.
   const dokumenFiles = reactive<Record<string, File | null>>({})
   const dokumenNama = reactive<Record<string, string>>({})
-  const dokumenErr = reactive<Record<string, boolean>>({})
 
   const onDokumenChange = (jenis: string, e: Event) => {
     const target = e.target as HTMLInputElement
     const f = target.files && target.files[0]
-    dokumenErr[jenis] = false
-    if (!f) {
-      dokumenFiles[jenis] = null
-      dokumenNama[jenis] = ''
-      return
-    }
-    const okType = /^image\//.test(f.type) || f.type === 'application/pdf'
-    if (!okType || f.size > 5 * 1024 * 1024) {
-      dokumenErr[jenis] = true
+    clearErr(`dok.${jenis}`)
+    dokumenFiles[jenis] = null
+    dokumenNama[jenis] = ''
+    if (!f) return
+    if (!berkasOk(f)) {
+      errs[`dok.${jenis}`] = true
       target.value = ''
-      dokumenFiles[jenis] = null
-      dokumenNama[jenis] = ''
       return
     }
     dokumenFiles[jenis] = f
@@ -248,12 +285,17 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     }
   }
 
+  const mengirim = ref(false)
   const nextStep = () => {
-    if (!validStep(step.value)) return
+    if (!validStep(step.value)) {
+      // Bawa pengguna ke field pertama yang salah.
+      setTimeout(() => wizEl.value?.querySelector('[data-galat="1"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
+      return
+    }
     if (step.value < 3) {
       step.value++
       scrollToTop()
-    } else {
+    } else if (!mengirim.value) {
       void submitForm()
     }
   }
@@ -265,30 +307,9 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     }
   }
 
-  // Modal Sukses & Submit
+  // ---------- Kirim ----------
   const modalSuccess = ref(false)
-  const submittedReg = ref<SpmbRegistration>({
-    id: '',
-    jenjang: '',
-    jurusan: '',
-    s_nama: '',
-    s_nisn: '',
-    s_jk: '',
-    s_ttl: '',
-    s_hp: '',
-    s_email: '',
-    s_sekolah: '',
-    s_alsekolah: '',
-    o_nama: '',
-    o_hub: '',
-    o_nik: '',
-    o_hp: '',
-    o_email: '',
-    o_ttl: '',
-    o_alamat: '',
-    waktu: '',
-    status: ''
-  })
+  const submittedReg = ref<SpmbRegistration>({ id: '', jenjang: '', s_nama: '', s_nisn: '', s_sekolah: '', o_nama: '', o_hub: '', o_hp: '', waktu: '', status: '' })
   const copyText = ref('Salin ID')
 
   const genId = () => {
@@ -299,63 +320,70 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     return `SPMB27-${pref}-${s}`
   }
 
-  const fmtDate = (v: string) => {
-    if (!v) return '-'
-    const d = new Date(v + 'T00:00:00')
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })
-  }
+  const ortuKeDb = (o: SpmbOrtu) => ({
+    nama: o.nama.trim(),
+    hubungan: o.hubungan,
+    nik: o.nik,
+    no_kk: o.no_kk,
+    tempat_lahir: o.tempat_lahir.trim(),
+    tgl_lahir: o.tgl_lahir,
+    email: o.email.trim() || null,
+    wa: o.wa,
+    pendidikan: o.pendidikan,
+    pekerjaan: o.pekerjaan,
+    pekerjaan_lain: o.pekerjaan === SPMB_PEKERJAAN_LAIN ? o.pekerjaan_lain.trim() : null,
+    penghasilan: o.penghasilan,
+    alamat: o.alamat.trim(),
+    provinsi: o.provinsi,
+    kabupaten_kota: o.kabupaten_kota,
+    kecamatan: o.kecamatan,
+    desa_kelurahan: o.desa_kelurahan,
+    kode_pos: o.kode_pos || null
+  })
 
   const submitForm = async () => {
+    mengirim.value = true
     const id = genId()
     const jenjFull = form.jenjang === 'smp' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
+    const s = form.sekolah
+    const sekolahAsal = {
+      manual: s.manual,
+      nama: s.nama.trim(),
+      npsn: s.npsn || null,
+      nsm: s.nsm || null,
+      jenjang: s.jenjang || null,
+      status: s.status || null,
+      alamat_jalan: s.alamat_jalan.trim() || null,
+      desa_kelurahan: s.desa_kelurahan || null,
+      kecamatan: s.kecamatan || null,
+      kabupaten_kota: s.kabupaten_kota || null,
+      provinsi: s.provinsi || null,
+      kode_pos: s.kode_pos || null
+    }
+    // Penerima notifikasi (o_*) = orang tua/wali yang dicentang; bila wali sama
+    // dengan ayah/ibu, notifikasi "wali" tidak bisa dipilih (lihat validStep).
+    const notif = form[form.notif_ke as SpmbPeran]
     const reg: SpmbRegistration = {
       id,
       jenjang: jenjFull,
       jurusan: form.jenjang === 'smk' ? form.jurusan : undefined,
       s_nama: form.s_nama.trim(),
       s_nisn: form.s_nisn,
-      s_jk: form.s_jk,
-      s_ttl: `${form.s_tempat.trim()}, ${fmtDate(form.s_tgl)}`,
-      s_tempat: form.s_tempat.trim(),
-      s_tgl: form.s_tgl,
-      s_hp: form.s_hp || '-',
-      s_email: form.s_email || '-',
-      s_sekolah: form.s_sekolah.trim(),
-      s_alsekolah: form.s_alsekolah.trim(),
-      o_nama: form.o_nama.trim(),
-      o_hub: form.o_hub,
-      o_nik: form.o_nik,
-      o_hp: form.o_hp,
-      o_email: form.o_email || '-',
-      o_ttl: `${form.o_tempat.trim()}, ${fmtDate(form.o_tgl)}`,
-      o_tempat: form.o_tempat.trim(),
-      o_tgl: form.o_tgl,
-      o_alamat: form.o_alamat.trim(),
-      ...(isiOrtu.value
-        ? {
-            ot_nama: form.ot_nama.trim(),
-            ot_hub: form.ot_hub,
-            ot_nik: form.ot_nik,
-            ot_hp: form.ot_hp,
-            ot_email: form.ot_email,
-            ot_ttl: form.ot_tempat.trim() && form.ot_tgl ? `${form.ot_tempat.trim()}, ${fmtDate(form.ot_tgl)}` : (form.ot_tempat.trim() || (form.ot_tgl ? fmtDate(form.ot_tgl) : '')),
-            ot_tempat: form.ot_tempat.trim(),
-            ot_tgl: form.ot_tgl,
-            ot_alamat: form.ot_alamat.trim()
-          }
-        : {}),
+      s_sekolah: sekolahAsal.nama,
+      o_nama: notif.nama.trim(),
+      o_hub: notif.hubungan,
+      o_hp: notif.wa,
       waktu: new Date().toISOString(),
       status: 'Menunggu verifikasi'
     }
 
-    // Simpan ke database pusat (Supabase) + unggah bukti pembayaran, agar
-    // pendaftaran langsung terbaca di Manajemen SPMB admin dari perangkat
-    // mana pun. Bila jaringan/database gagal, data tetap tersimpan lokal
-    // di perangkat ini sebagai cadangan (perilaku lama).
+    // Simpan ke database pusat (Supabase) + unggah berkas, agar pendaftaran
+    // langsung terbaca di Manajemen SPMB admin dari perangkat mana pun. Bila
+    // jaringan/database gagal, data tetap tersimpan lokal sebagai cadangan.
     let tersimpanDb = false
     try {
       let buktiPath: string | null = null
-      if (fileObj.value) {
+      if (form.metode === 'transfer' && fileObj.value) {
         const berkas = await kompresGambar(fileObj.value)
         const namaBerkas = berkas.name.replace(/[^\w.\-]+/g, '_')
         const { error: errUp } = await supabase.storage.from('spmb-bukti').upload(`${id}/${namaBerkas}`, berkas)
@@ -363,7 +391,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
       }
       // Dokumen pendukung: terkompresi, satu folder per pendaftaran.
       const petaDokumen: Record<string, string> = {}
-      for (const d of SPMB_DOKUMEN_JENIS) {
+      for (const d of dokumenAktif()) {
         const mentah = dokumenFiles[d.kunci]
         if (!mentah) continue
         const berkasDok = await kompresGambar(mentah)
@@ -372,90 +400,82 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
         const { error: errDok } = await supabase.storage.from('spmb-bukti').upload(pathDok, berkasDok)
         if (!errDok) petaDokumen[d.kunci] = pathDok
       }
-      reg.dokumen = petaDokumen
       const muatan: Record<string, unknown> = {
         id: reg.id,
         jenjang: reg.jenjang,
         jurusan: reg.jurusan ?? null,
         s_nama: reg.s_nama,
         s_nisn: reg.s_nisn,
-        s_jk: reg.s_jk,
+        s_nik: form.s_nik || null,
+        s_jk: form.s_jk,
         s_tempat: form.s_tempat.trim(),
         s_tgl: form.s_tgl || null,
-        s_hp: reg.s_hp,
-        s_email: reg.s_email,
-        s_sekolah: reg.s_sekolah,
-        s_alsekolah: reg.s_alsekolah,
+        s_status_anak: form.s_status_anak,
+        s_anak_ke: Number(form.s_anak_ke),
+        s_jml_saudara: Number(form.s_jml_saudara),
+        s_agama: form.s_agama,
+        s_ukuran_baju: form.s_ukuran_baju,
+        s_sekolah: sekolahAsal.nama,
+        s_alsekolah: gabungAlamat(sekolahAsal),
+        sekolah_asal: sekolahAsal,
+        ayah: ortuKeDb(form.ayah),
+        ibu: ortuKeDb(form.ibu),
+        wali: waliLain() ? ortuKeDb(form.wali) : null,
+        wali_sumber: form.wali_sumber,
+        notif_ke: form.notif_ke,
         o_nama: reg.o_nama,
         o_hub: reg.o_hub,
-        o_nik: reg.o_nik,
+        o_nik: notif.nik,
         o_hp: reg.o_hp,
-        o_email: reg.o_email,
-        o_tempat: form.o_tempat.trim(),
-        o_tgl: form.o_tgl || null,
-        o_alamat: reg.o_alamat,
-        ot_nama: reg.ot_nama || null,
-        ot_hub: reg.ot_hub || null,
-        ot_nik: reg.ot_nik || null,
-        ot_hp: reg.ot_hp || null,
-        ot_email: reg.ot_email || null,
-        ot_tempat: reg.ot_tempat || null,
-        ot_tgl: reg.ot_tgl || null,
-        ot_alamat: reg.ot_alamat || null,
+        o_email: notif.email.trim() || '-',
+        o_tempat: notif.tempat_lahir.trim(),
+        o_tgl: notif.tgl_lahir || null,
+        o_alamat: gabungAlamat(notif),
         via: 'Online',
-        metode: null,
+        metode: SPMB_METODE[form.metode as 'transfer' | 'tu'],
         bukti_path: buktiPath,
         dokumen: petaDokumen,
         status: 'Menunggu verifikasi'
       }
-      let { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
-      if (errIns && (errIns as { code?: string }).code === 'PGRST204') {
-        // Kolom dokumen belum ada (migrasi 0094 belum dijalankan):
-        // pendaftaran tetap disimpan; dokumen tersimpan di storage dan
-        // tinggal dihubungkan setelah migrasi berjalan.
-        const { dokumen: _dok, ...muatanTanpaDokumen } = muatan
-        ;({ error: errIns } = await supabase.from('spmb_registrations').insert(muatanTanpaDokumen))
-        if (errIns && (errIns as { code?: string }).code === 'PGRST204') {
-          // Kolom orang tua kandung belum ada (migrasi 0097 belum dijalankan):
-          // pendaftaran tetap disimpan tanpa blok opsional itu.
-          const { ot_nama: _a, ot_hub: _b, ot_nik: _c, ot_hp: _d, ot_email: _e, ot_tempat: _f, ot_tgl: _g, ot_alamat: _h, ...muatanTanpaOrtu } = muatanTanpaDokumen
-          ;({ error: errIns } = await supabase.from('spmb_registrations').insert(muatanTanpaOrtu))
-        }
-      }
+      const { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
       if (errIns) {
         if ((errIns as { code?: string }).code === '23505') {
           // Dijaga unik oleh database: NISN sudah terdaftar di jenjang ini.
           errs.s_nisn = true
           step.value = 1
+          mengirim.value = false
           scrollToTop()
           return
         }
+        // PGRST204 = kolom belum ada: migrasi 0109 belum dijalankan.
         console.warn('SPMB: gagal menyimpan ke database, memakai simpanan lokal.', errIns.message)
+      } else {
+        tersimpanDb = true
       }
-      if (!errIns) tersimpanDb = true
+      if (typeof localStorage !== 'undefined' && !tersimpanDb) {
+        try {
+          const arr = JSON.parse(localStorage.getItem('spmb27_regs') || '[]')
+          arr.push({ ...muatan, waktu: reg.waktu })
+          localStorage.setItem('spmb27_regs', JSON.stringify(arr))
+        } catch (e) {
+          console.error('Gagal menyimpan pendaftaran ke localStorage:', e)
+        }
+      }
     } catch (e) {
-      console.warn('SPMB: database tidak terjangkau, memakai simpanan lokal.', e)
+      console.warn('SPMB: database tidak terjangkau.', e)
     }
 
-    if (typeof localStorage !== 'undefined') {
-      try {
-        const arr = JSON.parse(localStorage.getItem('spmb27_regs') || '[]')
-        arr.push(reg)
-        localStorage.setItem('spmb27_regs', JSON.stringify(arr))
-      } catch (e) {
-        console.error('Gagal menyimpan pendaftaran ke localStorage:', e)
-      }
-    }
-
-    // Notifikasi resmi ke orang tua/wali lewat endpoint server: antrean
+    // Notifikasi resmi ke nomor WA terpilih lewat endpoint server: antrean
     // WhatsApp (OpenWA) + email (Brevo). Kegagalan notifikasi tidak
     // mengganggu keberhasilan pendaftaran.
     if (tersimpanDb) {
       void $fetch('/api/spmb/notifikasi', { method: 'POST', body: { id: reg.id } }).catch(() => {})
     }
 
+    mengirim.value = false
     submittedReg.value = reg
     modalSuccess.value = true
+    try { sessionStorage.removeItem(kunciDraf) } catch { /* abaikan */ }
   }
 
   const copyId = async () => {
@@ -479,7 +499,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     }
   }
 
-  // Track Feature
+  // ---------- Lacak ----------
   const modalTrack = ref(false)
   const trackQuery = ref('')
   const trackResult = ref<SpmbRegistration | null>(null)
@@ -503,26 +523,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
         const r = data[0] as { id: string; s_nama: string; jenjang: string; jurusan?: string; s_sekolah?: string; status: string; created_at: string }
         trackNotFound.value = false
         trackResult.value = {
-          id: r.id,
-          jenjang: r.jenjang,
-          jurusan: r.jurusan || '',
-          s_nama: r.s_nama,
-          s_nisn: '',
-          s_jk: '',
-          s_ttl: '',
-          s_hp: '',
-          s_email: '',
-          s_sekolah: r.s_sekolah || '',
-          s_alsekolah: '',
-          o_nama: '',
-          o_hub: '',
-          o_nik: '',
-          o_hp: '',
-          o_email: '',
-          o_ttl: '',
-          o_alamat: '',
-          waktu: r.created_at,
-          status: r.status
+          id: r.id, jenjang: r.jenjang, jurusan: r.jurusan || '', s_nama: r.s_nama, s_nisn: '',
+          s_sekolah: r.s_sekolah || '', o_nama: '', o_hub: '', o_hp: '', waktu: r.created_at, status: r.status
         }
         return
       }
@@ -547,6 +549,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
 
   return {
     step,
+    pulih,
     wizEl,
     form,
     fileObj,
@@ -555,14 +558,14 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     fileName,
     errs,
     clearErr,
-    numericOnly,
-    phoneOnly,
+    angka,
+    hp,
+    toggleNotif,
     onFileChange,
     dokumenNama,
-    dokumenErr,
     onDokumenChange,
-    isiOrtu,
-    salinWaliKeOrtu,
+    dokumenAktif,
+    mengirim,
     nextStep,
     prevStep,
     scrollToTop,

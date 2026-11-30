@@ -2,7 +2,7 @@
 // template WA yang dikelola admin, antrean WA, dan rekomendasi kelulusan.
 // Dipakai endpoint admin (server/api/admin/spmb/flow/*) dan endpoint
 // publik tes/hasil (server/api/spmb/tes*, hasil*).
-import { nomorWa62 } from './spmbWaTemplate'
+import { nomorWa62 } from './spmbWaTemplate.ts'
 
 export type JenjangKey = 'SMP' | 'SMK'
 
@@ -36,11 +36,15 @@ export interface BarisGelombang {
   wawancara_tgl: string | null
   set_smp_id: string | null
   set_smk_id: string | null
+  ruang_tes?: string | null
   publikasi: boolean
 }
 
 export const linkTes = (r: BarisRegFlow) =>
   `https://${DOMAIN_SPMB[jenjangKeyDariJenjang(r.jenjang)]}/tes/${encodeURIComponent(r.id)}`
+
+// Kartu tes diunduh dari halaman hasil (verifikasi NISN), jadi tautannya sama dengan link hasil.
+export const linkKartu = (r: BarisRegFlow) => linkHasil(r)
 
 export const linkHasil = (r: BarisRegFlow) =>
   `https://${DOMAIN_SPMB[jenjangKeyDariJenjang(r.jenjang)]}/hasil/${encodeURIComponent(r.id)}`
@@ -89,6 +93,7 @@ export function renderTemplateFlow(
     '{no_pendaftaran}': r.id,
     '{link_tes}': linkTes(r),
     '{link_hasil}': linkHasil(r),
+    '{link_kartu}': linkKartu(r),
     '{jadwal_tes}': g ? fmtJadwalTes(g.tes_at) : '(jadwal belum diatur panitia)',
     '{jenjang}': jenjangKeyDariJenjang(r.jenjang),
     '{jurusan}': r.jurusan || '',
@@ -105,6 +110,40 @@ export function rekomendasiFlow(
 ): 'Lulus' | 'Tidak Lulus' | 'Belum Lengkap' {
   if (!tes || !wawancara || wawancara.status !== 'Selesai' || wawancara.skor == null) return 'Belum Lengkap'
   return tes.skor >= kkm && wawancara.skor >= 60 ? 'Lulus' : 'Tidak Lulus'
+}
+
+export interface RiwayatWa {
+  total: number
+  terakhirLabel: string
+  terakhirWaktu: string | null
+  pengingat: number
+  hasilTerkirim: boolean
+  perJenis: Record<string, number>
+}
+
+/** Ringkas riwayat WA per pendaftar dari baris wa_outbox (urut terbaru dulu); hanya yang terkirim dihitung. */
+export function ringkasRiwayatWa(rows: Array<{ reg_id: string, status: string | null, keadaan: string, terkirim_at: string | null, dibuat_at: string }>): Record<string, RiwayatWa> {
+  const hasil: Record<string, RiwayatWa> = {}
+  for (const o of rows) {
+    if (o.keadaan !== 'terkirim') continue
+    const label = o.status || ''
+    const cur = (hasil[o.reg_id] ||= { total: 0, terakhirLabel: label, terakhirWaktu: o.terkirim_at || o.dibuat_at, pengingat: 0, hasilTerkirim: false, perJenis: {} })
+    cur.total++
+    cur.perJenis[label] = (cur.perJenis[label] || 0) + 1
+    if (label.toLowerCase().startsWith('pengingat')) cur.pengingat++
+    if (label.toLowerCase().startsWith('hasil')) cur.hasilTerkirim = true
+  }
+  return hasil
+}
+
+/** NIS berikutnya: SMK 27001xx, SMP 27002xx, lanjut dari NIS terbesar sejenjang berpola 2700xxx. */
+export function nisBerikutnyaFlow(ada: Array<{ jenjang: string, nis: string | null }>, key: JenjangKey): string {
+  let maks = key === 'SMK' ? 2700100 : 2700200
+  for (const x of ada) {
+    if (x.jenjang !== key || !/^2700\d{3}$/.test(String(x.nis || ''))) continue
+    maks = Math.max(maks, Number(x.nis))
+  }
+  return String(maks + 1)
 }
 
 /**

@@ -43,6 +43,8 @@ assert.equal(a('darqiaattaqwa.sch.id', '/smp'), 'https://smpitbca.sch.id/')
 assert.equal(a('darqiaattaqwa.sch.id', '/smp/berita'), 'https://smpitbca.sch.id/berita')
 assert.equal(a('darqiaattaqwa.sch.id', '/spmb/smk'), 'https://spmb.smkitattaqwa9.sch.id/')
 assert.equal(a('smpitbca.sch.id', '/spmb/smp', '/spmb/smp?x=1'), 'https://spmb.smpitbca.sch.id/?x=1')
+// CTA "Mulai Pendaftaran" di halaman profil SPMB sekolah -> SPMB Online di subdomain
+assert.equal(a('smkitattaqwa9.sch.id', '/spmb/smk'), 'https://spmb.smkitattaqwa9.sch.id/')
 // Tanpa jenjang yang bisa ditebak: kembali ke beranda domain itu
 assert.equal(a('darqiaattaqwa.sch.id', '/cbt'), '/')
 assert.equal(a('portal.darqiaattaqwa.sch.id', '/perpus'), '/')
@@ -77,4 +79,13 @@ assert.equal(berandaHost('absen.darqiaattaqwa.sch.id'), '/guru')
 
 // Awalan tidak boleh salah cocok (/smpx bukan /smp)
 assert.equal(a('smpitbca.sch.id', '/smpx'), null)
+// Uji Bank Soal: cbt.darqiaattaqwa.sch.id = /cbt/uji (modul sendiri, bukan CBT siswa per jenjang)
+assert.equal(a('cbt.darqiaattaqwa.sch.id', '/'), null)
+assert.equal(berandaHost('cbt.darqiaattaqwa.sch.id'), '/cbt/uji')
+assert.equal(a('cbt.darqiaattaqwa.sch.id', '/cbt/uji'), '/')
+assert.equal(a('cbt.darqiaattaqwa.sch.id', '/cbt'), '/')
+assert.equal(a('cbt.darqiaattaqwa.sch.id', '/adminV2'), 'https://portal.darqiaattaqwa.sch.id/adminV2')
+assert.equal(a('portal.darqiaattaqwa.sch.id', '/cbt/uji', '/cbt/uji?uji=x'), 'https://cbt.darqiaattaqwa.sch.id/?uji=x')
+assert.equal(a('cbt.smpitbca.sch.id', '/cbt/uji'), 'https://cbt.darqiaattaqwa.sch.id/')
+
 console.log('ok domain')

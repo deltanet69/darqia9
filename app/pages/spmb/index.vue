@@ -256,7 +256,8 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useSpmbForm } from '~/composables/useSpmbForm'
 
-definePageMeta({ layout: 'default' })
+// tanpa layout: halaman SPMB tidak memakai ChatbotAI dari layout default
+definePageMeta({ layout: false })
 
 useHead({
   title: 'SPMB 2027/2028 — Penerimaan Murid Baru Yayasan Darqia Attaqwa',

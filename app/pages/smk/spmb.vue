@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useGsapReveal } from '~/composables/useGsapReveal'
+import { SYARAT_BAWAAN, type SyaratSpmb } from '~/utils/spmbSyaratBawaan'
 
 useGsapReveal()
 definePageMeta({ layout: 'smk' })
+
+// Brosur & persyaratan dikelola admin (Konten Website -> Brosur SPMB); kosong = daftar bawaan.
+const { data: konten } = await useFetch<{ brosur: { url: string; nama: string } | null; persyaratan: SyaratSpmb[] | null }>('/api/konten/spmb', { query: { jenjang: 'smk' } })
+const syarat = computed(() => konten.value?.persyaratan?.length ? konten.value.persyaratan : SYARAT_BAWAAN.smk)
+const brosur = computed(() => konten.value?.brosur ?? null)
 
 // State interaktif
 const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
@@ -32,28 +38,36 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
 
         <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-8">
           <div>
-            <span class="inline-flex items-center gap-1.5 text-[12px] font-extrabold tracking-[0.16em] text-[#7DB9F5] uppercase py-1 px-3.5 rounded-full bg-white/10 backdrop-blur-md mb-3 border border-white/15">
-              <svg class="w-3.5 h-3.5 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              Penerimaan Murid Baru
-            </span>
             <h1 class="text-[clamp(32px,4.5vw,50px)] font-black tracking-[-0.02em] leading-tight mb-3">
               SPMB <span class="bg-gradient-to-r from-[#7DB9F5] to-[#FCD34D] bg-clip-text text-transparent">2027/2028</span>
             </h1>
-            <p class="text-[#B9CBE8] max-w-[680px] text-[15.5px] md:text-[17px] leading-relaxed">
-              Seleksi Penerimaan Murid Baru SMK IT Attaqwa 9 — kuota terbatas hanya <strong class="text-white">7 rombel</strong>. Tersedia 6 konsentrasi keahlian vokasi industri dan program beasiswa prestasi/tahfidz.
+            <p class="text-[#B9CBE8] max-w-[600px] text-[15.5px] md:text-[17px] leading-relaxed">
+              Seleksi Penerimaan Murid Baru SMK IT Attaqwa 9 — kuota terbatas <br/> hanya <strong class="text-white">7 rombel</strong>. Tersedia 6 konsentrasi keahlian vokasi industri dan program beasiswa prestasi/tahfidz.
             </p>
           </div>
 
           <!-- Action Buttons Hero -->
-          <div class="flex flex-wrap sm:flex-nowrap items-center gap-3.5 shrink-0 self-start lg:self-end">
+          <div class="flex flex-wrap items-center gap-3.5 shrink-0 self-start lg:self-end">
+            <!-- /spmb/smk: di domain live dialihkan middleware ke spmb.smkitattaqwa9.sch.id -->
             <NuxtLink 
-              to="/spmb" 
+              to="/spmb/smk" 
               class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-7 rounded-[14px] text-white bg-gradient-to-r from-[#F0B429] to-[#C98A12] shadow-[0_10px_24px_rgba(245,158,11,0.35)] hover:-translate-y-0.5 transition-all"
             >
               Mulai Daftar Online
               <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </NuxtLink>
-            <a 
+            <a
+              v-if="brosur"
+              :href="brosur.url"
+              target="_blank"
+              rel="noopener"
+              download
+              class="inline-flex items-center gap-2 font-bold text-[14.5px] py-3.5 px-6 rounded-[14px] bg-white/10 hover:bg-white/20 border border-white/20 text-white backdrop-blur-md transition-all"
+            >
+              <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+              Unduh Brosur
+            </a>
+            <!-- <a 
               href="https://wa.me/6281210949978?text=Halo%20Panitia%20SPMB%20SMK%20IT%20Attaqwa%209,%20saya%20ingin%20konsultasi%20pendaftaran" 
               target="_blank" 
               rel="noopener noreferrer" 
@@ -61,12 +75,12 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
             >
               <svg class="w-4 h-4 fill-current" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.699c.971.53 1.871.815 2.796.815 3.182 0 5.768-2.587 5.769-5.767.001-3.181-2.585-5.766-5.769-5.766zm3.435 8.204c-.144.405-.838.775-1.171.825-.31.046-.713.064-2.12-.518-1.794-.741-2.934-2.56-3.023-2.679-.089-.119-.729-.97-.729-1.85 0-.88.46-1.314.624-1.493.164-.179.358-.224.478-.224.12 0 .239.001.344.006.11.005.258-.042.404.309.15.358.513 1.25.558 1.34.045.09.075.195.015.314-.06.12-.09.195-.179.3-.09.104-.188.232-.269.313-.09.09-.184.188-.079.368.105.18.467.771 1.002 1.248.689.614 1.27.804 1.45.894.18.09.284.075.389-.045.105-.12.449-.523.569-.703.12-.179.239-.149.398-.09.16.06 1.017.48 1.192.568.175.09.292.135.337.21.045.075.045.435-.099.84z"/></svg>
               Konsultasi WA
-            </a>
+            </a> -->
           </div>
         </div>
 
         <!-- 4 Quick Fact Highlights -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4 mt-10 pt-8 border-t border-white/10">
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4 mt-10 pt-8 border-t border-white/10">
           <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
             <span class="text-[12px] font-bold text-[#8FA6CC] block uppercase tracking-wider">Biaya Registrasi</span>
             <span class="text-[20px] font-black text-white">Rp50.000</span>
@@ -82,11 +96,11 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
             <span class="text-[20px] font-black text-white">6 Jurusan</span>
             <span class="text-[11.5px] text-[#C9D8F2] font-semibold block mt-0.5">Bisnis, Otomotif, IT</span>
           </div>
-          <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
+          <!-- <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
             <span class="text-[12px] font-bold text-[#8FA6CC] block uppercase tracking-wider">Pendaftaran Inden</span>
             <span class="text-[20px] font-black text-[#7DB9F5]">2028/2029</span>
             <span class="text-[11.5px] text-[#C9D8F2] font-semibold block mt-0.5">Kunci kursi lebih awal</span>
-          </div>
+          </div> -->
         </div>
 
       </div>
@@ -127,6 +141,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
               </div>
               <h3 class="text-[22px] font-black text-[#061A3E] mb-1">Gelombang I</h3>
               <div class="text-[13.5px] font-bold text-[#1B5FD9] mb-4">01 Sep – 26 Des 2026</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-gradient-to-r from-[#F0B429] to-[#C98A12] text-[#3D2C00] shadow-[0_6px_16px_rgba(245,158,11,0.3)]"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[22px] font-black leading-none">70%</span></div>
               
               <div class="space-y-3 pt-4 border-t border-[#EEF3FA] text-[14px]">
                 <div class="flex items-start gap-2.5">
@@ -162,6 +177,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
               </div>
               <h3 class="text-[22px] font-black text-[#061A3E] mb-1">Gelombang II</h3>
               <div class="text-[13.5px] font-bold text-[#5A6B8C] mb-4">01 Jan – 24 Apr 2027</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-[#1B5FD9] text-white"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[22px] font-black leading-none">50%</span></div>
               
               <div class="space-y-3 pt-4 border-t border-[#EEF3FA] text-[14px]">
                 <div class="flex items-start gap-2.5">
@@ -196,6 +212,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
               </div>
               <h3 class="text-[22px] font-black text-[#061A3E] mb-1">Gelombang Tambahan</h3>
               <div class="text-[13.5px] font-bold text-[#5A6B8C] mb-4">26 Apr – 27 Jun 2027</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-[#FEF3C7] text-[#92400E]"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[16px] font-black leading-none">Tambahan</span></div>
               
               <div class="space-y-3 pt-4 border-t border-[#EEF3FA] text-[14px]">
                 <div class="flex items-start gap-2.5">
@@ -313,9 +330,9 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
                 <span class="w-10 h-10 rounded-xl bg-[#0A2A5C] text-white flex items-center justify-center font-black text-[16px] shadow-sm">3</span>
                 <span class="text-[12px] font-bold text-[#1B5FD9] bg-[#E8F0FE] py-1 px-2.5 rounded-full">Tes Seleksi</span>
               </div>
-              <h3 class="text-[17.5px] font-black text-[#061A3E] mb-2">CBT &amp; Wawancara</h3>
+              <h3 class="text-[17.5px] font-black text-[#061A3E] mb-2">Test CBT &amp; Wawancara</h3>
               <p class="text-[13.5px] text-[#5A6B8C] leading-relaxed">
-                Mengikuti ujian CBT akademik, tes baca/tahfidz Al-Qur'an, dan sesi wawancara kesiapan belajar orang tua/wali santri.
+                Mengikuti Test CBT sebagai ujian akademik, tes baca/tahfidz Al-Qur'an, dan sesi wawancara kesiapan belajar orang tua/wali santri.
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#EEF3FA] text-[12.5px] font-bold text-[#0A2A5C]">
@@ -363,49 +380,25 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
             <p class="text-[14px] text-[#5A6B8C] mb-6">Berkas wajib diserahkan dalam map warna sesuai jurusan saat verifikasi:</p>
             
             <ol class="space-y-3 text-[14.5px] text-[#0F1E38]">
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <li v-for="(item, i) in syarat" :key="i" class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
+                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">{{ i + 1 }}</span>
                 <div>
-                  <strong class="text-[#061A3E] block">Biaya Registrasi Rp50.000</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">Gratis khusus siswa berprestasi &amp; yatim piatu.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-                <div>
-                  <strong class="text-[#061A3E] block">Formulir Pendaftaran</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">Tercetak dari sistem SPMB Online / fisik.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-                <div>
-                  <strong class="text-[#061A3E] block">Fotokopi Ijazah / SKHUN (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">Telah dilegalisir basah oleh kepala sekolah asal.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">4</span>
-                <div>
-                  <strong class="text-[#061A3E] block">Fotokopi NISN &amp; Akta Kelahiran (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">NISN tepat 10 digit terdaftar di Dapodik.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">5</span>
-                <div>
-                  <strong class="text-[#061A3E] block">Fotokopi Kartu Keluarga (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">NIK orang tua/wali valid 16 digit.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-[#F8FAFC] border border-[#EEF3FA]">
-                <span class="w-6 h-6 rounded-lg bg-[#E8F0FE] text-[#1B5FD9] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">6</span>
-                <div>
-                  <strong class="text-[#061A3E] block">Pas Foto Hitam Putih 3×4 (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#5A6B8C]">Seragam sekolah asal, latar rapi.</span>
+                  <strong class="text-[#061A3E] block">{{ item.judul }}</strong>
+                  <span v-if="item.keterangan" class="text-[12.5px] text-[#5A6B8C]">{{ item.keterangan }}</span>
                 </div>
               </li>
             </ol>
+            <a
+              v-if="brosur"
+              :href="brosur.url"
+              target="_blank"
+              rel="noopener"
+              download
+              class="mt-5 w-full inline-flex items-center justify-center gap-2 font-extrabold text-[14.5px] py-3 px-5 rounded-[14px] text-white bg-[#1B5FD9] hover:bg-[#164FB8] transition-colors"
+            >
+              <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+              Unduh Brosur SPMB
+            </a>
           </div>
 
           <!-- Beasiswa Vokasi (7 Cols) -->
@@ -513,7 +506,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
             <!-- Tombol Aksi -->
             <div class="flex flex-wrap items-center gap-4 mb-8">
               <NuxtLink 
-                to="/spmb" 
+                to="/spmb/smk" 
                 class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-7 rounded-[14px] text-white bg-gradient-to-r from-[#F0B429] to-[#C98A12] shadow-[0_10px_24px_rgba(245,158,11,0.35)] hover:-translate-y-0.5 transition-all duration-150"
               >
                 Mulai Pendaftaran Online

@@ -67,7 +67,8 @@ export const RBAC_SUBMODUL: Record<string, SubModulRbac[]> = {
   ],
   'Konten Website': [
     { kunci: 'berita', label: 'Berita & Artikel' }, { kunci: 'kategori', label: 'Kategori' },
-    { kunci: 'banner', label: 'Popup Banner' }, { kunci: 'informasi', label: 'Berita & Informasi' }
+    { kunci: 'banner', label: 'Popup Banner' }, { kunci: 'informasi', label: 'Berita & Informasi' },
+    { kunci: 'brosur', label: 'Brosur SPMB' }
   ]
 }
 
@@ -195,7 +196,7 @@ const GURU = [
   'Manajemen CBT/summary:L', 'Manajemen CBT/monitoring:L', 'Manajemen CBT/bank:LCUD', 'Manajemen CBT/exams:L',
   'Manajemen CBT/rooms:L', 'Manajemen CBT/cards:L',
   'LMS/summary:L', 'LMS/monitoring:L', 'LMS/bank:LCUD', 'LMS/exams:LCUD', 'LMS/seb:L', 'LMS/cards:L',
-  'Tiketing:LC'
+  'Perpustakaan Digital:L', 'Tiketing:LC'
 ]
 // Operator: kepegawaian sama seperti Guru Pengajar.
 const KEPEGAWAIAN_GURU = ['Absensi Guru:L', 'Jadwal Mengajar/grade:L', 'Jadwal Mengajar/saya:LU', 'Agenda Mengajar:LCUD', 'Modul Pembelajaran:LCUD']
@@ -209,11 +210,11 @@ export const RBAC_SEED_IZIN: Record<string, IzinPeran> = {
   wakil_kepala_sekolah: Z(...semuaLihat(), 'Tiketing:LC'),
   operator: Z('Dashboard:L', ...[...AKADEMIK, 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital'].map(m => `${m}:LCUD`),
     ...KEPEGAWAIAN_GURU, 'Tiketing:LC'),
-  staff_adm: Z('Dashboard:L', ...[...AKADEMIK, 'Keuangan Sekolah', 'Tabungan Siswa'].map(m => `${m}:LCUD`), 'Tiketing:LC'),
+  staff_adm: Z('Dashboard:L', ...[...AKADEMIK, 'Keuangan Sekolah', 'Tabungan Siswa'].map(m => `${m}:LCUD`), 'Perpustakaan Digital:L', 'Tiketing:LC'),
   // Wali Kelas = Guru Pengajar + kelola kelasnya, raport kelasnya, dan presensi siswa kelasnya secara rinci.
   wali_kelas: Z(...GURU, 'Manajemen Kelas:LU', 'Raport Siswa:LCUD', 'Absensi Siswa:L'),
   guru_pengajar: Z(...GURU),
-  staff_sekolah: terbatas(P({ R: [0, 1, 4, 7, 8, 11, 16, 17, 18, 23], C: [16, 18, 23], U: [16, 18] }))
+  staff_sekolah: terbatas(P({ R: [0, 1, 4, 7, 8, 11, 16, 17, 18, 23], C: [16, 23], U: [16] }))
 }
 
 // Peran yang izin bawaannya diterapkan ulang oleh migrasi 0064 (sesuai brief aksesaplikasi.md).

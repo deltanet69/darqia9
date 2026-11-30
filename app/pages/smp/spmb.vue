@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { useGsapReveal } from '~/composables/useGsapReveal'
+import { SYARAT_BAWAAN, type SyaratSpmb } from '~/utils/spmbSyaratBawaan'
 
 useGsapReveal()
 definePageMeta({ layout: 'smp' })
+
+// Brosur & persyaratan dikelola admin (Konten Website -> Brosur SPMB); kosong = daftar bawaan.
+const { data: konten } = await useFetch<{ brosur: { url: string; nama: string } | null; persyaratan: SyaratSpmb[] | null }>('/api/konten/spmb', { query: { jenjang: 'smp' } })
+const syarat = computed(() => konten.value?.persyaratan?.length ? konten.value.persyaratan : SYARAT_BAWAAN.smp)
+const brosur = computed(() => konten.value?.brosur ?? null)
 </script>
 
 <template>
@@ -35,19 +41,31 @@ definePageMeta({ layout: 'smp' })
             </p>
           </div>
 
-          <div class="flex items-center gap-3 shrink-0 self-start lg:self-end">
+          <div class="flex flex-wrap items-center gap-3 shrink-0 self-start lg:self-end">
+            <!-- /spmb/smp: di domain live dialihkan middleware ke spmb.smpitbca.sch.id -->
             <NuxtLink 
-              to="/spmb" 
+              to="/spmb/smp" 
               class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-7 rounded-[14px] text-white bg-gradient-to-r from-[#F0B429] to-[#C98A12] shadow-[0_10px_24px_rgba(245,158,11,0.35)] hover:-translate-y-0.5 transition-all"
             >
               Mulai Pendaftaran Online
               <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
             </NuxtLink>
+            <a
+              v-if="brosur"
+              :href="brosur.url"
+              target="_blank"
+              rel="noopener"
+              download
+              class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-6 rounded-[14px] text-white bg-white/10 border border-white/20 backdrop-blur-md hover:bg-white/20 transition-all"
+            >
+              <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+              Unduh Brosur
+            </a>
           </div>
         </div>
 
         <!-- 4 Fact Highlights -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4 mt-10 pt-8 border-t border-white/10">
+        <div class="grid grid-cols-2 md:grid-cols-3 gap-3.5 sm:gap-4 mt-10 pt-8 border-t border-white/10">
           <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
             <span class="text-[12px] font-bold text-[#A9D4BC] block uppercase tracking-wider">Biaya Registrasi</span>
             <span class="text-[20px] font-black text-white">Rp50.000</span>
@@ -63,11 +81,11 @@ definePageMeta({ layout: 'smp' })
             <span class="text-[20px] font-black text-white">CTL ICT</span>
             <span class="text-[11.5px] text-[#C4E4D4] font-semibold block mt-0.5">Contextual Learning</span>
           </div>
-          <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
+          <!-- <div class="bg-white/5 border border-white/10 rounded-2xl p-4">
             <span class="text-[12px] font-bold text-[#A9D4BC] block uppercase tracking-wider">Pendaftaran Inden</span>
             <span class="text-[20px] font-black text-[#7EE2AE]">2028/2029</span>
             <span class="text-[11.5px] text-[#C4E4D4] font-semibold block mt-0.5">Kunci kursi lebih awal</span>
-          </div>
+          </div> -->
         </div>
 
       </div>
@@ -99,6 +117,7 @@ definePageMeta({ layout: 'smp' })
               </span>
               <h3 class="text-[22px] font-black text-[#063826] mb-1">Gelombang I</h3>
               <div class="text-[14px] font-bold text-[#0E7A4E] mb-4">01 Sep – 26 Des 2026</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-gradient-to-r from-[#F0B429] to-[#C98A12] text-[#3D2C00] shadow-[0_6px_16px_rgba(245,158,11,0.3)]"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[22px] font-black leading-none">70%</span></div>
               <ul class="space-y-2 text-[14px] text-[#55705F] pt-4 border-t border-[#F2F9F5]">
                 <li>Tes Seleksi: <strong class="text-[#063826]">Ahad, 27 Des 2026</strong></li>
                 <li>Pengumuman: <strong class="text-[#063826]">30 Des 2026</strong></li>
@@ -119,6 +138,7 @@ definePageMeta({ layout: 'smp' })
               </span>
               <h3 class="text-[22px] font-black text-[#063826] mb-1">Gelombang II</h3>
               <div class="text-[14px] font-bold text-[#55705F] mb-4">01 Jan – 24 Apr 2027</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-[#0E7A4E] text-white"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[22px] font-black leading-none">50%</span></div>
               <ul class="space-y-2 text-[14px] text-[#55705F] pt-4 border-t border-[#F2F9F5]">
                 <li>Tes Seleksi: <strong class="text-[#063826]">Ahad, 25 Apr 2027</strong></li>
                 <li>Pengumuman: <strong class="text-[#063826]">28 Apr 2027</strong></li>
@@ -139,6 +159,7 @@ definePageMeta({ layout: 'smp' })
               </span>
               <h3 class="text-[22px] font-black text-[#063826] mb-1">Gelombang Tambahan</h3>
               <div class="text-[14px] font-bold text-[#55705F] mb-4">26 Apr – 27 Jun 2027</div>
+              <div class="inline-flex items-baseline gap-1.5 mb-4 py-1.5 px-3 rounded-xl bg-[#FEF3C7] text-[#92400E]"><span class="text-[12px] font-bold uppercase tracking-wider">Diskon</span><span class="text-[16px] font-black leading-none">Tambahan</span></div>
               <ul class="space-y-2 text-[14px] text-[#55705F] pt-4 border-t border-[#F2F9F5]">
                 <li>Tes Seleksi: <strong class="text-[#063826]">Setiap Hari Ahad</strong></li>
                 <li>Pengumuman: <strong class="text-[#063826]">2 Hari Setelah Tes</strong></li>
@@ -180,49 +201,25 @@ definePageMeta({ layout: 'smp' })
             <h3 class="text-[22px] font-black text-[#063826] mb-4">Syarat Pendaftaran</h3>
             
             <ol class="space-y-3 text-[14.5px] text-[#0E241B]">
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+              <li v-for="(item, i) in syarat" :key="i" class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
+                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">{{ i + 1 }}</span>
                 <div>
-                  <strong class="text-[#063826] block">Biaya Registrasi Rp50.000</strong>
-                  <span class="text-[12.5px] text-[#55705F]">Gratis bagi siswa berprestasi &amp; yatim.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">2</span>
-                <div>
-                  <strong class="text-[#063826] block">Mengisi Formulir Online</strong>
-                  <span class="text-[12.5px] text-[#55705F]">Melalui portal resmi SPMB BCA.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">3</span>
-                <div>
-                  <strong class="text-[#063826] block">Fotokopi Ijazah / SKL (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#55705F]">Telah dilegalisir basah.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">4</span>
-                <div>
-                  <strong class="text-[#063826] block">Fotokopi NISN &amp; Akta Kelahiran (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#55705F]">NISN 10 digit aktif.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">5</span>
-                <div>
-                  <strong class="text-[#063826] block">Fotokopi Kartu Keluarga (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#55705F]">NIK orang tua/wali valid.</span>
-                </div>
-              </li>
-              <li class="flex items-start gap-3 p-3 rounded-xl bg-white border border-[#E0ECE6]">
-                <span class="w-6 h-6 rounded-lg bg-[#E4F4EC] text-[#0E7A4E] font-bold text-[12px] flex items-center justify-center shrink-0 mt-0.5">6</span>
-                <div>
-                  <strong class="text-[#063826] block">Pas Foto Hitam Putih 3×4 (3 Lembar)</strong>
-                  <span class="text-[12.5px] text-[#55705F]">Seragam sekolah asal.</span>
+                  <strong class="text-[#063826] block">{{ item.judul }}</strong>
+                  <span v-if="item.keterangan" class="text-[12.5px] text-[#55705F]">{{ item.keterangan }}</span>
                 </div>
               </li>
             </ol>
+            <a
+              v-if="brosur"
+              :href="brosur.url"
+              target="_blank"
+              rel="noopener"
+              download
+              class="mt-5 w-full inline-flex items-center justify-center gap-2 font-extrabold text-[14.5px] py-3 px-5 rounded-[14px] text-white bg-[#0E7A4E] hover:bg-[#0A6640] transition-colors"
+            >
+              <svg class="w-4 h-4 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 19.5h14"/></svg>
+              Unduh Brosur SPMB
+            </a>
           </div>
 
           <!-- Beasiswa (7 Cols) -->
@@ -289,7 +286,7 @@ definePageMeta({ layout: 'smp' })
             </p>
           </div>
           <NuxtLink 
-            to="/spmb" 
+            to="/spmb/smp" 
             class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-8 rounded-[14px] text-[#3D2C00] bg-gradient-to-r from-[#F0B429] to-[#C98A12] shadow-lg hover:-translate-y-0.5 transition-all shrink-0"
           >
             Mulai Pendaftaran →

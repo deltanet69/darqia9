@@ -3,11 +3,11 @@
     <!-- Header Halaman Jadwal -->
     <div>
       <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Jadwal Ujian</h2>
-      <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Jadwal dapat dilihat kapan saja. Sesi ujian hanya dapat dimulai tepat saat waktu pelaksanaan tiba.</p>
+      <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Jadwal dapat dilihat kapan saja. {{ aktif === 'uji' ? 'Pengujian dapat dimulai kapan saja, tanpa terikat jadwal ujian.' : 'Sesi ujian hanya dapat dimulai tepat saat waktu pelaksanaan tiba.' }}</p>
     </div>
 
     <!-- Tab Switcher PTS / PAS / Harian (3 Kolom Pasti Pas, Anti-Overlapping) -->
-    <div class="bg-slate-200/90 p-1.5 rounded-2xl grid grid-cols-3 gap-1.5 shadow-inner" role="tablist" aria-label="Kategori jenis ujian">
+    <div class="bg-slate-200/90 p-1.5 rounded-2xl grid gap-1.5 shadow-inner" :class="jenisTab.length > 3 ? 'grid-cols-4' : 'grid-cols-3'" role="tablist" aria-label="Kategori jenis ujian">
       <button
         v-for="j in jenisTab"
         :key="j.id"
@@ -129,16 +129,20 @@ const props = defineProps<{ ujian: UjianSiswa[], now: number }>()
 const emit = defineEmits<{ (e: 'buka', u: UjianSiswa): void }>()
 
 // Menu dipersingkat sesuai instruksi: PTS / PAS / Harian
-const jenisTab: Array<{ id: JenisUjian; label: string }> = [
+const semuaTab: Array<{ id: JenisUjian; label: string }> = [
   { id: 'tengah_semester', label: 'PTS' },
   { id: 'akhir', label: 'PAS' },
-  { id: 'harian', label: 'Harian' }
+  { id: 'harian', label: 'Harian' },
+  { id: 'uji', label: 'Uji' }
 ]
 
-// Tab awal: jenis yang pertama kali memiliki jadwal, atau default ke PTS.
-const aktif = ref<JenisUjian>(jenisTab.find(j => props.ujian.some(u => u.jenis === j.id))?.id ?? 'tengah_semester')
+// Tab Uji hanya muncul di aplikasi penguji bank soal; siswa tetap melihat tiga tab.
+const jenisTab = computed(() => semuaTab.filter(j => j.id !== 'uji' || props.ujian.some(u => u.jenis === 'uji')))
 
-const labelAktif = computed(() => jenisTab.find(j => j.id === aktif.value)?.label ?? 'ujian')
+// Tab awal: jenis yang pertama kali memiliki jadwal, atau default ke PTS.
+const aktif = ref<JenisUjian>(jenisTab.value.find(j => props.ujian.some(u => u.jenis === j.id))?.id ?? 'tengah_semester')
+
+const labelAktif = computed(() => jenisTab.value.find(j => j.id === aktif.value)?.label ?? 'ujian')
 
 const keadaan = (u: UjianSiswa) => keadaanUjian(u, props.now)
 // Ujian yang sudah bisa dimulai hanya dimasuki lewat tombolnya; sentuhan pada jadwal lain memunculkan pemberitahuan.

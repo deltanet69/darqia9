@@ -62,6 +62,59 @@ export const muatFotoKartu = async (nis: string, sumber: 'staf' | 'ortu'): Promi
   } catch { return '' }
 }
 
+// CSS kartu portrait 7 × 10 cm (A4, 4 kartu per halaman) — dipakai juga oleh kartu tes SPMB (spmbKartuCetak.ts).
+export const GAYA_KARTU = `
+      @page { size: A4; margin: 5mm 4mm; }
+      * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body { font-family: 'Segoe UI', Inter, Arial, sans-serif; color: #101828; background: #fff; }
+      .halaman { width: 202mm; height: 286mm; display: grid; grid-template-columns: 7cm 7cm; grid-template-rows: 10cm 10cm; gap: 3mm; justify-content: center; align-content: center; break-after: page; }
+      .halaman:last-child { break-after: auto; }
+      .kartu { position: relative; width: 7cm; height: 10cm; border: 1px solid #D5DCE8; border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column;
+        --utama: #0A2A5C; --aksen: #1B5FD9; --emas: #E8A93D; --pudar: #C7D7F2; }
+      .kartu.smp { --utama: #0B5138; --aksen: #15803D; --pudar: #BFE6D2; }
+      .kartu header { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 7px; background: var(--utama); padding: 6px 11px 7px; }
+      .kartu header .logo { height: 33px; width: auto; flex-shrink: 0; }
+      .head-text { flex: 1; min-width: 0; line-height: 1.25; }
+      .kartu h1 { font-size: 12px; font-weight: 800; letter-spacing: .01em; color: #fff; line-height: 1.15; }
+      .kartu header p { font-size: 7px; font-weight: 500; color: var(--pudar); }
+      .pill { flex-shrink: 0; align-self: flex-start; margin-top: 1px; padding: 2.5px 9px; border-radius: 999px; font-size: 8px; font-weight: 800; letter-spacing: .04em; background: var(--emas); color: #0A2A5C; }
+      .sirkuit-h { position: absolute; right: 8px; bottom: 3px; width: 104px; height: 22px; opacity: .9; }
+      .judul-blok { position: relative; flex-shrink: 0; padding: 7px 11px 0; }
+      .kartu h2 { font-size: 13.5px; font-weight: 800; letter-spacing: .01em; color: var(--utama); }
+      .judul-blok p { font-size: 7.5px; font-weight: 500; color: #475467; margin-top: 1px; }
+      .goldbar { width: 22px; height: 2.5px; border-radius: 2px; background: var(--emas); margin-top: 4px; }
+      .dotgrid { position: absolute; right: 11px; top: 8px; width: 34px; height: 26px; background-image: radial-gradient(circle, #D5E2F6 1.3px, transparent 1.8px); background-size: 8.5px 8.5px; }
+      .info { flex-shrink: 0; display: flex; gap: 8px; margin: 7px 11px 0; padding: 8px; background: #FBFCFE; border: 1px solid #E1E9F4; border-radius: 7px; }
+      .foto { width: 57px; height: 76px; flex-shrink: 0; object-fit: cover; border-radius: 3px; background: #EEF1F6; }
+      .foto.kosong { display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed #C3CEDF; font-size: 6px; font-weight: 700; letter-spacing: .08em; color: #98A2B3; line-height: 1.5; }
+      .detail { flex: 1; min-width: 0; }
+      .lbl { font-size: 5.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: #98A2B3; }
+      .nopes { font-size: 11px; font-weight: 800; color: var(--utama); line-height: 1.25; white-space: nowrap; }
+      .nama { font-size: 10.5px; font-weight: 800; color: #101828; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rows { margin-top: 3px; }
+      .row { display: flex; align-items: baseline; gap: 6px; padding: 2.4px 0; border-top: 1px solid #E5EAF1; }
+      .row span { width: 56px; flex-shrink: 0; font-size: 6px; font-weight: 700; letter-spacing: .06em; color: #98A2B3; }
+      .row b { font-size: 7.5px; font-weight: 700; color: #101828; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .tokenbox { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 7px 11px 0; padding: 7px 9px; background: #EEF3FC; border: 1px solid #C9D9F6; border-radius: 6px; }
+      .kartu.smp .tokenbox { background: #E7F6ED; border-color: #A6E9C5; }
+      .t-lbl { font-size: 6px; font-weight: 700; letter-spacing: .11em; color: var(--aksen); }
+      .t-val { font-size: 16px; font-weight: 800; letter-spacing: .05em; color: var(--utama); line-height: 1.2; }
+      .t-note { font-size: 6.5px; line-height: 1.45; color: #5B6B82; width: 42%; margin-right: 28px; }
+      .tk-dots { position: absolute; right: 7px; top: 6px; width: 25px; height: 25px; background-image: radial-gradient(circle, #B9CFF2 1.5px, transparent 2px); background-size: 9px 9px; opacity: .65; }
+      .bawah { flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 8px 11px 0; }
+      .qrwrap { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+      .qr-box { padding: 2px; background: #fff; border: 1.6px solid var(--utama); border-radius: 4px; line-height: 0; }
+      .qr-box img { width: 41px; height: 41px; }
+      .qr-txt { line-height: 1.35; padding-top: 1px; }
+      .qr-txt b { display: block; font-size: 7.5px; font-weight: 800; color: var(--utama); }
+      .qr-txt span { font-size: 6.5px; color: #475467; }
+      .sign { text-align: right; line-height: 1.3; font-size: 6.5px; color: #475467; flex-shrink: 1; min-width: 0; }
+      .sign-name { margin-top: 13px; font-size: 8.5px; font-weight: 800; color: var(--utama); line-height: 1.25; }
+      .sign-id { font-size: 5.5px; color: #98A2B3; margin-top: 1px; }
+      .kaki { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 6px; color: #98A2B3; padding: 0 8px; }
+      .sirkuit-r { position: absolute; right: 2px; top: 64px; width: 8px; height: 218px; }
+    `
+
 // Buka jendela cetak kartu ujian (A4, 4 kartu portrait 7 × 10 cm per halaman, desain FigCraft "Kartu Ujian PAS v2 — Techy").
 // Mengembalikan pesan galat, atau '' bila berhasil.
 // qr = data URL QR "Unduh APK CBT" (digenerate pemanggil dengan package qrcode).
@@ -139,57 +192,7 @@ export const cetakKartu = (opts: { kartu: KartuCetak[], grade: 'SMK' | 'SMP', je
   const halaman: string[] = []
   for (let i = 0; i < kartu.length; i += 4) halaman.push(`<div class="halaman">${kartu.slice(i, i + 4).join('')}</div>`)
   win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>Kartu Ujian — ${esc(judul)}</title>
-    <style>
-      @page { size: A4; margin: 5mm 4mm; }
-      * { margin: 0; padding: 0; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      body { font-family: 'Segoe UI', Inter, Arial, sans-serif; color: #101828; background: #fff; }
-      .halaman { width: 202mm; height: 286mm; display: grid; grid-template-columns: 7cm 7cm; grid-template-rows: 10cm 10cm; gap: 3mm; justify-content: center; align-content: center; break-after: page; }
-      .halaman:last-child { break-after: auto; }
-      .kartu { position: relative; width: 7cm; height: 10cm; border: 1px solid #D5DCE8; border-radius: 10px; overflow: hidden; background: #fff; display: flex; flex-direction: column;
-        --utama: #0A2A5C; --aksen: #1B5FD9; --emas: #E8A93D; --pudar: #C7D7F2; }
-      .kartu.smp { --utama: #0B5138; --aksen: #15803D; --pudar: #BFE6D2; }
-      .kartu header { position: relative; flex-shrink: 0; display: flex; align-items: center; gap: 7px; background: var(--utama); padding: 6px 11px 7px; }
-      .kartu header .logo { height: 33px; width: auto; flex-shrink: 0; }
-      .head-text { flex: 1; min-width: 0; line-height: 1.25; }
-      .kartu h1 { font-size: 12px; font-weight: 800; letter-spacing: .01em; color: #fff; line-height: 1.15; }
-      .kartu header p { font-size: 7px; font-weight: 500; color: var(--pudar); }
-      .pill { flex-shrink: 0; align-self: flex-start; margin-top: 1px; padding: 2.5px 9px; border-radius: 999px; font-size: 8px; font-weight: 800; letter-spacing: .04em; background: var(--emas); color: #0A2A5C; }
-      .sirkuit-h { position: absolute; right: 8px; bottom: 3px; width: 104px; height: 22px; opacity: .9; }
-      .judul-blok { position: relative; flex-shrink: 0; padding: 7px 11px 0; }
-      .kartu h2 { font-size: 13.5px; font-weight: 800; letter-spacing: .01em; color: var(--utama); }
-      .judul-blok p { font-size: 7.5px; font-weight: 500; color: #475467; margin-top: 1px; }
-      .goldbar { width: 22px; height: 2.5px; border-radius: 2px; background: var(--emas); margin-top: 4px; }
-      .dotgrid { position: absolute; right: 11px; top: 8px; width: 34px; height: 26px; background-image: radial-gradient(circle, #D5E2F6 1.3px, transparent 1.8px); background-size: 8.5px 8.5px; }
-      .info { flex-shrink: 0; display: flex; gap: 8px; margin: 7px 11px 0; padding: 8px; background: #FBFCFE; border: 1px solid #E1E9F4; border-radius: 7px; }
-      .foto { width: 57px; height: 76px; flex-shrink: 0; object-fit: cover; border-radius: 3px; background: #EEF1F6; }
-      .foto.kosong { display: flex; align-items: center; justify-content: center; text-align: center; border: 1px dashed #C3CEDF; font-size: 6px; font-weight: 700; letter-spacing: .08em; color: #98A2B3; line-height: 1.5; }
-      .detail { flex: 1; min-width: 0; }
-      .lbl { font-size: 5.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: #98A2B3; }
-      .nopes { font-size: 11px; font-weight: 800; color: var(--utama); line-height: 1.25; white-space: nowrap; }
-      .nama { font-size: 10.5px; font-weight: 800; color: #101828; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .rows { margin-top: 3px; }
-      .row { display: flex; align-items: baseline; gap: 6px; padding: 2.4px 0; border-top: 1px solid #E5EAF1; }
-      .row span { width: 56px; flex-shrink: 0; font-size: 6px; font-weight: 700; letter-spacing: .06em; color: #98A2B3; }
-      .row b { font-size: 7.5px; font-weight: 700; color: #101828; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .tokenbox { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 7px 11px 0; padding: 7px 9px; background: #EEF3FC; border: 1px solid #C9D9F6; border-radius: 6px; }
-      .kartu.smp .tokenbox { background: #E7F6ED; border-color: #A6E9C5; }
-      .t-lbl { font-size: 6px; font-weight: 700; letter-spacing: .11em; color: var(--aksen); }
-      .t-val { font-size: 16px; font-weight: 800; letter-spacing: .05em; color: var(--utama); line-height: 1.2; }
-      .t-note { font-size: 6.5px; line-height: 1.45; color: #5B6B82; width: 42%; margin-right: 28px; }
-      .tk-dots { position: absolute; right: 7px; top: 6px; width: 25px; height: 25px; background-image: radial-gradient(circle, #B9CFF2 1.5px, transparent 2px); background-size: 9px 9px; opacity: .65; }
-      .bawah { flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin: 8px 11px 0; }
-      .qrwrap { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-      .qr-box { padding: 2px; background: #fff; border: 1.6px solid var(--utama); border-radius: 4px; line-height: 0; }
-      .qr-box img { width: 41px; height: 41px; }
-      .qr-txt { line-height: 1.35; padding-top: 1px; }
-      .qr-txt b { display: block; font-size: 7.5px; font-weight: 800; color: var(--utama); }
-      .qr-txt span { font-size: 6.5px; color: #475467; }
-      .sign { text-align: right; line-height: 1.3; font-size: 6.5px; color: #475467; flex-shrink: 1; min-width: 0; }
-      .sign-name { margin-top: 13px; font-size: 8.5px; font-weight: 800; color: var(--utama); line-height: 1.25; }
-      .sign-id { font-size: 5.5px; color: #98A2B3; margin-top: 1px; }
-      .kaki { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font-size: 6px; color: #98A2B3; padding: 0 8px; }
-      .sirkuit-r { position: absolute; right: 2px; top: 64px; width: 8px; height: 218px; }
-    </style></head><body>${halaman.join('')}
+    <style>${GAYA_KARTU}</style></head><body>${halaman.join('')}
     <script>window.onload = () => { const img = [...document.images].filter(i => !i.complete); Promise.all(img.map(i => new Promise(r => { i.onload = i.onerror = r }))).then(() => window.print()) }<\/script></body></html>`)
   win.document.close()
   return ''

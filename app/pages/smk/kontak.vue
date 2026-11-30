@@ -441,7 +441,7 @@ const faqs = [
             <!-- Tombol Aksi -->
             <div class="flex flex-wrap items-center gap-4 mb-8">
               <NuxtLink 
-                to="/spmb" 
+                to="/smk/spmb" 
                 class="inline-flex items-center gap-2 font-extrabold text-[15px] py-3.5 px-7 rounded-[14px] text-white bg-gradient-to-r from-[#F0B429] to-[#C98A12] shadow-[0_10px_24px_rgba(245,158,11,0.35)] hover:-translate-y-0.5 transition-all duration-150"
               >
                 Daftar SPMB 2027/2028

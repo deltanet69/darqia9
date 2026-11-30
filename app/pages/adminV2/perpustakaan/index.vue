@@ -103,6 +103,21 @@ const exportExcel = async () => {
   triggerToast(`${daftar.value.length} buku (sesuai saringan) diekspor ke Excel.`)
 }
 
+// Berkas diambil lewat sesi admin lalu dibuka dari blob; tab dibuka dulu agar tidak diblokir popup blocker.
+const bukaBerkas = async (b: BukuAdmin, unduh: boolean) => {
+  const tab = unduh || b.format === 'epub' ? null : window.open('', '_blank')
+  try {
+    const blob = await $fetch<Blob>(`/api/admin/perpus/berkas/${encodeURIComponent(b.id)}`, { responseType: 'blob', query: unduh ? { unduh: 1 } : {} })
+    const url = URL.createObjectURL(blob)
+    if (tab) tab.location.href = url
+    else Object.assign(document.createElement('a'), { href: url, download: `${b.slugFile || b.id}.${b.format}` }).click()
+    setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  } catch (e: any) {
+    tab?.close()
+    triggerToast(e?.data?.statusMessage || 'Berkas belum bisa dibuka.')
+  }
+}
+
 const alihTampil = async (b: (typeof daftar.value)[number]) => {
   try {
     await store.setAktif(b, !b.aktif)
@@ -205,7 +220,7 @@ const btnPutih = 'px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-whi
               <thead class="bg-[#F8FAFC] text-[#475467] font-bold uppercase tracking-wider text-[10.5px] border-b border-[#E7EBF2]">
                 <tr>
                   <th class="py-3.5 px-4">Buku</th><th class="py-3.5 px-4">Mapel / Kategori</th><th class="py-3.5 px-4">Jenjang &amp; Kelas</th><th class="py-3.5 px-4">Akses</th>
-                  <th class="py-3.5 px-4">Berkas</th><th class="py-3.5 px-4 text-center" title="Jumlah sesi baca">Dibaca</th><th class="py-3.5 px-4 text-center">Siswa</th><th class="py-3.5 px-4">Terakhir</th><th class="py-3.5 px-4">Status</th><th v-if="bisaUbah || bisaHapus" class="py-3.5 px-4 text-right">Aksi</th>
+                  <th class="py-3.5 px-4">Berkas</th><th class="py-3.5 px-4 text-center" title="Jumlah sesi baca">Dibaca</th><th class="py-3.5 px-4 text-center">Siswa</th><th class="py-3.5 px-4">Terakhir</th><th class="py-3.5 px-4">Status</th><th class="py-3.5 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-[#F1F5F9] font-medium text-[#344054]">
@@ -229,7 +244,11 @@ const btnPutih = 'px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-whi
                   <td class="py-3.5 px-4 text-center font-mono text-[#667085]">{{ b.pembaca }}</td>
                   <td class="py-3.5 px-4 text-[#667085] whitespace-nowrap">{{ tanggalBaca(b.terakhir) }}</td>
                   <td class="py-3.5 px-4"><span class="inline-flex items-center gap-1.5 text-[11px] font-bold" :class="b.aktif ? 'text-[#059669]' : 'text-[#98A2B3]'"><span class="w-1.5 h-1.5 rounded-full" :class="b.aktif ? 'bg-[#10B981]' : 'bg-[#98A2B3]'" />{{ b.aktif ? 'Tampil' : 'Disembunyikan' }}</span></td>
-                  <td v-if="bisaUbah || bisaHapus" class="py-3.5 px-4 text-right whitespace-nowrap space-x-3">
+                  <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-3">
+                    <template v-if="b.berkasAda">
+                      <button type="button" class="text-xs font-bold text-[#059669] hover:underline cursor-pointer" @click="bukaBerkas(b, false)">{{ b.format === 'epub' ? 'Unduh' : 'Baca' }}</button>
+                      <button v-if="b.format !== 'epub'" type="button" class="text-xs font-bold text-[#344054] hover:underline cursor-pointer" @click="bukaBerkas(b, true)">Unduh</button>
+                    </template>
                     <template v-if="bisaUbah">
                       <button type="button" class="text-xs font-bold text-[#1B5FD9] hover:underline cursor-pointer" @click="router.push(`/adminV2/perpustakaan/${encodeURIComponent(b.id)}`)">Ubah</button>
                       <button type="button" class="text-xs font-bold text-[#667085] hover:underline cursor-pointer" @click="alihTampil(b)">{{ b.aktif ? 'Sembunyikan' : 'Tampilkan' }}</button>

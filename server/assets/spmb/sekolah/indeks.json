@@ -1,0 +1,46 @@
+{
+ "Banten": {
+  "file": "sekolah-banten.json",
+  "total": 3596,
+  "SD": 1825,
+  "SMP": 910,
+  "MI": 527,
+  "MTs": 334,
+  "madrasah_ber_nsm_persen": 97,
+  "kabupaten_kota": [
+   "Kab. Tangerang",
+   "Kota Tangerang",
+   "Kota Tangerang Selatan"
+  ]
+ },
+ "D.K.I. Jakarta": {
+  "file": "sekolah-d-k-i-jakarta.json",
+  "total": 3833,
+  "SD": 2067,
+  "SMP": 1029,
+  "MI": 480,
+  "MTs": 257,
+  "madrasah_ber_nsm_persen": 98.4,
+  "kabupaten_kota": [
+   "Kab. Adm. Kep. Seribu",
+   "Kota Adm. Jakarta Barat",
+   "Kota Adm. Jakarta Pusat",
+   "Kota Adm. Jakarta Selatan",
+   "Kota Adm. Jakarta Timur",
+   "Kota Adm. Jakarta Utara"
+  ]
+ },
+ "Jawa Barat": {
+  "file": "sekolah-jawa-barat.json",
+  "total": 3163,
+  "SD": 1773,
+  "SMP": 764,
+  "MI": 384,
+  "MTs": 242,
+  "madrasah_ber_nsm_persen": 95.7,
+  "kabupaten_kota": [
+   "Kab. Bekasi",
+   "Kota Bekasi"
+  ]
+ }
+}

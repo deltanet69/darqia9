@@ -222,6 +222,11 @@ useHead({
 const CbtExamScreen = defineAsyncComponent(() => import('~/components/cbt/CbtExamScreen.vue'))
 const CbtReviewScreen = defineAsyncComponent(() => import('~/components/cbt/CbtReviewScreen.vue'))
 
+// Basis API dipakai bersama halaman uji; navigasi dari sana tidak boleh membawa '/api/cbt-uji' ke ujian siswa.
+useState<string>('cbt-api', () => '/api/cbt').value = '/api/cbt'
+const cbtSiswaAwal = useCbtSiswa()
+if (cbtSiswaAwal.state.value.sesi?.token === 'UJI') cbtSiswaAwal.keluar()
+
 const cbt = useCbtExam()
 const muatUjian = ref(false)
 watch(() => cbt.screen.value, (s) => { if (s === 'confirm' || s === 'exam' || s === 'review') muatUjian.value = true }, { immediate: true })

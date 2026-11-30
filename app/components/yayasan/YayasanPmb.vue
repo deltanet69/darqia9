@@ -86,16 +86,25 @@
             Daftar Sekarang Secara Online
           </h3>
           <p class="text-[#5A6B8C] text-[14px] leading-[1.6] mb-[22px]">
-            Pilih kemudahan pendaftaran melalui formulir portal bersama atau langsung terhubung dengan nomor WhatsApp panitia PMB.
+            Pilih formulir SPMB sesuai unit sekolah tujuan, atau langsung terhubung dengan nomor WhatsApp panitia PMB.
           </p>
 
           <!-- Action Buttons -->
           <div class="space-y-[12px] mb-[22px]">
-            <NuxtLink 
-              to="/spmb" 
+            <!-- Di domain live, middleware domain mengalihkan ke spmb.smpitbca.sch.id / spmb.smkitattaqwa9.sch.id -->
+            <NuxtLink
+              to="/spmb/smp"
               class="w-full inline-flex items-center justify-between font-extrabold text-[15px] py-[14px] px-[22px] rounded-[13px] text-white bg-gradient-to-r from-[#1B5FD9] to-[#4C8DFF] shadow-md hover:shadow-lg transition-all"
             >
-              <span>Buka Formulir SPMB Online</span>
+              <span>Daftar SPMB SMP IT Bina Cendekia</span>
+              <svg class="ai w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </NuxtLink>
+
+            <NuxtLink
+              to="/spmb/smk"
+              class="w-full inline-flex items-center justify-between font-extrabold text-[15px] py-[14px] px-[22px] rounded-[13px] text-[#3D2C00] bg-gradient-to-r from-[#E9A319] to-[#F0B429] shadow-md hover:shadow-lg transition-all"
+            >
+              <span>Daftar SPMB SMK IT Attaqwa 9</span>
               <svg class="ai w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </NuxtLink>
 

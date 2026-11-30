@@ -1,0 +1,177 @@
+// Tes logika murni panel "Tes & Kelulusan" SPMB (app/utils/spmbFlowCore.ts).
+// Jalankan: node --experimental-strip-types tests/spmb-flow-core.mjs
+import assert from 'node:assert/strict'
+import {
+  BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
+  rekomendasiKelulusan, pilihCepat, ringkasanAlur,
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, jadwalKartu
+} from '../app/utils/spmbFlowCore.ts'
+
+let lolos = 0
+const cek = (nama, fn) => { fn(); lolos++; console.log(`  ok - ${nama}`) }
+
+cek('BERKAS_WAJIB berisi 5 berkas dengan label persis', () => {
+  assert.deepEqual(BERKAS_WAJIB, [
+    { kunci: 'kk', label: 'Kartu Keluarga' },
+    { kunci: 'akta', label: 'Akta Kelahiran' },
+    { kunci: 'ktp', label: 'KTP Orang Tua / Wali' },
+    { kunci: 'ijazah', label: 'Ijazah / SKL' },
+    { kunci: 'foto', label: 'Pas Foto' }
+  ])
+})
+
+cek('daftarBerkas: dokumen null/undefined -> semua belum ada', () => {
+  for (const d of [null, undefined, {}]) {
+    const r = daftarBerkas(d)
+    assert.equal(r.length, 5)
+    assert.ok(r.every(b => b.ada === false))
+  }
+})
+
+cek('daftarBerkas: ktp ada bila salah satu ktp/ktp_ayah/ktp_ibu/ktp_wali terisi', () => {
+  for (const k of ['ktp', 'ktp_ayah', 'ktp_ibu', 'ktp_wali']) {
+    const r = daftarBerkas({ [k]: 'path/x.jpg' })
+    assert.equal(r.find(b => b.kunci === 'ktp').ada, true, k)
+  }
+  assert.equal(daftarBerkas({ ktp_ayah: '' }).find(b => b.kunci === 'ktp').ada, false)
+  assert.equal(daftarBerkas({ ktp_ayah: '   ' }).find(b => b.kunci === 'ktp').ada, false)
+})
+
+cek('daftarBerkas: hanya kunci kunci/label/ada (tanpa path)', () => {
+  const r = daftarBerkas({ kk: 'rahasia/kk.pdf', foto: 'rahasia/foto.jpg' })
+  assert.deepEqual(Object.keys(r[0]).sort(), ['ada', 'kunci', 'label'])
+  assert.equal(r.find(b => b.kunci === 'kk').ada, true)
+  assert.equal(r.find(b => b.kunci === 'akta').ada, false)
+  assert.ok(!JSON.stringify(r).includes('rahasia'))
+})
+
+cek('jumlahBerkas menghitung 0-5', () => {
+  assert.equal(jumlahBerkas(null), 0)
+  assert.equal(jumlahBerkas({ kk: 'a', akta: 'b', ktp_ibu: 'c' }), 3)
+  assert.equal(jumlahBerkas({ kk: 'a', akta: 'b', ktp_wali: 'c', ijazah: 'd', foto: 'e' }), 5)
+})
+
+cek('sudahBayar: tidak peka huruf besar-kecil', () => {
+  assert.equal(sudahBayar('Pembayaran terverifikasi'), true)
+  assert.equal(sudahBayar('Pembayaran Terverifikasi'), true)
+  assert.equal(sudahBayar('DITERIMA'), true)
+  assert.equal(sudahBayar('Diterima'), true)
+  assert.equal(sudahBayar('Menunggu verifikasi'), false)
+  assert.equal(sudahBayar('Ditolak'), false)
+  assert.equal(sudahBayar(''), false)
+})
+
+cek('rekomendasiKelulusan: Lulus / Tidak Lulus / Belum Lengkap', () => {
+  const sel = s => ({ status: 'Selesai', skor: s })
+  assert.equal(rekomendasiKelulusan({ skor: 70 }, sel(60), 70), 'Lulus')
+  assert.equal(rekomendasiKelulusan({ skor: 69 }, sel(90), 70), 'Tidak Lulus')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, sel(59), 70), 'Tidak Lulus')
+})
+
+cek('rekomendasiKelulusan: Belum Lengkap (tes kosong, wawancara belum selesai / skor null)', () => {
+  assert.equal(rekomendasiKelulusan(null, { status: 'Selesai', skor: 80 }, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan(undefined, undefined, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, null, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, { status: 'Dijadwalkan', skor: 80 }, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, { status: 'Selesai', skor: null }, 70), 'Belum Lengkap')
+})
+
+const baris = [
+  { id: 'a', sudahTes: false, pengingat: 0, wawancaraSelesai: false },
+  { id: 'b', sudahTes: false, pengingat: 2, wawancaraSelesai: false },
+  { id: 'c', sudahTes: true, pengingat: 1, wawancaraSelesai: false },
+  { id: 'd', sudahTes: true, pengingat: 0, wawancaraSelesai: true }
+]
+
+cek('pilihCepat: semua / kosong', () => {
+  assert.deepEqual(pilihCepat(baris, 'semua'), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(pilihCepat(baris, 'kosong'), [])
+  assert.deepEqual(pilihCepat([], 'semua'), [])
+})
+
+cek('pilihCepat: belumtes / diingatkan / belumwawancara', () => {
+  assert.deepEqual(pilihCepat(baris, 'belumtes'), ['a', 'b'])
+  assert.deepEqual(pilihCepat(baris, 'diingatkan'), ['b'])
+  assert.deepEqual(pilihCepat(baris, 'belumwawancara'), ['a', 'b', 'c'])
+})
+
+cek('pilihCepat: pendaftar ditolak tidak ikut pilihan cepat apa pun', () => {
+  const dgTolak = [
+    ...baris.map(b => ({ ...b, ditolak: false })),
+    { id: 'x', sudahTes: false, pengingat: 2, wawancaraSelesai: false, ditolak: true }
+  ]
+  assert.deepEqual(pilihCepat(dgTolak, 'semua'), ['a', 'b', 'c', 'd'])
+  assert.deepEqual(pilihCepat(dgTolak, 'belumtes'), ['a', 'b'])
+  assert.deepEqual(pilihCepat(dgTolak, 'diingatkan'), ['b'])
+  assert.deepEqual(pilihCepat(dgTolak, 'belumwawancara'), ['a', 'b', 'c'])
+  assert.deepEqual(pilihCepat(dgTolak, 'kosong'), [])
+})
+
+cek('sudahDikabariHasil: cocokkan label riwayat dengan keputusan SAAT INI', () => {
+  const lulus = { 'Hasil Tes — Lulus': 1 }
+  assert.equal(sudahDikabariHasil('Lulus', lulus), true)
+  assert.equal(sudahDikabariHasil('Tidak Lulus', lulus), false) // keputusan berubah -> perlu kabar baru
+  assert.equal(sudahDikabariHasil('Tidak Lulus', { 'Hasil Tes — Tidak Lulus': 2 }), true)
+  assert.equal(sudahDikabariHasil('Lulus', { 'Hasil Tes — Tidak Lulus': 1 }), false)
+  assert.equal(sudahDikabariHasil('Lulus', undefined), false)
+  assert.equal(sudahDikabariHasil('Cadangan', lulus), false)
+  assert.equal(sudahDikabariHasil('Belum Diputuskan', {}), false)
+})
+
+cek('ringkasanAlur: hitung per tahap', () => {
+  const r = ringkasanAlur([
+    { berkas: 5, sudahTes: true, wawancaraSelesai: true, keputusan: 'Lulus', ditempatkan: true },
+    { berkas: 5, sudahTes: true, wawancaraSelesai: true, keputusan: 'Lulus', ditempatkan: false },
+    { berkas: 4, sudahTes: true, wawancaraSelesai: false, keputusan: 'Belum Diputuskan', ditempatkan: false },
+    { berkas: 0, sudahTes: false, wawancaraSelesai: false, keputusan: 'Tidak Lulus', ditempatkan: true }
+  ])
+  assert.deepEqual(r, { total: 4, berkasLengkap: 2, sudahTes: 3, sudahWawancara: 2, lulus: 2, belumDiputuskan: 1, ditempatkan: 1 })
+})
+
+cek('ringkasanAlur: daftar kosong -> semua nol', () => {
+  assert.deepEqual(ringkasanAlur([]), { total: 0, berkasLengkap: 0, sudahTes: 0, sudahWawancara: 0, lulus: 0, belumDiputuskan: 0, ditempatkan: 0 })
+})
+
+cek('nomorGelombangBaru: maks + 1, kosong -> 1, mentok 20 -> null', () => {
+  assert.equal(nomorGelombangBaru([]), 1)
+  assert.equal(nomorGelombangBaru([{ gelombang: 1 }, { gelombang: 3 }]), 4)
+  assert.equal(nomorGelombangBaru([{ gelombang: 20 }]), null)
+})
+
+cek('estimasiKirimWa: n x 22,5 detik dalam teks awam', () => {
+  assert.equal(estimasiKirimWa(0), '')
+  assert.equal(estimasiKirimWa(1), 'sekitar 23 detik')
+  assert.equal(estimasiKirimWa(4), 'sekitar 1 menit 30 detik')
+  assert.equal(estimasiKirimWa(8), 'sekitar 3 menit')
+})
+
+cek('isiYangKurang: tambah yang kurang, tidak menimpa isian yang ada', () => {
+  const ada = { a: { skor: '77' } }
+  const r = isiYangKurang(ada, ['a', 'b'], id => ({ skor: 'baru-' + id }))
+  assert.deepEqual(r, { a: { skor: '77' }, b: { skor: 'baru-b' } })
+  assert.equal(r.a, ada.a)
+  assert.equal(ada.b, undefined)
+})
+
+cek('isiYangKurang: tidak ada yang kurang -> objek yang sama', () => {
+  const ada = { a: 1 }
+  assert.equal(isiYangKurang(ada, ['a'], () => 2), ada)
+  assert.equal(isiYangKurang(ada, [], () => 2), ada)
+})
+
+cek('jadwalKartu: hari, tanggal, jam WIB pasti dari tes_at (UTC)', () => {
+  // 2026-12-14 01:00 UTC = Senin 14 Desember 2026 08.00 WIB
+  assert.deepEqual(jadwalKartu('2026-12-14T01:00:00Z', 60), {
+    hari: 'Senin', tanggal: '14 Desember 2026', jam: '08.00 WIB', selesai: '09.00 WIB', durasi: 60
+  })
+  // lewat tengah malam WIB: 17:30 UTC = 00.30 WIB hari berikutnya
+  const t = jadwalKartu('2027-01-16T17:30:00Z', 90)
+  assert.equal(t.hari, 'Minggu'); assert.equal(t.tanggal, '17 Januari 2027'); assert.equal(t.jam, '00.30 WIB'); assert.equal(t.selesai, '02.00 WIB')
+})
+
+cek('jadwalKartu: belum diatur / tidak valid -> null', () => {
+  assert.equal(jadwalKartu(null, 60), null)
+  assert.equal(jadwalKartu('bukan-tanggal', 60), null)
+})
+
+console.log(`\n${lolos} tes lolos`)

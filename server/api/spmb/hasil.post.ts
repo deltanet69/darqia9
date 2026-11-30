@@ -1,5 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { ambilGelombang, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
+import { daftarBerkas, jadwalKartu, sudahBayar } from '../../../app/utils/spmbFlowCore'
 
 // POST /api/spmb/hasil { id, nisn }
 // Orang tua melihat perkembangan & hasil tes anaknya: nomor pendaftaran +
@@ -15,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
   const admin = await serverSupabaseServiceRole(event)
   const { data: reg } = await admin.from('spmb_registrations')
-    .select('id, s_nama, s_nisn, jenjang, jurusan, gelombang, status, keputusan_tes, kelas, nis, student_id')
+    .select('id, s_nama, s_nisn, jenjang, jurusan, gelombang, status, keputusan_tes, kelas, nis, student_id, dokumen')
     .eq('id', id).maybeSingle()
   if (!reg || String(reg.s_nisn || '').trim() !== nisn) {
     throw createError({ statusCode: 404, statusMessage: 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.' })
@@ -26,6 +27,14 @@ export default defineEventHandler(async (event) => {
   const { data: waw } = await admin.from('spmb_wawancara').select('status, skor').eq('reg_id', id).maybeSingle()
   const publikasi = gel?.publikasi === true
 
+  // Kartu tes: jadwal pasti + ruang dari gelombang anak. Foto lewat URL bertanda tangan 1 jam
+  // (bucket privat), hanya dikirim setelah NISN cocok — path aslinya tidak ikut.
+  const jadwal = jadwalKartu(gel?.tes_at, gel?.durasi_menit || 60)
+  const fotoPath = (reg.dokumen as Record<string, string> | null)?.foto
+  const foto = jadwal && fotoPath
+    ? (await admin.storage.from('spmb-bukti').createSignedUrl(fotoPath, 3600)).data?.signedUrl || ''
+    : ''
+
   return {
     ok: true,
     nama: reg.s_nama,
@@ -33,7 +42,13 @@ export default defineEventHandler(async (event) => {
     jurusan: reg.jurusan || null,
     gelombangLabel: gel?.label || `Gelombang ${reg.gelombang || 1}`,
     status: reg.status,
+    sudahBayar: sudahBayar(reg.status),
+    // Hanya label + ada/belum; path file dokumen tidak pernah dikirim ke publik.
+    berkas: daftarBerkas(reg.dokumen as Record<string, string> | null),
     jadwalTes: fmtJadwalTes(gel?.tes_at || null),
+    kartu: jadwal
+      ? { id: reg.id, nama: reg.s_nama, nisn: reg.s_nisn, jenjang: jenjangKeyDariJenjang(reg.jenjang), jurusan: reg.jurusan || '', gelombang: reg.gelombang || 1, jadwal, ruang: gel?.ruang_tes || '', foto }
+      : null,
     tes: tes
       ? { sudah: true, waktu: tes.submitted_at, skor: publikasi ? tes.skor : null }
       : { sudah: false, waktu: null, skor: null },

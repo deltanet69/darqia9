@@ -9,6 +9,7 @@ import AdminV2ExamSchedule from '~/components/adminV2/AdminV2ExamSchedule.vue'
 import AdminV2Announcements from '~/components/adminV2/AdminV2Announcements.vue'
 import AdminV2ActivityTable from '~/components/adminV2/AdminV2ActivityTable.vue'
 import AdminV2GuruDashboard from '~/components/adminV2/AdminV2GuruDashboard.vue'
+import AdminV2UjiBank from '~/components/adminV2/AdminV2UjiBank.vue'
 import AdminV2BottomNav from '~/components/adminV2/AdminV2BottomNav.vue'
 import AdminV2MobileMenu from '~/components/adminV2/AdminV2MobileMenu.vue'
 import AdminV2Popovers from '~/components/adminV2/AdminV2Popovers.vue'
@@ -291,6 +292,8 @@ const handleSelectModule = (title: string) => {
       <p v-if="galatData.length" class="rounded-xl border border-[#F5C6C0] bg-[#FFFBFA] px-4 py-3 text-xs text-[#B42318]" role="alert">
         Sebagian data dashboard gagal dimuat: {{ galatData[0] }}
       </p>
+
+      <AdminV2UjiBank @toast="triggerToast" />
 
       <p v-if="memuat" class="rounded-[18px] border border-[#E7EBF2] bg-white px-5 py-8 text-center text-[13px] text-[#667085]" role="status">Memuat data dashboard…</p>
 

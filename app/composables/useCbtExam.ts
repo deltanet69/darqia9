@@ -75,7 +75,8 @@ export interface LoginForm {
 export const useCbtExam = () => {
   const grade = useAdminGrade()
   const siswa = useCbtSiswa()
-  const activeExam = ref<{ id: string; source: 'cbt' | 'ujian_harian'; name: string; code: string; duration: number; studentName: string; classroom: string; subject: string; jenis?: string; startsAt?: string; pemulihan?: number } | null>(null)
+  const api = useState<string>('cbt-api', () => '/api/cbt')
+  const activeExam = ref<{ id: string; source: 'cbt' | 'ujian_harian' | 'uji'; name: string; code: string; duration: number; studentName: string; classroom: string; subject: string; jenis?: string; startsAt?: string; pemulihan?: number } | null>(null)
   const appTab = ref<'home' | 'jadwal' | 'rekap' | 'profil'>('home')
   const examQuestions = ref<QuestionItem[]>([])
   const loadingExam = ref(false)
@@ -174,7 +175,7 @@ export const useCbtExam = () => {
   // v4: jawaban di perangkat disimpan per ID soal (bukan nomor urut), jadi tetap benar walau urutan soal berubah.
   const SAVE_KEY = computed(() => `cbt_darqia_${grade.value}_${activeExam.value?.id}_${siswa.state.value.sesi?.nis ?? loginForm.nis}_v4`)
   const SOAL_KEY = (source: string, id: string) => `cbt_soal_${source}_${id}_v2`
-  const AKTIF_KEY = 'cbt_aktif_v1'
+  const AKTIF_KEY = siswa.kunci().aktif
 
   /* ---------- STATE ---------- */
   const screen = ref<'login' | 'app' | 'confirm' | 'exam' | 'review' | 'done'>('login')
@@ -420,7 +421,7 @@ export const useCbtExam = () => {
       // Ujian diawasi: kode diberikan guru/pengawas dan dicek di server.
       modal.memeriksa = true
       try {
-        const hasil = await $fetch<{ ok: boolean; terkunci?: boolean }>('/api/cbt/buka-kunci', { method: 'POST', body: { ...kunciDasar(), kode } })
+        const hasil = await $fetch<{ ok: boolean; terkunci?: boolean }>(`${api.value}/buka-kunci`, { method: 'POST', body: { ...kunciDasar(), kode } })
         if (hasil?.ok) bukaKunciBerhasil()
         // Server sudah mengunci total (pelanggaran ke-3 tercatat): kode 1/2 tidak berlaku lagi, jangan tampil sebagai "kode salah".
         else if (hasil?.terkunci) triggerCheatLock('Batas pelanggaran terlampaui', 3)
@@ -449,7 +450,7 @@ export const useCbtExam = () => {
   // ujian lain tetap ditolak server saat dibuka.
   const gerbangAplikasi = computed(() => ditolakServer.value || (siswa.state.value.wajibAplikasi && !diLock()
     && screen.value !== 'exam' && screen.value !== 'review'
-    && !siswa.state.value.ujian.some(u => u.jenis === 'pr' || u.statusSiswa === 'berlangsung')))
+    && !siswa.state.value.ujian.some(u => u.jenis === 'pr' || u.jenis === 'uji' || u.statusSiswa === 'berlangsung')))
 
   // Login ringan: hanya NIS + token. Soal tidak dimuat di sini.
   const doLogin = async (): Promise<void> => {
@@ -496,13 +497,13 @@ export const useCbtExam = () => {
   const adaJawaban = (i: number) => answers[i] !== undefined && answers[i] !== null
 
   // Ambil data ujian + keadaan tersimpan di server. lanjut = true: kembali ke ujian yang sedang berjalan.
-  const siapkanUjian = async (ref: { source: 'cbt' | 'ujian_harian'; id: string; mulai?: string }, lanjut = false): Promise<void> => {
+  const siapkanUjian = async (ref: { source: 'cbt' | 'ujian_harian' | 'uji'; id: string; mulai?: string }, lanjut = false): Promise<void> => {
     const sesi = siswa.state.value.sesi
     if (!sesi) throw new Error('Sesi berakhir. Masuk ulang.')
     const cache = bacaSoalCache(ref.source, ref.id)
     // Saat jam ujian baru tiba, ribuan siswa membuka bersamaan: jeda acak singkat agar beban server tersebar.
     if (!lanjut && !cache && ref.mulai && siswa.sekarang() - new Date(ref.mulai).getTime() < 60_000) await sleep(Math.random() * 2500)
-    const hasil = await $fetch<any>('/api/cbt/siapkan', {
+    const hasil = await $fetch<any>(`${api.value}/siapkan`, {
       method: 'POST',
       body: { nis: sesi.nis, token: sesi.token, grade: sesi.grade, source: ref.source, examId: ref.id, tanpaSoal: !!cache, versi: cache?.versi, aplikasi: diLock() }
     })
@@ -550,7 +551,7 @@ export const useCbtExam = () => {
       // Pelanggaran yang tercatat di perangkat tetapi belum sampai ke server (halaman dimuat ulang saat pengiriman): dikirim ulang.
       const lokal = bacaKunci()
       try {
-        for (let n = info.pelanggaran ?? 0; n < lokal; n++) await $fetch('/api/cbt/pelanggaran', { method: 'POST', body: { ...kunciDasar(), jenis: 'tutup_browser' } })
+        for (let n = info.pelanggaran ?? 0; n < lokal; n++) await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: 'tutup_browser' } })
       } catch { /* jaringan putus: popup tetap muncul dari catatan perangkat */ }
       violations.value = Math.max(violations.value, lokal)
       masukUjian(true)
@@ -583,7 +584,7 @@ export const useCbtExam = () => {
 
   // Setelah refresh di tengah ujian: kembali ke ujian tanpa verifikasi ulang.
   const pulihkanUjian = async (): Promise<boolean> => {
-    let aktif: { source: 'cbt' | 'ujian_harian'; id: string } | null = null
+    let aktif: { source: 'cbt' | 'ujian_harian' | 'uji'; id: string } | null = null
     try { aktif = JSON.parse(sessionStorage.getItem(AKTIF_KEY) || 'null') } catch { aktif = null }
     if (!aktif || !siswa.state.value.sesi) return false
     loadingExam.value = true
@@ -623,7 +624,7 @@ export const useCbtExam = () => {
   // Timer dimulai di server saat siswa menekan Mulai (tahan refresh/ganti perangkat).
   const beginExam = async (): Promise<void> => {
     try {
-      const hasil = await $fetch<any>('/api/cbt/mulai', { method: 'POST', body: { ...kunciDasar(), aplikasi: diLock() } })
+      const hasil = await $fetch<any>(`${api.value}/mulai`, { method: 'POST', body: { ...kunciDasar(), aplikasi: diLock() } })
       remainingTime.value = hasil.sisaDetik
     } catch (error: any) {
       if (ditolakGerbang(error)) return
@@ -689,12 +690,12 @@ export const useCbtExam = () => {
     sedangKirim = true
     try {
       while (antrePelanggaran.length) {
-        await $fetch('/api/cbt/pelanggaran', { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
+        await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
         antrePelanggaran.shift()
       }
       const daftar = jawabanBerubah()
       if (!daftar.length) return
-      const res = await $fetch<any>('/api/cbt/simpan', { method: 'POST', body: { ...kunciDasar(), jawaban: daftar } })
+      const res = await $fetch<any>(`${api.value}/simpan`, { method: 'POST', body: { ...kunciDasar(), jawaban: daftar } })
       // Jam server yang menentukan: jam HP yang dimundurkan tidak bisa memperpanjang waktu.
       if (res?.waktuHabis) { autoSubmit(); return }
       for (const item of daftar) {
@@ -896,7 +897,7 @@ export const useCbtExam = () => {
   }
 
   // Hasil ujian yang langsung tampil setelah dikumpulkan (dihitung server, esai dinilai AI).
-  const hasil = ref<{ total: number; benar: number; salah: number; kosong: number; menunggu: number; nilai: number } | null>(null)
+  const hasil = ref<{ total: number; benar: number; salah: number; kosong: number; menunggu: number; nilai: number; sesiId?: string } | null>(null)
   const menghitung = ref(false)
   let sedangKumpul = false
   const doSubmit = async (auto: boolean): Promise<void> => {
@@ -906,7 +907,7 @@ export const useCbtExam = () => {
     stopAudio()
     menghitung.value = true
     try {
-      hasil.value = await $fetch<any>('/api/cbt/kumpulkan', { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah(true) } })
+      hasil.value = await $fetch<any>(`${api.value}/kumpulkan`, { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah(true) } })
     } catch (error: any) {
       sedangKumpul = false
       menghitung.value = false
@@ -928,6 +929,8 @@ export const useCbtExam = () => {
       simpanKunci(0)
       localStorage.removeItem(SAVE_KEY.value)
       if (kunci) localStorage.removeItem(SOAL_KEY(kunci.source, kunci.id))
+      // Uji bank soal: tiap pengujian ulang mendapat urutan acak baru.
+      if (kunci?.source === 'uji') localStorage.removeItem(`cbt-garam:${siswa.state.value.sesi?.nis}|${kunci.source}|${kunci.id}`)
       sessionStorage.removeItem(AKTIF_KEY)
     } catch (e) {}
     siswa.kadaluwarsa()
@@ -1007,8 +1010,8 @@ export const useCbtExam = () => {
 
     const defaultReason = 'Meninggalkan layar ujian (terdeteksi perpindahan tab, alt+tab, atau aplikasi lain)'
     const reasonText = customReason || defaultReason
-    // PR di rumah tidak diawasi: kode buka (3 karakter) muncul acak di popup. Ujian lain: kode diminta ke guru/pengawas.
-    const kodePR = activeExam.value?.jenis === 'pr' ? kodeAcak() : ''
+    // PR di rumah dan uji bank soal tidak diawasi: kode buka (3 karakter) muncul acak di popup. Ujian lain: kode diminta ke guru/pengawas.
+    const kodePR = (activeExam.value?.jenis === 'pr' || activeExam.value?.jenis === 'uji') ? kodeAcak() : ''
     const petunjukBuka = kodePR ? 'Ketik ulang kode acak di bawah ini untuk melanjutkan.' : 'Silakan lapor kepada guru/pengawas, lalu masukkan kode buka kunci yang mereka berikan untuk melanjutkan.'
 
     if (violations.value >= 3) {

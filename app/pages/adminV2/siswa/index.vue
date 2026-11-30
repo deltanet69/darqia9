@@ -97,6 +97,8 @@ const handleImportStudents = async (payload: { students: StudentItem[]; mode: 'a
   triggerToast(result.message)
 }
 
+const handleSyncSheets = async () => triggerToast((await studentsStore.syncSheets()).message)
+
 const handleDeactivateStudent = async () => {
   const result = await studentsStore.executeDelete()
   triggerToast(result.message)
@@ -244,6 +246,16 @@ onMounted(() => {
           >
             <AdminV2Icon name="dl" :size="16" class="text-[#667085]" />
             <span>Export CSV</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F3F5F9] text-[#344054] text-xs sm:text-sm font-bold rounded-xl border border-[#D0D5DD] shadow-xs hover:border-[#98A2B3] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
+            :disabled="studentsStore.syncingSheets.value"
+            :title="studentsStore.sheetsError.value || 'Backup data induk ke Google Spreadsheet (otomatis juga tiap data berubah)'"
+            @click="handleSyncSheets"
+          >
+            <AdminV2Icon name="dl" :size="16" :class="studentsStore.sheetsError.value ? 'text-[#B42318]' : 'text-[#667085]'" />
+            <span>{{ studentsStore.syncingSheets.value ? 'Menyinkron…' : 'Sync Sheets' }}</span>
           </button>
           <button
             type="button"

@@ -54,7 +54,7 @@ export async function bacaBodySiswa(event: H3Event, perluUjian = false): Promise
 // Satu klien dipakai ulang untuk semua permintaan (tanpa sesi per pengguna), supaya tidak membuat objek klien
 // baru setiap kali dan koneksi HTTP ke Supabase tetap dipakai bersama.
 let klienBersama: ReturnType<typeof serverSupabaseServiceRole> | null = null
-const klienService = (event: H3Event) => {
+export const klienService = (event: H3Event) => {
   if (klienBersama) return klienBersama
   try { klienBersama = serverSupabaseServiceRole(event) } catch {
     throw createError({ statusCode: 500, statusMessage: 'Secret key Supabase belum dikonfigurasi di server.' })

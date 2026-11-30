@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import CbtV2BankForm from './CbtV2BankForm.vue'
 import CbtV2BankKisi from './CbtV2BankKisi.vue'
+import CbtV2UjiBank from './CbtV2UjiBank.vue'
 import type { GradeType, BankPackage, BankQuestionItem } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
 import { isArabicText, renderKaTeXHtml } from '~/utils/cbtFormula'
@@ -130,6 +131,7 @@ const restoreFormDraft = () => {
 
 // Import modal state
 const isImportModalOpen = ref(false)
+const ujiBank = ref<{ id: string, judul: string } | null>(null)
 const importPreview = ref<WordBankPreview | null>(null)
 const importError = ref('')
 const isImporting = ref(false)
@@ -610,6 +612,7 @@ const confirmImport = async () => {
               Lihat
             </button>
             <button v-if="bolehHapusBank" type="button" class="min-h-11 rounded-xl border border-[#F8D3CE] px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
+            <button type="button" class="col-span-3 min-h-11 rounded-xl border border-[#E7EBF2] px-3 text-xs font-bold text-[#344054] active:bg-[#F3F5F9]" @click="ujiBank = { id: p.id, judul: `${p.name} - ${p.subject} (${p.classroom})` }">Uji Bank Soal</button>
           </div>
         </article>
       </div>
@@ -664,6 +667,7 @@ const confirmImport = async () => {
                       Ubah
                     </button>
                     <button v-if="bolehHapusBank" type="button" class="min-h-11 px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
+                    <button type="button" class="min-h-11 px-3 text-xs font-bold text-[#344054] hover:underline" @click="ujiBank = { id: p.id, judul: `${p.name} - ${p.subject} (${p.classroom})` }">Uji Bank Soal</button>
                     <button
                       type="button"
                       class="px-3 py-1.5 text-xs font-bold text-[#1B5FD9] hover:underline inline-flex items-center gap-1"
@@ -865,6 +869,8 @@ const confirmImport = async () => {
         Belum ada butir soal pada format ini.
       </div>
     </div>
+
+    <CbtV2UjiBank v-if="ujiBank" :source="source ?? 'cbt'" :bank-id="ujiBank.id" :judul="ujiBank.judul" @close="ujiBank = null" @toast="(m) => emit('toast', m)" />
 
     <!-- IMPORT BANK SOAL MODAL (vbt-v4) -->
     <Teleport to="body">

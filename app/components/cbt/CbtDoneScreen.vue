@@ -66,6 +66,8 @@
         </p>
       </div>
 
+      <slot />
+
       <!-- Tombol Kembali ke Beranda -->
       <button
         type="button"

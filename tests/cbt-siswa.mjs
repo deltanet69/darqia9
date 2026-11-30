@@ -25,6 +25,9 @@ cek('harian dan PR tidak pernah terkunci H-2', () => {
 cek('penanda terkunci dari server tidak menahan ujian yang jamnya sudah tiba (cache usang)', () => {
   assert.equal(keadaanUjian(ujian({ terkunci: true, nama: null }), ms('2026-11-14T00:31:00Z')), 'dibuka')
 })
+cek('uji bank soal tidak pernah terkunci H-2', () => {
+  assert.equal(keadaanUjian(ujian({ source: 'uji', jenis: 'uji' }), ms('2026-11-01T00:00:00Z')), 'belum')
+})
 cek('selesai, akun terkunci, berjalan, dan lewat waktu', () => {
   assert.equal(keadaanUjian(ujian({ statusSiswa: 'selesai' }), ms(mulai)), 'selesai')
   assert.equal(keadaanUjian(ujian({ statusSiswa: 'terkunci' }), ms(mulai)), 'akun-terkunci')

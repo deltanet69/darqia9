@@ -15,7 +15,7 @@
       
       <div class="flex flex-wrap items-center gap-[16px] mb-[22px]">
         <NuxtLink 
-          to="/spmb/smk" 
+          to="/smk/spmb" 
           class="inline-flex items-center gap-[8px] font-extrabold text-[15px] py-[13px] px-[26px] rounded-[14px] text-white bg-gradient-to-r from-[#1B5FD9] to-[#0A2A5C] shadow-[0_10px_24px_rgba(27,95,217,.3)] hover:-translate-y-0.5 transition-all"
         >
           <span>Daftar SPMB 2027/2028</span>

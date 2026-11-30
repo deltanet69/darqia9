@@ -377,6 +377,31 @@ export const useAdminStudents = () => {
     }, { onConflict: 'uid' })
   }
 
+  // Backup ke Google Spreadsheet (server/api/admin/siswa/sync-sheets.post.ts). Auto-sync ditunda 3 dtk supaya
+  // rentetan simpan/import jadi satu kiriman; kegagalan auto-sync tidak mengganggu simpan, hanya muncul di sheetsError.
+  const syncingSheets = ref(false)
+  const sheetsError = ref<string | null>(null)
+  const syncSheets = async (target?: 'SMP' | 'SMK'): Promise<StudentMutationResult> => {
+    const level = target ?? grade.value
+    syncingSheets.value = true
+    try {
+      const res = await $fetch<{ jumlah: number }>('/api/admin/siswa/sync-sheets', { method: 'POST', body: { grade: level } })
+      sheetsError.value = null
+      return { success: true, message: res.jumlah + ' siswa ' + level + ' tersinkron ke Google Spreadsheet.' }
+    } catch (e: any) {
+      sheetsError.value = e?.data?.statusMessage ?? e?.message ?? 'Sync Spreadsheet gagal.'
+      return { success: false, message: sheetsError.value as string }
+    } finally {
+      syncingSheets.value = false
+    }
+  }
+  let syncTimer: ReturnType<typeof setTimeout> | null = null
+  const syncSheetsLater = () => {
+    const level = grade.value
+    if (syncTimer) clearTimeout(syncTimer)
+    syncTimer = setTimeout(() => { void syncSheets(level) }, 3000)
+  }
+
   const saveStudent = async (data: Partial<StudentItem>): Promise<StudentMutationResult> => {
     error.value = null
     const checked = validate(data)
@@ -398,6 +423,7 @@ export const useAdminStudents = () => {
       return { success: false, message: error.value }
     }
     await load(true)
+    syncSheetsLater()
     closeFormModal()
     operationMessage.value = 'Data ' + data.name + ' berhasil disimpan' + (checked.cls ? ' dan tersambung ke kelas ' + checked.cls.name : '') + '.'
     return { success: true, message: operationMessage.value }
@@ -415,6 +441,7 @@ export const useAdminStudents = () => {
     }
     deleteConfirmStudent.value = null
     await load(true)
+    syncSheetsLater()
     operationMessage.value = item.name + ' berhasil dinonaktifkan.'
     return { success: true, message: operationMessage.value }
   }
@@ -515,6 +542,7 @@ export const useAdminStudents = () => {
       }
     }
     await load(true)
+    syncSheetsLater()
     closeImportModal()
     operationMessage.value = payloads.length + ' siswa berhasil diimpor.'
       + (nikDikosongkan.length ? ' NIK dikosongkan karena ganda pada ' + nikDikosongkan.length + ' siswa: ' + nikDikosongkan.join(', ') + '.' : '')
@@ -567,6 +595,7 @@ export const useAdminStudents = () => {
     const result = await supabase.from('students').update({ class_id: cls.id }).eq('id', studentId)
     if (result.error) return { success: false, message: 'Siswa gagal dipindahkan: ' + result.error.message }
     await load()
+    syncSheetsLater()
     return { success: true, message: student.name + ' berhasil dipindahkan ke ' + cls.name + '.' }
   }
   const deactivateStudent = async (studentId: string) => {
@@ -649,6 +678,6 @@ export const useAdminStudents = () => {
     loading, error, operationMessage, creatingClasses, load, viewDetail, closeDetail, openAddModal, openEditModal,
     closeFormModal, openEditById, openImportModal, closeImportModal, importStudents, downloadTemplate,
     exportStudentsCsv, createRecommendedClasses, saveStudent, confirmDelete, cancelDelete, executeDelete, updateStudentClass,
-    deactivateStudent, resetFilters
+    deactivateStudent, resetFilters, syncSheets, syncingSheets, sheetsError
   }
 }

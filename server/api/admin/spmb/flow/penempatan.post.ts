@@ -1,6 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
-import { jenjangKeyDariJenjang } from '../../../../utils/spmbFlow'
+import { jenjangKeyDariJenjang, nisBerikutnyaFlow } from '../../../../utils/spmbFlow'
 
 // POST /api/admin/spmb/flow/penempatan
 // Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data siswa
@@ -40,15 +40,14 @@ export default defineEventHandler(async (event) => {
   }
 
   // NIS urut per jenjang dari gabungan students + pendaftaran yang sudah punya NIS.
-  const nisMaks = new Map<string, number>([['SMK', 2700100], ['SMP', 2700200]])
-  function catatNis(jenjang: string, nis: string | null) {
-    const n = parseInt(String(nis || ''), 10)
-    if (Number.isFinite(n) && n > (nisMaks.get(jenjang) || 0)) nisMaks.set(jenjang, n)
-  }
-  const { data: siswaAda } = await admin.from('students').select('nis, grade')
-  for (const s of siswaAda || []) catatNis(String((s as any).grade || ''), (s as any).nis)
-  const { data: regAda } = await admin.from('spmb_registrations').select('nis, jenjang')
-  for (const s of regAda || []) catatNis(jenjangKeyDariJenjang(String((s as any).jenjang || '')), (s as any).nis)
+  const [{ data: siswaAda }, { data: regAda }] = await Promise.all([
+    admin.from('students').select('nis, grade').like('nis', '2700%'),
+    admin.from('spmb_registrations').select('nis, jenjang').like('nis', '2700%')
+  ])
+  const nisAda: Array<{ jenjang: string, nis: string | null }> = [
+    ...(siswaAda || []).map((s: any) => ({ jenjang: String(s.grade || ''), nis: s.nis })),
+    ...(regAda || []).map((s: any) => ({ jenjang: jenjangKeyDariJenjang(String(s.jenjang || '')), nis: s.nis }))
+  ]
 
   const hasil: Array<{ id: string, keadaan: string, nis?: string }> = []
   for (const id of regIds) {
@@ -67,9 +66,8 @@ export default defineEventHandler(async (event) => {
     let nis = (lama?.nis as string) || String(r.nis || '')
     if (!studentId) {
       if (!nis) {
-        const berikut = (nisMaks.get(jenjang) || 0) + 1
-        nisMaks.set(jenjang, berikut)
-        nis = String(berikut)
+        nis = nisBerikutnyaFlow(nisAda, jenjang)
+        nisAda.push({ jenjang, nis })
       }
       const gender = String(r.s_jk || '').toLowerCase().startsWith('p') ? 'P' : 'L'
       const tgl = /^\d{4}-\d{2}-\d{2}/.test(String(r.s_tgl || '')) ? String(r.s_tgl).slice(0, 10) : null

@@ -4,6 +4,7 @@ import { petakanArtikelPublik, type ArtikelPublik } from '~/composables/useBerit
 
 useGsapReveal()
 definePageMeta({ layout: 'smp' })
+useHead({ title: 'SMP IT Bina Cendekia Assalam — Babelan, Bekasi' })
 
 // Berita & Artikel Terkini: 100% dari endpoint konten (Admin Portal -> DB -> website).
 // Tidak ada artikel cadangan hardcode: bila API kosong, section ini kosong.
@@ -108,7 +109,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
                   </svg>
                 </div>
                 <div class="bg-black/35 backdrop-blur-md p-3.5 rounded-xl border border-white/15">
-                  <strong class="text-white text-sm font-black block">Santri Putri</strong>
+                  <strong class="text-white text-sm font-black block">Siswi</strong>
                   <span class="text-xs text-[#A9D4BC]">Fokus &amp; Berkarakter</span>
                 </div>
               </div>
@@ -122,7 +123,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
                   </svg>
                 </div>
                 <div class="bg-black/35 backdrop-blur-md p-3.5 rounded-xl border border-white/15">
-                  <strong class="text-white text-sm font-black block">Santri Putra</strong>
+                  <strong class="text-white text-sm font-black block">Siswa</strong>
                   <span class="text-xs text-[#A9D4BC]">Mandiri &amp; Cerdas</span>
                 </div>
               </div>
@@ -233,7 +234,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               </div>
               <h3 class="text-[19px] font-black text-[#063826] leading-snug mb-2">4. Sima'an &amp; Sholat Berjamaah</h3>
               <p class="text-[14px] text-[#55705F] leading-relaxed">
-                Sima'an Al-Qur'an dan sholat fardhu berjamaah menjadi pembiasaan serta budaya harian yang melekat di jiwa santri.
+                Sima'an Al-Qur'an dan sholat fardhu berjamaah menjadi pembiasaan serta budaya harian yang melekat di jiwa Siswa/i.
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#F2F9F5] text-[12.5px] font-bold text-[#0E7A4E]">
@@ -249,7 +250,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               </div>
               <h3 class="text-[19px] font-black text-[#063826] leading-snug mb-2">5. Pendalaman Fiqih &amp; Ubudiyah</h3>
               <p class="text-[14px] text-[#55705F] leading-relaxed">
-                Praktik ibadah terpandu agar setiap tata cara thaharah, sholat, dan muamalah santri benar sesuai tuntunan syariat.
+                Praktik ibadah terpandu agar setiap tata cara thaharah, sholat, dan muamalah Siswa/i benar sesuai tuntunan syariat.
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#F2F9F5] text-[12.5px] font-bold text-[#0E7A4E]">
@@ -265,7 +266,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               </div>
               <h3 class="text-[19px] font-black text-[#063826] leading-snug mb-2">6. Talent &amp; Entrepreneur Day</h3>
               <p class="text-[14px] text-[#55705F] leading-relaxed">
-                Pengembangan minat bakat kepemimpinan serta pelatihan wirausaha santri sejak dini melalui agenda Entrepreneur Day.
+                Pengembangan minat bakat kepemimpinan serta pelatihan wirausaha Siswa/i sejak dini melalui agenda Entrepreneur Day.
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#F2F9F5] text-[12.5px] font-bold text-[#0E7A4E]">
@@ -346,7 +347,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               </li>
               <li class="flex items-center gap-2">
                 <span class="w-5 h-5 rounded-full bg-[#D9F2E3] text-[#0E7A4E] flex items-center justify-center text-xs font-black">✓</span>
-                <span>Penguatan mental kepemimpinan santri</span>
+                <span>Penguatan mental kepemimpinan Siswa/i</span>
               </li>
             </ul>
           </div>
@@ -363,7 +364,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               </div>
             </div>
             <p class="text-[15px] text-[#55705F] leading-relaxed mb-5">
-              Suasana belajar yang aman, suportif, dan ramah muslimah. Menumbuhkan rasa percaya diri, kecerdasan emosional, kecakapan literasi, serta keanggunan akhlak santriwati.
+              Suasana belajar yang aman, suportif, dan ramah muslimah. Menumbuhkan rasa percaya diri, kecerdasan emosional, kecakapan literasi, serta keanggunan akhlak Siswa/i.
             </p>
             <ul class="space-y-2 text-[14px] text-[#0E241B]">
               <li class="flex items-center gap-2">
@@ -401,7 +402,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
             Alqur'an &amp; Akhlaknya Terpuji, <span class="bg-gradient-to-r from-[#0E7A4E] to-[#34C77B] bg-clip-text text-transparent">Prestasinya Teruji</span>
           </h2>
           <p class="text-[#55705F] text-[16px] mt-2.5">
-            Tagline kami bukan sekadar semboyan — ini yang kami terapkan secara nyata dalam keseharian santri.
+            Tagline kami bukan sekadar semboyan — ini yang kami terapkan secara nyata dalam keseharian Siswa/i.
           </p>
         </div>
 
@@ -452,7 +453,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
                   Bahasa &amp; Public Speaking Kelas Dunia
                 </h3>
                 <p class="text-[14.5px] text-[#55705F] max-w-2xl">
-                  Kolaborasi program unggul bahasa bersama School @america — melatih santri percaya diri menyampaikan gagasan di panggung publik.
+                  Kolaborasi program unggul bahasa bersama School @america — melatih Siswa/i percaya diri menyampaikan gagasan di panggung publik.
                 </p>
               </div>
             </div>
@@ -470,7 +471,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
                   Bakat &amp; Jiwa Wirausaha Terasah
                 </h3>
                 <p class="text-[14.5px] text-[#55705F] max-w-2xl">
-                  Talent Development Program dan Entrepreneur Day, plus 13 pilihan ekstrakurikuler untuk menyalurkan minat dan bakat santri.
+                  Talent Development Program dan Entrepreneur Day, plus 13 pilihan ekstrakurikuler untuk menyalurkan minat dan bakat Siswa/i.
                 </p>
               </div>
             </div>

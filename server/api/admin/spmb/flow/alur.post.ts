@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const ubah: Record<string, unknown> = {}
   if (b?.gelombang !== undefined) {
     const g = Number(b.gelombang)
-    if (![1, 2, 3, 4, 5].includes(g)) throw createError({ statusCode: 400, statusMessage: 'Gelombang tidak valid.' })
+    if (!Number.isInteger(g) || g < 1 || g > 20) throw createError({ statusCode: 400, statusMessage: 'Gelombang tidak valid.' })
     ubah.gelombang = g
   }
   if (b?.keputusan_tes !== undefined) {

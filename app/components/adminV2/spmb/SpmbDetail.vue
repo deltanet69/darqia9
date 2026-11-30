@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { SPMB_BIAYA, SPMB_DOKUMEN_LABEL, SPMB_DOKUMEN_URUTAN, fmtTanggalPanjang, fmtWaktuSpmb, samarNik, type SpmbAdminRecord, type SpmbStatus } from '~/composables/useSpmbAdmin'
+import { SPMB_BIAYA, SPMB_DOKUMEN_LABEL, SPMB_DOKUMEN_URUTAN, alamatOrtu, fmtTanggalPanjang, fmtWaktuSpmb, pekerjaanOrtu, samarNik, type SpmbAdminRecord, type SpmbStatus } from '~/composables/useSpmbAdmin'
 
 const props = defineProps<{ record: SpmbAdminRecord }>()
 const emit = defineEmits<{
@@ -41,6 +41,24 @@ const keadaanLangkah = (i: number): 'selesai' | 'aktif' | 'nanti' | 'tolak' => {
   return 'nanti'
 }
 const dokumenSaya = computed(() => x.value.dokumen || {})
+// Formulir lengkap (ada data ayah) memakai KTP per orang; formulir lama satu 'ktp'.
+const formLengkap = computed(() => !!x.value.ayah)
+const urutanDokumen = computed(() => SPMB_DOKUMEN_URUTAN.filter((k) => {
+  if (dokumenSaya.value[k]) return true
+  if (k === 'ktp') return !formLengkap.value
+  if (k === 'ktp_wali') return x.value.wali_sumber === 'lain'
+  if (k.startsWith('ktp_')) return formLengkap.value
+  return true
+}))
+const sekolahAsal = computed(() => x.value.sekolah_asal || null)
+const PERAN_LABEL: Record<string, string> = { ayah: 'Ayah', ibu: 'Ibu', wali: 'Wali' }
+const blokOrtu = computed(() => [
+  { kunci: 'ayah', o: x.value.ayah },
+  { kunci: 'ibu', o: x.value.ibu },
+  { kunci: 'wali', o: x.value.wali }
+].filter(b => b.o) as { kunci: string, o: Record<string, unknown> }[])
+const teksWali = computed(() => ({ ayah: 'Wali siswa = Ayah', ibu: 'Wali siswa = Ibu', lain: 'Wali siswa orang lain (data di bawah)' } as Record<string, string>)[x.value.wali_sumber || ''] || '')
+const bayarDiTu = computed(() => /staf tu/i.test(x.value.metode || ''))
 const waHref = computed(() => `https://wa.me/62${(x.value.o_hp || '').replace(/\D/g, '').replace(/^0/, '')}`)
 // Bukti & dokumen tampil lewat endpoint staf (bucket privat, URL bertanda tangan).
 const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${encodeURIComponent(path)}${unduh ? '&unduh=1' : ''}`
@@ -131,9 +149,25 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Jenis kelamin</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_jk }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Tempat lahir</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_tempat || '-' }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Tanggal lahir</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ fmtTanggalPanjang(x.s_tgl) }}</dd></div>
-            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">No. HP siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_hp || '-' }}</dd></div>
-            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Email aktif siswa</dt><dd class="mt-1 break-words text-[15px] font-semibold text-slate-800">{{ x.s_email || '-' }}</dd></div>
-            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama sekolah asal</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_sekolah }}</dd></div>
+            <template v-if="formLengkap">
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK siswa</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ x.s_nik ? samarNik(x.s_nik) : '-' }}</dd></div>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Agama</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_agama || '-' }}</dd></div>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Status anak</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_status_anak || '-' }}</dd></div>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Urutan anak</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">Anak ke-{{ x.s_anak_ke ?? '-' }} dari {{ x.s_jml_saudara ?? '-' }} bersaudara</dd></div>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Ukuran baju</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_ukuran_baju || '-' }}</dd></div>
+            </template>
+            <template v-else>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">No. HP siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_hp || '-' }}</dd></div>
+              <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Email aktif siswa</dt><dd class="mt-1 break-words text-[15px] font-semibold text-slate-800">{{ x.s_email || '-' }}</dd></div>
+            </template>
+            <div>
+              <dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama sekolah asal</dt>
+              <dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_sekolah }}</dd>
+              <p v-if="sekolahAsal" class="mt-0.5 font-mono text-xs text-slate-500">
+                <template v-if="sekolahAsal.npsn">NPSN {{ sekolahAsal.npsn }} </template><template v-if="sekolahAsal.nsm">NSM {{ sekolahAsal.nsm }} </template>
+                <template v-if="sekolahAsal.manual">· diketik manual (tidak ada di data referensi)</template>
+              </p>
+            </div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Alamat sekolah asal</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.s_alsekolah }}</dd></div>
             <div v-if="x.jurusan"><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Pilihan jurusan</dt><dd class="mt-1"><span class="inline-block rounded-full bg-blue-50 px-2.5 py-1 text-[13px] font-bold text-blue-700 ring-1 ring-blue-100">{{ x.jurusan }}</span></dd></div>
           </dl>
@@ -145,10 +179,10 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
             <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
               <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></svg>
             </span>
-            <h3 class="text-[15px] font-bold text-slate-900">Informasi Orang Tua</h3>
+            <h3 class="text-[15px] font-bold text-slate-900">{{ x.notif_ke ? `Penerima Notifikasi — ${PERAN_LABEL[x.notif_ke] || x.notif_ke}` : 'Informasi Orang Tua' }}</h3>
           </div>
           <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
-            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama lengkap wali</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_nama }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">{{ x.notif_ke ? 'Nama lengkap' : 'Nama lengkap wali' }}</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_nama }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Hubungan dengan siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_hub }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ samarNik(x.o_nik) }}</dd></div>
             <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">No. HP/WA wali</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ x.o_hp }}</dd></div>
@@ -171,6 +205,31 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
               Kirim Email
             </a>
           </div>
+        </section>
+
+        <!-- AYAH / IBU / WALI (formulir lengkap) -->
+        <section v-for="b in blokOrtu" :key="b.kunci" class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
+          <div class="flex items-center gap-3 border-b border-slate-100 px-6 py-4">
+            <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
+              <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
+            </span>
+            <h3 class="text-[15px] font-bold text-slate-900">Data {{ PERAN_LABEL[b.kunci] }}</h3>
+            <span v-if="x.notif_ke === b.kunci" class="ml-auto rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-100">PENERIMA NOTIFIKASI</span>
+          </div>
+          <dl class="grid gap-x-8 gap-y-5 p-6 text-sm sm:grid-cols-2">
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Nama lengkap</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.nama || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Hubungan dengan siswa</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.hubungan || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">NIK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ samarNik(String(b.o.nik || '')) }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">No. KK</dt><dd class="mt-1 font-mono text-sm font-semibold text-slate-800">{{ b.o.no_kk || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Tempat, tanggal lahir</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.tempat_lahir || '-' }}, {{ fmtTanggalPanjang(String(b.o.tgl_lahir || '')) }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">WhatsApp</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.wa || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Email aktif</dt><dd class="mt-1 break-words text-[15px] font-semibold text-slate-800">{{ b.o.email || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Pendidikan terakhir</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.pendidikan || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Pekerjaan</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ pekerjaanOrtu(b.o) || '-' }}</dd></div>
+            <div><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Penghasilan</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ b.o.penghasilan || '-' }}</dd></div>
+            <div class="sm:col-span-2"><dt class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Alamat tempat tinggal</dt><dd class="mt-1 text-[15px] font-semibold text-slate-800">{{ alamatOrtu(b.o) || '-' }}</dd></div>
+          </dl>
+          <p v-if="b.kunci === 'ibu' && teksWali" class="border-t border-slate-100 bg-slate-50/60 px-6 py-3 text-[13px] font-semibold text-slate-600">{{ teksWali }}</p>
         </section>
 
         <!-- ORANG TUA KANDUNG -->
@@ -220,6 +279,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
                 </div>
               </template>
               <p v-else-if="x.via === 'Manual'" class="mt-1.5 font-medium text-slate-500">Dibayar tunai di sekolah — kwitansi diterbitkan panitia.</p>
+              <p v-else-if="bayarDiTu" class="mt-1.5 font-medium text-slate-500">Orang tua memilih bayar langsung ke Staf TU — verifikasi setelah pembayaran tunai diterima.</p>
               <p v-else class="mt-1.5 font-medium text-slate-500">Tidak ada berkas bukti terlampir pada pendaftaran ini.</p>
             </div>
             <p class="flex gap-1.5 text-xs leading-relaxed text-slate-400">
@@ -239,7 +299,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
           </div>
           <div class="space-y-4 p-6 text-sm">
             <template v-if="x.via !== 'Manual'">
-              <div v-for="kunci in SPMB_DOKUMEN_URUTAN" :key="kunci">
+              <div v-for="kunci in urutanDokumen" :key="kunci">
                 <div class="flex items-center justify-between gap-2">
                   <span class="text-[13px] font-semibold text-slate-600">{{ SPMB_DOKUMEN_LABEL[kunci] }}</span>
                   <span v-if="dokumenSaya[kunci]" class="flex shrink-0 items-center gap-2 text-xs font-bold">

@@ -53,6 +53,7 @@ export default defineNuxtConfig({
   // agar 1000 siswa membuka /cbt bersamaan tidak membebani CPU VPS. Aset publik juga dikompres saat build.
   routeRules: {
     '/cbt': { ssr: false },
+    '/cbt/uji': { ssr: false },
     // Portal orang tua: dirender klien dan tidak boleh diindeks mesin pencari
     '/ortu': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } },
     '/ortu/**': { ssr: false, headers: { 'X-Robots-Tag': 'noindex, nofollow' } }
@@ -82,6 +83,9 @@ export default defineNuxtConfig({
     // NUXT_CBT_GERBANG_NIS_BEBAS: daftar NIS (pisah koma) yang boleh ujian dari browser biasa.
     cbtGerbangAplikasi: true,
     cbtGerbangNisBebas: '120194',
+    // Backup data siswa ke Google Spreadsheet (Apps Script web app, lihat docs/google-apps-script/README.md).
+    sheetsSiswaUrl: process.env.SHEETS_SISWA_URL || '',
+    sheetsSiswaSecret: process.env.SHEETS_SISWA_SECRET || '',
     // Gateway WhatsApp OpenWA untuk notifikasi SPMB (server-only).
     // Override tanpa build ulang: NUXT_OPENWA_URL / NUXT_OPENWA_API_KEY / NUXT_OPENWA_SESSION.
     openwaUrl: process.env.OPENWA_URL || 'http://127.0.0.1:2786',

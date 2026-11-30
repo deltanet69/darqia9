@@ -17,42 +17,46 @@ export const SPMB_ROMBEL_KEY = 'spmb27_rombel'
 export const SPMB_BIAYA = 'Rp50.000'
 export const SPMB_TAHUN_AJARAN = '2027/2028'
 
-export const SPMB_JURUSAN_SMK = [
-  'Akuntansi dan Keuangan Lembaga',
-  'Teknik dan Bisnis Sepeda Motor',
-  'Teknik Komputer & Jaringan'
-] as const
-
-// Pengelompokan jurusan SMK per bidang keahlian (untuk tampilan formulir).
+// Pengelompokan jurusan SMK per bidang keahlian (docs/SPMB/formspmb.md).
+// Nama jurusan lama (AKL, TBSM, TKJ) dipertahankan agar data & rombel yang sudah ada tetap cocok.
 export const SPMB_JURUSAN_GRUP_SMK = [
   {
     grup: 'Bisnis & Manajemen',
     jurusan: [
-      { singkat: 'AKL', nama: 'Akuntansi dan Keuangan Lembaga' }
+      { singkat: 'AKL', nama: 'Akuntansi dan Keuangan Lembaga' },
+      { singkat: 'OTKP', nama: 'Otomatisasi dan Tata Kelola Perkantoran' }
     ]
   },
   {
     grup: 'Teknik Otomotif',
     jurusan: [
-      { singkat: 'TBSM', nama: 'Teknik dan Bisnis Sepeda Motor' }
+      { singkat: 'TBSM', nama: 'Teknik dan Bisnis Sepeda Motor' },
+      { singkat: 'TKR', nama: 'Teknik Kendaraan Ringan' }
     ]
   },
   {
     grup: 'Teknologi Informasi & Komunikasi',
     jurusan: [
-      { singkat: 'TKJ', nama: 'Teknik Komputer & Jaringan' }
+      { singkat: 'TKJ', nama: 'Teknik Komputer & Jaringan' },
+      { singkat: 'DKV', nama: 'Desain Komunikasi Visual' }
     ]
   }
 ] as const
+
+export const SPMB_JURUSAN_SMK = SPMB_JURUSAN_GRUP_SMK.flatMap(g => g.jurusan.map(j => j.nama))
 
 export const SPMB_DOKUMEN_LABEL: Record<string, string> = {
   kk: 'Kartu Keluarga (KK)',
   akta: 'Akta Kelahiran Siswa',
   ktp: 'KTP Orang Tua / Wali',
-  ijazah: 'Ijazah / SKL Terakhir',
+  ktp_ayah: 'KTP Ayah',
+  ktp_ibu: 'KTP Ibu',
+  ktp_wali: 'KTP Wali',
+  ijazah: 'Ijazah Terakhir',
   foto: 'Pas Foto Siswa'
 }
-export const SPMB_DOKUMEN_URUTAN = ['kk', 'akta', 'ktp', 'ijazah', 'foto'] as const
+// 'ktp' = formulir lama (satu KTP orang tua/wali), tampil hanya bila ada.
+export const SPMB_DOKUMEN_URUTAN = ['kk', 'akta', 'ktp', 'ktp_ayah', 'ktp_ibu', 'ktp_wali', 'ijazah', 'foto'] as const
 
 export const SPMB_STATUS = [
   'Menunggu verifikasi',
@@ -113,6 +117,19 @@ export interface SpmbAdminRecord {
   deleted: boolean
   bukti_path?: string
   dokumen?: Record<string, string>
+  // Formulir lengkap (migrasi 0109) — kosong untuk pendaftaran lama & manual.
+  s_nik?: string
+  s_status_anak?: string
+  s_anak_ke?: number | null
+  s_jml_saudara?: number | null
+  s_agama?: string
+  s_ukuran_baju?: string
+  sekolah_asal?: Record<string, unknown> | null
+  ayah?: Record<string, unknown> | null
+  ibu?: Record<string, unknown> | null
+  wali?: Record<string, unknown> | null
+  wali_sumber?: string
+  notif_ke?: string
 }
 
 const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -228,9 +245,23 @@ export function normalizeRecord(raw: Record<string, unknown>): SpmbAdminRecord {
     nis: str('nis'),
     deleted: raw.deleted === true,
     bukti_path: str('bukti_path'),
-    dokumen: dokumenDariRaw(raw.dokumen)
+    dokumen: dokumenDariRaw(raw.dokumen),
+    s_nik: str('s_nik'),
+    s_status_anak: str('s_status_anak'),
+    s_anak_ke: typeof raw.s_anak_ke === 'number' ? raw.s_anak_ke : null,
+    s_jml_saudara: typeof raw.s_jml_saudara === 'number' ? raw.s_jml_saudara : null,
+    s_agama: str('s_agama'),
+    s_ukuran_baju: str('s_ukuran_baju'),
+    sekolah_asal: objek(raw.sekolah_asal),
+    ayah: objek(raw.ayah),
+    ibu: objek(raw.ibu),
+    wali: objek(raw.wali),
+    wali_sumber: str('wali_sumber'),
+    notif_ke: str('notif_ke')
   }
 }
+
+const objek = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null)
 
 function dokumenDariRaw(v: unknown): Record<string, string> {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
@@ -429,9 +460,27 @@ export function bagiRataPenempatan(
   return { pasangan, sisa }
 }
 
+/** Teks pekerjaan dengan isian manual "Pekerja Lainnya". */
+export const pekerjaanOrtu = (o: Record<string, unknown> | null | undefined) =>
+  !o ? '' : (o.pekerjaan === 'Pekerja Lainnya' && o.pekerjaan_lain ? `Lainnya: ${o.pekerjaan_lain}` : String(o.pekerjaan || ''))
+
+/** Alamat lengkap ayah/ibu/wali/sekolah asal dari kolom jsonb. */
+export const alamatOrtu = (o: Record<string, unknown> | null | undefined) => {
+  if (!o) return ''
+  const wil = [o.desa_kelurahan, o.kecamatan && `Kec. ${o.kecamatan}`, o.kabupaten_kota, o.provinsi].filter(Boolean).join(', ')
+  return [o.alamat ?? o.alamat_jalan, wil].filter(Boolean).join(', ') + (o.kode_pos ? ` ${o.kode_pos}` : '')
+}
+
+const KOLOM_ORTU = ['Nama', 'Hubungan', 'NIK', 'No KK', 'Tempat Lahir', 'Tanggal Lahir', 'Email', 'WhatsApp', 'Pendidikan', 'Pekerjaan', 'Penghasilan', 'Alamat']
+const isiOrtu = (o: Record<string, unknown> | null | undefined) => {
+  const v = (k: string) => String(o?.[k] ?? '')
+  return o ? [v('nama'), v('hubungan'), v('nik'), v('no_kk'), v('tempat_lahir'), fmtTanggalPanjang(v('tgl_lahir')), v('email'), v('wa'), v('pendidikan'), pekerjaanOrtu(o), v('penghasilan'), alamatOrtu(o)] : KOLOM_ORTU.map(() => '')
+}
+
 export function csvSpmb(records: SpmbAdminRecord[]): string {
-  const head = ['ID', 'Sumber', 'Diinput Oleh', 'Nama Siswa', 'NISN', 'Jenis Kelamin', 'Tempat Lahir Siswa', 'Tanggal Lahir Siswa', 'HP Siswa', 'Email Siswa', 'Asal Sekolah', 'Alamat Sekolah', 'Jurusan', 'Nama Orang Tua', 'Hubungan', 'NIK Orang Tua', 'HP Orang Tua', 'Email Orang Tua', 'Tempat Lahir Wali', 'Tanggal Lahir Wali', 'Alamat Tinggal Wali', 'Nama Orang Tua Kandung', 'Hubungan Ortu', 'NIK Ortu', 'HP Ortu', 'Email Ortu', 'Tempat Lahir Ortu', 'Tanggal Lahir Ortu', 'Alamat Ortu', 'Metode Bayar', 'Waktu Daftar', 'Status', 'Kelas Penempatan', 'NIS']
-  const rows = records.map(x => [x.id, x.via, x.oleh || '—', x.s_nama, x.s_nisn, x.s_jk, x.s_tempat, fmtTanggalPanjang(x.s_tgl), x.s_hp, x.s_email, x.s_sekolah, x.s_alsekolah, x.jurusan || '-', x.o_nama, x.o_hub, x.o_nik, x.o_hp, x.o_email, x.o_tempat, fmtTanggalPanjang(x.o_tgl), x.o_alamat, x.ot_nama, x.ot_hub, x.ot_nik, x.ot_hp, x.ot_email, x.ot_tempat, fmtTanggalPanjang(x.ot_tgl), x.ot_alamat, x.metode || '-', x.waktu, x.status, x.kelas || '-', x.nis || '-'])
+  const head = ['ID', 'Sumber', 'Diinput Oleh', 'Nama Siswa', 'NISN', 'NIK Siswa', 'Jenis Kelamin', 'Tempat Lahir Siswa', 'Tanggal Lahir Siswa', 'Agama', 'Status Anak', 'Anak Ke', 'Jumlah Saudara', 'Ukuran Baju', 'HP Siswa', 'Email Siswa', 'Asal Sekolah', 'NPSN Sekolah Asal', 'NSM Sekolah Asal', 'Alamat Sekolah', 'Jurusan', 'Nama Penerima Notifikasi', 'Hubungan', 'NIK Penerima Notifikasi', 'HP/WA Notifikasi', 'Email Penerima Notifikasi', 'Tempat Lahir Penerima', 'Tanggal Lahir Penerima', 'Alamat Penerima', ...KOLOM_ORTU.map(k => `Ayah - ${k}`), ...KOLOM_ORTU.map(k => `Ibu - ${k}`), 'Wali', ...KOLOM_ORTU.map(k => `Wali - ${k}`), 'Nama Orang Tua Kandung', 'Hubungan Ortu', 'NIK Ortu', 'HP Ortu', 'Email Ortu', 'Tempat Lahir Ortu', 'Tanggal Lahir Ortu', 'Alamat Ortu', 'Metode Bayar', 'Waktu Daftar', 'Status', 'Kelas Penempatan', 'NIS']
+  const waliTeks: Record<string, string> = { ayah: 'Sama dengan Ayah', ibu: 'Sama dengan Ibu', lain: 'Orang lain' }
+  const rows = records.map(x => [x.id, x.via, x.oleh || '—', x.s_nama, x.s_nisn, x.s_nik || '', x.s_jk, x.s_tempat, fmtTanggalPanjang(x.s_tgl), x.s_agama || '', x.s_status_anak || '', x.s_anak_ke ?? '', x.s_jml_saudara ?? '', x.s_ukuran_baju || '', x.s_hp, x.s_email, x.s_sekolah, String(x.sekolah_asal?.npsn ?? ''), String(x.sekolah_asal?.nsm ?? ''), x.s_alsekolah, x.jurusan || '-', x.o_nama, x.o_hub, x.o_nik, x.o_hp, x.o_email, x.o_tempat, fmtTanggalPanjang(x.o_tgl), x.o_alamat, ...isiOrtu(x.ayah), ...isiOrtu(x.ibu), waliTeks[x.wali_sumber || ''] || '', ...isiOrtu(x.wali), x.ot_nama, x.ot_hub, x.ot_nik, x.ot_hp, x.ot_email, x.ot_tempat, fmtTanggalPanjang(x.ot_tgl), x.ot_alamat, x.metode || '-', x.waktu, x.status, x.kelas || '-', x.nis || '-'])
   return [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')
 }
 
@@ -439,9 +488,12 @@ export function rombelBawaan(): Record<SpmbJenjangKey, SpmbRombel[]> {
   return {
     SMK: [
       { nama: 'X AKL 1', jurusan: 'Akuntansi dan Keuangan Lembaga', kap: 36 },
+      { nama: 'X OTKP 1', jurusan: 'Otomatisasi dan Tata Kelola Perkantoran', kap: 36 },
       { nama: 'X TBSM 1', jurusan: 'Teknik dan Bisnis Sepeda Motor', kap: 36 },
+      { nama: 'X TKR 1', jurusan: 'Teknik Kendaraan Ringan', kap: 36 },
       { nama: 'X TKJ 1', jurusan: 'Teknik Komputer & Jaringan', kap: 36 },
-      { nama: 'X TKJ 2', jurusan: 'Teknik Komputer & Jaringan', kap: 36 }
+      { nama: 'X TKJ 2', jurusan: 'Teknik Komputer & Jaringan', kap: 36 },
+      { nama: 'X DKV 1', jurusan: 'Desain Komunikasi Visual', kap: 36 }
     ],
     SMP: [
       { nama: 'VII A', kap: 32 },

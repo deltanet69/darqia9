@@ -27,13 +27,16 @@ export default defineEventHandler(async (event) => {
   const { data: gels } = await admin.from('spmb_gelombang').select('*')
   const gelMap = new Map<number, BarisGelombang>((gels || []).map((g: any) => [g.gelombang, g]))
 
+  const { data: tesRows } = await admin.from('spmb_tes').select('reg_id, skor').in('reg_id', regIds)
+  const skorMap = new Map<string, number>((tesRows || []).map((t: any) => [t.reg_id, t.skor]))
+
   const batch = Date.now().toString(36)
   const kunciLabel = (tpl as any).kunci || (tpl as any).id
   const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, tidakDitemukan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
     if (!r) { hasil.tidakDitemukan++; continue }
-    const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null)
+    const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null })
     const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`)
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++
