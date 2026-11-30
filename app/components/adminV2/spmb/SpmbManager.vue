@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import SpmbDetail from '~/components/adminV2/spmb/SpmbDetail.vue'
 import SpmbForm from '~/components/adminV2/spmb/SpmbForm.vue'
+import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
 import SpmbPlacement from '~/components/adminV2/spmb/SpmbPlacement.vue'
 import SpmbWaPanel from '~/components/adminV2/spmb/SpmbWaPanel.vue'
 import {
@@ -258,7 +259,7 @@ function eksporCsv() {
       <SpmbFlow v-if="tabAktif === 'alur'" :jenjang="jenjang" @toast="toast" @detail="bukaDetailDariFlow" />
         <SpmbPlacement v-if="tabAktif === 'penempatan'" :jenjang="jenjang" @toast="toast" />
 
-      <template v-else>
+      <template v-if="tabAktif === 'pendaftar'">
         <div class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
