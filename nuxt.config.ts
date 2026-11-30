@@ -68,15 +68,19 @@ export default defineNuxtConfig({
         'node_modules/pdfjs-dist/standard_fonts/**'
       ]
     },
-    hooks: {
-      // traceInclude tidak mengembang glob folder: salin cmaps dan standard_fonts langsung ke hasil build
-      async compiled(nitro) {
+  },
+  hooks: {
+    // traceInclude tidak mengembang glob folder: salin cmaps dan standard_fonts langsung ke hasil build.
+    // Didaftarkan lewat nitro.hooks.hook (menambah), BUKAN nitro.hooks.compiled di config: itu menimpa hook
+    // compiled bawaan preset (Vercel menulis .vercel/output/config.json di sana) dan deploy gagal "No Output Directory named dist".
+    'nitro:init'(nitro) {
+      nitro.hooks.hook('compiled', async () => {
         const { cpSync } = await import('node:fs')
         const { join } = await import('node:path')
         for (const d of ['cmaps', 'standard_fonts']) {
           cpSync(join(nitro.options.rootDir, 'node_modules/pdfjs-dist', d), join(nitro.options.output.serverDir, 'node_modules/pdfjs-dist', d), { recursive: true })
         }
-      }
+      })
     }
   },
   runtimeConfig: {
