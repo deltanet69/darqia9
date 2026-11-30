@@ -205,6 +205,15 @@ async function kirimLinkTes(id: string) {
 }
 
 /* ---------- Langkah 3: jadwal, bank soal, wawancara ---------- */
+const tahunAjaran = '2027/2028'
+const langkah = ref(1)
+const langkahList = [
+  { n: 1, judul: 'Data Pendaftar', desk: 'Semua anak yang sudah mendaftar, lengkap dengan berkasnya' },
+  { n: 2, judul: 'Kirim Notifikasi WA', desk: 'Kirim pengingat / info / peringatan ke wali — satu orang atau banyak' },
+  { n: 3, judul: 'Tes & Wawancara', desk: 'Atur jadwal tes, lihat nilai siswa, catat hasil wawancara orang tua' },
+  { n: 4, judul: 'Hasil Tes & Keputusan', desk: 'Putuskan lulus / tidak, lalu kabari orang tuanya lewat WA' },
+  { n: 5, judul: 'Siswa Diterima', desk: 'Anak yang lulus dimasukkan ke Data Siswa sekolah' }
+]
 const tab3 = ref<'jadwal' | 'banksoal' | 'hasiltes' | 'wawancara'>('jadwal')
 const formGel = ref<Record<number, { label: string, tes_local: string, durasi: number, kkm: number, wawancara_tgl: string, set_smp_id: string, set_smk_id: string }>>({})
 function keLocalInput(iso: string | null): string {
@@ -382,6 +391,25 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
 
 <template>
   <div class="mt-4 space-y-4">
+    <!-- HERO — mengikuti preview yang disetujui -->
+    <section class="rounded-3xl bg-gradient-to-br from-[#0B2A5B] to-[#14467F] p-6 text-white">
+      <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-blue-200">Alur SPMB {{ tahunAjaran }} · {{ jenjang === 'SMK' ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam' }}</p>
+      <h2 class="mt-2 text-2xl font-bold">Dari Anak Mendaftar, Sampai Resmi Jadi Siswa</h2>
+      <p class="mt-2 max-w-3xl text-sm leading-relaxed text-blue-100">Lima langkah berurutan di dalam menu SPMB. Tinggal ikuti nomornya: lihat data pendaftar → kirim pesan WA → jalankan tes &amp; wawancara → putuskan lulus / tidak → yang lulus dimasukkan ke Data Siswa. Soal tes berasal dari <b>Bank Soal SPMB</b> (punya SPMB sendiri, terpisah dari Bank Soal LMS), dan orang tua melihat hasil tes anaknya lewat halaman hasil resmi.</p>
+      <div class="mt-4 flex flex-wrap gap-2">
+        <span v-for="c in ['5 langkah berurutan', 'Template WA bebas dibuat admin', 'Jeda WA acak 15–30 detik (anti-banned)', 'Bank Soal SPMB tersendiri', 'Hasil tes tampil untuk orang tua', 'Yang lulus → Kelas SPMB 2027/2028']" :key="c" class="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs">{{ c }}</span>
+      </div>
+    </section>
+
+    <!-- NAVIGASI 5 LANGKAH -->
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <button v-for="s in langkahList" :key="s.n" type="button" class="rounded-2xl border p-4 text-left transition" :class="langkah === s.n ? 'border-[#1B5FD9] bg-blue-50/70 shadow-sm' : 'border-slate-200 bg-white hover:border-slate-300'" @click="langkah = s.n">
+        <span class="flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold" :class="langkah === s.n ? 'bg-[#1B5FD9] text-white' : 'bg-slate-100 text-slate-500'">{{ s.n }}</span>
+        <span class="mt-2 block font-semibold" :class="langkah === s.n ? 'text-[#1B5FD9]' : 'text-slate-800'">{{ s.judul }}</span>
+        <span class="mt-1 block text-xs leading-relaxed text-slate-500">{{ s.desk }}</span>
+      </button>
+    </div>
+
     <div v-if="siap === null || memuat && siap === null" class="rounded-3xl border border-slate-200/70 bg-white p-8 text-center text-sm text-slate-500">
       Memuat alur SPMB…
     </div>
@@ -394,7 +422,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
 
     <template v-else>
       <!-- LANGKAH 1 — ringkasan data pendaftar -->
-      <section class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <section v-if="langkah === 1" class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
         <div class="flex items-start gap-3">
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">1</span>
           <div>
@@ -445,7 +473,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
       </section>
 
       <!-- LANGKAH 2 — notifikasi WA -->
-      <section class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <section v-if="langkah === 2" class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
         <div class="flex items-start gap-3">
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">2</span>
           <div>
@@ -565,7 +593,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
       </section>
 
       <!-- LANGKAH 3 — tes & wawancara -->
-      <section class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <section v-if="langkah === 3" class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
         <div class="flex items-start gap-3">
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">3</span>
           <div>
@@ -716,7 +744,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
       </section>
 
       <!-- LANGKAH 4 — hasil & keputusan -->
-      <section class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <section v-if="langkah === 4" class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
         <div class="flex items-start gap-3">
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">4</span>
           <div>
@@ -774,7 +802,7 @@ const labelDokumen = SPMB_DOKUMEN_LABEL
       </section>
 
       <!-- LANGKAH 5 — siswa diterima -->
-      <section class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
+      <section v-if="langkah === 5" class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05)]">
         <div class="flex items-start gap-3">
           <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1B5FD9] font-bold text-white">5</span>
           <div>
