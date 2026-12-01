@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
 import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import {
   batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
-  jadwalKartu, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
+  jadwalKartu, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
 import { cetakKartuSpmb, type KartuSpmb } from '~/utils/spmbKartuCetak'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
@@ -512,8 +512,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama')
       const tidak = hasil.filter(h => !['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
       toast(berhasil.length
-        ? `${berhasil.length} siswa masuk Data Siswa (Kelas SPMB 2027/2028).${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
-        : 'Tidak ada siswa yang berhasil ditempatkan. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0)
+        ? `${berhasil.length} siswa tercatat sebagai Siswa SPMB (NIS sementara).${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
+        : 'Tidak ada siswa yang berhasil dicatat. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0)
       pilihTempat.value = new Set()
       await muat()
     } catch (e: any) { gagal(galat(e, 'Penempatan gagal.')) } finally { menempatkan.value = false }
@@ -533,7 +533,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const hasil = (r.hasil || []) as Array<{ keadaan: string }>
       const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama').length
       toast(berhasil
-        ? `${berhasil} siswa diterima dan masuk Data Siswa (Kelas SPMB 2027/2028).${hasil.length - berhasil ? ` ${hasil.length - berhasil} belum berhasil — periksa NISN-nya.` : ''}`
+        ? `${berhasil} siswa diterima dan tercatat sebagai Siswa SPMB (NIS sementara).${hasil.length - berhasil ? ` ${hasil.length - berhasil} belum berhasil — periksa NISN-nya.` : ''}`
         : 'Siswa belum berhasil diterima. Periksa NISN anak (wajib terisi).', berhasil > 0)
       await muat()
       target.forEach(b => segarkanBarisForm(b.id))
@@ -542,6 +542,24 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'Siswa gagal diterima.')) } finally { sedangTerima.value = false }
   }
   const terimaSemua = () => terimaSiswa(lulusTes.value.filter(b => !b.studentId).map(b => b.id))
+
+  // Akses Portal Orang Tua untuk Siswa SPMB: kata sandi dibuat dan dikirim lewat antrean WA dalam satu aksi.
+  const sedangAkses = ref(false)
+  const aksesTerkirim = (b: Baris) => (b.riw?.perJenis?.[LABEL_WA_AKSES] || 0) > 0
+  const belumDikirimAkses = computed(() => baris.value.filter(b => b.studentId && !aksesTerkirim(b)))
+  async function kirimAkses(ids: string[]) {
+    if (!ids.length) return gagal('Belum ada siswa yang perlu dikirimi akses.')
+    sedangAkses.value = true
+    try {
+      const r = await $fetch<any>('/api/admin/spmb/flow/akses-ortu', { method: 'POST', body: { regIds: ids } })
+      const catatan = [
+        r.sudahAktif ? `${r.sudahAktif} sudah aktif (kata sandi sudah diganti orang tua)` : '',
+        r.belumDicatat ? `${r.belumDicatat} belum dicatat sebagai Siswa SPMB` : ''
+      ].filter(Boolean).join(', ')
+      toast(pesanAntrean(r).replace('pesan masuk antrean', 'akses masuk antrean WA') + (catatan ? ` ${catatan}.` : ''), !!r.diantrikan)
+      await muat()
+    } catch (e: any) { gagal(galat(e, 'Akses portal gagal dikirim.')) } finally { sedangAkses.value = false }
+  }
 
   // reactive(): komponen cukup menulis flow.baris / flow.pilihWa (tanpa .value).
   return reactive({
@@ -563,7 +581,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // keputusan
     kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, tidakLulusKabariSemua, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
-    pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan
+    pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
+    // akses portal orang tua
+    sedangAkses, aksesTerkirim, belumDikirimAkses, kirimAkses
   })
 }
 

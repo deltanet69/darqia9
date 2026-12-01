@@ -61,6 +61,9 @@ export function pilihCepat(
   }
 }
 
+// Label riwayat WA yang ditulis akses-ortu.post.ts ke wa_outbox.status.
+export const LABEL_WA_AKSES = 'Akses Portal Orang Tua'
+
 // Label riwayat WA yang ditulis wa-hasil.post.ts ke wa_outbox.status.
 export function labelWaHasil(keputusan: string): string | null {
   return keputusan === 'Lulus' ? 'Hasil Tes — Lulus' : keputusan === 'Tidak Lulus' ? 'Hasil Tes — Tidak Lulus' : null

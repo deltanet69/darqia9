@@ -185,6 +185,9 @@ export function nisBerikutnyaFlow(ada: Array<{ jenjang: string, nis: string | nu
   return String(maks + 1)
 }
 
+/** NIS sementara calon siswa SPMB, diturunkan dari ID pendaftaran: 'SPMB27-SMP-AB12CD' -> 'SPMB27AB12CD'. Diganti NIS resmi saat tahun ajaran dimulai. */
+export const nisSementaraDariId = (idPendaftaran: string): string => String(idPendaftaran || '').replace(/[^0-9A-Za-z]/g, '')
+
 /**
  * Masukkan satu pesan WA ke antrean wa_outbox (dikirim worker dengan
  * jeda anti-ban). Mengembalikan keadaan: 'antre' | 'sudah_antre' |

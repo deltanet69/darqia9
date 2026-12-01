@@ -1,7 +1,7 @@
 // Tes logika murni alur SPMB (server/utils/spmbFlow.ts).
 // Jalankan: node --experimental-strip-types tests/spmb-flow.mjs
 import assert from 'node:assert/strict'
-import { renderTemplateFlow, rekomendasiFlow, ringkasRiwayatWa, nisBerikutnyaFlow } from '../server/utils/spmbFlow.ts'
+import { renderTemplateFlow, rekomendasiFlow, ringkasRiwayatWa, nisBerikutnyaFlow, nisSementaraDariId } from '../server/utils/spmbFlow.ts'
 
 let lolos = 0
 const cek = (nama, fn) => { fn(); lolos++; console.log(`  ok - ${nama}`) }
@@ -67,6 +67,12 @@ cek('nisBerikutnyaFlow: mulai 27001xx/27002xx, lanjut dari NIS terbesar sejenjan
   // Aman di DB hanya karena unique index-nya (grade, nis), bukan karena deret NIS terpisah.
   assert.equal(nisBerikutnyaFlow([{ jenjang: 'SMK', nis: '2700199' }], 'SMK'), '2700200')
   assert.equal(nisBerikutnyaFlow([{ jenjang: 'SMK', nis: '2700200' }], 'SMK'), '2700201')
+})
+
+cek('nisSementaraDariId: ID pendaftaran tanpa tanda baca, unik per pendaftaran', () => {
+  assert.equal(nisSementaraDariId('SPMB27-SMP-AB12CD'), 'SPMB27SMPAB12CD')
+  assert.notEqual(nisSementaraDariId('SPMB27-SMP-AB12CD'), nisSementaraDariId('SPMB27-SMK-AB12CD'))
+  assert.equal(nisSementaraDariId(''), '')
 })
 
 console.log(`\n${lolos} tes lolos.`)

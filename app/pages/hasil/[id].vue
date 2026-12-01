@@ -70,7 +70,7 @@ const langkah = computed(() => {
       isi: !h.publikasi
         ? 'Masih diproses panitia. Hasil resmi akan muncul di sini dan dikabari lewat WhatsApp.'
         : h.keputusan === 'Lulus'
-          ? 'LULUS 🎉 Selamat! Ananda diterima di Darqia Attaqwa Tahun Ajaran 2027/2028.' + (h.penempatan ? ` Ananda sudah tercatat sebagai siswa di kelas ${h.penempatan.kelas}${h.penempatan.nis ? ` dengan NIS ${h.penempatan.nis}` : ''}.` : ' Petugas akan memasukkan ananda ke data siswa; informasi daftar ulang menyusul lewat WhatsApp.')
+          ? 'LULUS 🎉 Selamat! Ananda diterima di Darqia Attaqwa Tahun Ajaran 2027/2028.' + (h.penempatan ? ` Ananda sudah tercatat sebagai calon siswa (${h.penempatan.kelas})${h.penempatan.nis ? ` dengan NIS sementara ${h.penempatan.nis}` : ''}.` : ' Petugas akan memasukkan ananda ke data siswa; informasi daftar ulang menyusul lewat WhatsApp.')
           : h.keputusan === 'Tidak Lulus'
             ? 'Belum lulus pada gelombang ini. Terima kasih atas kepercayaan Bapak/Ibu; semoga ananda sukses di sekolah pilihannya.'
             : h.keputusan === 'Cadangan'

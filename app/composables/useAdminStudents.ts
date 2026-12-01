@@ -204,7 +204,7 @@ export const useAdminStudents = () => {
 
   // Statistik per jenjang: dihitung sekali lalu di-cache; tidak ikut berjalan saat cari/filter/pindah halaman.
   const fetchSummary = async (level: 'SMP' | 'SMK', rfidIdsPromise: Promise<string[]>): Promise<StudentSummary> => {
-    const count = () => supabase.from('students').select('id', { count: 'exact', head: true }).eq('grade', level)
+    const count = () => supabase.from('students').select('id', { count: 'exact', head: true }).eq('grade', level).neq('student_status', 'Calon Siswa')
     const rfidCountPromise = rfidIdsPromise.then(ids => ids.length
       ? count().eq('student_status', 'Aktif').in('id', ids)
       : { count: 0, error: null })
@@ -252,8 +252,9 @@ export const useAdminStudents = () => {
       }
       let rfidIds: string[] | null = null
       if (selectedRfid.value !== 'all') rfidIds = await getRfidIds()
+      // Calon Siswa SPMB hanya tampil di section Siswa SPMB, bukan di Data Siswa.
       let query: any = supabase.from('students').select(LIST_COLUMNS, { count: 'exact' })
-        .eq('grade', level).order('name')
+        .eq('grade', level).neq('student_status', 'Calon Siswa').order('name')
       const keyword = clean(searchQuery.value).replace(/[,%_()]/g, ' ')
       if (keyword) {
         const pattern = '*' + keyword + '*'

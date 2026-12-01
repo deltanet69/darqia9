@@ -32,7 +32,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Langkah 4 — Hasil Tes &amp; Keputusan</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Di sini nilai tes dan nilai wawancara digabung. Sistem memberi saran (Lulus bila nilai tes mencapai KKM dan wawancara minimal 60), tapi keputusan akhir tetap petugas. Daftar ini berisi semua anak yang sudah tes. Skor 75 ke atas: klik Terima untuk langsung memasukkannya ke Data Siswa. Skor di bawah 75: klik Tidak Lulus &amp; Kabari. Lalu Kirim WA Hasil untuk mengabari orang tuanya — semua tercatat rapi di rekap.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Di sini nilai tes dan nilai wawancara digabung. Sistem memberi saran (Lulus bila nilai tes mencapai KKM dan wawancara minimal 60), tapi keputusan akhir tetap petugas. Daftar ini berisi semua anak yang sudah tes. Skor 75 ke atas: klik Terima untuk langsung mencatatnya sebagai Siswa SPMB. Skor di bawah 75: klik Tidak Lulus &amp; Kabari. Lalu Kirim WA Hasil untuk mengabari orang tuanya — semua tercatat rapi di rekap.</p>
 
     <div class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
       <p class="font-semibold">Orang tua melihat hasil di mana?</p>

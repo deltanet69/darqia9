@@ -1,17 +1,16 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
-import { jenjangKeyDariJenjang, nisBerikutnyaFlow } from '../../../../utils/spmbFlow'
+import { jenjangKeyDariJenjang, nisSementaraDariId } from '../../../../utils/spmbFlow'
 
 // POST /api/admin/spmb/flow/penempatan
-// Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data siswa
-// resmi di tabel students, masuk Kelas Khusus "SPMB 2027/2028" per jenjang
-// (kelas penampung tahun ajaran 2027/2028; pindah ke rombel asli belakangan
-// lewat Manajemen Kelas / tab Penempatan Kelas). NIS memakai pola urut
-// yang sama dengan panel lama (SMK 27001xx, SMP 27002xx) dan ditulis juga
-// ke pendaftaran, bersama student_id, agar semua panel tetap sinkron.
+// Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data di tabel
+// students sebagai "Calon Siswa" (tanpa kelas/rombel, jadi tidak muncul di
+// Manajemen Kelas). Data tetap tercatat supaya Keuangan dan Portal Orang Tua
+// terhubung. NIS = NIS sementara dari ID pendaftaran (diganti NIS resmi saat
+// tahun ajaran dimulai); jurusan tetap dibaca dari data pendaftaran.
+// NIS & student_id ditulis juga ke pendaftaran agar semua panel tetap sinkron.
 // Idempoten: menjalankan ulang tidak membuat siswa ganda (kunci NISN).
 const NAMA_KELAS = 'SPMB 2027/2028'
-const TAHUN_AJARAN = '2027/2028'
 
 export default defineEventHandler(async (event) => {
   await wajibStaf(event)
@@ -23,32 +22,6 @@ export default defineEventHandler(async (event) => {
   const admin = await serverSupabaseServiceRole(event)
   const { data: regs } = await admin.from('spmb_registrations').select('*').in('id', regIds)
 
-  // Kelas penampung per jenjang: cari atau buat.
-  const kelasPerJenjang = new Map<string, string>()
-  async function kelasId(jenjang: 'SMP' | 'SMK'): Promise<string> {
-    const ada = kelasPerJenjang.get(jenjang)
-    if (ada) return ada
-    const { data: k } = await admin.from('classes')
-      .select('id').eq('name', NAMA_KELAS).eq('grade', jenjang).eq('academic_year', TAHUN_AJARAN).maybeSingle()
-    if (k?.id) { kelasPerJenjang.set(jenjang, k.id); return k.id }
-    const { data: baru, error } = await admin.from('classes')
-      .insert({ name: NAMA_KELAS, grade: jenjang, academic_year: TAHUN_AJARAN, active: true })
-      .select('id').single()
-    if (error || !baru) throw createError({ statusCode: 502, statusMessage: 'Kelas penampung SPMB gagal dibuat: ' + (error?.message || '') })
-    kelasPerJenjang.set(jenjang, baru.id)
-    return baru.id
-  }
-
-  // NIS urut per jenjang dari gabungan students + pendaftaran yang sudah punya NIS.
-  const [{ data: siswaAda }, { data: regAda }] = await Promise.all([
-    admin.from('students').select('nis, grade').like('nis', '2700%'),
-    admin.from('spmb_registrations').select('nis, jenjang').like('nis', '2700%')
-  ])
-  const nisAda: Array<{ jenjang: string, nis: string | null }> = [
-    ...(siswaAda || []).map((s: any) => ({ jenjang: String(s.grade || ''), nis: s.nis })),
-    ...(regAda || []).map((s: any) => ({ jenjang: jenjangKeyDariJenjang(String(s.jenjang || '')), nis: s.nis }))
-  ]
-
   const hasil: Array<{ id: string, keadaan: string, nis?: string }> = []
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as any
@@ -58,17 +31,13 @@ export default defineEventHandler(async (event) => {
     const nisn = String(r.s_nisn || '').trim()
     if (!nisn) { hasil.push({ id, keadaan: 'nisn_kosong' }); continue }
     const jenjang = jenjangKeyDariJenjang(String(r.jenjang || ''))
-    const kelas = await kelasId(jenjang)
 
     // Siswa dengan NISN yang sama sudah ada -> tautkan, jangan buat ganda.
     const { data: lama } = await admin.from('students').select('id, nis').eq('nisn', nisn).maybeSingle()
     let studentId = lama?.id as string | undefined
     let nis = (lama?.nis as string) || String(r.nis || '')
     if (!studentId) {
-      if (!nis) {
-        nis = nisBerikutnyaFlow(nisAda, jenjang)
-        nisAda.push({ jenjang, nis })
-      }
+      if (!nis) nis = nisSementaraDariId(r.id)
       const gender = String(r.s_jk || '').toLowerCase().startsWith('p') ? 'P' : 'L'
       const tgl = /^\d{4}-\d{2}-\d{2}/.test(String(r.s_tgl || '')) ? String(r.s_tgl).slice(0, 10) : null
       const noKk = (r.ayah as any)?.no_kk || (r.ibu as any)?.no_kk || (r.wali as any)?.no_kk || null
@@ -80,14 +49,14 @@ export default defineEventHandler(async (event) => {
         name: r.s_nama,
         gender,
         grade: jenjang,
-        class_id: kelas,
+        class_id: null,
         birth_place: r.s_tempat || null,
         birth_date: tgl,
         religion: r.s_agama || 'Islam',
         address: r.o_alamat || null,
         phone: r.s_hp || r.o_hp || null,
         entry_year: 2027,
-        student_status: 'Aktif',
+        student_status: 'Calon Siswa',
         active: true
       }).select('id').single()
       if (error || !baru) { hasil.push({ id, keadaan: 'gagal_buat_siswa' }); continue }

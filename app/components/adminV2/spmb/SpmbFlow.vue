@@ -22,7 +22,7 @@ const LANGKAH = [
   { n: 2, judul: 'Kirim Notifikasi WhatsApp', desk: 'Kirim pengingat / info / peringatan ke wali — satu orang atau banyak' },
   { n: 3, judul: 'Tes & Wawancara', desk: 'Atur jadwal tes, lihat nilai siswa, catat hasil wawancara orang tua' },
   { n: 4, judul: 'Hasil Tes & Keputusan', desk: 'Putuskan lulus / tidak, lalu kabari orang tuanya lewat WA' },
-  { n: 5, judul: 'Siswa Diterima — Masuk Database Siswa', desk: 'Anak yang lulus dimasukkan ke Database Siswa sekolah' }
+  { n: 5, judul: 'Siswa SPMB', desk: 'Anak yang lulus dicatat sebagai Siswa SPMB dengan NIS sementara' }
 ]
 const CHIPS = [
   '5 langkah berurutan',
@@ -30,7 +30,7 @@ const CHIPS = [
   'Jeda WA acak 15–30 detik (anti-banned)',
   'Bank Soal SPMB tersendiri',
   'Hasil tes tampil untuk orang tua',
-  'Yang lulus → Kelas SPMB 2027/2028'
+  'Yang lulus → Siswa SPMB (NIS sementara)'
 ]
 </script>
 
@@ -39,7 +39,7 @@ const CHIPS = [
     <section class="rounded-2xl bg-gradient-to-br from-[#0B2A5B] to-[#14467F] p-6 text-white">
       <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-blue-200">Alur SPMB 2027/2028 · {{ jenjang === 'SMK' ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam' }}</p>
       <h2 class="mt-2 text-2xl font-bold">Dari Anak Mendaftar, Sampai Resmi Jadi Siswa</h2>
-      <p class="mt-2 max-w-3xl text-sm leading-relaxed text-blue-100">Lima langkah berurutan di dalam menu SPMB. Tinggal ikuti nomornya: lihat data pendaftar → kirim pesan WA → jalankan tes &amp; wawancara → putuskan lulus / tidak → yang lulus dimasukkan ke Database Siswa. Soal tes berasal dari Bank Soal SPMB (punya SPMB sendiri, terpisah dari Bank Soal LMS), dan orang tua melihat perkembangan pendaftaran anaknya di halaman hasil resmi.</p>
+      <p class="mt-2 max-w-3xl text-sm leading-relaxed text-blue-100">Lima langkah berurutan di dalam menu SPMB. Tinggal ikuti nomornya: lihat data pendaftar → kirim pesan WA → jalankan tes &amp; wawancara → putuskan lulus / tidak → yang lulus dicatat sebagai Siswa SPMB. Soal tes berasal dari Bank Soal SPMB (punya SPMB sendiri, terpisah dari Bank Soal LMS), dan orang tua melihat perkembangan pendaftaran anaknya di halaman hasil resmi.</p>
       <div class="mt-4 flex flex-wrap gap-2">
         <span v-for="c in CHIPS" :key="c" class="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs">{{ c }}</span>
       </div>

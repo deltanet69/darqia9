@@ -147,7 +147,7 @@ export const useKeuangan = () => {
       const namaKelas = new Map<string, string>((kelasRes.data || []).map((k: any) => [k.id, k.name]))
       state.value.siswaInduk = (siswaRes.data || []).filter((s: any) => s.nis).map((s: any) => ({
         nis: s.nis, nisn: s.nisn || '', nama: s.name, grade,
-        kelas: namaKelas.get(s.class_id) || 'Tanpa Kelas',
+        kelas: namaKelas.get(s.class_id) || (s.student_status === 'Calon Siswa' ? 'Siswa SPMB' : 'Tanpa Kelas'),
         angkatan: s.entry_year || 0, status: s.student_status || 'Aktif',
         hpWali: s.father_phone || s.mother_phone || s.phone || ''
       }))
