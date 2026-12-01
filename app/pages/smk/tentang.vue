@@ -110,7 +110,7 @@ definePageMeta({ layout: 'smk' })
               <div class="relative aspect-[16/10] rounded-[18px] overflow-hidden bg-[#0A2A5C]">
                 <img 
                   src="/asset/SMK/gedung-smk.webp" 
-                  alt="Gedung Kampus SMK IT Attaqwa 9 Babelan Bekasi" 
+                  alt="Gedung Sekolah SMK IT Attaqwa 9 Babelan Bekasi" 
                   class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   loading="lazy"
                 />
@@ -128,7 +128,7 @@ definePageMeta({ layout: 'smk' })
 
                 <!-- Floating Caption Bottom-Left -->
                 <div class="absolute bottom-4 left-4 right-4 text-white">
-                  <span class="text-[11px] font-extrabold tracking-wider uppercase text-[#FCD34D] block mb-1">Kampus Terpadu</span>
+                  <span class="text-[11px] font-extrabold tracking-wider uppercase text-[#FCD34D] block mb-1">SMK IT Terpadu</span>
                   <h3 class="text-[17px] font-black leading-snug">Gedung Pembelajaran &amp; Balai Latihan Kerja Komunitas</h3>
                   <p class="text-[12.5px] text-[#C9D8F2] mt-0.5">Lingkungan asri, kondusif, dan ramah teknologi di bawah naungan Yayasan Attaqwa Pusat.</p>
                 </div>
@@ -136,7 +136,7 @@ definePageMeta({ layout: 'smk' })
 
               <!-- Subtitle Bar Below Image -->
               <div class="flex items-center justify-between px-3 pt-3 pb-1 text-[12px] text-[#64748B] font-medium">
-                <span>Dokumentasi Kampus SMK IT Attaqwa 9</span>
+                <span>Dokumentasi SMK IT Attaqwa 9</span>
                 <span class="text-[#1B5FD9] font-bold">Terakreditasi A BAN-SM</span>
               </div>
 

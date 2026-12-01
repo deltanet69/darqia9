@@ -111,7 +111,7 @@ const faqs = [
                 <svg class="w-5 h-5 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M12 21.5s-7.2-5.8-7.2-11.3a7.2 7.2 0 0114.4 0c0 5.5-7.2 11.3-7.2 11.3z"/><circle cx="12" cy="10" r="2.6"/></svg>
               </div>
               <div>
-                <strong class="block text-[15px] font-black text-[#063826] mb-1">Alamat Kampus</strong>
+                <strong class="block text-[15px] font-black text-[#063826] mb-1">Alamat Sekolah</strong>
                 <p class="text-[13.5px] text-[#55705F] leading-snug">
                   Ujung Harapan, Musholla Assalam, Kel. Bahagia, Kec. Babelan, Kab. Bekasi 17612
                 </p>
@@ -161,7 +161,7 @@ const faqs = [
             <!-- Map Box -->
             <div class="rv bg-gradient-to-br from-[#063826] to-[#0A4A30] text-white rounded-[22px] p-6 shadow-md">
               <span class="text-[12px] font-bold text-[#FCD34D] block uppercase tracking-wider mb-1">Petunjuk Arah</span>
-              <strong class="text-[17px] font-black block mb-1">Kampus SMP IT BCA</strong>
+              <strong class="text-[17px] font-black block mb-1">SMP IT BCA</strong>
               <p class="text-[13px] text-[#C4E4D4] mb-4">Ujung Harapan, Babelan, Kabupaten Bekasi</p>
               <a 
                 href="https://www.google.com/maps/search/?api=1&query=SMP+IT+Bina+Cendekia+Assalam+Babelan+Bekasi" 

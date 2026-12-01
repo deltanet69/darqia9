@@ -54,8 +54,8 @@ const faqs = [
     a: 'Calon santri dapat memilih skema beasiswa saat mengisi formulir SPMB dengan melampirkan sertifikat kejuaraan/syahadah tahfidz, atau dokumen KETM/KIP/PKH bagi program afirmasi ekonomi.'
   },
   {
-    q: 'Di mana lokasi kampus dan bagaimana akses transportasinya?',
-    a: 'Kampus kami berlokasi di Ujung Harapan, Musholla Assalam, Kelurahan Bahagia, Kecamatan Babelan, Kabupaten Bekasi 17612. Lokasi mudah diakses melalui Jl. Raya Babelan dan dekat dengan pusat Pondok Pesantren Attaqwa.'
+    q: 'Di mana lokasi Sekolah dan bagaimana akses transportasinya?',
+    a: 'Sekolah kami berlokasi di Ujung Harapan, Musholla Assalam, Kelurahan Bahagia, Kecamatan Babelan, Kabupaten Bekasi 17612. Lokasi mudah diakses melalui Jl. Raya Babelan dan dekat dengan pusat Pondok Pesantren Attaqwa.'
   },
   {
     q: 'Apakah bisa melakukan kunjungan langsung (school tour)?',
@@ -148,7 +148,7 @@ const faqs = [
                 <svg class="w-5 h-5 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M12 21.5s-7.2-5.8-7.2-11.3a7.2 7.2 0 0114.4 0c0 5.5-7.2 11.3-7.2 11.3z"/><circle cx="12" cy="10" r="2.6"/></svg>
               </div>
               <div>
-                <strong class="block text-[15px] font-black text-[#061A3E] mb-1">Alamat Kampus</strong>
+                <strong class="block text-[15px] font-black text-[#061A3E] mb-1">Alamat Sekolah</strong>
                 <p class="text-[13.5px] text-[#5A6B8C] leading-snug">
                   Ujung Harapan, Musholla Assalam, Kel. Bahagia, Kec. Babelan, Kab. Bekasi 17612
                 </p>
@@ -220,9 +220,9 @@ const faqs = [
               <div class="relative z-10 mb-5">
                 <div class="flex items-center gap-2 text-[12px] font-bold text-[#FCD34D] uppercase tracking-wider mb-2">
                   <svg class="w-4 h-4 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M12 21.5s-7.2-5.8-7.2-11.3a7.2 7.2 0 0114.4 0c0 5.5-7.2 11.3-7.2 11.3z"/><circle cx="12" cy="10" r="2.6"/></svg>
-                  Petunjuk Arah Kampus
+                  Petunjuk Arah Sekolah
                 </div>
-                <h4 class="text-[18px] font-black text-white leading-snug mb-1">Kampus SMK IT Attaqwa 9</h4>
+                <h4 class="text-[18px] font-black text-white leading-snug mb-1">SMK IT Attaqwa 9</h4>
                 <p class="text-[13px] text-[#B9CBE8]">
                   Area Pondok Pesantren Attaqwa Ujung Harapan, Babelan, Kabupaten Bekasi.
                 </p>
