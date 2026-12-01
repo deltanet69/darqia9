@@ -48,7 +48,6 @@ const f = reactive<SpmbInputManual & { bayar: 'sudah' | 'belum' }>({
 })
 
 const galat = ref('')
-const nonTunai = computed(() => f.metode !== 'Tunai di sekolah')
 const judul = computed(() => (props.record ? 'Ubah Pendaftaran Manual' : 'Tambah Pendaftaran Manual'))
 
 const berkasBukti = ref<File | null>(null)
@@ -117,7 +116,7 @@ function simpan() {
   dasar.ot_ttl = gabungTtl(dasar.ot_tempat, dasar.ot_tgl)
   dasar.ot_alamat = f.ot_alamat.trim()
   dasar.metode = f.metode
-  dasar.bukti = f.metode === 'Tunai di sekolah' ? '—' : f.bukti
+  dasar.bukti = f.bukti
   if (!props.record) dasar.status = f.bayar === 'sudah' ? 'Pembayaran terverifikasi' : 'Menunggu verifikasi'
   emit('simpan', dasar, berkasBukti.value)
 }
@@ -189,12 +188,12 @@ const inputKelas = 'min-h-11 w-full rounded-lg border border-[#D0D5DD] bg-white 
         <div class="border-b border-[#EFF2F7] px-5 py-3.5"><h3 class="font-semibold">Pembayaran Formulir · {{ SPMB_BIAYA }}</h3></div>
         <div class="grid gap-4 p-5 sm:grid-cols-2">
           <label class="block"><span :class="labelKelas">Metode pembayaran</span>
-            <select v-model="f.metode" :class="inputKelas"><option>Tunai di sekolah</option><option>Transfer BSI</option><option>QRIS</option></select></label>
+            <select v-model="f.metode" :class="inputKelas"><option>Tunai di sekolah</option><option>Transfer BRI</option><option>QRIS</option></select></label>
           <label class="block"><span :class="labelKelas">Status pembayaran</span>
             <select v-model="f.bayar" :class="inputKelas"><option value="sudah">Sudah dibayar</option><option value="belum">Belum dibayar</option></select></label>
-          <label class="block sm:col-span-2"><span :class="labelKelas">Bukti pembayaran <span v-if="nonTunai" class="text-[#B42318]">*</span></span>
+          <label class="block sm:col-span-2"><span :class="labelKelas">Bukti pembayaran <span class="text-[#B42318]">*</span></span>
             <input :class="`${inputKelas} py-2.5`" type="file" accept="image/*,.pdf" @change="onBukti">
-            <span class="mt-1 block text-xs text-[#667085]">Untuk tunai di sekolah, kwitansi diterbitkan panitia. Untuk Transfer BSI / QRIS, bukti wajib diupload.{{ f.bukti ? ` Berkas saat ini: ${f.bukti}` : '' }}</span></label>
+            <span class="mt-1 block text-xs text-[#667085]">Bukti wajib diupload untuk semua metode. Untuk tunai di sekolah, unggah foto kwitansi dari TU.{{ f.bukti ? ` Berkas saat ini: ${f.bukti}` : '' }}</span></label>
         </div>
       </section>
 

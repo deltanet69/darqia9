@@ -16,7 +16,7 @@ export interface SpmbRegistration {
 
 // Pilihan dropdown — persis docs/SPMB/formspmb.md.
 export const SPMB_AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'] as const
-export const SPMB_UKURAN_BAJU = ['S', 'M', 'L', 'XL'] as const
+export const SPMB_UKURAN_BAJU = ['S', 'M', 'L', 'XL', 'XXL'] as const
 export const SPMB_STATUS_ANAK = ['Anak Kandung', 'Anak Tiri'] as const
 export const SPMB_PENDIDIKAN = ['SD', 'SMP', 'SMA/SMK', 'D3', 'S1', 'S2', 'S3'] as const
 export const SPMB_PEKERJAAN_LAIN = 'Pekerja Lainnya'
@@ -38,7 +38,9 @@ export const SPMB_HUBUNGAN = {
   ibu: ['Ibu Kandung', 'Ibu Tiri'],
   wali: ['Kakek', 'Nenek', 'Paman', 'Bibi', 'Kakak', 'Saudara Lainnya', 'Lainnya']
 } as const
-export const SPMB_METODE = { transfer: 'Transfer Bank BSI', tu: 'Bayar langsung ke Staf TU' } as const
+export const SPMB_METODE = { transfer: 'Transfer Bank BRI', tu: 'Bayar langsung ke Staf TU' } as const
+// Rekening transfer resmi SPMB (SMK & SMP sama).
+export const SPMB_REKENING = { bank: 'BRI', nomor: '479401018388534', atasNama: 'Dian Hardianti' } as const
 
 export const SPMB_DOKUMEN_JENIS = [
   { kunci: 'kk', label: 'Kartu Keluarga (KK)', wajib: true },
@@ -46,7 +48,7 @@ export const SPMB_DOKUMEN_JENIS = [
   { kunci: 'ktp_ayah', label: 'KTP Ayah', wajib: true },
   { kunci: 'ktp_ibu', label: 'KTP Ibu', wajib: true },
   { kunci: 'ktp_wali', label: 'KTP Wali', wajib: true, hanyaWaliLain: true },
-  { kunci: 'ijazah', label: 'Ijazah Terakhir (boleh menyusul)', wajib: false },
+  { kunci: 'ijazah', label: 'Upload Ijazah/SKL (Surat Keterangan Lulus)', wajib: false },
   { kunci: 'foto', label: 'Pas Foto Siswa', wajib: true }
 ] as const
 
@@ -108,7 +110,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     s_status_anak: '',
     s_anak_ke: '',
     s_jml_saudara: '',
-    s_agama: '',
+    s_agama: 'Islam',
     s_ukuran_baju: '',
     sekolah: reactive({
       manual: false, nama: '', npsn: '', nsm: '', jenjang: '', status: '',
@@ -133,6 +135,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
       const d = JSON.parse(sessionStorage.getItem(kunciDraf) || 'null')
       if (d) {
         isiDraf(form, d.form)
+        if (!form.s_agama) form.s_agama = 'Islam'
         if ([1, 2, 3].includes(d.step)) step.value = d.step
         pulih.value++
       }
@@ -214,7 +217,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
       for (const d of dokumenAktif()) cek(`dok.${d.kunci}`, d.wajib && !dokumenFiles[d.kunci])
     } else if (n === 3) {
       cek('metode', !form.metode)
-      cek('bukti', form.metode === 'transfer' && !fileObj.value)
+      cek('bukti', !fileObj.value)
       cek('agree', !form.agree)
     }
     return ok
@@ -383,7 +386,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     let tersimpanDb = false
     try {
       let buktiPath: string | null = null
-      if (form.metode === 'transfer' && fileObj.value) {
+      if (fileObj.value) {
         const berkas = await kompresGambar(fileObj.value)
         const namaBerkas = berkas.name.replace(/[^\w.\-]+/g, '_')
         const { error: errUp } = await supabase.storage.from('spmb-bukti').upload(`${id}/${namaBerkas}`, berkas)

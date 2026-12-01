@@ -7,6 +7,8 @@ const cache = new Map<string, Promise<unknown>>()
 import { ref, watch, onMounted } from 'vue'
 import type { SpmbAlamat } from '~/composables/useSpmbForm'
 
+// PENTING: bungkus field di template memakai <div>, bukan <label> — <select> di
+// dalam <label> memakan klik pertama (dropdown harus dipilih 2x baru ter-apply).
 // Dropdown berjenjang provinsi → kab/kota → kecamatan → desa/kelurahan, kode pos
 // terisi otomatis dari desa. Mengubah field objek `alamat` secara langsung.
 const props = defineProps<{ alamat: SpmbAlamat, galat?: boolean, kelasInput: string }>()
@@ -72,38 +74,38 @@ watch(() => props.alamat.desa_kelurahan, (v) => {
 <template>
   <div>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <label class="block">
+      <div class="block">
         <span class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Provinsi <span class="text-red-500">*</span></span>
         <select v-model="alamat.provinsi" :class="kelasInput" @change="pilihProv">
           <option value="">— Pilih Provinsi —</option>
           <option v-for="p in daftarProv" :key="p">{{ p }}</option>
         </select>
-      </label>
-      <label class="block">
+      </div>
+      <div class="block">
         <span class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kabupaten / Kota <span class="text-red-500">*</span></span>
         <select v-model="alamat.kabupaten_kota" :class="kelasInput" :disabled="!daftarKab.length" @change="pilihKab">
           <option value="">— Pilih Kabupaten/Kota —</option>
           <option v-for="k in daftarKab" :key="k">{{ k }}</option>
         </select>
-      </label>
-      <label class="block">
+      </div>
+      <div class="block">
         <span class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kecamatan <span class="text-red-500">*</span></span>
         <select v-model="alamat.kecamatan" :class="kelasInput" :disabled="!daftarKec.length" @change="pilihKec">
           <option value="">— Pilih Kecamatan —</option>
           <option v-for="k in daftarKec" :key="k">{{ k }}</option>
         </select>
-      </label>
-      <label class="block">
+      </div>
+      <div class="block">
         <span class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Desa / Kelurahan <span class="text-red-500">*</span></span>
         <select v-model="alamat.desa_kelurahan" :class="kelasInput" :disabled="!daftarDesa.length">
           <option value="">— Pilih Desa/Kelurahan —</option>
           <option v-for="(d, i) in daftarDesa" :key="i" :value="d.nama">{{ d.nama }}</option>
         </select>
-      </label>
-      <label class="block">
+      </div>
+      <div class="block">
         <span class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Kode Pos</span>
         <input :value="alamat.kode_pos || '—'" type="text" readonly tabindex="-1" class="w-full px-4 py-3 text-sm font-mono bg-slate-100 border-2 border-slate-200 rounded-xl text-slate-600 outline-none">
-      </label>
+      </div>
     </div>
     <span v-if="gagal" class="block text-xs font-semibold text-red-600 mt-1.5">Daftar wilayah gagal dimuat. Periksa koneksi internet lalu pilih ulang.</span>
     <span v-else-if="galat" data-galat="1" class="block text-xs font-semibold text-red-600 mt-1.5">Lengkapi provinsi, kabupaten/kota, kecamatan, dan desa/kelurahan.</span>

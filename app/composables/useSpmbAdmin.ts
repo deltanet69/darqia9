@@ -52,7 +52,7 @@ export const SPMB_DOKUMEN_LABEL: Record<string, string> = {
   ktp_ayah: 'KTP Ayah',
   ktp_ibu: 'KTP Ibu',
   ktp_wali: 'KTP Wali',
-  ijazah: 'Ijazah Terakhir',
+  ijazah: 'Ijazah/SKL (Surat Keterangan Lulus)',
   foto: 'Pas Foto Siswa'
 }
 // 'ktp' = formulir lama (satu KTP orang tua/wali), tampil hanya bila ada.
@@ -416,7 +416,7 @@ export function validasiManual(input: SpmbInputManual, key: SpmbJenjangKey, reco
   if (input.ot_nik && !/^\d{16}$/.test(input.ot_nik)) return 'NIK orang tua kandung harus tepat 16 digit angka bila diisi.'
   if (input.ot_hp && !/^08\d{7,12}$/.test(input.ot_hp)) return 'No. HP/WA orang tua kandung tidak valid bila diisi.'
   if (!emailOk(input.ot_email)) return 'Email orang tua kandung tidak valid.'
-  if (input.metode !== 'Tunai di sekolah' && !input.bukti) return 'Bukti pembayaran wajib diupload untuk metode Transfer BSI / QRIS.'
+  if (!input.bukti) return 'Bukti pembayaran wajib diupload untuk semua metode pembayaran (untuk tunai di sekolah: foto kwitansi dari TU).'
   return ''
 }
 

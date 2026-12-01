@@ -2,7 +2,7 @@
 import { ref, watch, type UnwrapNestedRefs } from 'vue'
 import {
   SPMB_AGAMA, SPMB_UKURAN_BAJU, SPMB_STATUS_ANAK, SPMB_PENDIDIKAN, SPMB_PEKERJAAN, SPMB_PEKERJAAN_LAIN,
-  SPMB_PENGHASILAN, SPMB_HUBUNGAN, gabungAlamat, type useSpmbForm, type SpmbPeran
+  SPMB_PENGHASILAN, SPMB_HUBUNGAN, SPMB_REKENING, gabungAlamat, type useSpmbForm, type SpmbPeran
 } from '~/composables/useSpmbForm'
 import { SPMB_BIAYA, SPMB_TAHUN_AJARAN, SPMB_JURUSAN_GRUP_SMK } from '~/composables/useSpmbAdmin'
 
@@ -141,6 +141,7 @@ watch(() => w.form.wali_sumber, (v) => {
             <label :class="lbl">NISN <span class="text-red-500">*</span></label>
             <input v-model="w.form.s_nisn" data-k="s_nisn" type="text" inputmode="numeric" maxlength="10" placeholder="10 digit NISN" :class="[inp('s_nisn'), 'font-mono']" @input="w.form.s_nisn = w.angka(w.form.s_nisn, 10)">
             <p v-if="w.errs.s_nisn" data-galat="1" :class="galatK">NISN harus 10 digit angka dan belum pernah terdaftar di jenjang ini.</p>
+            <p class="text-[11px] text-slate-400 mt-1">Belum tahu NISN? <a href="https://nisn.data.kemendikdasmen.go.id/" target="_blank" rel="noopener" class="font-semibold underline" :class="T.ikon">Cek NISN di sini</a></p>
           </div>
           <div>
             <label :class="lbl">NIK Siswa</label>
@@ -162,7 +163,6 @@ watch(() => w.form.wali_sumber, (v) => {
           <div>
             <label :class="lbl">Agama <span class="text-red-500">*</span></label>
             <select v-model="w.form.s_agama" data-k="s_agama" :class="inp('s_agama')">
-              <option value="">— Pilih Agama —</option>
               <option v-for="a in SPMB_AGAMA" :key="a">{{ a }}</option>
             </select>
             <p v-if="w.errs.s_agama" data-galat="1" :class="galatK">Pilih agama siswa.</p>
@@ -202,7 +202,7 @@ watch(() => w.form.wali_sumber, (v) => {
         </div>
         <div>
           <label :class="lbl">Ukuran Baju Siswa/i <span class="text-red-500">*</span></label>
-          <div class="grid grid-cols-4 gap-2.5 max-w-sm">
+          <div class="grid grid-cols-5 gap-2.5 max-w-md">
             <label
               v-for="u in SPMB_UKURAN_BAJU"
               :key="u"
@@ -471,8 +471,8 @@ watch(() => w.form.wali_sumber, (v) => {
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4l9 5.5" /><path d="M4.5 9.5V18M9.5 9.5V18M14.5 9.5V18M19.5 9.5V18M2.5 20.5h19" /></svg>
             </div>
             <div>
-              <b class="block text-sm font-extrabold text-slate-900 mb-0.5">Transfer Bank BSI</b>
-              <p class="text-xs text-slate-600 leading-relaxed">Transfer ke rekening BSI resmi sekolah — nomor rekening diinformasikan panitia SPMB (konfirmasi <strong class="text-slate-800">021-88886776</strong>), lalu unggah bukti transfer.</p>
+              <b class="block text-sm font-extrabold text-slate-900 mb-0.5">Transfer Bank BRI</b>
+              <p class="text-xs text-slate-600 leading-relaxed">Transfer ke rekening BRI <strong class="text-slate-800 font-mono">{{ SPMB_REKENING.nomor }}</strong> a/n <strong class="text-slate-800">{{ SPMB_REKENING.atasNama }}</strong>, lalu unggah bukti transfer.</p>
             </div>
           </label>
           <label class="p-4 rounded-2xl border-2 flex gap-3.5 items-start cursor-pointer transition-all" :class="w.form.metode === 'tu' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
@@ -482,23 +482,23 @@ watch(() => w.form.wali_sumber, (v) => {
             </div>
             <div>
               <b class="block text-sm font-extrabold text-slate-900 mb-0.5">Bayar Langsung ke Staf TU</b>
-              <p class="text-xs text-slate-600 leading-relaxed">Bayar tunai di Tata Usaha sekolah dengan menyebutkan ID pendaftaran. Pembayaran diverifikasi langsung oleh Staf TU.</p>
+              <p class="text-xs text-slate-600 leading-relaxed">Bayar tunai di Tata Usaha sekolah. Setelah bayar, foto kwitansi dari Staf TU lalu unggah fotonya sebagai bukti pembayaran di bawah ini.</p>
             </div>
           </label>
         </div>
         <p v-if="w.errs.metode" data-galat="1" :class="galatK">Pilih cara pembayaran.</p>
       </div>
 
-      <div v-if="w.form.metode === 'transfer'">
-        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">Upload Bukti Transfer <span class="text-red-500">*</span></label>
+      <div v-if="w.form.metode">
+        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">{{ w.form.metode === 'tu' ? 'Upload Foto Kwitansi TU' : 'Upload Bukti Transfer' }} <span class="text-red-500">*</span></label>
         <label
           class="flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-200 text-center"
           :class="w.errs.bukti ? 'border-red-500 bg-red-50/30' : ['border-slate-300 bg-slate-50', T.unggah]"
         >
           <input type="file" accept="image/*,.pdf" class="sr-only" @change="w.onFileChange">
           <svg class="w-8 h-8 mb-2" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 10l5-5 5 5" /><path d="M4 20h16" /></svg>
-          <b class="text-sm font-bold text-slate-800">Klik untuk memilih file bukti transfer</b>
-          <small class="text-xs text-slate-500 mt-1">Foto/scan struk transfer (JPG, PNG, atau PDF) — maks. 5 MB</small>
+          <b class="text-sm font-bold text-slate-800">Klik untuk memilih file bukti pembayaran</b>
+          <small class="text-xs text-slate-500 mt-1">Foto kwitansi TU / struk transfer (JPG, PNG, atau PDF) — maks. 5 MB</small>
         </label>
         <div v-if="w.filePreview" class="mt-3.5 p-3.5 rounded-xl border flex items-center gap-3" :class="T.pratinjau">
           <img v-if="w.fileIsImg" :src="w.filePreview" alt="Pratinjau bukti" class="w-12 h-12 object-cover rounded-lg border border-slate-200">
@@ -507,10 +507,10 @@ watch(() => w.form.wali_sumber, (v) => {
             <div class="text-xs text-emerald-600 font-semibold mt-0.5">&#10003; File siap diunggah</div>
           </div>
         </div>
-        <p v-if="w.errs.bukti" data-galat="1" :class="galatK">Bukti transfer wajib diunggah (gambar/PDF, maks. 5 MB).</p>
+        <p v-if="w.errs.bukti" data-galat="1" :class="galatK">Bukti pembayaran wajib diunggah untuk semua cara pembayaran (gambar/PDF, maks. 5 MB).</p>
       </div>
       <div v-else-if="w.form.metode === 'tu'" class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm leading-relaxed">
-        Setelah formulir terkirim, datang ke Tata Usaha sekolah pada jam kerja dan sebutkan <b>ID pendaftaran</b> yang muncul di layar. Status pendaftaran berubah setelah pembayaran diterima Staf TU.
+        Bayar ke Staf TU di sekolah pada jam kerja, terima kwitansinya, lalu <b>foto kwitansi tersebut dan unggah fotonya</b> pada kolom bukti pembayaran di bawah ini sebelum mengirim formulir.
       </div>
 
       <label class="flex items-start gap-3 p-4 rounded-2xl border-2 cursor-pointer transition-all" :class="w.errs.agree ? 'border-red-500 bg-red-50/30' : 'border-slate-200 bg-slate-50 hover:bg-slate-100/70'">
