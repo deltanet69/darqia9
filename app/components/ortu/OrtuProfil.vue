@@ -138,7 +138,11 @@ const galat = ref('')
 const muat = async () => {
   galat.value = ''
   try {
-    ;[p.value, k.value] = await Promise.all([api<ProfilOrtu>('/api/ortu/profil'), api<KartuOrtu>('/api/ortu/kartu')])
+    ;[p.value, k.value] = await Promise.all([api<ProfilOrtu>('/api/ortu/profil'), api<KartuOrtu>('/api/ortu/kartu').catch((e) => {
+      // Siswa SPMB yang administrasi Tahap 1-nya belum lunas: profil tetap terbuka, kartu tampil terkunci.
+      if (e?.data?.data?.kode === 'DAFTAR_ULANG') return { layak: false, ujian: [] } as unknown as KartuOrtu
+      throw e
+    })])
   } catch (e) { galat.value = pesanGalat(e) }
 }
 onMounted(muat)

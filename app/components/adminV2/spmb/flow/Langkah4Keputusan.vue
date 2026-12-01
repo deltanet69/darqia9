@@ -59,6 +59,14 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
         @click="saring = f.k as typeof saring"
       >{{ f.l }}</button>
     </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <label for="kode-terima-4" class="font-medium text-slate-700">Kode Keuangan untuk siswa yang diterima</label>
+      <select id="kode-terima-4" v-model="flow.kodeTerima" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:w-auto">
+        <option value="">Pasang belakangan di menu Keuangan</option>
+        <option v-for="p in flow.paketJenjang" :key="p.kode" :value="p.kode">{{ p.kode }} — {{ p.nama }}</option>
+      </select>
+      <span class="text-xs text-slate-500">Tagihan Tingkat 1 (administrasi Tahap 1) langsung dirilis ke Portal Orang Tua.</span>
+    </div>
     <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
       <table class="tabel-kartu w-full min-w-[1020px] text-left text-sm font-normal">
         <thead>

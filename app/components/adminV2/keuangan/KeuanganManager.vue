@@ -74,7 +74,7 @@ const kelasList = computed(() => [...new Set(baris.value.map(s => s.kelas))].sor
 const hasilCepat = computed(() => {
   const q = cariCepat.value.trim().toLowerCase()
   if (q.length < 2) return []
-  return baris.value.filter(s => s.nis.includes(q) || s.nama.toLowerCase().includes(q)).slice(0, 6)
+  return baris.value.filter(s => s.nis.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q)).slice(0, 6)
 })
 
 const cutoffTerakhir = computed(() => K.state.value.cutoffs.find(c => c.grade === grade.value))

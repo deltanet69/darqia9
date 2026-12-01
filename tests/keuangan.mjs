@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   BAYAR_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
   alokasiWaterfall, formatTanggal, hitungSiswa, labelAliran, nomorHalaman, potongHalaman, rekapPerKelas,
-  ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, terbilangRupiah, totalPaket
+  ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, statusTahap1, terbilangRupiah, totalPaket
 } from '../app/composables/keuanganCore.ts'
 
 let lulus = 0
@@ -147,6 +147,19 @@ cek('Nomor halaman pager: jendela maks 5 menempel tepi', () => {
   assert.deepEqual(nomorHalaman(9, 17), [7, 8, 9, 10, 11])
   assert.deepEqual(nomorHalaman(17, 17), [13, 14, 15, 16, 17])
   assert.deepEqual(nomorHalaman(2, 3), [1, 2, 3])
+})
+
+cek('statusTahap1: SPMB Tahap 1 = Tingkat 1 (nominal_1 + tambahan_1)', () => {
+  const paket = { kode: 'X', nama: 'X', grade: 'SMP', nominal: [1000000, 500000, 0, 0], aktif: true }
+  assert.equal(statusTahap1(undefined), 'Belum Bayar')
+  assert.equal(statusTahap1(hitungSiswa(undefined, [0, 0, 0, 0], []).per[0]), 'Belum Bayar') // belum ada kode
+  assert.equal(statusTahap1(hitungSiswa(paket, [0, 0, 0, 0], []).per[0]), 'Belum Bayar')
+  assert.equal(statusTahap1(hitungSiswa(paket, [0, 0, 0, 0], [{ nis: 'a', tingkat: null, dibayar: 400000 }]).per[0]), 'Kurang')
+  assert.equal(statusTahap1(hitungSiswa(paket, [0, 0, 0, 0], [{ nis: 'a', tingkat: null, dibayar: 1000000 }]).per[0]), 'Lunas')
+  // tambahan tingkat 1 ikut ditagih
+  assert.equal(statusTahap1(hitungSiswa(paket, [50000, 0, 0, 0], [{ nis: 'a', tingkat: null, dibayar: 1000000 }]).per[0]), 'Kurang')
+  // uang yang diarahkan kasir ke Tingkat 2 tidak menutup Tahap 1
+  assert.equal(statusTahap1(hitungSiswa(paket, [0, 0, 0, 0], [{ nis: 'a', tingkat: 1, dibayar: 500000, terarah: true }]).per[0]), 'Belum Bayar')
 })
 
 console.log(`\n${lulus} uji lulus`)

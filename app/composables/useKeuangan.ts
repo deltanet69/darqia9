@@ -232,7 +232,7 @@ export const useKeuangan = () => {
       if (f.cari) {
         const q = f.cari.toLowerCase()
         const nama = new Map(state.value.siswaInduk.map(s => [s.nis, s]))
-        rows = rows.filter(b => b.no.toLowerCase().includes(q) || (b.noInvoice || '').toLowerCase().includes(q) || b.nis.includes(q) || (nama.get(b.nis)?.nama || '').toLowerCase().includes(q) || (nama.get(b.nis)?.kelas || '').toLowerCase().includes(q))
+        rows = rows.filter(b => b.no.toLowerCase().includes(q) || (b.noInvoice || '').toLowerCase().includes(q) || b.nis.toLowerCase().includes(q) || (nama.get(b.nis)?.nama || '').toLowerCase().includes(q) || (nama.get(b.nis)?.kelas || '').toLowerCase().includes(q))
       }
       return { rows, total: rows.length }
     }

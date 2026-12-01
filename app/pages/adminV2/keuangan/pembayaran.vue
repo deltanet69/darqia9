@@ -27,7 +27,7 @@ const hasil = computed(() => {
   const q = cari.value.trim().toLowerCase()
   if (q.length < 2) return []
   return K.barisSiswa(grade.value)
-    .filter(s => s.nis.includes(q) || s.nama.toLowerCase().includes(q))
+    .filter(s => s.nis.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q))
     .slice(0, 8)
 })
 const namaSiswa = (nis: string) => K.state.value.siswaInduk.find(s => s.nis === nis)

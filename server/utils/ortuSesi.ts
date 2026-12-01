@@ -5,6 +5,8 @@ import type { H3Event } from 'h3'
 import { createHash, randomBytes } from 'node:crypto'
 import { jenjangHost } from '../../app/composables/domainCore'
 import { catatLogServer } from './catatLogServer'
+import { muatTagihanOrtu } from './ortuData'
+import { statusTahap1 } from '../../app/composables/keuanganCore'
 
 export const COOKIE_ORTU = 'ortu_sesi'
 const UMUR_DETIK = 12 * 3600
@@ -50,7 +52,9 @@ export interface SesiOrtu {
 }
 
 // Penjaga semua endpoint /api/ortu/* (kecuali login/logout). 401 tanpa sesi; 403 GANTI_PASSWORD selama kata sandi awal belum diganti.
-export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
+// 403 DAFTAR_ULANG: Siswa SPMB (Calon Siswa) yang administrasi Tahap 1-nya belum lunas hanya boleh membuka endpoint
+// ber-opsi bolehDaftarUlang (administrasi, profil, ganti kata sandi, sesi). Dihitung tiap permintaan, jadi terbuka begitu lunas.
+export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean, bolehDaftarUlang?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const token = getCookie(event, COOKIE_ORTU)
   const tolak = () => createError({ statusCode: 401, statusMessage: 'Sesi berakhir. Silakan masuk lagi.' })
@@ -64,7 +68,7 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
   }
   const [{ data: akun }, { data: siswa }] = await Promise.all([
     db.from('parent_accounts').select('must_change_password').eq('student_id', s.student_id).maybeSingle(),
-    db.from('students').select('id, nis, name, grade, active').eq('id', s.student_id).maybeSingle()
+    db.from('students').select('id, nis, name, grade, active, student_status').eq('id', s.student_id).maybeSingle()
   ])
   const domain = jenjangDomainOrtu(event)
   if (!akun || !siswa?.active || (domain && domain !== siswa.grade)) {
@@ -75,6 +79,12 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
   const sesi: SesiOrtu = { studentId: siswa.id, nis: siswa.nis || '', nama: siswa.name, grade: siswa.grade, tokenHash, wajibGanti: !!akun.must_change_password }
   if (sesi.wajibGanti && !opsi.bolehWajibGanti) {
     throw createError({ statusCode: 403, statusMessage: 'Ganti kata sandi awal terlebih dahulu.', data: { kode: 'GANTI_PASSWORD' } })
+  }
+  if (siswa.student_status === 'Calon Siswa' && !opsi.bolehDaftarUlang) {
+    const { tingkat } = await muatTagihanOrtu(db, sesi.grade, sesi.nis, false)
+    if (statusTahap1(tingkat[0]) !== 'Lunas') {
+      throw createError({ statusCode: 403, statusMessage: 'Menu ini terbuka setelah administrasi Tahap 1 lunas. Silakan lihat tagihan dan cara pembayarannya di menu Administrasi.', data: { kode: 'DAFTAR_ULANG' } })
+    }
   }
   return { db, sesi }
 }

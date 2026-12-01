@@ -20,6 +20,9 @@ export interface WawRow { status: string, skor: number | null, catatan: string |
 export interface RiwRow { total: number, terakhirLabel: string, terakhirWaktu: string | null, pengingat: number, hasilTerkirim: boolean, perJenis?: Record<string, number> }
 export interface AlurRow { gelombang: number, keputusan_tes: string, student_id: string | null, kelas: string | null, nis: string | null }
 export interface AntreanRow { reg_id: string, status: string, keadaan: string, tujuan: string, galat: string | null, terkirim_at: string | null, dibuat_at: string }
+export interface PaketRow { kode: string, nama: string, grade: string, aktif: boolean }
+// tahap1: '' = kode keuangan belum dipasang; selain itu StatusBayar Tingkat 1 (Lunas / Kurang / Belum Bayar).
+export interface KeuRow { status: string, nis: string, kode: string, tahap1: string }
 export interface Baris {
   r: SpmbAdminRecord
   id: string
@@ -82,6 +85,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   const alurMap = ref<Record<string, AlurRow>>({})
   const riwMap = ref<Record<string, RiwRow>>({})
   const antrean = ref<{ SMP: AntreanRow[], SMK: AntreanRow[] }>({ SMP: [], SMK: [] })
+  const paket = ref<PaketRow[]>([])
+  const keuMap = ref<Record<string, KeuRow>>({})
 
   const records = computed(() => admin.records.value.filter(r => !r.deleted && jenjangKeyDari(r) === jenjang.value))
   const baris = computed<Baris[]>(() => records.value.map((r) => {
@@ -147,6 +152,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
         alurMap.value = d.alur || {}
         riwMap.value = d.riwayat || {}
         antrean.value = { SMP: d.antrean?.SMP || [], SMK: d.antrean?.SMK || [] }
+        paket.value = d.paket || []
+        keuMap.value = d.keuangan || {}
         // Isian form hanya dibangun penuh sekali (muat pertama). Sesudahnya hanya
         // baris yang belum punya entri yang diisi, supaya ketikan di baris lain tidak hilang.
         if (!formDiisi) {
@@ -494,6 +501,18 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   const tidakLulusKabariSemua = () => tidakLulusKabari(bawahBatas.value.filter(b => !b.dikabari).map(b => b.id))
   const kirimWaHasilSemua = () => kirimWaHasil(belumDikabari.value.map(b => b.id))
 
+  /* ---------- Langkah 4 & 5: Kode Keuangan saat Terima ---------- */
+  // Satu pilihan dipakai tombol Terima (Langkah 4) dan Catat (Langkah 5). Kosong = kode dipasang belakangan di menu Keuangan.
+  const kodeTerima = ref('')
+  const paketJenjang = computed(() => paket.value.filter(p => p.aktif && p.grade === jenjang.value))
+  watch(jenjang, () => { kodeTerima.value = '' })
+  const catatanKode = (hasil: Array<{ kode?: string }>) => {
+    const pasang = hasil.filter(h => h.kode === 'terpasang').length
+    const gagalKode = hasil.filter(h => h.kode === 'gagal' || h.kode === 'beda_jenjang').length
+    return (pasang ? ` Kode keuangan terpasang dan tagihan Tahap 1 dirilis: ${pasang}.` : '')
+      + (gagalKode ? ` ${gagalKode} kode keuangan belum terpasang — pasang lewat menu Keuangan.` : '')
+  }
+
   /* ---------- Langkah 5: penempatan ---------- */
   const pilihTempat = ref<Set<string>>(new Set())
   const lulusList = computed(() => baris.value.filter(b => b.keputusan === 'Lulus'))
@@ -507,12 +526,12 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     if (!pilihTempat.value.size) return gagal('Centang dulu siswa yang akan dimasukkan ke Data Siswa.')
     menempatkan.value = true
     try {
-      const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: [...pilihTempat.value] } })
-      const hasil = (r.hasil || []) as Array<{ keadaan: string }>
+      const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: [...pilihTempat.value], kode: kodeTerima.value } })
+      const hasil = (r.hasil || []) as Array<{ keadaan: string, kode?: string }>
       const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama')
       const tidak = hasil.filter(h => !['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
       toast(berhasil.length
-        ? `${berhasil.length} siswa tercatat sebagai Siswa SPMB (NIS sementara).${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
+        ? `${berhasil.length} siswa tercatat sebagai Siswa SPMB (NIS sementara).${catatanKode(hasil)}${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
         : 'Tidak ada siswa yang berhasil dicatat. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0)
       pilihTempat.value = new Set()
       await muat()
@@ -529,11 +548,11 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       for (const b of target.filter(x => x.keputusan !== 'Lulus')) {
         await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Lulus' } })
       }
-      const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: target.map(b => b.id) } })
-      const hasil = (r.hasil || []) as Array<{ keadaan: string }>
+      const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: target.map(b => b.id), kode: kodeTerima.value } })
+      const hasil = (r.hasil || []) as Array<{ keadaan: string, kode?: string }>
       const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama').length
       toast(berhasil
-        ? `${berhasil} siswa diterima dan tercatat sebagai Siswa SPMB (NIS sementara).${hasil.length - berhasil ? ` ${hasil.length - berhasil} belum berhasil — periksa NISN-nya.` : ''}`
+        ? `${berhasil} siswa diterima dan tercatat sebagai Siswa SPMB (NIS sementara).${catatanKode(hasil)}${hasil.length - berhasil ? ` ${hasil.length - berhasil} belum berhasil — periksa NISN-nya.` : ''}`
         : 'Siswa belum berhasil diterima. Periksa NISN anak (wajib terisi).', berhasil > 0)
       await muat()
       target.forEach(b => segarkanBarisForm(b.id))
@@ -561,11 +580,27 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'Akses portal gagal dikirim.')) } finally { sedangAkses.value = false }
   }
 
+  // NIS resmi menggantikan NIS sementara di data siswa, pendaftaran, dan keuangan (migrasi 0118); status jadi Aktif.
+  const sedangResmikan = ref(false)
+  async function resmikanNis(b: Baris, nis: string): Promise<boolean> {
+    if (!b.studentId || !nis.trim()) { gagal('Isi NIS resmi dulu.'); return false }
+    if (typeof window !== 'undefined' && !window.confirm(`Tetapkan NIS resmi ${nis.trim()} untuk ${b.r.s_nama}? NIS sementara ${b.nis} diganti di data siswa dan seluruh catatan keuangannya.`)) return false
+    sedangResmikan.value = true
+    try {
+      await $fetch('/api/admin/spmb/flow/resmikan', { method: 'POST', body: { studentId: b.studentId, nis: nis.trim() } })
+      ok(`NIS resmi ${nis.trim()} ditetapkan untuk ${b.r.s_nama}. Rombel diatur lewat Manajemen Kelas.`)
+      await muat()
+      admin.termuat.value = false
+      admin.muat()
+      return true
+    } catch (e: any) { gagal(galat(e, 'NIS resmi gagal ditetapkan.')); return false } finally { sedangResmikan.value = false }
+  }
+
   // reactive(): komponen cukup menulis flow.baris / flow.pilihWa (tanpa .value).
   return reactive({
     admin,
     // data
-    siap, pesanSiap, memuat, gelombangList, templates, sets, tesMap, wawMap, alurMap, riwMap, antrean,
+    siap, pesanSiap, memuat, gelombangList, templates, sets, tesMap, wawMap, alurMap, riwMap, antrean, paket, keuMap,
     records, baris, ringkas, antreanJenjang, gelDari, namaDariReg, rekomendasi, fmtWaktu: fmtWaktuFlow,
     muat, mulai,
     // template WA
@@ -583,7 +618,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
     // akses portal orang tua
-    sedangAkses, aksesTerkirim, belumDikirimAkses, kirimAkses
+    sedangAkses, aksesTerkirim, belumDikirimAkses, kirimAkses,
+    // keuangan & NIS resmi
+    kodeTerima, paketJenjang, sedangResmikan, resmikanNis
   })
 }
 

@@ -10,6 +10,9 @@ import { jenjangKeyDariJenjang, nisSementaraDariId } from '../../../../utils/spm
 // tahun ajaran dimulai); jurusan tetap dibaca dari data pendaftaran.
 // NIS & student_id ditulis juga ke pendaftaran agar semua panel tetap sinkron.
 // Idempoten: menjalankan ulang tidak membuat siswa ganda (kunci NISN).
+// Body `kode` (opsional): Kode Keuangan aktif sejenjang. Dipasang ke keuangan_siswa tanpa menimpa kode
+// yang sudah ada, lalu tagihan Tingkat 1 (= administrasi Tahap 1) dirilis. Hanya untuk siswa Calon Siswa;
+// gagal memasang kode tidak menggagalkan penempatan (kode bisa dipasang belakangan di menu Keuangan).
 const NAMA_KELAS = 'SPMB 2027/2028'
 
 export default defineEventHandler(async (event) => {
@@ -18,11 +21,18 @@ export default defineEventHandler(async (event) => {
   const regIds = Array.isArray(b?.regIds) ? (b.regIds as unknown[]).filter(x => typeof x === 'string') as string[] : []
   if (!regIds.length) throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu siswa.' })
   if (regIds.length > 500) throw createError({ statusCode: 400, statusMessage: 'Maksimal 500 siswa sekali proses.' })
+  const kode = typeof b?.kode === 'string' ? b.kode.trim() : ''
 
   const admin = await serverSupabaseServiceRole(event)
+  let paket: { kode: string, grade: string } | null = null
+  if (kode) {
+    const { data } = await admin.from('keuangan_paket').select('kode, grade, aktif').eq('kode', kode).maybeSingle()
+    if (!data?.aktif) throw createError({ statusCode: 400, statusMessage: 'Kode Keuangan tidak ditemukan atau sudah nonaktif.' })
+    paket = data
+  }
   const { data: regs } = await admin.from('spmb_registrations').select('*').in('id', regIds)
 
-  const hasil: Array<{ id: string, keadaan: string, nis?: string }> = []
+  const hasil: Array<{ id: string, keadaan: string, nis?: string, kode?: 'terpasang' | 'gagal' | 'beda_jenjang' }> = []
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as any
     if (!r) { hasil.push({ id, keadaan: 'tidak_ditemukan' }); continue }
@@ -33,7 +43,7 @@ export default defineEventHandler(async (event) => {
     const jenjang = jenjangKeyDariJenjang(String(r.jenjang || ''))
 
     // Siswa dengan NISN yang sama sudah ada -> tautkan, jangan buat ganda.
-    const { data: lama } = await admin.from('students').select('id, nis').eq('nisn', nisn).maybeSingle()
+    const { data: lama } = await admin.from('students').select('id, nis, student_status').eq('nisn', nisn).maybeSingle()
     let studentId = lama?.id as string | undefined
     let nis = (lama?.nis as string) || String(r.nis || '')
     if (!studentId) {
@@ -96,7 +106,19 @@ export default defineEventHandler(async (event) => {
       status: 'Diterima'
     }).eq('id', id)
     if (eUp) { hasil.push({ id, keadaan: 'gagal_sinkron_pendaftaran' }); continue }
-    hasil.push({ id, keadaan: lama ? 'tertaut_siswa_lama' : 'ditempatkan', nis })
+    // Siswa lama yang sudah aktif (tertaut lewat NISN) tidak disentuh keuangannya.
+    const kodeHasil = !paket || (lama && lama.student_status !== 'Calon Siswa') ? undefined
+      : paket.grade !== jenjang ? 'beda_jenjang' as const
+        : await pasangTahap1(admin, jenjang, nis, paket.kode)
+    hasil.push({ id, keadaan: lama ? 'tertaut_siswa_lama' : 'ditempatkan', nis, kode: kodeHasil })
   }
   return { ok: true, hasil }
 })
+
+// ignoreDuplicates: penetapan kode & rilis yang sudah ada tidak ditimpa (idempoten).
+async function pasangTahap1(admin: any, grade: string, nis: string, kode: string): Promise<'terpasang' | 'gagal'> {
+  const { error: eKode } = await admin.from('keuangan_siswa').upsert({ grade, nis, kode }, { onConflict: 'grade,nis', ignoreDuplicates: true })
+  if (eKode) return 'gagal'
+  const { error: eRilis } = await admin.from('keuangan_rilis_tagihan').upsert({ grade, nis, tingkat: 0, oleh: 'Panitia SPMB' }, { onConflict: 'grade,nis,tingkat', ignoreDuplicates: true })
+  return eRilis ? 'gagal' : 'terpasang'
+}

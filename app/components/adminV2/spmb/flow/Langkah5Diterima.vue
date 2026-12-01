@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { useSpmbAdmin } from '~/composables/useSpmbAdmin'
-import type { SpmbFlow } from '~/composables/useSpmbFlow'
+import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
 
 // Langkah 5 — Siswa SPMB: anak berkeputusan Lulus dicatat sebagai calon siswa (tanpa rombel).
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -17,22 +18,40 @@ async function masukkan() {
   admin.termuat.value = false
   admin.muat()
 }
+
+const PILL_TAHAP1: Record<string, string> = {
+  Lunas: 'bg-emerald-50 text-emerald-700',
+  Kurang: 'bg-amber-50 text-amber-700',
+  'Belum Bayar': 'bg-rose-50 text-rose-600'
+}
+const keu = (b: Baris) => props.flow.keuMap[b.id]
+const calon = (b: Baris) => keu(b)?.status === 'Calon Siswa'
+
+// Satu baris saja yang sedang diisi NIS resminya.
+const nisEdit = ref<string | null>(null)
+const nisBaru = ref('')
+const bukaNis = (b: Baris) => { nisEdit.value = b.id; nisBaru.value = '' }
+async function simpanNis(b: Baris) {
+  if (await props.flow.resmikanNis(b, nisBaru.value)) nisEdit.value = null
+}
 </script>
 
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Langkah 5 — Siswa SPMB</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Daftar ini hanya berisi anak yang keputusannya Lulus. Centang lalu klik tombolnya — anak langsung tercatat sebagai Siswa SPMB dengan NIS sementara, lengkap dengan data orang tuanya. NIS sementara dipakai kasir untuk mencatat pembayaran administrasi. Siswa SPMB tidak masuk rombel Manajemen Kelas; NIS resmi dan rombel ditetapkan saat tahun ajaran dimulai.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Daftar ini hanya berisi anak yang keputusannya Lulus. Centang lalu klik tombolnya — anak langsung tercatat sebagai Siswa SPMB dengan NIS sementara, lengkap dengan data orang tuanya. NIS sementara dipakai kasir untuk mencatat pembayaran administrasi. Portal Orang Tua terbuka penuh setelah administrasi Tahap 1 (tagihan Tingkat 1) lunas. Siswa SPMB tidak masuk rombel Manajemen Kelas; NIS resmi ditetapkan di tabel ini saat tahun ajaran dimulai, lalu rombel diatur lewat Manajemen Kelas.</p>
 
     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-      <table class="tabel-kartu w-full min-w-[980px] text-left text-sm font-normal">
+      <table class="tabel-kartu w-full min-w-[1180px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="w-10 px-4 py-2.5" />
             <th class="px-3 py-2.5 font-medium">Pendaftar</th>
             <th class="px-3 py-2.5 font-medium">Jenjang &amp; Jurusan</th>
-            <th class="px-3 py-2.5 font-medium">NIS Sementara</th>
+            <th class="px-3 py-2.5 font-medium">NIS</th>
             <th class="px-3 py-2.5 font-medium">Status</th>
+            <th class="px-3 py-2.5 font-medium">Kode Keuangan</th>
+            <th class="px-3 py-2.5 font-medium">Tahap 1</th>
             <th class="px-3 py-2.5 font-medium">Akses Portal Orang Tua</th>
           </tr>
         </thead>
@@ -46,10 +65,34 @@ async function masukkan() {
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
             </td>
             <td data-label="Jenjang &amp; Jurusan" class="px-3 py-3">{{ jenjang }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</td>
-            <td data-label="NIS Sementara" class="whitespace-nowrap px-3 py-3 font-mono text-[13px]">{{ b.studentId ? (b.nis || '—') : '—' }}</td>
+            <td data-label="NIS" class="px-3 py-3">
+              <template v-if="b.studentId">
+                <span class="whitespace-nowrap font-mono text-[13px]">{{ keu(b)?.nis || b.nis || '—' }}</span>
+                <span class="block text-xs text-slate-400">{{ calon(b) ? 'Sementara' : 'Resmi' }}</span>
+                <template v-if="calon(b)">
+                  <form v-if="nisEdit === b.id" class="mt-2 flex flex-wrap gap-1.5" @submit.prevent="simpanNis(b)">
+                    <input v-model="nisBaru" inputmode="numeric" maxlength="20" :aria-label="`NIS resmi ${b.r.s_nama}`" placeholder="NIS resmi" class="w-32 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                    <button type="submit" :disabled="flow.sedangResmikan || !nisBaru.trim()" class="rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0] disabled:opacity-50">{{ flow.sedangResmikan ? 'Menyimpan…' : 'Simpan' }}</button>
+                    <button type="button" class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50" @click="nisEdit = null">Batal</button>
+                  </form>
+                  <button v-else type="button" class="mt-2 whitespace-nowrap rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50" @click="bukaNis(b)">Tetapkan NIS Resmi</button>
+                </template>
+              </template>
+              <span v-else class="text-slate-400">—</span>
+            </td>
             <td data-label="Status" class="px-3 py-3">
-              <span v-if="b.studentId" class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sudah tercatat sebagai Siswa SPMB</span>
+              <span v-if="b.studentId && keu(b) && !calon(b)" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">Siswa aktif (NIS resmi)</span>
+              <span v-else-if="b.studentId" class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sudah tercatat sebagai Siswa SPMB</span>
               <span v-else class="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Belum dicatat</span>
+            </td>
+            <td data-label="Kode Keuangan" class="whitespace-nowrap px-3 py-3">
+              <span v-if="keu(b)?.kode" class="font-mono text-[13px]">{{ keu(b)!.kode }}</span>
+              <span v-else-if="b.studentId" class="text-xs text-slate-400">Belum dipasang (menu Keuangan)</span>
+              <span v-else class="text-slate-400">—</span>
+            </td>
+            <td data-label="Tahap 1" class="px-3 py-3">
+              <span v-if="keu(b)?.tahap1" class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="PILL_TAHAP1[keu(b)!.tahap1]">{{ keu(b)!.tahap1 }}</span>
+              <span v-else class="text-slate-400">—</span>
             </td>
             <td data-label="Akses Portal Orang Tua" class="px-3 py-3">
               <template v-if="b.studentId">
@@ -59,9 +102,18 @@ async function masukkan() {
               <span v-else class="text-xs text-slate-400">Catat dulu sebagai Siswa SPMB</span>
             </td>
           </tr>
-          <tr v-if="!flow.lulusList.length"><td colspan="6" class="px-4 py-8 text-center text-slate-400">Belum ada anak yang diputuskan Lulus di {{ jenjang }}.</td></tr>
+          <tr v-if="!flow.lulusList.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">Belum ada anak yang diputuskan Lulus di {{ jenjang }}.</td></tr>
         </tbody>
       </table>
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      <label for="kode-terima-5" class="font-medium text-slate-700">Kode Keuangan</label>
+      <select id="kode-terima-5" v-model="flow.kodeTerima" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:w-auto">
+        <option value="">Pasang belakangan di menu Keuangan</option>
+        <option v-for="p in flow.paketJenjang" :key="p.kode" :value="p.kode">{{ p.kode }} — {{ p.nama }}</option>
+      </select>
+      <span class="text-xs text-slate-500">Dipasang ke siswa yang dicatat, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</span>
     </div>
 
     <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size" class="mt-3 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="masukkan()">

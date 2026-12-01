@@ -187,6 +187,10 @@ export const labelAliran = (tingkat: number | null | undefined): string =>
 export type StatusBayar = 'Lunas' | 'Kurang' | 'Belum Bayar'
 export const statusDari = (h: HitunganSiswa): StatusBayar => h.total > 0 && h.sisa <= 0 ? 'Lunas' : h.bayar > 0 ? 'Kurang' : 'Belum Bayar'
 
+// Administrasi Tahap 1 Siswa SPMB = tagihan Tingkat 1 (nominal_1 + tambahan_1). Lunas membuka penuh Portal Orang Tua.
+export const statusTahap1 = (t: Pick<RincianTingkat, 'total' | 'bayar' | 'sisa'> | undefined): StatusBayar =>
+  t && t.total > 0 && t.sisa <= 0 ? 'Lunas' : t && t.bayar > 0 ? 'Kurang' : 'Belum Bayar'
+
 export const SATUAN_TERBILANG = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas']
 export function terbilang(n: number): string {
   n = Math.floor(Math.abs(n))
@@ -230,7 +234,7 @@ export function saringSiswa(baris: BarisSiswa[], f: { cari?: string, kelas?: str
   let list = baris.slice()
   if (f.cari) {
     const q = f.cari.toLowerCase()
-    list = list.filter(s => s.nis.includes(q) || s.nama.toLowerCase().includes(q))
+    list = list.filter(s => s.nis.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q))
   }
   if (f.kelas) list = list.filter(s => s.kelas === f.kelas)
   if (f.status) list = list.filter(s => s.statusBayar === f.status)

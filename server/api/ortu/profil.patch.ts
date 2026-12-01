@@ -6,7 +6,7 @@ const LABEL = { wa: 'No. WhatsApp', email: 'email', alamat: 'alamat' } as const
 
 // PATCH /api/ortu/profil — hanya { wa, email, alamat }; field lain ditolak 400. Langsung tersimpan + tercatat di log.
 export default defineEventHandler(async (event): Promise<KontakOrtu> => {
-  const { db, sesi } = await wajibSesiOrtu(event)
+  const { db, sesi } = await wajibSesiOrtu(event, { bolehDaftarUlang: true })
   const hasil = validasiProfilOrtu(await readBody(event).catch(() => null))
   if ('galat' in hasil) throw createError({ statusCode: 400, statusMessage: hasil.galat })
   const kolom = 'father_name, father_phone, mother_phone, father_email, mother_email, address'

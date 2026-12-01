@@ -4,7 +4,7 @@ import type { AdministrasiOrtu } from '../../../app/types/ortu'
 
 // GET /api/ortu/administrasi — tagihan per tingkat (rumus modul Keuangan) + 50 pembayaran terakhir.
 export default defineEventHandler(async (event): Promise<AdministrasiOrtu> => {
-  const { db, sesi } = await wajibSesiOrtu(event)
+  const { db, sesi } = await wajibSesiOrtu(event, { bolehDaftarUlang: true })
   const [{ siswa }, t] = await Promise.all([
     muatSiswaOrtu(db, sesi.studentId),
     muatTagihanOrtu(db, sesi.grade, sesi.nis, true)
