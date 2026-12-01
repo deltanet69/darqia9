@@ -11,14 +11,13 @@ useHead({
 const route = useRoute()
 const id = computed(() => String(route.params.id || ''))
 
-interface SoalPublik { id: string, pertanyaan: string, opsi: string[] }
+interface SoalPublik { id: string, pertanyaan: string, opsi: string[], urut: number[] }
 interface KeadaanTes {
-  keadaan: 'belum_diatur' | 'belum_dibuka' | 'berakhir' | 'sudah' | 'bisa'
-  nama: string
-  jenjang: string
+  keadaan: 'butuh_token' | 'belum_diatur' | 'belum_dibuka' | 'menunggu' | 'berakhir' | 'sudah' | 'bisa'
+  nama?: string
+  jenjang?: string
   jadwal?: string
-  buka?: string
-  setNama?: string
+  mulaiDetik?: number
   soal?: SoalPublik[]
   sisaDetik?: number
 }
@@ -26,7 +25,14 @@ interface KeadaanTes {
 const memuat = ref(true)
 const galat = ref('')
 const data = ref<KeadaanTes | null>(null)
-const jawaban = ref<(number | null)[]>([])
+// soalId -> indeks pilihan ASLI (pilihan tampil diacak per siswa)
+const jawaban = ref<Record<string, number>>({})
+const token = ref('')
+const sesi = ref('')
+const sesiHilang = ref(false)
+let detak: ReturnType<typeof setInterval> | null = null
+const kunciSesi = computed(() => `spmb-tes-sesi-${id.value}`)
+const tokenInput = ref('')
 const sisa = ref(0)
 const mengirim = ref(false)
 const hasil = ref<{ skor: number, benar: number, total: number } | null>(null)
@@ -38,17 +44,21 @@ const sisaTeks = computed(() => {
   const d = s % 60
   return `${String(m).padStart(2, '0')}:${String(d).padStart(2, '0')}`
 })
-const terjawab = computed(() => jawaban.value.filter(j => j !== null && j !== undefined).length)
+const terjawab = computed(() => Object.keys(jawaban.value).length)
 
 async function muat() {
   memuat.value = true
   galat.value = ''
+  if (pewaktu) clearInterval(pewaktu)
   try {
-    data.value = await $fetch<KeadaanTes>('/api/spmb/tes', { query: { id: id.value } })
+    data.value = await $fetch<KeadaanTes>('/api/spmb/tes', {
+      query: { id: id.value },
+      headers: token.value ? { 'x-token-tes': token.value, 'x-sesi-tes': sesi.value || localStorage.getItem(kunciSesi.value) || '' } : {}
+    })
+    const baru = (data.value as { sesi?: string }).sesi
+    if (baru) { sesi.value = baru; try { localStorage.setItem(kunciSesi.value, baru) } catch {} ; mulaiDetak() }
     if (data.value.keadaan === 'bisa' && data.value.soal) {
-      jawaban.value = data.value.soal.map(() => null)
       sisa.value = data.value.sisaDetik || 0
-      if (pewaktu) clearInterval(pewaktu)
       pewaktu = setInterval(() => {
         sisa.value--
         if (sisa.value <= 0) {
@@ -56,12 +66,34 @@ async function muat() {
           void kirim(true)
         }
       }, 1000)
+    } else if (data.value.keadaan === 'menunggu') {
+      sisa.value = data.value.mulaiDetik || 0
+      pewaktu = setInterval(() => {
+        if (--sisa.value <= 0) void muat() // jam tes tiba: ambil soal
+      }, 1000)
     }
   } catch (e: any) {
+    token.value = ''
     galat.value = e?.data?.statusMessage || 'Halaman tes tidak dapat dimuat. Periksa kembali link dari panitia.'
   } finally {
     memuat.value = false
   }
+}
+
+// Detak ringan tiap 15 detik menjaga sesi tetap milik siswa ini. Gagal jaringan diabaikan (tidak mengganggu tes).
+function mulaiDetak() {
+  if (detak) return
+  detak = setInterval(async () => {
+    try {
+      await $fetch('/api/spmb/tes-sesi', { method: 'POST', body: { id: id.value, token: token.value, sesi: sesi.value } })
+      sesiHilang.value = false
+    } catch (e: any) { if (e?.statusCode === 409 || e?.status === 409) sesiHilang.value = true }
+  }, 15000)
+}
+
+async function masuk() {
+  token.value = tokenInput.value.trim()
+  if (token.value) await muat()
 }
 
 async function kirim(otomatis = false) {
@@ -75,10 +107,11 @@ async function kirim(otomatis = false) {
   }
   mengirim.value = true
   try {
-    const r = await $fetch<any>('/api/spmb/tes', { method: 'POST', body: { id: id.value, jawaban: jawaban.value } })
+    const r = await $fetch<any>('/api/spmb/tes', { method: 'POST', body: { id: id.value, token: token.value, sesi: sesi.value, jawaban: jawaban.value } })
     if (r?.ok) {
       hasil.value = { skor: r.skor, benar: r.benar, total: r.total }
       if (pewaktu) clearInterval(pewaktu)
+      if (detak) clearInterval(detak)
     } else if (r?.keadaan === 'sudah') {
       data.value = { ...(data.value as KeadaanTes), keadaan: 'sudah' }
     } else {
@@ -92,7 +125,7 @@ async function kirim(otomatis = false) {
 }
 
 onMounted(muat)
-onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
+onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu); if (detak) clearInterval(detak) })
 </script>
 
 <template>
@@ -101,7 +134,7 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
       <div class="rounded-3xl bg-[#0B2A5B] px-6 py-6 text-white shadow-lg">
         <p class="text-xs font-semibold uppercase tracking-widest text-sky-300">SPMB Darqia Attaqwa · 2027/2028</p>
         <h1 class="mt-1 text-2xl font-bold">Tes Masuk Online</h1>
-        <p v-if="data" class="mt-1 text-sm text-sky-100">{{ data.nama }} · {{ data.jenjang }} · No. Pendaftaran {{ id }}</p>
+        <p class="mt-1 text-sm text-sky-100">No. Pendaftaran {{ id }}<template v-if="data?.nama"> · {{ data.nama }} · {{ data.jenjang }}</template></p>
       </div>
 
       <div v-if="memuat" class="mt-6 rounded-3xl border border-slate-200 bg-white p-8 text-center text-slate-500 shadow-sm">
@@ -112,11 +145,25 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
         <p class="text-4xl">⚠️</p>
         <h2 class="mt-2 font-bold text-rose-800">Terjadi Kendala</h2>
         <p class="mt-1 text-sm text-rose-700">{{ galat }}</p>
-        <button type="button" class="mt-4 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white" @click="muat">Coba Lagi</button>
+        <button type="button" class="mt-4 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white" @click="galat = ''; data = null; tokenInput = ''">Coba Lagi</button>
       </div>
 
+      <form v-else-if="!data || data.keadaan === 'butuh_token'" class="mt-6 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm" @submit.prevent="masuk">
+        <h2 class="text-lg font-bold">Masuk Tes</h2>
+        <p class="mt-1 text-sm text-slate-500">Masukkan token yang tercetak di Kartu Tes Masuk. Login dibuka 10 menit sebelum jadwal tes; soal tampil saat jam tes dimulai.</p>
+        <label class="mt-4 block text-sm font-medium" for="token-tes">Token Tes</label>
+        <input id="token-tes" v-model="tokenInput" autocomplete="off" autocapitalize="characters" maxlength="16" class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 font-mono text-lg uppercase tracking-widest">
+        <button type="submit" :disabled="!tokenInput.trim()" class="mt-4 w-full rounded-2xl bg-[#1B5FD9] px-5 py-3 font-semibold text-white disabled:opacity-60">Masuk</button>
+      </form>
+
       <template v-else-if="data">
-        <div v-if="data.keadaan === 'belum_diatur'" class="mt-6 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+        <div v-if="data.keadaan === 'menunggu'" class="mt-6 rounded-3xl border border-blue-200 bg-blue-50 p-8 text-center shadow-sm">
+          <h2 class="text-lg font-bold text-blue-900">Anda Sudah Masuk, Tes Belum Dimulai</h2>
+          <p class="mt-1 text-sm text-blue-800">Jadwal tes: <b>{{ data.jadwal }}</b>. Soal akan tampil otomatis saat jam tes tiba.</p>
+          <p class="mt-3 font-mono text-3xl font-bold text-blue-900">{{ sisaTeks }}</p>
+        </div>
+
+        <div v-else-if="data.keadaan === 'belum_diatur'" class="mt-6 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <p class="text-4xl">🗓️</p>
           <h2 class="mt-2 text-lg font-bold">Jadwal Tes Belum Diatur</h2>
           <p class="mt-1 text-sm text-slate-500">Panitia belum menetapkan jadwal atau soal untuk gelombang ini. Silakan hubungi panitia SPMB.</p>
@@ -125,7 +172,7 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
         <div v-else-if="data.keadaan === 'belum_dibuka'" class="mt-6 rounded-3xl border border-amber-200 bg-amber-50 p-8 text-center shadow-sm">
           <p class="text-4xl">🔒</p>
           <h2 class="mt-2 text-lg font-bold text-amber-800">Tes Belum Dibuka</h2>
-          <p class="mt-1 text-sm text-amber-700">Jadwal tes: <b>{{ data.jadwal }}</b>.<br>Link ini baru bisa dibuka <b>10 menit sebelum</b> tes dimulai. Silakan kembali lagi nanti.</p>
+          <p class="mt-1 text-sm text-amber-700">Jadwal tes: <b>{{ data.jadwal }}</b>.<br>Anda baru bisa masuk <b>10 menit sebelum</b> tes dimulai. Silakan kembali lagi nanti dengan token yang sama.</p>
         </div>
 
         <div v-else-if="data.keadaan === 'berakhir'" class="mt-6 rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm">
@@ -149,9 +196,10 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
 
         <div v-else-if="data.keadaan === 'bisa'">
           <div class="sticky top-3 z-10 mt-6 flex items-center justify-between gap-3 rounded-2xl bg-[#0B2A5B] px-5 py-3 text-white shadow-lg">
-            <span class="text-sm">Soal dari <b>Bank Soal SPMB — {{ data.setNama }}</b></span>
+            <span class="text-sm">Tes Masuk SPMB</span>
             <span class="rounded-lg bg-white/15 px-3 py-1 font-mono text-sm font-bold">⏱ {{ sisaTeks }}</span>
           </div>
+          <p v-if="sesiHilang" class="mt-3 rounded-xl bg-amber-50 px-4 py-2 text-xs text-amber-800">Sesi ananda sempat terputus dan perangkat lain mencoba masuk. Tetap kerjakan; bila kirim jawaban ditolak, hubungi pengawas.</p>
           <p class="mt-3 text-sm text-slate-500">Terjawab {{ terjawab }} dari {{ data.soal?.length }} soal. Jawaban terkirim otomatis saat waktu habis.</p>
 
           <div v-for="(q, qi) in data.soal" :key="q.id" class="mt-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -160,8 +208,8 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
               <button
                 v-for="(opsi, oi) in q.opsi" :key="oi" type="button"
                 class="rounded-xl border px-4 py-2.5 text-left text-sm transition"
-                :class="jawaban[qi] === oi ? 'border-[#1B5FD9] bg-blue-50 font-semibold text-[#0B2A5B]' : 'border-slate-200 hover:border-slate-300'"
-                @click="jawaban[qi] = oi"
+                :class="jawaban[q.id] === q.urut[oi] ? 'border-[#1B5FD9] bg-blue-50 font-semibold text-[#0B2A5B]' : 'border-slate-200 hover:border-slate-300'"
+                @click="jawaban[q.id] = q.urut[oi]!"
               >
                 <span class="mr-2 font-bold">{{ 'ABCD'[oi] }}.</span>{{ opsi }}
               </button>

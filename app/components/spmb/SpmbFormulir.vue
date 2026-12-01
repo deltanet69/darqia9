@@ -40,8 +40,12 @@ const inp = (k: string) => [dasar, w.errs[k] ? 'border-red-500 bg-red-50/30' : '
 const kelasWilayah = `${dasar} border-slate-200`
 
 // Hapus galat field saat diisi: setiap input membawa data-k = kunci galatnya.
+// Select/radio/checkbox: v-model-nya baru ter-update di `change`. Re-render di antara
+// `input` → `change` mengembalikan pilihan ke nilai lama (dropdown harus dipilih 2x).
 const hapusGalat = (e: Event) => {
-  const k = (e.target as HTMLElement).dataset?.k
+  const el = e.target as HTMLInputElement
+  if (e.type === 'input' && (el.tagName === 'SELECT' || el.type === 'radio' || el.type === 'checkbox')) return
+  const k = el.dataset?.k
   if (k) w.clearErr(k)
 }
 
@@ -83,6 +87,18 @@ const kosongkanSekolah = () => {
 const jenjangAsal = smp ? ['SD', 'MI'] : ['SMP', 'MTs']
 const saranLain = () => saran.value.length > 0 && !jenjangAsal.includes(saran.value[0]?.jenjang || '')
 const alamatSaran = (s: Record<string, string | null>) => gabungAlamat({ alamat_jalan: s.alamat_jalan, desa_kelurahan: s.desa_kelurahan || '', kecamatan: s.kecamatan || '', kabupaten_kota: s.kabupaten_kota || '', provinsi: s.provinsi || '' })
+
+// ---------- Rekening transfer ----------
+// Tampil berkelompok format BRI (4794 01 018388 53 4); yang disalin tetap angka polos.
+const nomorRekening = SPMB_REKENING.nomor.replace(/^(\d{4})(\d{2})(\d{6})(\d{2})(\d)$/, '$1 $2 $3 $4 $5')
+const rekTersalin = ref(false)
+const salinRekening = async () => {
+  try {
+    await navigator.clipboard.writeText(SPMB_REKENING.nomor)
+    rekTersalin.value = true
+    setTimeout(() => { rekTersalin.value = false }, 2000)
+  } catch { /* clipboard diblokir: nomor tetap terlihat untuk disalin manual */ }
+}
 
 // ---------- Orang tua / wali ----------
 const JUDUL: Record<SpmbPeran, string> = { ayah: 'Ayah', ibu: 'Ibu', wali: 'Wali' }
@@ -202,7 +218,7 @@ watch(() => w.form.wali_sumber, (v) => {
         </div>
         <div>
           <label :class="lbl">Ukuran Baju Siswa/i <span class="text-red-500">*</span></label>
-          <div class="grid grid-cols-5 gap-2.5 max-w-md">
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2.5 max-w-lg">
             <label
               v-for="u in SPMB_UKURAN_BAJU"
               :key="u"
@@ -432,6 +448,7 @@ watch(() => w.form.wali_sumber, (v) => {
               <b class="text-[13px] font-bold text-slate-800">{{ d.label }}</b>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0" :class="d.wajib ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'">{{ d.wajib ? 'WAJIB' : 'OPSIONAL' }}</span>
             </div>
+            <p v-if="'catatan' in d" class="mt-1 text-[11px] font-semibold text-amber-700">Catatan: {{ d.catatan }}</p>
             <label class="mt-2.5 flex items-center justify-center gap-2 rounded-lg border-2 border-dashed border-slate-300 px-3 py-2.5 text-xs font-semibold text-slate-600 cursor-pointer transition-all" :class="T.unggah">
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" /></svg>
               {{ w.dokumenNama[d.kunci] ? 'Ganti berkas' : 'Pilih berkas' }}
@@ -470,9 +487,28 @@ watch(() => w.form.wali_sumber, (v) => {
             <div class="w-10 h-10 rounded-xl bg-white text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4l9 5.5" /><path d="M4.5 9.5V18M9.5 9.5V18M14.5 9.5V18M19.5 9.5V18M2.5 20.5h19" /></svg>
             </div>
-            <div>
-              <b class="block text-sm font-extrabold text-slate-900 mb-0.5">Transfer Bank BRI</b>
-              <p class="text-xs text-slate-600 leading-relaxed">Transfer ke rekening BRI <strong class="text-slate-800 font-mono">{{ SPMB_REKENING.nomor }}</strong> a/n <strong class="text-slate-800">{{ SPMB_REKENING.atasNama }}</strong>, lalu unggah bukti transfer.</p>
+            <div class="min-w-0 flex-1">
+              <b class="block text-base font-extrabold text-slate-900 mb-0.5">Transfer Bank BRI</b>
+              <p class="text-sm text-slate-600 leading-relaxed">Transfer ke rekening resmi TU sekolah, lalu unggah bukti transfer.</p>
+              <div class="mt-3 rounded-xl border border-slate-200 bg-white p-3">
+                <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">No. Rekening {{ SPMB_REKENING.bank }}</span>
+                <b class="block mt-1 font-mono text-sm min-[360px]:text-base sm:text-lg font-bold text-slate-900 whitespace-nowrap">{{ nomorRekening }}</b>
+                <div class="mt-1.5 flex items-center justify-between gap-2">
+                  <span class="text-sm text-slate-600 min-w-0">a.n. <b class="text-slate-800">{{ SPMB_REKENING.atasNama }}</b></span>
+                  <button
+                    type="button"
+                    class="shrink-0 inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border text-xs font-bold transition-colors"
+                    :class="rekTersalin ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : 'border-slate-300 bg-slate-50 text-slate-700 hover:bg-slate-100'"
+                    :aria-label="`Salin nomor rekening ${SPMB_REKENING.nomor}`"
+                    @click="salinRekening"
+                  >
+                    <svg v-if="rekTersalin" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" /></svg>
+                    <svg v-else class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+                    {{ rekTersalin ? 'Tersalin' : 'Salin' }}
+                  </button>
+                </div>
+                <span class="sr-only" aria-live="polite">{{ rekTersalin ? 'Nomor rekening tersalin' : '' }}</span>
+              </div>
             </div>
           </label>
           <label class="p-4 rounded-2xl border-2 flex gap-3.5 items-start cursor-pointer transition-all" :class="w.form.metode === 'tu' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
@@ -481,8 +517,8 @@ watch(() => w.form.wali_sumber, (v) => {
               <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>
             </div>
             <div>
-              <b class="block text-sm font-extrabold text-slate-900 mb-0.5">Bayar Langsung ke Staf TU</b>
-              <p class="text-xs text-slate-600 leading-relaxed">Bayar tunai di Tata Usaha sekolah. Setelah bayar, foto kwitansi dari Staf TU lalu unggah fotonya sebagai bukti pembayaran di bawah ini.</p>
+              <b class="block text-base font-extrabold text-slate-900 mb-0.5">Bayar Langsung ke Staf TU</b>
+              <p class="text-sm text-slate-600 leading-relaxed">Bayar tunai di Tata Usaha sekolah. Setelah bayar, foto kwitansi dari Staf TU lalu unggah fotonya sebagai bukti pembayaran di bawah ini.</p>
             </div>
           </label>
         </div>

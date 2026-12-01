@@ -25,7 +25,11 @@ const pill = {
 }
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm'
 
-const setJenjang = (j: 'SMP' | 'SMK') => props.flow.sets.filter(s => s.jenjang === j)
+const onImpor = async (e: Event) => {
+  const el = e.target as HTMLInputElement
+  await props.flow.imporSoal(el.files?.[0])
+  el.value = ''
+}
 
 const statusTes = (b: SpmbFlow['baris'][number]) => {
   if (!b.tes) return { teks: 'Belum Tes', kelas: pill.mut }
@@ -48,7 +52,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Langkah 3 — Tes &amp; Wawancara</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Empat bagian: atur jadwal &amp; set soal dulu, soal disimpan di Bank Soal SPMB, nilai tes siswa masuk otomatis dari tes online, lalu catat hasil wawancara orang tua. Link tes tiap anak unik (sesuai nomor pendaftaran) dan baru terbuka 10 menit sebelum jam tes gelombangnya.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Empat bagian: atur jadwal tes, isi Bank Soal SPMB, nilai tes siswa masuk otomatis dari tes online, lalu catat hasil wawancara orang tua. Siswa masuk dengan nomor pendaftaran dan token di kartu tes: login dibuka 10 menit sebelum jam tes, soal baru tampil saat jam tes dimulai.</p>
 
     <div class="mt-4 flex flex-wrap gap-1.5">
       <button
@@ -90,22 +94,8 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                 <label class="text-sm" :for="`gel-waw-${g.gelombang}`">Tanggal Wawancara Orang Tua</label>
                 <input :id="`gel-waw-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.wawancara_tgl" type="date" :class="input">
               </div>
-              <div>
-                <label class="text-sm" :for="`gel-smp-${g.gelombang}`">Set Soal untuk SMP</label>
-                <select :id="`gel-smp-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.set_smp_id" :class="input">
-                  <option value="">— belum dipilih —</option>
-                  <option v-for="s in setJenjang('SMP')" :key="s.id" :value="s.id">{{ s.nama }} ({{ s.soal.length }} soal)</option>
-                </select>
-              </div>
-              <div>
-                <label class="text-sm" :for="`gel-smk-${g.gelombang}`">Set Soal untuk SMK</label>
-                <select :id="`gel-smk-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.set_smk_id" :class="input">
-                  <option value="">— belum dipilih —</option>
-                  <option v-for="s in setJenjang('SMK')" :key="s.id" :value="s.id">{{ s.nama }} ({{ s.soal.length }} soal)</option>
-                </select>
-              </div>
             </div>
-            <p class="mt-3 text-xs text-slate-400">Link tes tiap anak terbuka 10 menit sebelum jam tes dan tertutup saat durasi tes habis.</p>
+            <p class="mt-3 text-xs text-slate-400">Login siswa dibuka 10 menit sebelum jam tes; soal terbuka saat jam tes dimulai dan tertutup saat durasi habis.</p>
             <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.simpanGelombang(g)">Simpan Jadwal {{ g.label }}</button>
           </template>
         </div>
@@ -116,79 +106,62 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
 
     <!-- Bank Soal SPMB -->
     <div v-else-if="sub === 'banksoal'" class="mt-4">
-      <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-        <p class="font-semibold">Bank Soal SPMB</p>
-        <p class="mt-1">Bank Soal SPMB adalah tempat soal khusus tes masuk — terpisah dari Bank Soal LMS (yang itu untuk ujian harian/CBT siswa yang sudah bersekolah). Soal dikelompokkan dalam Set Soal per jenjang; tiap gelombang memakai satu set untuk SMP dan satu set untuk SMK (dipilih di tab Jadwal Tes).</p>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-semibold">Bank Soal {{ jenjang }} <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.blue">{{ flow.soalBank.length }} soal</span></h3>
+          <p class="mt-1 text-xs text-slate-500">Satu bank untuk semua gelombang. Tiap siswa mendapat urutan soal &amp; pilihan yang diacak.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <label class="cursor-pointer rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#1D4FD0]">
+            Impor Word
+            <input type="file" accept=".docx" class="sr-only" aria-label="Impor soal dari Word" @change="onImpor">
+          </label>
+          <button type="button" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.eksporSoal()">Ekspor Word</button>
+          <button type="button" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.unduhTemplateSoal()">Template</button>
+        </div>
       </div>
+      <p class="mt-2 text-xs text-slate-400">Impor langsung masuk begitu berkas dipilih (maks. 100 soal, pilihan ganda A–D; bila ada satu soal bermasalah, tidak ada yang masuk).</p>
 
-      <div class="mt-4 grid items-start gap-4 xl:grid-cols-2">
-        <div v-for="s in flow.sets" :key="s.id" class="rounded-xl border border-slate-200 p-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold">
-              {{ s.nama }}
-              <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.blue">{{ s.soal.length }} soal</span>
-              <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.mut">{{ s.jenjang }}</span>
-            </h3>
-            <button type="button" class="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-600 transition hover:bg-rose-50" @click="flow.hapusSet(s)">Hapus Set</button>
+      <details class="mt-4 rounded-xl border border-slate-200 p-4">
+        <summary class="cursor-pointer text-sm font-semibold">Tambah satu soal</summary>
+        <label class="mt-3 block text-sm" for="soal-tanya">Pertanyaan</label>
+        <textarea id="soal-tanya" v-model="flow.formSoal.pertanyaan" rows="2" :class="input" />
+        <div class="mt-3 grid gap-2 sm:grid-cols-2">
+          <div v-for="(k, i) in (['a', 'b', 'c', 'd'] as const)" :key="k">
+            <label class="text-sm" :for="`soal-${k}`">Pilihan {{ HURUF[i] }}</label>
+            <input :id="`soal-${k}`" v-model="flow.formSoal[k]" :class="input">
           </div>
-          <ol v-if="s.soal.length" class="mt-3 divide-y divide-slate-100">
-            <li v-for="(q, qi) in s.soal" :key="q.id" class="py-2.5 text-sm">
-              <div class="flex items-start justify-between gap-2">
-                <p><span class="text-slate-400">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
-                <button type="button" class="flex-none rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50" :aria-label="`Hapus soal ${qi + 1}`" @click="flow.hapusSoal(q)">Hapus</button>
-              </div>
-              <ul class="mt-1.5 grid gap-1 sm:grid-cols-2">
-                <li
-                  v-for="(o, oi) in q.opsi" :key="oi"
-                  class="rounded-lg px-2.5 py-1 text-[13px]"
-                  :class="oi === q.kunci ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-600'"
-                >{{ HURUF[oi] }}. {{ o }}<span v-if="oi === q.kunci" class="ml-1 font-medium">✓</span></li>
-              </ul>
-            </li>
-          </ol>
-          <p v-else class="mt-3 text-sm text-slate-400">Belum ada soal. Tambahkan lewat form Tambah Soal Baru di bawah.</p>
         </div>
-      </div>
-      <p v-if="!flow.sets.length" class="mt-2 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Belum ada set soal. Buat set baru di bawah.</p>
+        <label class="mt-3 block text-sm" for="soal-kunci">Kunci Jawaban</label>
+        <select id="soal-kunci" v-model.number="flow.formSoal.kunci" :class="input">
+          <option v-for="(h, i) in HURUF" :key="h" :value="i">{{ h }}</option>
+        </select>
+        <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.tambahSoal()">Simpan Soal</button>
+      </details>
 
-      <div class="mt-4 grid items-start gap-4 xl:grid-cols-2">
-        <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="text-sm font-semibold">Tambah Soal Baru</h3>
-          <label class="mt-3 block text-sm" for="soal-set">Masukkan ke Set</label>
-          <select id="soal-set" v-model="flow.formSoal.set_id" :class="input">
-            <option value="">— pilih set —</option>
-            <option v-for="s in flow.sets" :key="s.id" :value="s.id">{{ s.nama }} ({{ s.jenjang }})</option>
-          </select>
-          <label class="mt-3 block text-sm" for="soal-tanya">Pertanyaan</label>
-          <textarea id="soal-tanya" v-model="flow.formSoal.pertanyaan" rows="3" :class="input" />
-          <div class="mt-3 grid gap-2 sm:grid-cols-2">
-            <div v-for="(k, i) in (['a', 'b', 'c', 'd'] as const)" :key="k">
-              <label class="text-sm" :for="`soal-${k}`">Pilihan {{ HURUF[i] }}</label>
-              <input :id="`soal-${k}`" v-model="flow.formSoal[k]" :class="input">
-            </div>
+      <ol v-if="flow.soalBank.length" class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 px-4">
+        <li v-for="(q, qi) in flow.soalBank" :key="q.id" class="py-2.5 text-sm">
+          <div class="flex items-start justify-between gap-2">
+            <p><span class="text-slate-400">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
+            <button type="button" class="flex-none rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50" :aria-label="`Hapus soal ${qi + 1}`" @click="flow.hapusSoal(q)">Hapus</button>
           </div>
-          <label class="mt-3 block text-sm" for="soal-kunci">Kunci Jawaban</label>
-          <select id="soal-kunci" v-model.number="flow.formSoal.kunci" :class="input">
-            <option v-for="(h, i) in HURUF" :key="h" :value="i">{{ h }}</option>
-          </select>
-          <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.tambahSoal()">Simpan Soal ke Bank Soal</button>
-        </div>
-
-        <div class="rounded-xl border border-slate-200 p-4">
-          <h3 class="text-sm font-semibold">Buat Set Soal Baru</h3>
-          <label class="mt-3 block text-sm" for="set-baru">Nama Set (untuk {{ jenjang }})</label>
-          <input id="set-baru" v-model="flow.setBaruNama" :class="input" :placeholder="`Contoh: Set Soal ${jenjang} — Gelombang 3`">
-          <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.buatSet()">Buat Set</button>
-          <p class="mt-2 text-xs text-slate-400">Setelah dibuat, isi soalnya lewat form Tambah Soal Baru, lalu pilih set-nya di tab Jadwal Tes.</p>
-        </div>
-      </div>
+          <ul class="mt-1.5 grid gap-1 sm:grid-cols-2">
+            <li
+              v-for="(o, oi) in q.opsi" :key="oi"
+              class="rounded-lg px-2.5 py-1 text-[13px]"
+              :class="oi === q.kunci ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-600'"
+            >{{ HURUF[oi] }}. {{ o }}<span v-if="oi === q.kunci" class="ml-1 font-medium">✓</span></li>
+          </ul>
+        </li>
+      </ol>
+      <p v-else class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Bank soal masih kosong. Impor file Word atau tambah soal.</p>
     </div>
 
     <!-- Hasil Tes -->
     <div v-else-if="sub === 'hasiltes'" class="mt-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <p class="font-semibold">Hasil Tes</p>
-        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Siswa yang lulus tes (skor minimal 75) bisa langsung diterima sebagai siswa dan dikabari lewat WA dari tabel ini, tanpa pindah menu. Tombol Kirim Link Tes memasukkan pesan berisi link tes anak ke antrean WA.</p>
+        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Siswa yang lulus tes (skor minimal 75) bisa langsung diterima sebagai siswa dan dikabari lewat WA dari tabel ini, tanpa pindah menu. Tombol Kirim Link Tes memasukkan pesan berisi link tes dan kartu tes anak ke antrean WA; token tes ada di kartu tes.</p>
       </div>
       <button v-if="belumDiterima" type="button" :disabled="flow.sedangTerima" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="flow.terimaSemua()">
         {{ flow.sedangTerima ? 'Memproses…' : `Terima Semua yang Lulus Tes (${belumDiterima})` }}

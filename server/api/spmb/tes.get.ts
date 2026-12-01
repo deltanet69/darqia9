@@ -1,49 +1,61 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
-import { ambilGelombang, jendelaTes, setIdUntuk, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
+import { ambilGelombang, jendelaTes, bankSoalJenjang, tokenCocok, klaimSesi, GALAT_SESI_AKTIF, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
+import { sidik, acakan, kocok } from '../../../app/utils/cbtAcak'
 
-// GET /api/spmb/tes?id=<no-pendaftaran>
-// Gerbang halaman tes publik: jendela dibuka 10 menit sebelum jadwal dan
-// ditutup saat durasi habis (diperiksa di server). Soal dikirim TANPA kunci
-// jawaban; penilaian selalu di server (tes.post).
+// GET /api/spmb/tes?id=<no-pendaftaran>   headers: x-token-tes, x-sesi-tes
+// Gerbang halaman tes publik. Tanpa token yang cocok (token ada di kartu tes)
+// hanya 'butuh_token' yang dikembalikan. Dengan token: login dibuka 10 menit
+// sebelum jadwal ('menunggu'), soal baru dikirim saat jam tes sudah mulai dan
+// sebelum durasi habis. Soal dikirim TANPA kunci, urutan soal & pilihan diacak
+// per siswa (deterministik dari nomor pendaftaran); penilaian di tes.post.
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const id = String(getQuery(event).id || '').trim()
   if (!id || id.length > 40) throw createError({ statusCode: 400, statusMessage: 'Link tes tidak valid.' })
+  const token = getHeader(event, 'x-token-tes') || ''
 
   const admin = await serverSupabaseServiceRole(event)
   const { data: reg } = await admin.from('spmb_registrations')
-    .select('id, s_nama, jenjang, gelombang').eq('id', id).maybeSingle()
+    .select('id, s_nama, jenjang, gelombang, token_tes').eq('id', id).maybeSingle()
   if (!reg) throw createError({ statusCode: 404, statusMessage: 'Data pendaftaran tidak ditemukan.' })
+  if (!token) return { keadaan: 'butuh_token' as const }
+  if (!tokenCocok(token, reg.token_tes)) throw createError({ statusCode: 403, statusMessage: 'Token salah. Periksa token pada kartu tes.' })
 
-  const dasar = { id: reg.id, nama: reg.s_nama, jenjang: jenjangKeyDariJenjang(reg.jenjang) }
+  const key = jenjangKeyDariJenjang(reg.jenjang)
+  const dasar = { id: reg.id, nama: reg.s_nama, jenjang: key }
   const { data: sudah } = await admin.from('spmb_tes').select('reg_id').eq('reg_id', id).maybeSingle()
   if (sudah) return { ...dasar, keadaan: 'sudah' as const }
 
   const gel = await ambilGelombang(admin, reg.gelombang || 1)
-  if (!gel) return { ...dasar, keadaan: 'belum_diatur' as const }
-  const jendela = jendelaTes(gel)
-  if (!jendela) return { ...dasar, keadaan: 'belum_diatur' as const }
+  const jendela = gel ? jendelaTes(gel) : null
+  if (!gel || !jendela) return { ...dasar, keadaan: 'belum_diatur' as const }
 
   const sekarang = new Date()
-  if (sekarang < jendela.buka) {
-    return { ...dasar, keadaan: 'belum_dibuka' as const, buka: jendela.buka.toISOString(), jadwal: fmtJadwalTes(gel.tes_at) }
-  }
-  if (sekarang > jendela.tutup) {
-    return { ...dasar, keadaan: 'berakhir' as const, jadwal: fmtJadwalTes(gel.tes_at) }
-  }
-  const setId = setIdUntuk(gel, dasar.jenjang)
-  if (!setId) return { ...dasar, keadaan: 'belum_diatur' as const }
-  const { data: set } = await admin.from('spmb_set_soal').select('nama').eq('id', setId).maybeSingle()
-  const { data: soal } = await admin.from('spmb_soal')
-    .select('id, pertanyaan, opsi').eq('set_id', setId).order('urutan')
-  if (!set || !soal?.length) return { ...dasar, keadaan: 'belum_diatur' as const }
+  const jadwal = fmtJadwalTes(gel.tes_at)
+  if (sekarang < jendela.buka) return { ...dasar, keadaan: 'belum_dibuka' as const, jadwal }
+  if (sekarang > jendela.tutup) return { ...dasar, keadaan: 'berakhir' as const, jadwal }
 
+  // Jendela login terbuka: hanya satu sesi aktif. Percobaan login kedua ditolak di perangkat yang mencoba;
+  // sesi yang sedang tes tidak terganggu.
+  const sesi = await klaimSesi(admin, reg.id, getHeader(event, 'x-sesi-tes') || null)
+  if (!sesi) throw createError({ statusCode: 409, statusMessage: GALAT_SESI_AKTIF })
+  if (sekarang < jendela.mulai) {
+    return { ...dasar, keadaan: 'menunggu' as const, sesi, jadwal, mulaiDetik: Math.ceil((jendela.mulai.getTime() - sekarang.getTime()) / 1000) }
+  }
+
+  const bank = await bankSoalJenjang(admin, key)
+  if (!bank.length) return { ...dasar, keadaan: 'belum_diatur' as const }
+  const rnd = acakan(sidik(`${reg.id}|tes-spmb`))
+  const soal = kocok(bank, rnd).map((q) => {
+    const urut = kocok([0, 1, 2, 3], rnd)
+    return { id: q.id, pertanyaan: q.pertanyaan, opsi: urut.map(i => q.opsi[i]), urut }
+  })
   return {
     ...dasar,
     keadaan: 'bisa' as const,
-    setNama: set.nama,
+    sesi,
     soal,
     sisaDetik: Math.max(0, Math.floor((jendela.tutup.getTime() - sekarang.getTime()) / 1000)),
-    jadwal: fmtJadwalTes(gel.tes_at)
+    jadwal
   }
 })

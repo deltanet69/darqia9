@@ -13,13 +13,13 @@ export interface SoalAcak {
   optionOrder?: number[]
 }
 
-const sidik = (teks: string): number => { // FNV-1a 32-bit
+export const sidik = (teks: string): number => { // FNV-1a 32-bit
   let h = 2166136261
   for (let i = 0; i < teks.length; i++) { h ^= teks.charCodeAt(i); h = Math.imul(h, 16777619) }
   return h >>> 0
 }
 
-const acakan = (benih: number) => { // mulberry32
+export const acakan = (benih: number) => { // mulberry32
   let a = benih
   return () => {
     a = (a + 0x6D2B79F5) | 0
@@ -29,7 +29,7 @@ const acakan = (benih: number) => { // mulberry32
   }
 }
 
-const kocok = <T>(daftar: T[], rnd: () => number): T[] => {
+export const kocok = <T>(daftar: T[], rnd: () => number): T[] => {
   const hasil = daftar.slice()
   for (let i = hasil.length - 1; i > 0; i--) {
     const j = Math.floor(rnd() * (i + 1))

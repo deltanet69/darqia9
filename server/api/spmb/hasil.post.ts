@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
 
   const admin = await serverSupabaseServiceRole(event)
   const { data: reg } = await admin.from('spmb_registrations')
-    .select('id, s_nama, s_nisn, jenjang, jurusan, gelombang, status, keputusan_tes, kelas, nis, student_id, dokumen')
+    .select('id, s_nama, s_nisn, jenjang, jurusan, gelombang, status, keputusan_tes, kelas, nis, student_id, dokumen, token_tes')
     .eq('id', id).maybeSingle()
   if (!reg || String(reg.s_nisn || '').trim() !== nisn) {
     throw createError({ statusCode: 404, statusMessage: 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.' })
@@ -49,7 +49,7 @@ export default defineEventHandler(async (event) => {
     berkas: daftarBerkas(reg.dokumen as Record<string, string> | null),
     jadwalTes: fmtJadwalTes(gel?.tes_at || null),
     kartu: jadwal
-      ? { id: reg.id, nama: reg.s_nama, nisn: reg.s_nisn, jenjang: jenjangKeyDariJenjang(reg.jenjang), jurusan: reg.jurusan || '', gelombang: reg.gelombang || 1, jadwal, ruang: gel?.ruang_tes || '', foto }
+      ? { id: reg.id, nama: reg.s_nama, nisn: reg.s_nisn, jenjang: jenjangKeyDariJenjang(reg.jenjang), jurusan: reg.jurusan || '', gelombang: reg.gelombang || 1, jadwal, ruang: gel?.ruang_tes || '', token: reg.token_tes || '', foto }
       : null,
     tes: tes
       // Skor tes selalu terlihat: anak sudah melihatnya sendiri saat selesai tes.

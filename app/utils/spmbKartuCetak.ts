@@ -13,6 +13,8 @@ export interface KartuSpmb {
   gelombang: number
   jadwal: NonNullable<ReturnType<typeof jadwalKartu>>
   ruang: string
+  // Token akses tes (spmb_registrations.token_tes), dimasukkan siswa di halaman tes.
+  token: string
   // URL foto siswa; kosong -> kotak abu polos.
   foto?: string
 }
@@ -31,6 +33,9 @@ const GAYA_TAMBAHAN = `
   .jd .ruang { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 2px; padding-top: 4px; border-top: 1px solid #C9D9F6; }
   .kartu.smp .jd .ruang { border-top-color: #A6E9C5; }
   .jd .ruang b { font-size: 9px; font-weight: 800; color: var(--utama); text-align: right; }
+  .jd .token { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 2px; padding-top: 4px; border-top: 1px solid #C9D9F6; }
+  .kartu.smp .jd .token { border-top-color: #A6E9C5; }
+  .jd .token b { font-family: monospace; font-size: 12px; letter-spacing: 1.5px; color: var(--utama); }
   .qr-box img.besar { width: 58px; height: 58px; }
   .bawah.spmb { align-items: center; }
 `
@@ -82,11 +87,12 @@ export async function cetakKartuSpmb(daftar: KartuSpmb[]): Promise<string> {
         <div class="hari">${esc(p.jadwal.hari)}, ${esc(p.jadwal.tanggal)}</div>
         <div class="jam">Pukul ${esc(p.jadwal.jam)} (${p.jadwal.durasi} menit)</div>
         <div class="ruang"><span class="t-lbl">RUANG TES</span><b>${esc(p.ruang || 'Menyusul')}</b></div>
+        <div class="token"><span class="t-lbl">TOKEN TES</span><b>${esc(p.token || '–')}</b></div>
       </div>
       <div class="bawah spmb">
         <div class="qrwrap">
           <div class="qr-box"><img class="besar" src="${qr[i]}" alt=""></div>
-          <div class="qr-txt"><b>Pindai untuk Mulai Tes</b><span>Link terbuka 10 menit<br>sebelum jadwal tes</span><span style="display:block;font-size:5.5px;color:#98A2B3;margin-top:2px;word-break:break-all">${esc(link)}</span></div>
+          <div class="qr-txt"><b>Pindai untuk Mulai Tes</b><span>Login + token 10 menit<br>sebelum jadwal; soal terbuka<br>saat tes dimulai</span><span style="display:block;font-size:5.5px;color:#98A2B3;margin-top:2px;word-break:break-all">${esc(link)}</span></div>
         </div>
       </div>
       <div class="kaki">Bawa kartu ini saat tes · Dicetak ${esc(formatTanggalIndo(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())))}</div>

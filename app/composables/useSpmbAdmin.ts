@@ -116,6 +116,7 @@ export interface SpmbAdminRecord {
   nis: string
   deleted: boolean
   bukti_path?: string
+  token_tes?: string
   dokumen?: Record<string, string>
   // Formulir lengkap (migrasi 0109) — kosong untuk pendaftaran lama & manual.
   s_nik?: string
@@ -245,6 +246,7 @@ export function normalizeRecord(raw: Record<string, unknown>): SpmbAdminRecord {
     nis: str('nis'),
     deleted: raw.deleted === true,
     bukti_path: str('bukti_path'),
+    token_tes: str('token_tes'),
     dokumen: dokumenDariRaw(raw.dokumen),
     s_nik: str('s_nik'),
     s_status_anak: str('s_status_anak'),

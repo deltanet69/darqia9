@@ -85,7 +85,7 @@ export const bagiBlokSoal = (lines: string[]): BlokSoal[] => {
   })
 }
 
-const documentXml = async (file: File) => {
+export const documentXml = async (file: File) => {
   const bytes = new Uint8Array(await file.arrayBuffer())
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   let directory = -1

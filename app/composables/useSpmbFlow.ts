@@ -5,6 +5,7 @@ import {
   jadwalKartu, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
 import { cetakKartuSpmb, type KartuSpmb } from '~/utils/spmbKartuCetak'
+import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
 
 // State + aksi alur SPMB ("Tes & Kelulusan"): satu GET /api/admin/spmb/flow/data
 // per muat, tanpa polling. Dipakai komponen Langkah 1-5 di
@@ -281,7 +282,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const foto = b.r.dokumen?.foto
       kartu.push({
         id: b.id, nama: b.r.s_nama, nisn: b.r.s_nisn || '', jenjang: jenjang.value, jurusan: b.r.jurusan || '',
-        gelombang: b.gel, jadwal, ruang: g.ruang_tes || '',
+        gelombang: b.gel, jadwal, ruang: g.ruang_tes || '', token: b.r.token_tes || '',
         foto: foto ? `${window.location.origin}/api/admin/spmb/bukti?path=${encodeURIComponent(foto)}` : ''
       })
     }
@@ -360,32 +361,15 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }
 
   /* ---------- Langkah 3: bank soal ---------- */
-  const setBaruNama = ref('')
-  async function buatSet() {
-    if (!setBaruNama.value.trim()) return gagal('Isi dulu nama set soalnya.')
-    try {
-      await $fetch('/api/admin/spmb/flow/set-soal', { method: 'POST', body: { nama: setBaruNama.value.trim(), jenjang: jenjang.value } })
-      setBaruNama.value = ''
-      ok('Set soal baru dibuat.')
-      await muat()
-    } catch (e: any) { gagal(galat(e, 'Set soal gagal dibuat.')) }
-  }
-  async function hapusSet(s: SetSoal) {
-    if (typeof window !== 'undefined' && !window.confirm(`Hapus set "${s.nama}" beserta ${s.soal.length} soalnya?`)) return
-    try {
-      await $fetch('/api/admin/spmb/flow/set-soal', { method: 'DELETE', body: { id: s.id } })
-      ok('Set soal dihapus.')
-      await muat()
-    } catch (e: any) { gagal(galat(e, 'Set soal gagal dihapus.')) }
-  }
-  const formSoal = ref({ set_id: '', pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 })
+  // Satu bank per jenjang, dipakai semua gelombang (set di database hanya wadah internal).
+  const soalBank = computed(() => sets.value.filter(x => x.jenjang === jenjang.value).flatMap(x => x.soal))
+  const formSoal = ref({ pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 })
   async function tambahSoal() {
-    if (!formSoal.value.set_id) return gagal('Pilih dulu set tujuannya.')
     try {
       await $fetch('/api/admin/spmb/flow/soal', {
         method: 'POST',
         body: {
-          set_id: formSoal.value.set_id, pertanyaan: formSoal.value.pertanyaan,
+          jenjang: jenjang.value, pertanyaan: formSoal.value.pertanyaan,
           opsi: [formSoal.value.a, formSoal.value.b, formSoal.value.c, formSoal.value.d],
           kunci: formSoal.value.kunci
         }
@@ -402,6 +386,27 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       ok('Soal dihapus.')
       await muat()
     } catch (e: any) { gagal(galat(e, 'Soal gagal dihapus.')) }
+  }
+
+  // Impor/ekspor .docx (maks. 100 soal): satu klik pilih berkas langsung diimpor.
+  const unduhDocx = (nama: string, soal: Array<{ pertanyaan: string, opsi: string[], kunci: number }>) => {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(buatDocx(barisDocxSoal(soal)))
+    a.download = nama
+    a.click()
+    URL.revokeObjectURL(a.href)
+  }
+  const eksporSoal = () => soalBank.value.length ? unduhDocx(`Bank_Soal_SPMB_${jenjang.value}.docx`, soalBank.value) : gagal('Bank soal masih kosong.')
+  const unduhTemplateSoal = () => unduhDocx('Template_Bank_Soal_SPMB.docx', CONTOH_SOAL)
+  async function imporSoal(file: File | undefined) {
+    if (!file) return
+    try {
+      const { soal, galat: masalah } = await bacaSoalSpmb(file)
+      if (masalah.length) return gagal(`${masalah.length} soal bermasalah, tidak ada yang diimpor. ${masalah[0]}`)
+      await $fetch('/api/admin/spmb/flow/soal-impor', { method: 'POST', body: { jenjang: jenjang.value, soal } })
+      ok(`${soal.length} soal diimpor ke Bank Soal SPMB.`)
+      await muat()
+    } catch (e: any) { gagal(galat(e, 'Berkas Word gagal diimpor.')) }
   }
 
   /* ---------- Langkah 3: wawancara ---------- */
@@ -552,7 +557,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // gelombang
     formGel, simpanGelombang, tayangkanGelombang, tambahGelombang,
     // bank soal
-    setBaruNama, buatSet, hapusSet, formSoal, tambahSoal, hapusSoal,
+    soalBank, formSoal, tambahSoal, hapusSoal, eksporSoal, unduhTemplateSoal, imporSoal,
     // wawancara
     wawForm, simpanWawancara,
     // keputusan

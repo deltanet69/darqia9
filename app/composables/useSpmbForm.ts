@@ -16,7 +16,7 @@ export interface SpmbRegistration {
 
 // Pilihan dropdown — persis docs/SPMB/formspmb.md.
 export const SPMB_AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'] as const
-export const SPMB_UKURAN_BAJU = ['S', 'M', 'L', 'XL', 'XXL'] as const
+export const SPMB_UKURAN_BAJU = ['S', 'M', 'L', 'XL', '2XL', '3XL'] as const
 export const SPMB_STATUS_ANAK = ['Anak Kandung', 'Anak Tiri'] as const
 export const SPMB_PENDIDIKAN = ['SD', 'SMP', 'SMA/SMK', 'D3', 'S1', 'S2', 'S3'] as const
 export const SPMB_PEKERJAAN_LAIN = 'Pekerja Lainnya'
@@ -49,7 +49,7 @@ export const SPMB_DOKUMEN_JENIS = [
   { kunci: 'ktp_ibu', label: 'KTP Ibu', wajib: true },
   { kunci: 'ktp_wali', label: 'KTP Wali', wajib: true, hanyaWaliLain: true },
   { kunci: 'ijazah', label: 'Upload Ijazah/SKL (Surat Keterangan Lulus)', wajib: false },
-  { kunci: 'foto', label: 'Pas Foto Siswa', wajib: true }
+  { kunci: 'foto', label: 'Pas Foto Siswa', wajib: true, catatan: 'Foto wajah siswa rapih & sopan' }
 ] as const
 
 export type SpmbPeran = 'ayah' | 'ibu' | 'wali'
@@ -147,7 +147,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
 
   // Kunci galat: nama field siswa, 'sekolah.<field>', '<peran>.<field>', 'dok.<jenis>', dst.
   const errs = reactive<Record<string, boolean>>({})
-  const clearErr = (key: string) => { errs[key] = false }
+  // Tulis hanya bila ada galat: menulis kunci baru memicu re-render yang tidak perlu.
+  const clearErr = (key: string) => { if (errs[key]) errs[key] = false }
 
   const angka = (v: string, maks: number) => (v || '').replace(/\D/g, '').slice(0, maks)
   const hp = (v: string) => {

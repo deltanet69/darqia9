@@ -77,9 +77,47 @@ export function jendelaTes(g: BarisGelombang): { buka: Date, mulai: Date, tutup:
   }
 }
 
-export function setIdUntuk(g: BarisGelombang, key: JenjangKey): string | null {
-  return key === 'SMK' ? g.set_smk_id : g.set_smp_id
+/** Bank Soal SPMB: semua soal sejenjang, dipakai semua gelombang. Urut id agar acak per siswa stabil. */
+export async function bankSoalJenjang(admin: any, key: JenjangKey): Promise<Array<{ id: string, pertanyaan: string, opsi: string[], kunci: number }>> {
+  const { data: sets } = await admin.from('spmb_set_soal').select('id').eq('jenjang', key)
+  const ids = (sets || []).map((s: { id: string }) => s.id)
+  if (!ids.length) return []
+  const { data } = await admin.from('spmb_soal').select('id, pertanyaan, opsi, kunci').in('set_id', ids)
+  return ((data || []) as any[]).sort((a, b) => (a.id < b.id ? -1 : 1))
 }
+
+/** Satu bank per jenjang: pakai set pertama jenjang itu, buat otomatis bila belum ada. */
+export async function setBankJenjang(admin: any, key: JenjangKey): Promise<string> {
+  const { data } = await admin.from('spmb_set_soal').select('id').eq('jenjang', key).order('created_at').limit(1)
+  if (data?.[0]) return data[0].id
+  const { data: baru, error } = await admin.from('spmb_set_soal').insert({ nama: `Bank Soal SPMB ${key}`, jenjang: key }).select('id').single()
+  if (error) throw createError({ statusCode: 502, statusMessage: 'Bank soal gagal dibuat.' })
+  return baru.id
+}
+
+const UUID = /^[0-9a-f-]{36}$/i
+const SESI_TTL_DETIK = 45 // klien mengirim detak tiap ~15 detik; lewat TTL sesi dianggap mati
+
+/**
+ * Satu sesi tes aktif per pendaftar. Tanpa `sesiLama` = login baru (ditolak bila sesi lain
+ * masih berdetak); dengan `sesiLama` = lanjut/detak sesi sendiri. Satu UPDATE bersyarat (atomik).
+ * Mengembalikan id sesi, atau null bila sedang dipakai sesi lain.
+ */
+export async function klaimSesi(admin: any, regId: string, sesiLama: string | null): Promise<string | null> {
+  if (sesiLama && !UUID.test(sesiLama)) sesiLama = null
+  const baru = sesiLama || crypto.randomUUID()
+  const batas = new Date(Date.now() - SESI_TTL_DETIK * 1000).toISOString()
+  const syarat = ['sesi_tes.is.null', `sesi_hb.lt."${batas}"`, ...(sesiLama ? [`sesi_tes.eq.${sesiLama}`] : [])].join(',')
+  const { data } = await admin.from('spmb_registrations')
+    .update({ sesi_tes: baru, sesi_hb: new Date().toISOString() }).eq('id', regId).or(syarat).select('id')
+  return data?.length ? baru : null
+}
+
+export const GALAT_SESI_AKTIF = 'Sedang ada sesi login aktif untuk nomor pendaftaran ini (mungkin di perangkat lain). Jika ini ananda, tutup sesi sebelumnya lalu coba lagi sekitar 1 menit kemudian.'
+
+/** Token akses tes (tercetak di kartu tes) dicocokkan tanpa membedakan huruf besar/kecil. */
+export const tokenCocok = (diberi: unknown, asli: unknown) =>
+  typeof diberi === 'string' && typeof asli === 'string' && asli !== '' && diberi.trim().toUpperCase() === asli.toUpperCase()
 
 /** Isi tag {…} pada template WA dari data pendaftaran + gelombang. */
 export function renderTemplateFlow(
