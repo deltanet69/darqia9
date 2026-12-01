@@ -109,12 +109,12 @@ watch(() => w.form.wali_sumber, (v) => {
 </script>
 
 <template>
-  <form novalidate @submit.prevent @input="hapusGalat" @change="hapusGalat">
+  <form novalidate class="min-w-0 break-words" @submit.prevent @input="hapusGalat" @change="hapusGalat">
     <!-- ================= STEP 1 ================= -->
-    <fieldset v-show="w.step === 1" class="space-y-8">
+    <fieldset v-show="w.step === 1" class="min-w-0 space-y-8">
       <div>
-        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 mb-1.5">
-          <svg class="w-6 h-6" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-start gap-2.5 mb-1.5">
+          <svg class="w-6 h-6 shrink-0 mt-px sm:mt-0.5" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
           {{ smp ? 'Informasi Data Siswa' : 'Pilih Jurusan & Data Siswa' }}
         </h2>
         <p class="text-xs sm:text-sm text-slate-500">Isi sesuai dokumen resmi (akta kelahiran, KK, rapor). Tanda <span class="text-red-500">*</span> wajib diisi.</p>
@@ -208,10 +208,10 @@ watch(() => w.form.wali_sumber, (v) => {
           <div>
             <label :class="lbl">Anak Ke- <span class="text-red-500">*</span></label>
             <div class="flex items-center gap-2.5">
-              <input v-model="w.form.s_anak_ke" data-k="s_anak_ke" type="text" inputmode="numeric" maxlength="2" placeholder="1" :class="[inp('s_anak_ke'), 'text-center']" @input="w.form.s_anak_ke = w.angka(w.form.s_anak_ke, 2)">
-              <span class="text-sm font-semibold text-slate-500 shrink-0">dari</span>
-              <input v-model="w.form.s_jml_saudara" data-k="s_anak_ke" type="text" inputmode="numeric" maxlength="2" placeholder="3" :class="[inp('s_anak_ke'), 'text-center']" @input="w.form.s_jml_saudara = w.angka(w.form.s_jml_saudara, 2)">
-              <span class="text-sm font-semibold text-slate-500 shrink-0">bersaudara</span>
+              <input v-model="w.form.s_anak_ke" data-k="s_anak_ke" type="text" inputmode="numeric" maxlength="2" placeholder="1" :class="[inp('s_anak_ke'), 'text-center min-w-0 flex-1']" @input="w.form.s_anak_ke = w.angka(w.form.s_anak_ke, 2)">
+              <span class="text-xs sm:text-sm font-semibold text-slate-500 shrink-0">dari</span>
+              <input v-model="w.form.s_jml_saudara" data-k="s_anak_ke" type="text" inputmode="numeric" maxlength="2" placeholder="3" :class="[inp('s_anak_ke'), 'text-center min-w-0 flex-1']" @input="w.form.s_jml_saudara = w.angka(w.form.s_jml_saudara, 2)">
+              <span class="text-xs sm:text-sm font-semibold text-slate-500 shrink-0">bersaudara</span>
             </div>
             <p v-if="w.errs.s_anak_ke" data-galat="1" :class="galatK">Isi urutan anak dengan benar (anak ke- tidak lebih dari jumlah bersaudara).</p>
           </div>
@@ -305,10 +305,10 @@ watch(() => w.form.wali_sumber, (v) => {
     </fieldset>
 
     <!-- ================= STEP 2 ================= -->
-    <fieldset v-show="w.step === 2" class="space-y-8">
+    <fieldset v-show="w.step === 2" class="min-w-0 space-y-8">
       <div>
-        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 mb-1.5">
-          <svg class="w-6 h-6" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1.2-3.4 4-5 6.5-5s5.3 1.6 6.5 5" /><circle cx="17" cy="9" r="2.6" /><path d="M16 15.2c2.3.3 4.3 1.7 5.5 4.3" /></svg>
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-start gap-2.5 mb-1.5">
+          <svg class="w-6 h-6 shrink-0 mt-px sm:mt-0.5" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c1.2-3.4 4-5 6.5-5s5.3 1.6 6.5 5" /><circle cx="17" cy="9" r="2.6" /><path d="M16 15.2c2.3.3 4.3 1.7 5.5 4.3" /></svg>
           Informasi Orang Tua
         </h2>
         <p class="text-xs sm:text-sm text-slate-500">Isi data Ayah dan Ibu sesuai KTP & Kartu Keluarga. Centang <b>satu</b> nomor WhatsApp yang akan menerima seluruh notifikasi perkembangan siswa.</p>
@@ -444,8 +444,8 @@ watch(() => w.form.wali_sumber, (v) => {
         <p class="text-xs text-slate-500 mt-1 mb-4">Unggah foto/pindai dokumen yang jelas dan terbaca. Format gambar atau PDF, maks 5 MB per berkas — gambar otomatis dikompres tanpa mengurangi kejelasan.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           <div v-for="d in w.dokumenAktif()" :key="d.kunci" class="rounded-xl border bg-white p-3.5" :class="w.errs[`dok.${d.kunci}`] ? 'border-red-400' : 'border-slate-200'">
-            <div class="flex items-center justify-between gap-2">
-              <b class="text-[13px] font-bold text-slate-800">{{ d.label }}</b>
+            <div class="flex items-start justify-between gap-2">
+              <b class="min-w-0 text-[13px] font-bold text-slate-800">{{ d.label }}</b>
               <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0" :class="d.wajib ? 'bg-red-50 text-red-600' : 'bg-slate-100 text-slate-500'">{{ d.wajib ? 'WAJIB' : 'OPSIONAL' }}</span>
             </div>
             <p v-if="'catatan' in d" class="mt-1 text-[11px] font-semibold text-amber-700">Catatan: {{ d.catatan }}</p>
@@ -462,38 +462,43 @@ watch(() => w.form.wali_sumber, (v) => {
     </fieldset>
 
     <!-- ================= STEP 3 ================= -->
-    <fieldset v-show="w.step === 3" class="space-y-6">
+    <fieldset v-show="w.step === 3" class="min-w-0 space-y-6">
       <div>
-        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 mb-1.5">
-          <svg class="w-6 h-6" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5h.01M18 14.5h.01" /></svg>
+        <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-start gap-2.5 mb-1.5">
+          <svg class="w-6 h-6 shrink-0 mt-px sm:mt-0.5" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="2.5" /><circle cx="12" cy="12" r="2.6" /><path d="M6 9.5h.01M18 14.5h.01" /></svg>
           Pembayaran Pendaftaran {{ smp ? 'SMP' : 'SMK' }}
         </h2>
         <p class="text-xs sm:text-sm text-slate-500">Pilih salah satu cara pembayaran biaya formulir SPMB {{ sekolahKami }}. Keduanya sama dan sah.</p>
       </div>
 
-      <div class="bg-gradient-to-r rounded-2xl p-5 text-white shadow-lg flex items-center justify-between" :class="T.total">
-        <div>
-          <small class="text-xs uppercase tracking-wider font-semibold block mb-0.5" :class="T.totalTeks">Total Biaya Pendaftaran</small>
+      <div class="bg-gradient-to-r rounded-2xl p-4 sm:p-5 text-white shadow-lg flex flex-wrap items-center justify-between gap-x-4 gap-y-3" :class="T.total">
+        <div class="min-w-0">
+          <small class="text-[11px] sm:text-xs uppercase tracking-wider font-semibold block mb-0.5" :class="T.totalTeks">Total Biaya Pendaftaran</small>
           <div class="text-2xl sm:text-3xl font-black tracking-tight font-mono">{{ SPMB_BIAYA }}<span class="text-lg font-normal" :class="T.totalTeks">,-</span></div>
         </div>
-        <span class="px-3 py-1 rounded-full text-xs font-bold bg-white/20 text-white backdrop-blur-sm">{{ sekolahKami }}</span>
+        <span class="max-w-full px-3 py-1 rounded-full text-xs font-bold bg-white/20 text-white backdrop-blur-sm">{{ sekolahKami }}</span>
       </div>
 
       <div>
         <label :class="lbl">Cara Pembayaran <span class="text-red-500">*</span></label>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <label class="p-4 rounded-2xl border-2 flex gap-3.5 items-start cursor-pointer transition-all" :class="w.form.metode === 'transfer' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
+          <label class="block min-w-0 p-4 rounded-2xl border-2 cursor-pointer transition-all" :class="w.form.metode === 'transfer' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
             <input v-model="w.form.metode" type="radio" value="transfer" data-k="metode" class="sr-only">
-            <div class="w-10 h-10 rounded-xl bg-white text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4l9 5.5" /><path d="M4.5 9.5V18M9.5 9.5V18M14.5 9.5V18M19.5 9.5V18M2.5 20.5h19" /></svg>
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-white text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9.5L12 4l9 5.5" /><path d="M4.5 9.5V18M9.5 9.5V18M14.5 9.5V18M19.5 9.5V18M2.5 20.5h19" /></svg>
+              </div>
+              <b class="flex-1 min-w-0 text-base font-extrabold leading-snug text-slate-900">Transfer Bank BRI</b>
+              <span class="w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors" :class="w.form.metode === 'transfer' ? 'border-current ' + T.ikon : 'border-slate-300 bg-white'" aria-hidden="true">
+                <span v-if="w.form.metode === 'transfer'" class="w-2.5 h-2.5 rounded-full bg-current" />
+              </span>
             </div>
-            <div class="min-w-0 flex-1">
-              <b class="block text-base font-extrabold text-slate-900 mb-0.5">Transfer Bank BRI</b>
+            <div class="mt-3">
               <p class="text-sm text-slate-600 leading-relaxed">Transfer ke rekening resmi TU sekolah, lalu unggah bukti transfer.</p>
               <div class="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                 <span class="block text-[11px] font-bold uppercase tracking-wider text-slate-500">No. Rekening {{ SPMB_REKENING.bank }}</span>
-                <b class="block mt-1 font-mono text-sm min-[360px]:text-base sm:text-lg font-bold text-slate-900 whitespace-nowrap">{{ nomorRekening }}</b>
-                <div class="mt-1.5 flex items-center justify-between gap-2">
+                <b class="block mt-1 font-mono text-base sm:text-lg font-bold tracking-wide text-slate-900">{{ nomorRekening }}</b>
+                <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                   <span class="text-sm text-slate-600 min-w-0">a.n. <b class="text-slate-800">{{ SPMB_REKENING.atasNama }}</b></span>
                   <button
                     type="button"
@@ -511,13 +516,18 @@ watch(() => w.form.wali_sumber, (v) => {
               </div>
             </div>
           </label>
-          <label class="p-4 rounded-2xl border-2 flex gap-3.5 items-start cursor-pointer transition-all" :class="w.form.metode === 'tu' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
+          <label class="block min-w-0 p-4 rounded-2xl border-2 cursor-pointer transition-all" :class="w.form.metode === 'tu' ? T.kartu : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/70'">
             <input v-model="w.form.metode" type="radio" value="tu" data-k="metode" class="sr-only">
-            <div class="w-10 h-10 rounded-xl bg-white text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
-              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-white text-slate-700 border border-slate-200 flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>
+              </div>
+              <b class="flex-1 min-w-0 text-base font-extrabold leading-snug text-slate-900">Bayar Langsung ke Staf TU</b>
+              <span class="w-5 h-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors" :class="w.form.metode === 'tu' ? 'border-current ' + T.ikon : 'border-slate-300 bg-white'" aria-hidden="true">
+                <span v-if="w.form.metode === 'tu'" class="w-2.5 h-2.5 rounded-full bg-current" />
+              </span>
             </div>
-            <div>
-              <b class="block text-base font-extrabold text-slate-900 mb-0.5">Bayar Langsung ke Staf TU</b>
+            <div class="mt-3">
               <p class="text-sm text-slate-600 leading-relaxed">Bayar tunai di Tata Usaha sekolah. Setelah bayar, foto kwitansi dari Staf TU lalu unggah fotonya sebagai bukti pembayaran di bawah ini.</p>
             </div>
           </label>
@@ -528,12 +538,12 @@ watch(() => w.form.wali_sumber, (v) => {
       <div v-if="w.form.metode">
         <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">{{ w.form.metode === 'tu' ? 'Upload Foto Kwitansi TU' : 'Upload Bukti Transfer' }} <span class="text-red-500">*</span></label>
         <label
-          class="flex flex-col items-center justify-center p-6 border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-200 text-center"
+          class="flex flex-col items-center justify-center p-5 sm:p-6 border-2 border-dashed rounded-2xl cursor-pointer transition-all duration-200 text-center"
           :class="w.errs.bukti ? 'border-red-500 bg-red-50/30' : ['border-slate-300 bg-slate-50', T.unggah]"
         >
           <input type="file" accept="image/*,.pdf" class="sr-only" @change="w.onFileChange">
           <svg class="w-8 h-8 mb-2" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V5M7 10l5-5 5 5" /><path d="M4 20h16" /></svg>
-          <b class="text-sm font-bold text-slate-800">Klik untuk memilih file bukti pembayaran</b>
+          <b class="text-sm font-bold text-slate-800">Ketuk untuk memilih file bukti pembayaran</b>
           <small class="text-xs text-slate-500 mt-1">Foto kwitansi TU / struk transfer (JPG, PNG, atau PDF) — maks. 5 MB</small>
         </label>
         <div v-if="w.filePreview" class="mt-3.5 p-3.5 rounded-xl border flex items-center gap-3" :class="T.pratinjau">
@@ -558,18 +568,18 @@ watch(() => w.form.wali_sumber, (v) => {
     </fieldset>
 
     <!-- Navigasi -->
-    <div class="mt-8 pt-6 border-t border-slate-100 flex items-center justify-between gap-4">
+    <div class="mt-8 pt-6 border-t border-slate-100 flex items-center gap-3">
       <button
         type="button"
-        class="px-5 py-3 rounded-xl font-bold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all duration-200"
-        :class="w.step > 1 ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'"
+        v-show="w.step > 1"
+        class="shrink-0 min-h-[48px] px-4 sm:px-5 rounded-xl font-bold text-sm text-slate-700 bg-slate-100 hover:bg-slate-200 transition-all duration-200"
         @click="w.prevStep"
       >
         Kembali
       </button>
       <button
         type="button"
-        class="px-7 py-3.5 rounded-xl font-bold text-sm text-white shadow-lg transition-all duration-200 disabled:opacity-60"
+        class="ml-auto flex-1 sm:flex-none min-h-[48px] px-5 sm:px-7 rounded-xl font-bold text-sm text-white shadow-lg transition-all duration-200 disabled:opacity-60"
         :class="T.tombol"
         :disabled="w.mengirim"
         @click="w.nextStep"

@@ -311,6 +311,23 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     }
   }
 
+  // Lompat lewat indikator langkah. Mundur selalu boleh (isian tetap tersimpan);
+  // maju hanya ke langkah yang pernah dicapai dan setelah langkah di antaranya valid.
+  const stepMaks = ref(step.value)
+  watch(step, (v) => { if (v > stepMaks.value) stepMaks.value = v }, { immediate: true })
+  const keStep = (n: number) => {
+    if (n === step.value || n < 1 || n > stepMaks.value) return
+    while (step.value < n) {
+      if (!validStep(step.value)) {
+        setTimeout(() => wizEl.value?.querySelector('[data-galat="1"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
+        return
+      }
+      step.value++
+    }
+    if (n < step.value) step.value = n
+    scrollToTop()
+  }
+
   // ---------- Kirim ----------
   const modalSuccess = ref(false)
   const submittedReg = ref<SpmbRegistration>({ id: '', jenjang: '', s_nama: '', s_nisn: '', s_sekolah: '', o_nama: '', o_hub: '', o_hp: '', waktu: '', status: '' })
@@ -572,6 +589,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     mengirim,
     nextStep,
     prevStep,
+    stepMaks,
+    keStep,
     scrollToTop,
     modalSuccess,
     submittedReg,
