@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, pilihCepat, ringkasanAlur,
-  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, jadwalKartu, dalamJamKirim, pesanAntrean
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean
 } from '../app/utils/spmbFlowCore.ts'
 
 let lolos = 0
@@ -191,6 +191,14 @@ cek('pesanAntrean: jujur soal antre, gagal, tanpa nomor, dan di luar jam kirim',
   assert.match(pesanAntrean({ diantrikan: 2 }, malam), /menunggu jam kirim 06\.00/)
   assert.match(pesanAntrean({ diantrikan: 0, gagal: 2 }, siang), /^Tidak ada pesan yang masuk antrean/)
   assert.match(pesanAntrean({ diantrikan: 0, sudahAntre: 2 }, siang), /sudah ada di antrean/)
+})
+
+cek('batasLulusTes: minimal 75, KKM gelombang yang lebih tinggi tetap dipakai', () => {
+  assert.equal(MIN_SKOR_TES, 75)
+  assert.equal(batasLulusTes(70), 75)
+  assert.equal(batasLulusTes(0), 75)
+  assert.equal(batasLulusTes(undefined), 75)
+  assert.equal(batasLulusTes(80), 80)
 })
 
 console.log(`\n${lolos} tes lolos`)

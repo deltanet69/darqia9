@@ -29,11 +29,13 @@ const setJenjang = (j: 'SMP' | 'SMK') => props.flow.sets.filter(s => s.jenjang =
 
 const statusTes = (b: SpmbFlow['baris'][number]) => {
   if (!b.tes) return { teks: 'Belum Tes', kelas: pill.mut }
-  const kkm = props.flow.gelDari(b.gel)?.kkm ?? 70
-  return b.tes.skor >= kkm
-    ? { teks: 'Selesai · Mencapai KKM', kelas: pill.ok }
-    : { teks: 'Selesai · Di bawah KKM', kelas: pill.bad }
+  const batas = props.flow.batasTes(b.gel)
+  return b.tes.skor >= batas
+    ? { teks: `Lulus tes · min. ${batas}`, kelas: pill.ok }
+    : { teks: `Di bawah ${batas}`, kelas: pill.bad }
 }
+const lulusTes = (b: SpmbFlow['baris'][number]) => !!b.tes && b.tes.skor >= props.flow.batasTes(b.gel)
+const belumDiterima = computed(() => props.flow.lulusTes.filter(b => !b.studentId).length)
 
 const filterW = ref<'semua' | 'akan' | 'sudah'>('semua')
 const barisWawancara = computed(() => props.flow.baris.filter(b =>
@@ -186,8 +188,11 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
     <div v-else-if="sub === 'hasiltes'" class="mt-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <p class="font-semibold">Hasil Tes</p>
-        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Tombol Kirim Link Tes memasukkan pesan berisi link tes anak ke antrean WA (Langkah 2).</p>
+        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Siswa yang lulus tes (skor minimal 75) bisa langsung diterima sebagai siswa dan dikabari lewat WA dari tabel ini, tanpa pindah menu. Tombol Kirim Link Tes memasukkan pesan berisi link tes anak ke antrean WA.</p>
       </div>
+      <button v-if="belumDiterima" type="button" :disabled="flow.sedangTerima" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="flow.terimaSemua()">
+        {{ flow.sedangTerima ? 'Memproses…' : `Terima Semua yang Lulus Tes (${belumDiterima})` }}
+      </button>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
         <table class="tabel-kartu w-full min-w-[760px] text-left text-sm font-normal">
           <thead>
@@ -213,6 +218,12 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
               </td>
               <td class="px-4 py-3 text-right">
                 <button v-if="!b.tes" type="button" :disabled="flow.linkSedangKirim.has(b.id)" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimLinkTes(b.id)">{{ flow.linkSedangKirim.has(b.id) ? 'Mengirim…' : 'Kirim Link Tes via WA' }}</button>
+                <div v-else-if="lulusTes(b)" class="flex flex-wrap justify-end gap-2">
+                  <span v-if="b.studentId" class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium" :class="pill.ok">Sudah jadi siswa</span>
+                  <button v-else type="button" :disabled="flow.sedangTerima" class="whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">Terima sebagai Siswa</button>
+                  <span v-if="b.dikabari" class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium" :class="pill.ok">WA hasil terkirim</span>
+                  <button v-else-if="b.keputusan === 'Lulus'" type="button" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41]" @click="flow.kirimWaHasil([b.id])">Kirim WA Hasil</button>
+                </div>
               </td>
             </tr>
             <tr v-if="!flow.baris.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada pendaftar {{ jenjang }}.</td></tr>

@@ -28,6 +28,10 @@ export function jumlahBerkas(dokumen: Record<string, string> | null | undefined)
   return daftarBerkas(dokumen).filter(b => b.ada).length
 }
 
+// Skor tes minimal untuk dianggap lulus tes masuk; KKM gelombang yang lebih tinggi tetap dipakai.
+export const MIN_SKOR_TES = 75
+export const batasLulusTes = (kkm: number | null | undefined) => Math.max(MIN_SKOR_TES, Number(kkm) || 0)
+
 export function sudahBayar(status: string): boolean {
   const s = String(status || '').trim().toLowerCase()
   return s === 'pembayaran terverifikasi' || s === 'diterima'

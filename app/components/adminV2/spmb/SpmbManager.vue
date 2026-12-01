@@ -53,8 +53,10 @@ function toggleSampah() {
   }
 }
 
-function toast(pesan: string) {
+const toastTipe = ref<'success' | 'failed'>('success')
+function toast(pesan: string, tipe: 'success' | 'failed' = 'success') {
   toastPesan.value = pesan
+  toastTipe.value = tipe
   if (toastTimer) clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { toastPesan.value = '' }, 3600)
 }
@@ -147,9 +149,9 @@ async function kirimWa(r: SpmbAdminRecord) {
   waMengirim.value = true
   try {
     const hasil = await $fetch<{ ok: boolean; pesan: string }>('/api/admin/spmb/wa-kirim', { method: 'POST', body: { id: r.id } })
-    toast(hasil.ok ? `WhatsApp terkirim ke wali ${r.s_nama}.` : `WhatsApp tidak terkirim — ${hasil.pesan}`)
+    toast(hasil.ok ? `WhatsApp terkirim ke wali ${r.s_nama}.` : `WhatsApp tidak terkirim — ${hasil.pesan}`, hasil.ok ? 'success' : 'failed')
   } catch (e: any) {
-    toast(`WhatsApp tidak terkirim — ${e?.data?.statusMessage || 'gateway WhatsApp bermasalah.'}`)
+    toast(`WhatsApp tidak terkirim — ${e?.data?.statusMessage || 'gateway WhatsApp bermasalah.'}`, 'failed')
   } finally {
     waMengirim.value = false
   }
@@ -163,7 +165,7 @@ async function ubahStatus(id: string, status: SpmbStatus) {
   const r = admin.records.value.find(x => x.id === id)
   if (!r) return
   if (status === 'Diterima' && r.status !== 'Diterima' && kuotaPenuh.value) {
-    toast(`Kuota ${props.jenjang} sudah penuh (${kuotaJenjang.value}). Naikkan kuota dulu bila memang ditambah.`)
+    toast(`Kuota ${props.jenjang} sudah penuh (${kuotaJenjang.value}). Naikkan kuota dulu bila memang ditambah.`, 'failed')
     return
   }
   r.status = status
@@ -196,7 +198,7 @@ function ubahKuota() {
   const jawab = window.prompt(`Kuota penerimaan ${props.jenjang} tahun ajaran ${SPMB_TAHUN_AJARAN} (gabungan online + manual):`, String(kuotaJenjang.value))
   if (jawab === null) return
   const n = parseInt(jawab, 10)
-  if (!n || n < 1) return toast('Kuota harus berupa angka lebih dari 0.')
+  if (!n || n < 1) return toast('Kuota harus berupa angka lebih dari 0.', 'failed')
   admin.kuota.value = { ...admin.kuota.value, [props.jenjang]: n }
   admin.simpanPengaturan()
   toast(`Kuota ${props.jenjang} diubah menjadi ${n}.`)
@@ -364,6 +366,13 @@ function eksporCsv() {
       </template>
     </template>
 
-    <div v-if="toastPesan" class="fixed bottom-5 left-1/2 z-[90] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-full bg-slate-900/95 px-5 py-3 text-center text-sm font-medium text-white shadow-2xl backdrop-blur">{{ toastPesan }}</div>
+    <div
+      v-if="toastPesan" role="status" aria-live="polite"
+      class="fixed bottom-5 left-1/2 z-[90] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-start gap-3 rounded-2xl px-4 py-3 text-sm text-white shadow-2xl"
+      :class="toastTipe === 'success' ? 'bg-emerald-600' : 'bg-rose-600'"
+    >
+      <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white/25 text-xs font-bold" aria-hidden="true">{{ toastTipe === 'success' ? '✓' : '✕' }}</span>
+      <span class="min-w-0"><b class="block">{{ toastTipe === 'success' ? 'Success' : 'Failed' }}</b>{{ toastPesan }}</span>
+    </div>
   </div>
 </template>

@@ -27,6 +27,8 @@ async function cek() {
   memuat.value = true
   try {
     hasil.value = await $fetch('/api/spmb/hasil', { method: 'POST', body: { id: id.value, nisn: nisn.value.trim() } })
+    // Link kartu dari WA (?lihat=kartu) langsung menggulir ke kartu tes.
+    if (route.query.lihat === 'kartu') { await nextTick(); document.getElementById('kartu')?.scrollIntoView({ behavior: 'smooth' }) }
   } catch (e: any) {
     galat.value = e?.data?.statusMessage || 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.'
   } finally {
@@ -132,7 +134,14 @@ const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => 
           </li>
         </ol>
 
-        <div class="mt-6 rounded-2xl border border-slate-200 p-4">
+        <div v-if="hasil.tes.sudah" class="mt-6 rounded-2xl border p-4" :class="hasil.tes.lulus ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'">
+          <h3 class="font-semibold">Hasil Tes Masuk</h3>
+          <p class="mt-2 text-4xl font-extrabold" :class="hasil.tes.lulus ? 'text-emerald-700' : 'text-amber-700'">{{ hasil.tes.skor }}<span class="text-base font-semibold text-slate-500"> / 100</span></p>
+          <p class="mt-1 text-sm" :class="hasil.tes.lulus ? 'text-emerald-800' : 'text-amber-800'">{{ hasil.tes.lulus ? `Mencapai nilai minimal tes (${hasil.batasTes}).` : `Belum mencapai nilai minimal tes (${hasil.batasTes}).` }}</p>
+          <p v-if="hasil.publikasi && hasil.keputusan && hasil.keputusan !== 'Belum Diputuskan'" class="mt-2 text-sm font-bold text-slate-800">Keputusan panitia: {{ hasil.keputusan }}</p>
+        </div>
+
+        <div id="kartu" class="mt-4 rounded-2xl border border-slate-200 p-4">
           <h3 class="font-semibold">Jadwal &amp; Kartu Tes</h3>
           <template v-if="hasil.kartu">
             <p class="mt-2 text-base font-bold text-[#123A7D]">{{ hasil.kartu.jadwal.hari }}, {{ hasil.kartu.jadwal.tanggal }}</p>

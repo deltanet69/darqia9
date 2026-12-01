@@ -1,7 +1,7 @@
 import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
 import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import {
-  estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
+  batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
   jadwalKartu, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
 import { cetakKartuSpmb, type KartuSpmb } from '~/utils/spmbKartuCetak'
@@ -61,9 +61,13 @@ function keLocalInput(iso: string | null): string {
 
 const galat = (e: any, cadangan: string): string => e?.data?.statusMessage || cadangan
 
-export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pesan: string) => void) {
+export type TipeToast = 'success' | 'failed'
+
+export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string, tipe: TipeToast) => void) {
   const admin = useSpmbAdmin()
-  const toast = (m: string) => emit('toast', m)
+  const ok = (m: string) => notif(m, 'success')
+  const gagal = (m: string) => notif(m, 'failed')
+  const toast = (m: string, berhasil: boolean) => notif(m, berhasil ? 'success' : 'failed')
 
   /* ---------- data dari server ---------- */
   const siap = ref<boolean | null>(null)
@@ -118,8 +122,12 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   const ringkas = computed(() => ringkasanAlur(barisRingkas.value))
 
   function rekomendasi(b: Baris) {
-    return rekomendasiKelulusan(b.tes, b.waw, gelDari(b.gel)?.kkm ?? 70)
+    return rekomendasiKelulusan(b.tes, b.waw, batasTes(b.gel))
   }
+  // Skor tes minimal lulus untuk gelombang ini (minimal 75).
+  const batasTes = (gel: number) => batasLulusTes(gelDari(gel)?.kkm)
+  // Pendaftar yang lulus tes masuk (skor >= batas) — daftar di Langkah 4.
+  const lulusTes = computed(() => baris.value.filter(b => b.tes && b.tes.skor >= batasTes(b.gel)))
 
   /* ---------- muat ---------- */
   let formDiisi = false
@@ -201,10 +209,10 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
         method: 'POST',
         body: { id: tplPilihId.value || undefined, nama: tplForm.value.nama, jenis: tplForm.value.jenis, isi: tplForm.value.isi }
       })
-      toast(`Template "${r.template.nama}" tersimpan.`)
+      ok(`Template "${r.template.nama}" tersimpan.`)
       await muat()
       pilihTpl(templates.value.find(t => t.id === r.template.id) || r.template)
-    } catch (e: any) { toast(galat(e, 'Template gagal disimpan.')) }
+    } catch (e: any) { gagal(galat(e, 'Template gagal disimpan.')) }
   }
   async function hapusTpl() {
     const t = tplTerpilih.value
@@ -213,9 +221,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     try {
       await $fetch('/api/admin/spmb/flow/template', { method: 'DELETE', body: { id: t.id } })
       tplPilihId.value = null
-      toast('Template dihapus.')
+      ok('Template dihapus.')
       await muat()
-    } catch (e: any) { toast(galat(e, 'Template gagal dihapus.')) }
+    } catch (e: any) { gagal(galat(e, 'Template gagal dihapus.')) }
   }
 
   /* ---------- Langkah 2: penerima & kirim ---------- */
@@ -231,19 +239,19 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   const estimasiWa = computed(() => estimasiKirimWa(pilihWa.value.size))
   const mengirimWa = ref(false)
   async function kirimWa() {
-    if (!tplPilihId.value) return toast('Pilih/simpan template dulu sebelum mengirim.')
-    if (tplBerubah.value) return toast('Simpan dulu perubahan template sebelum mengirim.')
-    if (!pilihWa.value.size) return toast('Centang dulu siapa penerimanya.')
+    if (!tplPilihId.value) return gagal('Pilih/simpan template dulu sebelum mengirim.')
+    if (tplBerubah.value) return gagal('Simpan dulu perubahan template sebelum mengirim.')
+    if (!pilihWa.value.size) return gagal('Centang dulu siapa penerimanya.')
     mengirimWa.value = true
     try {
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', {
         method: 'POST',
         body: { templateId: tplPilihId.value, regIds: [...pilihWa.value] }
       })
-      toast(pesanAntrean(r))
+      toast(pesanAntrean(r), !!r.diantrikan)
       pilihWa.value = new Set()
       await muat()
-    } catch (e: any) { toast(galat(e, 'Pengiriman gagal.')) } finally { mengirimWa.value = false }
+    } catch (e: any) { gagal(galat(e, 'Pengiriman gagal.')) } finally { mengirimWa.value = false }
   }
   // Id yang sedang dikirimi link tes: cegah klik ganda yang mengantrekan dua WA.
   const linkSedangKirim = ref<Set<string>>(new Set())
@@ -257,9 +265,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     setLinkKirim(id, true)
     try {
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', { method: 'POST', body: { kunci: 'linktes', regIds: [id] } })
-      toast(r.diantrikan ? pesanAntrean(r) : 'Link tes belum masuk antrean — periksa nomor WA wali.')
+      toast(r.diantrikan ? pesanAntrean(r) : 'Link tes belum masuk antrean — periksa nomor WA wali.', !!r.diantrikan)
       await muat()
-    } catch (e: any) { toast(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
+    } catch (e: any) { gagal(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
   }
 
   // Cetak / unduh Kartu Tes Masuk (PDF lewat dialog cetak). Jadwal harus sudah diatur di Langkah 3.
@@ -277,10 +285,10 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
         foto: foto ? `${window.location.origin}/api/admin/spmb/bukti?path=${encodeURIComponent(foto)}` : ''
       })
     }
-    if (tanpaJadwal.size) toast(`Atur dulu tanggal & jam tes Gelombang ${[...tanpaJadwal].join(', ')} di Langkah 3 — kartu belum bisa dibuat.`)
+    if (tanpaJadwal.size) gagal(`Atur dulu tanggal & jam tes Gelombang ${[...tanpaJadwal].join(', ')} di Langkah 3 — kartu belum bisa dibuat.`)
     if (!kartu.length) return
     const pesan = await cetakKartuSpmb(kartu)
-    if (pesan) toast(pesan)
+    if (pesan) gagal(pesan)
   }
 
   /* ---------- Langkah 3: jadwal (gelombang) ---------- */
@@ -308,10 +316,10 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   async function putGelombang(body: Record<string, unknown>, pesanOk: string, pesanGagal: string): Promise<boolean> {
     try {
       await $fetch('/api/admin/spmb/flow/gelombang', { method: 'PUT', body })
-      toast(pesanOk)
+      ok(pesanOk)
       await muat()
       return true
-    } catch (e: any) { toast(galat(e, pesanGagal)); return false }
+    } catch (e: any) { gagal(galat(e, pesanGagal)); return false }
   }
   // Simpan isian form gelombang; status tayang tidak berubah.
   async function simpanGelombang(g: Gelombang) {
@@ -344,7 +352,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   }
   async function tambahGelombang() {
     const n = nomorGelombangBaru(gelombangList.value)
-    if (n === null) return toast('Gelombang sudah mencapai batas 20.')
+    if (n === null) return gagal('Gelombang sudah mencapai batas 20.')
     await putGelombang({
       gelombang: n, label: `Gelombang ${n}`, tes_at: null, durasi_menit: 60, kkm: 70,
       wawancara_tgl: null, set_smp_id: null, set_smk_id: null, publikasi: false
@@ -354,25 +362,25 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   /* ---------- Langkah 3: bank soal ---------- */
   const setBaruNama = ref('')
   async function buatSet() {
-    if (!setBaruNama.value.trim()) return toast('Isi dulu nama set soalnya.')
+    if (!setBaruNama.value.trim()) return gagal('Isi dulu nama set soalnya.')
     try {
       await $fetch('/api/admin/spmb/flow/set-soal', { method: 'POST', body: { nama: setBaruNama.value.trim(), jenjang: jenjang.value } })
       setBaruNama.value = ''
-      toast('Set soal baru dibuat.')
+      ok('Set soal baru dibuat.')
       await muat()
-    } catch (e: any) { toast(galat(e, 'Set soal gagal dibuat.')) }
+    } catch (e: any) { gagal(galat(e, 'Set soal gagal dibuat.')) }
   }
   async function hapusSet(s: SetSoal) {
     if (typeof window !== 'undefined' && !window.confirm(`Hapus set "${s.nama}" beserta ${s.soal.length} soalnya?`)) return
     try {
       await $fetch('/api/admin/spmb/flow/set-soal', { method: 'DELETE', body: { id: s.id } })
-      toast('Set soal dihapus.')
+      ok('Set soal dihapus.')
       await muat()
-    } catch (e: any) { toast(galat(e, 'Set soal gagal dihapus.')) }
+    } catch (e: any) { gagal(galat(e, 'Set soal gagal dihapus.')) }
   }
   const formSoal = ref({ set_id: '', pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 })
   async function tambahSoal() {
-    if (!formSoal.value.set_id) return toast('Pilih dulu set tujuannya.')
+    if (!formSoal.value.set_id) return gagal('Pilih dulu set tujuannya.')
     try {
       await $fetch('/api/admin/spmb/flow/soal', {
         method: 'POST',
@@ -383,17 +391,17 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
         }
       })
       formSoal.value = { ...formSoal.value, pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 }
-      toast('Soal tersimpan ke Bank Soal SPMB.')
+      ok('Soal tersimpan ke Bank Soal SPMB.')
       await muat()
-    } catch (e: any) { toast(galat(e, 'Soal gagal disimpan.')) }
+    } catch (e: any) { gagal(galat(e, 'Soal gagal disimpan.')) }
   }
   async function hapusSoal(q: Soal) {
     if (typeof window !== 'undefined' && !window.confirm('Hapus soal ini dari bank soal?')) return
     try {
       await $fetch('/api/admin/spmb/flow/soal', { method: 'DELETE', body: { id: q.id } })
-      toast('Soal dihapus.')
+      ok('Soal dihapus.')
       await muat()
-    } catch (e: any) { toast(galat(e, 'Soal gagal dihapus.')) }
+    } catch (e: any) { gagal(galat(e, 'Soal gagal dihapus.')) }
   }
 
   /* ---------- Langkah 3: wawancara ---------- */
@@ -414,10 +422,10 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
         method: 'POST',
         body: { reg_id: id, status: f.status, skor: f.skor === '' ? null : Number(f.skor), catatan: f.catatan }
       })
-      toast('Hasil wawancara tersimpan.')
+      ok('Hasil wawancara tersimpan.')
       await muat()
       segarkanBarisForm(id)
-    } catch (e: any) { toast(galat(e, 'Wawancara gagal disimpan.')) }
+    } catch (e: any) { gagal(galat(e, 'Wawancara gagal disimpan.')) }
   }
 
   /* ---------- Langkah 4: keputusan + WA hasil ---------- */
@@ -440,10 +448,10 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     if (!f) return
     try {
       await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id, gelombang: f.gel, keputusan_tes: f.keputusan } })
-      toast('Keputusan tersimpan.')
+      ok('Keputusan tersimpan.')
       await muat()
       segarkanBarisForm(id)
-    } catch (e: any) { toast(galat(e, 'Keputusan gagal disimpan.')) }
+    } catch (e: any) { gagal(galat(e, 'Keputusan gagal disimpan.')) }
   }
   // Setelah simpan: hanya isian baris itu yang disegarkan dari server (baris lain tidak disentuh).
   function segarkanBarisForm(id: string) {
@@ -452,17 +460,33 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     wawForm.value = { ...wawForm.value, [id]: barisWawForm(b) }
     kepForm.value = { ...kepForm.value, [id]: barisKepForm(b) }
   }
-  const yangDiputuskan = computed(() => baris.value.filter(b => b.keputusan === 'Lulus' || b.keputusan === 'Tidak Lulus'))
+  // Semua anak yang sudah tes tampil di Langkah 4 (rekap lengkap), yang di bawah batas pun bisa dikabari.
+  const selesaiTes = computed(() => baris.value.filter(b => b.tes))
+  const bawahBatas = computed(() => selesaiTes.value.filter(b => b.tes!.skor < batasTes(b.gel)))
+  const yangDiputuskan = computed(() => selesaiTes.value.filter(b => b.keputusan === 'Lulus' || b.keputusan === 'Tidak Lulus'))
   // Massal hanya untuk yang belum dikabari sesuai keputusan terkini (tombol per anak tetap bisa kirim ulang).
   const belumDikabari = computed(() => yangDiputuskan.value.filter(b => !b.dikabari))
   async function kirimWaHasil(ids: string[]) {
-    if (!ids.length) return toast('Belum ada siswa yang perlu dikabari.')
+    if (!ids.length) return gagal('Belum ada siswa yang perlu dikabari.')
     try {
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-hasil', { method: 'POST', body: { regIds: ids } })
-      toast(`WA hasil masuk antrean: ${r.diantrikan}. Sudah pernah dikirim: ${r.sudahAntre}. Belum diputuskan: ${r.belumDiputuskan}.`)
+      toast(`WA hasil masuk antrean: ${r.diantrikan}. Sudah pernah dikirim: ${r.sudahAntre}. Belum diputuskan: ${r.belumDiputuskan}.`, !!r.diantrikan)
       await muat()
-    } catch (e: any) { toast(galat(e, 'WA hasil gagal dikirim.')) }
+    } catch (e: any) { gagal(galat(e, 'WA hasil gagal dikirim.')) }
   }
+  // Skor di bawah batas: keputusan jadi Tidak Lulus lalu orang tuanya dikabari lewat antrean WA.
+  async function tidakLulusKabari(ids: string[]) {
+    const target = bawahBatas.value.filter(b => ids.includes(b.id))
+    if (!target.length) return gagal('Tidak ada siswa di bawah nilai minimal yang perlu dikabari.')
+    try {
+      for (const b of target.filter(x => x.keputusan !== 'Tidak Lulus')) {
+        await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Tidak Lulus' } })
+      }
+      await kirimWaHasil(target.map(b => b.id))
+      target.forEach(b => segarkanBarisForm(b.id))
+    } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
+  }
+  const tidakLulusKabariSemua = () => tidakLulusKabari(bawahBatas.value.filter(b => !b.dikabari).map(b => b.id))
   const kirimWaHasilSemua = () => kirimWaHasil(belumDikabari.value.map(b => b.id))
 
   /* ---------- Langkah 5: penempatan ---------- */
@@ -475,20 +499,44 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
   }
   const menempatkan = ref(false)
   async function prosesPenempatan() {
-    if (!pilihTempat.value.size) return toast('Centang dulu siswa yang akan dimasukkan ke Data Siswa.')
+    if (!pilihTempat.value.size) return gagal('Centang dulu siswa yang akan dimasukkan ke Data Siswa.')
     menempatkan.value = true
     try {
       const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: [...pilihTempat.value] } })
       const hasil = (r.hasil || []) as Array<{ keadaan: string }>
-      const ok = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama')
-      const gagal = hasil.filter(h => !['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
-      toast(ok.length
-        ? `${ok.length} siswa masuk Data Siswa (Kelas SPMB 2027/2028).${gagal.length ? ` ${gagal.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
-        : 'Tidak ada siswa yang berhasil ditempatkan. Periksa NISN dan keputusan Lulus-nya.')
+      const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama')
+      const tidak = hasil.filter(h => !['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
+      toast(berhasil.length
+        ? `${berhasil.length} siswa masuk Data Siswa (Kelas SPMB 2027/2028).${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
+        : 'Tidak ada siswa yang berhasil ditempatkan. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0)
       pilihTempat.value = new Set()
       await muat()
-    } catch (e: any) { toast(galat(e, 'Penempatan gagal.')) } finally { menempatkan.value = false }
+    } catch (e: any) { gagal(galat(e, 'Penempatan gagal.')) } finally { menempatkan.value = false }
   }
+
+  // Terima siswa yang lulus tes: keputusan jadi Lulus lalu langsung masuk Data Siswa — satu klik, tanpa pindah menu.
+  const sedangTerima = ref(false)
+  async function terimaSiswa(ids: string[]) {
+    const target = baris.value.filter(b => ids.includes(b.id) && !b.studentId)
+    if (!target.length) return gagal('Tidak ada siswa baru yang perlu diterima.')
+    sedangTerima.value = true
+    try {
+      for (const b of target.filter(x => x.keputusan !== 'Lulus')) {
+        await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Lulus' } })
+      }
+      const r = await $fetch<any>('/api/admin/spmb/flow/penempatan', { method: 'POST', body: { regIds: target.map(b => b.id) } })
+      const hasil = (r.hasil || []) as Array<{ keadaan: string }>
+      const berhasil = hasil.filter(h => h.keadaan === 'ditempatkan' || h.keadaan === 'tertaut_siswa_lama').length
+      toast(berhasil
+        ? `${berhasil} siswa diterima dan masuk Data Siswa (Kelas SPMB 2027/2028).${hasil.length - berhasil ? ` ${hasil.length - berhasil} belum berhasil — periksa NISN-nya.` : ''}`
+        : 'Siswa belum berhasil diterima. Periksa NISN anak (wajib terisi).', berhasil > 0)
+      await muat()
+      target.forEach(b => segarkanBarisForm(b.id))
+      admin.termuat.value = false
+      admin.muat()
+    } catch (e: any) { gagal(galat(e, 'Siswa gagal diterima.')) } finally { sedangTerima.value = false }
+  }
+  const terimaSemua = () => terimaSiswa(lulusTes.value.filter(b => !b.studentId).map(b => b.id))
 
   // reactive(): komponen cukup menulis flow.baris / flow.pilihWa (tanpa .value).
   return reactive({
@@ -508,7 +556,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, emit: (e: 'toast', pes
     // wawancara
     wawForm, simpanWawancara,
     // keputusan
-    kepForm, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
+    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, tidakLulusKabariSemua, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan
   })

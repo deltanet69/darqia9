@@ -21,7 +21,7 @@ cek('renderTemplateFlow mengisi semua 10 tag', () => {
   assert.equal(jj, 'SMK')
   assert.equal(jur, 'TKJ')
   assert.equal(skor, '85')
-  assert.equal(lk, lh) // kartu tes diunduh dari halaman hasil (verifikasi NISN), jadi tautannya sama
+  assert.equal(lk, lh + '?lihat=kartu') // halaman hasil yang sama, menggulir ke kartu tes
 })
 
 cek('rekomendasiFlow: Lulus hanya bila tes >= KKM dan wawancara >= 60', () => {

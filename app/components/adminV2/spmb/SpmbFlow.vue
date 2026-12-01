@@ -11,9 +11,9 @@ import Langkah5Diterima from '~/components/adminV2/spmb/flow/Langkah5Diterima.vu
 // Tab "Tes & Kelulusan": hero + 5 kartu navigasi; hanya SATU langkah tampil per waktu.
 // Seluruh state & aksi ada di useSpmbFlow; tiap langkah ada di adminV2/spmb/flow/.
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
-const emit = defineEmits<{ toast: [pesan: string], detail: [id: string] }>()
+const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'], detail: [id: string] }>()
 
-const flow = useSpmbFlow(toRef(props, 'jenjang'), m => emit('toast', m))
+const flow = useSpmbFlow(toRef(props, 'jenjang'), (m, t) => emit('toast', m, t))
 onMounted(() => { void flow.mulai() })
 
 const langkah = ref(1)

@@ -44,7 +44,8 @@ export const linkTes = (r: BarisRegFlow) =>
   `https://${DOMAIN_SPMB[jenjangKeyDariJenjang(r.jenjang)]}/tes/${encodeURIComponent(r.id)}`
 
 // Kartu tes diunduh dari halaman hasil (verifikasi NISN), jadi tautannya sama dengan link hasil.
-export const linkKartu = (r: BarisRegFlow) => linkHasil(r)
+// Halaman hasil yang sama, tapi langsung menggulir ke kartu tes (?lihat=kartu).
+export const linkKartu = (r: BarisRegFlow) => `${linkHasil(r)}?lihat=kartu`
 
 export const linkHasil = (r: BarisRegFlow) =>
   `https://${DOMAIN_SPMB[jenjangKeyDariJenjang(r.jenjang)]}/hasil/${encodeURIComponent(r.id)}`

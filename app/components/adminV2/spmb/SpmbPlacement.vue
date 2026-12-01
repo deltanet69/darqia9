@@ -6,7 +6,7 @@ import {
 } from '~/composables/useSpmbAdmin'
 
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
-const emit = defineEmits<{ toast: [pesan: string] }>()
+const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'] }>()
 
 const admin = useSpmbAdmin()
 const target = ref('')
@@ -39,16 +39,16 @@ function toggleSemua(on: boolean) {
 
 function tempatkanTerpilih() {
   const ids = [...terpilih.value]
-  if (!ids.length) return emit('toast', 'Centang dulu siswa yang akan ditempatkan.')
+  if (!ids.length) return emit('toast', 'Centang dulu siswa yang akan ditempatkan.', 'failed')
   const rombel = rombels.value.find(r => r.nama === target.value) || rombels.value[0]
-  if (!rombel) return emit('toast', 'Belum ada rombel — tambahkan rombel dulu.')
+  if (!rombel) return emit('toast', 'Belum ada rombel — tambahkan rombel dulu.', 'failed')
   const siswa = ids.map(id => admin.records.value.find(r => r.id === id)).filter((r): r is SpmbAdminRecord => !!r)
   if (props.jenjang === 'SMK') {
     const salah = siswa.filter(s => s.jurusan !== rombel.jurusan)
-    if (salah.length) return emit('toast', `Jurusan tidak cocok dengan ${rombel.nama}: ${salah.map(s => s.s_nama).join(', ')}.`)
+    if (salah.length) return emit('toast', `Jurusan tidak cocok dengan ${rombel.nama}: ${salah.map(s => s.s_nama).join(', ')}.`, 'failed')
   }
   if ((terisi.value[rombel.nama] || 0) + siswa.length > rombel.kap) {
-    return emit('toast', `${rombel.nama} tidak cukup: terisi ${terisi.value[rombel.nama] || 0} dari ${rombel.kap}, tambahan ${siswa.length} siswa.`)
+    return emit('toast', `${rombel.nama} tidak cukup: terisi ${terisi.value[rombel.nama] || 0} dari ${rombel.kap}, tambahan ${siswa.length} siswa.`, 'failed')
   }
   for (const s of siswa) {
     s.kelas = rombel.nama
@@ -61,7 +61,7 @@ function tempatkanTerpilih() {
 }
 
 function bagiRata() {
-  if (!pool.value.length) return emit('toast', 'Tidak ada siswa yang menunggu penempatan.')
+  if (!pool.value.length) return emit('toast', 'Tidak ada siswa yang menunggu penempatan.', 'failed')
   const { pasangan, sisa } = bagiRataPenempatan(pool.value, rombelUntuk, terisi.value)
   const berubah: SpmbAdminRecord[] = []
   for (const p of pasangan) {
@@ -93,14 +93,14 @@ function batalkan(id: string) {
 function tambahRombel() {
   const nama = (window.prompt('Nama rombel baru (contoh: X TKJ 3 / VII D):') || '').trim()
   if (!nama) return
-  if (rombels.value.some(r => r.nama.toLowerCase() === nama.toLowerCase())) return emit('toast', 'Rombel itu sudah ada.')
+  if (rombels.value.some(r => r.nama.toLowerCase() === nama.toLowerCase())) return emit('toast', 'Rombel itu sudah ada.', 'failed')
   let jurusan: string | undefined
   if (props.jenjang === 'SMK') {
     jurusan = (window.prompt(`Jurusan rombel ini (ketik persis salah satu):\n- ${SPMB_JURUSAN_SMK.join('\n- ')}`) || '').trim()
-    if (!(SPMB_JURUSAN_SMK as readonly string[]).includes(jurusan)) return emit('toast', 'Jurusan tidak dikenal — rombel batal dibuat.')
+    if (!(SPMB_JURUSAN_SMK as readonly string[]).includes(jurusan)) return emit('toast', 'Jurusan tidak dikenal — rombel batal dibuat.', 'failed')
   }
   const kap = parseInt((window.prompt('Kapasitas rombel:', props.jenjang === 'SMK' ? '36' : '32') || '').trim(), 10)
-  if (!kap || kap < 1) return emit('toast', 'Kapasitas tidak valid — rombel batal dibuat.')
+  if (!kap || kap < 1) return emit('toast', 'Kapasitas tidak valid — rombel batal dibuat.', 'failed')
   admin.rombel.value = {
     ...admin.rombel.value,
     [props.jenjang]: [...rombels.value, { nama, jurusan, kap }]
