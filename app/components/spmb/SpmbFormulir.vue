@@ -567,6 +567,7 @@ watch(() => w.form.wali_sumber, (v) => {
       </label>
     </fieldset>
 
+    <p v-if="w.galatKirim" role="alert" class="mt-6 text-sm font-medium text-rose-600">{{ w.galatKirim }}</p>
     <!-- Navigasi -->
     <div class="mt-8 pt-6 border-t border-slate-100 flex items-center gap-3">
       <button

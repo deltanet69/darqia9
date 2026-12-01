@@ -290,6 +290,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
   }
 
   const mengirim = ref(false)
+  const galatKirim = ref('')
   const nextStep = () => {
     if (!validStep(step.value)) {
       // Bawa pengguna ke field pertama yang salah.
@@ -364,6 +365,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
 
   const submitForm = async () => {
     mengirim.value = true
+    galatKirim.value = ''
     const id = genId()
     const jenjFull = form.jenjang === 'smp' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
     const s = form.sekolah
@@ -402,13 +404,20 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     // langsung terbaca di Manajemen SPMB admin dari perangkat mana pun. Bila
     // jaringan/database gagal, data tetap tersimpan lokal sebagai cadangan.
     let tersimpanDb = false
+    // Berkas wajib ikut tersimpan: bila unggahan gagal, pendaftaran tidak dikirim (tanpa ini data masuk tanpa dokumen).
+    const gagalUnggah = (nama: string, detail: string) => {
+      console.warn('SPMB: unggah berkas gagal.', detail)
+      galatKirim.value = `Berkas ${nama} gagal diunggah. Periksa koneksi lalu klik kirim lagi. Pendaftaran belum terkirim.`
+      mengirim.value = false
+    }
     try {
       let buktiPath: string | null = null
       if (fileObj.value) {
         const berkas = await kompresGambar(fileObj.value)
         const namaBerkas = berkas.name.replace(/[^\w.\-]+/g, '_')
         const { error: errUp } = await supabase.storage.from('spmb-bukti').upload(`${id}/${namaBerkas}`, berkas)
-        if (!errUp) buktiPath = `${id}/${namaBerkas}`
+        if (errUp) return gagalUnggah('bukti pembayaran', errUp.message)
+        buktiPath = `${id}/${namaBerkas}`
       }
       // Dokumen pendukung: terkompresi, satu folder per pendaftaran.
       const petaDokumen: Record<string, string> = {}
@@ -419,7 +428,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
         const namaDok = berkasDok.name.replace(/[^\w.\-]+/g, '_')
         const pathDok = `${id}/dokumen/${d.kunci}-${namaDok}`
         const { error: errDok } = await supabase.storage.from('spmb-bukti').upload(pathDok, berkasDok)
-        if (!errDok) petaDokumen[d.kunci] = pathDok
+        if (errDok) return gagalUnggah(d.label || d.kunci, errDok.message)
+        petaDokumen[d.kunci] = pathDok
       }
       const muatan: Record<string, unknown> = {
         id: reg.id,
@@ -587,6 +597,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     onDokumenChange,
     dokumenAktif,
     mengirim,
+    galatKirim,
     nextStep,
     prevStep,
     stepMaks,
