@@ -21,6 +21,11 @@ export default defineEventHandler(async (event) => {
   const { data: tpl } = await tplQ.maybeSingle()
   if (!tpl) throw createError({ statusCode: 404, statusMessage: 'Template tidak ditemukan. Jalankan migrasi 0110 bila template sistem belum ada.' })
 
+  // Kata sandi dibuat per orang tua saat kirim akses (Langkah 5), jadi template ini tidak boleh disiarkan massal.
+  if ((tpl as { kunci?: string | null }).kunci === 'akses_portal') {
+    throw createError({ statusCode: 400, statusMessage: 'Template Akses Portal dikirim lewat tombol Kirim Akses via WA di Langkah 5, bukan lewat kirim massal.' })
+  }
+
   const { data: regs } = await admin.from('spmb_registrations')
     .select('id, jenjang, jurusan, s_nama, o_nama, o_hp, status, gelombang, keputusan_tes')
     .in('id', regIds)

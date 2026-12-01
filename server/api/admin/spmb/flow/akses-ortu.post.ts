@@ -1,9 +1,11 @@
 import { gerbangAdminUsers } from '../../../../utils/adminUsersGate'
 import { catatLogServer } from '../../../../utils/catatLogServer'
 import { hashSandiOrtu, sandiAcakOrtu } from '../../../../utils/ortuSandi'
-import { DOMAIN_SPMB, antrikanWaFlow, jenjangKeyDariJenjang, type BarisRegFlow } from '../../../../utils/spmbFlow'
+import { DOMAIN_SPMB, antrikanWaFlow, jenjangKeyDariJenjang, renderTemplateFlow, type BarisRegFlow } from '../../../../utils/spmbFlow'
 import { nomorWa62 } from '../../../../utils/spmbWaTemplate'
 import { LABEL_WA_AKSES } from '../../../../../app/utils/spmbFlowCore'
+
+const ISI_AKSES_BAWAAN = 'Assalamu’alaikum Bapak/Ibu {nama_wali}.\n\nAkses Portal Orang Tua untuk ananda {nama_anak} sudah aktif.\n\nAlamat: {link_portal}\nMasuk dengan NISN: {nisn}\nKata sandi sementara: {kata_sandi}\n\nMohon ganti kata sandi saat pertama kali masuk dan jangan dibagikan kepada siapa pun. Di portal ini Bapak/Ibu dapat melihat tagihan administrasi ananda.\n\nTerima kasih.'
 
 // POST /api/admin/spmb/flow/akses-ortu { regIds }
 // Buat akses Portal Orang Tua untuk Siswa SPMB (login NISN + kata sandi acak) lalu kirim lewat antrean WA.
@@ -33,6 +35,10 @@ export default defineEventHandler(async (event) => {
   const { data: menunggu } = await admin.from('wa_outbox').select('reg_id').in('reg_id', regIds).eq('status', LABEL_WA_AKSES).eq('keadaan', 'antre')
   const sedangAntre = new Set((menunggu || []).map((o: any) => o.reg_id))
 
+  // Isi pesan dari template sistem (bisa diubah admin di Langkah 2); bawaan dipakai bila template belum ada (migrasi 0119).
+  const { data: tpl } = await admin.from('spmb_wa_templates').select('isi').eq('kunci', 'akses_portal').maybeSingle()
+  const isiTemplate = (tpl as { isi?: string } | null)?.isi?.trim() || ISI_AKSES_BAWAAN
+
   const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, sudahAktif: 0, belumDicatat: 0, tidakDitemukan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as (BarisRegFlow & { student_id: string | null }) | undefined
@@ -56,7 +62,8 @@ export default defineEventHandler(async (event) => {
 
     const key = jenjangKeyDariJenjang(r.jenjang)
     const alamat = `https://parent.${DOMAIN_SPMB[key].replace(/^spmb\./, '')}`
-    const isi = `Assalamu’alaikum Bapak/Ibu ${r.o_nama || ''}.\n\nAkses Portal Orang Tua untuk ananda ${r.s_nama} sudah aktif.\n\nAlamat: ${alamat}\nMasuk dengan NISN: ${nisn}\nKata sandi sementara: ${sandi}\n\nMohon ganti kata sandi saat pertama kali masuk dan jangan dibagikan kepada siapa pun. Di portal ini Bapak/Ibu dapat melihat tagihan administrasi ananda.\n\nTerima kasih.`
+    const isi = [['{nisn}', nisn], ['{kata_sandi}', sandi], ['{link_portal}', alamat]]
+      .reduce((t, [tag, nilai]) => t.split(tag).join(nilai), renderTemplateFlow(isiTemplate, r, null))
     const keadaan = await antrikanWaFlow(admin, r, LABEL_WA_AKSES, isi, `${r.id}:akses:${Date.now()}`)
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++

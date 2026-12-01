@@ -46,6 +46,8 @@ export const TAG_TEMPLATE = [
   '{nama_wali}', '{nama_anak}', '{no_pendaftaran}', '{link_tes}', '{link_hasil}',
   '{jadwal_tes}', '{jenjang}', '{jurusan}', '{skor_tes}', '{link_kartu}'
 ]
+// Khusus template Akses Portal Orang Tua (diisi saat kirim akses di Langkah 5).
+export const TAG_AKSES = ['{nisn}', '{kata_sandi}', '{link_portal}']
 export const JENIS_TEMPLATE = ['Pengingat', 'Notifikasi (Info)', 'Alert (Penting)', 'Sistem (otomatis)']
 const ISI_TEMPLATE_BARU = 'Assalamu’alaikum Bapak/Ibu {nama_wali}.\n\n[Tulis isi pesannya di sini untuk ananda {nama_anak} ({no_pendaftaran})]\n\nTerima kasih.'
 

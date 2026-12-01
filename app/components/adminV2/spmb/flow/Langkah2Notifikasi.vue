@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
-import { JENIS_TEMPLATE, TAG_TEMPLATE, type SpmbFlow, type Tpl } from '~/composables/useSpmbFlow'
+import { JENIS_TEMPLATE, TAG_AKSES, TAG_TEMPLATE, type SpmbFlow, type Tpl } from '~/composables/useSpmbFlow'
 
 // Langkah 2 — Kirim Notifikasi WhatsApp: template, pilih penerima, antrean kirim.
 defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -75,7 +75,7 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
     </div>
     <div class="mt-3 flex flex-wrap gap-1.5">
       <button
-        v-for="tag in TAG_TEMPLATE" :key="tag" type="button"
+        v-for="tag in (flow.tplTerpilih?.kunci === 'akses_portal' ? [...TAG_TEMPLATE, ...TAG_AKSES] : TAG_TEMPLATE)" :key="tag" type="button"
         class="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-xs text-[#123A7D] transition hover:bg-blue-100"
         @click="flow.sisipTag(tag, isiEl)"
       >{{ tag }}</button>
