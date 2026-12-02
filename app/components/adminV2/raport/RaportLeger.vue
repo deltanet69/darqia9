@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { jumlahEkskulPilihan, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { jumlahEkskulPilihan, ketentuanSmk, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel, susunan kolom mengikuti tab Legger Master Data SMK:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -27,6 +27,9 @@ const kolom = computed(() => kolomLeger(props.students, props.grade))
 const adaMuhadoroh = computed(() => props.grade === 'SMK')
 const nPilihan = computed(() => jumlahEkskulPilihan(props.students, props.grade))
 const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, props.grade)
+// Warna nilai: >= nilai terendah tabel ketentuan SMK hijau, di bawahnya merah. SMP belum punya tabel -> pakai KKM.
+const terendah = computed(() => props.grade === 'SMK' ? ketentuanSmk(props.className, props.semester)?.terendah ?? null : null)
+const warnaNilai = (v: number | null, kkm: number) => v === null ? '' : v >= (terendah.value ?? kkm) ? 'aman' : 'kurang'
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
 const opsi = computed(() => opsiKeputusan(props.className))
 const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.hariEfektif); return p === null ? '-' : `${p}%` }
@@ -95,8 +98,11 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         {{ grade === 'SMK' ? 'Nilai katrol yang dibulatkan' : 'Nilai asli' }} per mata pelajaran &bull; Absensi dari 120 hari efektif
       </p>
       <p v-if="semester === 1" class="text-xs text-[#667085] mt-0.5">Ket. Naik/Lulus diisi pada semester genap.</p>
+      <p class="text-xs text-[#667085] mt-0.5">
+        Hijau: nilai {{ terendah !== null ? `di atas atau sama dengan nilai terendah (${terendah})` : 'mencapai KKM' }} &bull; Merah: di bawahnya.
+      </p>
       <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
-        Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Nilai manual ditandai latar kuning.
+        Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Nilai manual ditandai garis kuning di bawah sel.
       </p>
     </div>
 
@@ -145,7 +151,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td
               v-for="k in kolom" :key="k.bukuId"
               :class="[
-                nilaiMapel(s, k.bukuId) !== null && nilaiMapel(s, k.bukuId)! < k.kkm ? 'text-[#B42318] font-bold' : '',
+                warnaNilai(nilaiMapel(s, k.bukuId), k.kkm),
                 mapelSiswa(s, k.bukuId)?.manual ? 'manual' : ''
               ]"
               :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
@@ -204,7 +210,9 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
 .leger .tegak { vertical-align: bottom; padding: 8px 4px; }
 .leger .tegak span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 160px; white-space: normal; line-height: 1.2; text-align: left; }
 .leger tbody tr:hover td { background: #F8FAFC; }
-.leger td.manual, .leger tbody tr:hover td.manual { background: #FEF7C3; }
+.leger td.aman, .leger tbody tr:hover td.aman { background: #ECFDF3; color: #101828; }
+.leger td.kurang, .leger tbody tr:hover td.kurang { background: #FEF3F2; color: #B42318; font-weight: 700; }
+.leger td.manual { box-shadow: inset 0 -3px 0 #FAC515; }
 .nilai-input { width: 3.25rem; padding: 3px 4px; text-align: center; font-variant-numeric: tabular-nums; color: inherit; font-weight: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; }
 .nilai-input:hover { border-color: #E2E8F0; }
 .nilai-input:focus { outline: none; border-color: #1B5FD9; background: #fff; }
