@@ -190,3 +190,9 @@ assert.equal(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }], 'SMP').pilihan.len
 assert.equal(jumlahEkskulPilihan([{ ekskul: [] }], 'SMK'), 1)
 assert.equal(jumlahEkskulPilihan([{ ekskul: [{ nama: 'Muhadoroh', nilai: 'A' }, { nama: 'A', nilai: 'A' }, { nama: 'B', nilai: 'A' }] }, { ekskul: [] }], 'SMK'), 2)
 console.log('raport: urutan mapel & ekskul leger lulus')
+// SMK: mapel Muhadoroh tidak masuk daftar mapel (dinilai di kolom Ekskul); SMP tetap
+const bukuMuh = [{ id: 'm1', kelas_id: 'k1', mapel: 'Muhadoroh', kategori: 'Kelompok Muatan Lokal', guru: 'G', kkm: 75 }, { id: 'm2', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 }]
+const dasarMuh = { kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')], buku: bukuMuh, pertemuan: [], kehadiran: [], nilai: [], absenHarian: [] }
+assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMK', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika'])
+assert.equal(susunRaport({ ...dasarMuh, grade: 'SMP', semester: 1 })[0].mapel.length, 2)
+console.log('raport: Muhadoroh SMK di ekskul lulus')

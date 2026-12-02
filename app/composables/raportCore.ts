@@ -113,7 +113,9 @@ const kelompok = <T>(daftar: T[], kunci: (x: T) => string) => {
 
 export function susunRaport(input: InputRaport): RaportSiswa[] {
   const kelas = new Map(input.kelas.map(k => [k.id, k]))
-  const bukuPerKelas = kelompok(input.buku, b => b.kelas_id)
+  // SMK: Muhadoroh dinilai sebagai ekskul (kolom Ekskul leger & tabel pengembangan diri), bukan mata pelajaran.
+  const bukuMapel = input.grade === 'SMK' ? input.buku.filter(b => !/muhad\w*roh/i.test(b.mapel)) : input.buku
+  const bukuPerKelas = kelompok(bukuMapel, b => b.kelas_id)
   const pertemuanPerBuku = kelompok(input.pertemuan, p => p.buku_id)
   const absenKbm = new Set(input.kehadiran.map(a => `${a.buku_id}:${a.siswa_id}:${a.pertemuan_ke}`))
   const nilaiPerSiswaBuku = kelompok(input.nilai, n => `${n.buku_id}:${n.siswa_id}`)
