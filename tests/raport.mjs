@@ -136,4 +136,16 @@ assert.deepEqual(rapikanEkskul([{ nama: 'Muhadoroh', nilai: null }, { nama: '  S
 assert.match(rapikanEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'futsal', nilai: 'B' }]).galat, /dua kali/)
 assert.deepEqual(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
   ekskul: [{ student_id: 'a', nama: 'Futsal', nilai: 'A', urutan: 1 }, { student_id: 'a', nama: 'Muhadoroh', nilai: 'B', urutan: 0 }] })[0].ekskul.map(e => e.nama), ['Muhadoroh', 'Futsal'])
+// ---- Leger & keputusan ----
+import { opsiKeputusan, kalimatKeputusan, kolomLeger } from '../app/composables/raportCore.ts'
+assert.deepEqual(opsiKeputusan('X TKJ 1'), ['Naik Kelas', 'Naik Bersyarat', 'Tidak Naik Kelas'])
+assert.deepEqual(opsiKeputusan('XII AK'), ['Lulus', 'Tidak Lulus'])
+assert.deepEqual(opsiKeputusan('IX A'), ['Lulus', 'Tidak Lulus'])
+assert.equal(kalimatKeputusan('Naik Kelas', 'XI. AK'), 'Berdasarkan hasil rapat kenaikan kelas, dan pencapaian nilai KKM, peserta didik dinyatakan naik ke kelas XII (Dua Belas)')
+assert.equal(kalimatKeputusan('Tidak Naik Kelas', 'X TKJ 3'), 'Berdasarkan hasil rapat kenaikan kelas, dan pencapaian nilai KKM, peserta didik dinyatakan tidak naik kelas')
+assert.equal(kalimatKeputusan('', 'X TKJ 3'), '')
+assert.equal(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
+  keputusan: [{ student_id: 'a', keputusan: 'Naik Kelas' }] })[0].keputusan, 'Naik Kelas')
+assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75'])
+assert.deepEqual(kolomLeger([], 'SMK'), [])
 console.log('Raport dokumen cetak OK')

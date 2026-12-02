@@ -50,6 +50,8 @@ export interface RaportSiswa {
   kehadiranKbm: number | null
   absen: { sakit: number; izin: number; alpa: number }
   ekskul: EkskulSiswa[]
+  /** Ket. Naik/Lulus tahun ajaran ini ('' = belum diputuskan). */
+  keputusan: string
 }
 
 export interface EkskulSiswa { nama: string; nilai: string | null }
@@ -66,6 +68,7 @@ export interface InputRaport {
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
   absenHarian: { student_id: string; status: string }[]
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
+  keputusan?: { student_id: string; keputusan: string }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -154,6 +157,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   }
 
   const ekskulPerSiswa = kelompok([...(input.ekskul ?? [])].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0)), e => e.student_id)
+  const keputusanPerSiswa = new Map((input.keputusan ?? []).map(k => [k.student_id, k.keputusan]))
   const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
 
     const dinilai = mapel.filter(m => m.nilai !== null)
@@ -173,7 +177,8 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       status: !dinilai.length ? 'Belum Ada Nilai' : mapel.every(m => m.mode === 'akhir' && m.nilai !== null) ? 'Siap Cetak' : 'Belum Lengkap',
       kehadiranKbm: totalPertemuan ? satuDesimal(mapel.reduce((n, m) => n + m.hadir, 0) / totalPertemuan * 100) : null,
       absen: { sakit: 0, izin: 0, alpa: 0 },
-      ekskul: urutkanEkskul((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai })))
+      ekskul: urutkanEkskul((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai }))),
+      keputusan: keputusanPerSiswa.get(st.id) ?? ''
     }
   })
 
@@ -292,3 +297,36 @@ export function rapikanEkskul(isian: EkskulSiswa[]): { baris: EkskulSiswa[]; gal
   const ganda = baris.find((e, i) => baris.findIndex(x => samaNama(x.nama, e.nama)) !== i)
   return { baris, galat: ganda ? `Ekskul "${ganda.nama}" tercatat dua kali.` : '' }
 }
+
+// ---- Leger & keputusan kenaikan kelas (tabel raport_keputusan, migrasi 0126) ----
+
+// Tingkat berikutnya untuk kalimat "naik ke kelas ..." (tab Legger Excel: XI (Sebelas), XII (Dua Belas)).
+const TINGKAT_BERIKUT: Record<string, string | null> = {
+  VII: 'VIII (Delapan)', VIII: 'IX (Sembilan)', IX: null, X: 'XI (Sebelas)', XI: 'XII (Dua Belas)', XII: null
+}
+const tingkatKelas = (namaKelas: string) => /^\s*(XII|XI|X|IX|VIII|VII)\b/i.exec(namaKelas)?.[1]?.toUpperCase() ?? ''
+
+/** Pilihan Ket. Naik/Lulus: tingkat akhir (IX, XII) lulus/tidak lulus, selain itu kenaikan kelas. */
+export function opsiKeputusan(namaKelas: string): string[] {
+  const t = tingkatKelas(namaKelas)
+  return t && TINGKAT_BERIKUT[t] === null ? ['Lulus', 'Tidak Lulus'] : ['Naik Kelas', 'Naik Bersyarat', 'Tidak Naik Kelas']
+}
+
+/** Isi kolom Keputusan di raport (format PDF contoh sekolah); '' bila belum diputuskan. */
+export function kalimatKeputusan(keputusan: string, namaKelas: string): string {
+  const berikut = TINGKAT_BERIKUT[tingkatKelas(namaKelas)]
+  const isi: Record<string, string> = {
+    'Naik Kelas': berikut ? `naik ke kelas ${berikut}` : 'naik kelas',
+    'Naik Bersyarat': 'naik bersyarat',
+    'Tidak Naik Kelas': 'tidak naik kelas',
+    'Lulus': 'lulus',
+    'Tidak Lulus': 'tidak lulus'
+  }
+  return isi[keputusan] ? `Berdasarkan hasil rapat kenaikan kelas, dan pencapaian nilai KKM, peserta didik dinyatakan ${isi[keputusan]}` : ''
+}
+
+/** Kolom mapel leger rombel: urutan kelompok muatan raport, Mulok dengan awalan a., b., c. */
+export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
+  siswa.length
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm })))
+    : []

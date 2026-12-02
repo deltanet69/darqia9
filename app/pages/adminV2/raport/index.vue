@@ -10,6 +10,7 @@ import AdminV2Toast from '~/components/adminV2/AdminV2Toast.vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.vue'
+import RaportLeger from '~/components/adminV2/raport/RaportLeger.vue'
 import type { RaportSiswa } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
@@ -61,6 +62,8 @@ const selectedClass = ref('all')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
 const activePreviewStudent = ref<RaportSiswa | null>(null)
+const tampilan = ref<'daftar' | 'leger'>('daftar')
+const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId === selectedClass.value))
 
 // Data asli: rombel, siswa aktif, dan nilai dari buku Agenda Mengajar (lihat raportCore.ts).
 const { tahun } = useTahunAjaran()
@@ -334,8 +337,36 @@ const handleSelectModule = (title: string) => {
 
       <p v-if="loadError" class="text-xs font-semibold text-[#D92D20] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3 py-2">{{ loadError }}</p>
 
+      <div class="inline-flex rounded-xl border border-[#E2E8F0] p-1 bg-white" role="group" aria-label="Tampilan">
+        <button
+          v-for="t in ([['daftar', 'Daftar Raport'], ['leger', 'Leger Rombel']] as const)" :key="t[0]"
+          type="button"
+          class="px-4 py-1.5 rounded-lg text-xs font-bold transition"
+          :class="tampilan === t[0] ? 'bg-[#1B5FD9] text-white' : 'text-[#475467] hover:bg-[#F2F4F7]'"
+          :aria-pressed="tampilan === t[0]"
+          @click="tampilan = t[0]"
+        >
+          {{ t[1] }}
+        </button>
+      </div>
+
+      <template v-if="tampilan === 'leger'">
+        <p v-if="selectedClass === 'all'" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
+          Pilih satu rombel untuk menampilkan leger.
+        </p>
+        <RaportLeger
+          v-else
+          :students="siswaLeger"
+          :grade="grade"
+          :semester="semester"
+          :academic-year="tahun"
+          :class-name="selectedClassName"
+          @toast="triggerToast"
+        />
+      </template>
+
       <!-- Report Table -->
-      <div class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
+      <div v-else class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-[#F8FAFC] text-[#475467] font-bold uppercase tracking-wider text-[10.5px] border-b border-[#E7EBF2]">

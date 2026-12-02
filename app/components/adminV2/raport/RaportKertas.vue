@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { barisEkskulRapor, deskripsiKemajuan, keteranganEkskul, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Lembar raport A4 mengikuti "Format Rapor" sekolah (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
@@ -22,6 +22,8 @@ const sekolah = computed(() => props.grade === 'SMK'
 
 const kelompok = computed(() => kelompokRapor(props.student.mapel, props.grade))
 const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, props.grade))
+// Keputusan kenaikan/kelulusan hanya dicetak di raport semester genap.
+const keputusan = computed(() => (props.semester === 2 && kalimatKeputusan(props.student.keputusan, props.student.className)) || '-')
 const ketidakhadiran = computed(() => [
   { label: 'Sakit', hari: props.student.absen.sakit },
   { label: 'Izin', hari: props.student.absen.izin },
@@ -105,7 +107,7 @@ const ketidakhadiran = computed(() => [
       <tbody>
         <tr v-for="(b, i) in ketidakhadiran" :key="b.label">
           <td class="tengah">{{ i + 1 }}</td><td>{{ b.label }}</td><td class="tengah">{{ b.persen }}</td>
-          <td v-if="i === 0" rowspan="3" class="tengah">-</td>
+          <td v-if="i === 0" rowspan="3" :class="keputusan === '-' ? 'tengah' : ''">{{ keputusan }}</td>
         </tr>
       </tbody>
     </table>
