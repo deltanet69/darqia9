@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
+import { MIN_RATA_WAWANCARA, rataWawancara } from '~/utils/spmbFlowCore'
 
 // Langkah 4 — Hasil Tes & Keputusan: saran sistem, keputusan petugas, WA hasil, tayang ke orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -32,7 +33,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Langkah 4 — Hasil Tes &amp; Keputusan</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Di sini nilai tes dan nilai wawancara digabung. Sistem memberi saran (Lulus bila nilai tes mencapai KKM dan wawancara minimal 60), tapi keputusan akhir tetap petugas. Daftar ini berisi semua anak yang sudah tes. Skor 75 ke atas: klik Terima untuk langsung mencatatnya sebagai Siswa SPMB. Skor di bawah 75: klik Tidak Lulus &amp; Kabari. Lalu Kirim WA Hasil untuk mengabari orang tuanya — semua tercatat rapi di rekap.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Di sini nilai tes dan nilai wawancara digabung. Sistem memberi saran otomatis (Lulus bila nilai tes mencapai KKM dan rata-rata skor baca Qur'an, wawancara siswa, dan wawancara orang tua minimal 60), tapi keputusan akhir tetap petugas. Daftar ini berisi semua anak yang sudah tes. Skor 75 ke atas: klik Terima untuk langsung mencatatnya sebagai Siswa SPMB. Skor di bawah 75: klik Tidak Lulus &amp; Kabari. Lalu Kirim WA Hasil untuk mengabari orang tuanya — semua tercatat rapi di rekap.</p>
 
     <div class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
       <p class="font-semibold">Orang tua melihat hasil di mana?</p>
@@ -96,7 +97,12 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
               {{ b.tes ? b.tes.skor : '—' }}
               <span class="block text-xs text-slate-400">min. {{ flow.batasTes(b.gel) }}</span>
             </td>
-            <td data-label="Nilai Wawancara" class="px-3 py-3">{{ b.waw?.status === 'Selesai' && b.waw.skor !== null ? b.waw.skor : '—' }}</td>
+            <td data-label="Nilai Wawancara" class="whitespace-nowrap px-3 py-3 text-[13px]">
+              <span class="block">Qur'an <b>{{ b.waw?.skor_quran ?? '—' }}</b></span>
+              <span class="block">Siswa <b>{{ b.waw?.skor_siswa ?? '—' }}</b></span>
+              <span class="block">Orang tua <b>{{ b.waw?.skor ?? '—' }}</b></span>
+              <span class="mt-0.5 block text-xs text-slate-400">Rata-rata {{ rataWawancara(b.waw) ?? '—' }} · min. {{ MIN_RATA_WAWANCARA }}</span>
+            </td>
             <td data-label="Saran Sistem" class="px-3 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="saran(b).kelas">{{ saran(b).teks }}</span>
             </td>

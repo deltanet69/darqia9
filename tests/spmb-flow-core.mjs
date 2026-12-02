@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
-  rekomendasiKelulusan, pilihCepat, ringkasanAlur,
+  rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
   nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean
 } from '../app/utils/spmbFlowCore.ts'
 
@@ -62,18 +62,22 @@ cek('sudahBayar: tidak peka huruf besar-kecil', () => {
 })
 
 cek('rekomendasiKelulusan: Lulus / Tidak Lulus / Belum Lengkap', () => {
-  const sel = s => ({ status: 'Selesai', skor: s })
+  const sel = s => ({ skor: s, skor_quran: s, skor_siswa: s })
   assert.equal(rekomendasiKelulusan({ skor: 70 }, sel(60), 70), 'Lulus')
   assert.equal(rekomendasiKelulusan({ skor: 69 }, sel(90), 70), 'Tidak Lulus')
   assert.equal(rekomendasiKelulusan({ skor: 90 }, sel(59), 70), 'Tidak Lulus')
+  // rata-rata (40 + 70 + 70) / 3 = 60
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, { skor: 40, skor_quran: 70, skor_siswa: 70 }, 70), 'Lulus')
+  assert.equal(rataWawancara({ skor: 80, skor_quran: 85, skor_siswa: 90 }), 85)
 })
 
-cek('rekomendasiKelulusan: Belum Lengkap (tes kosong, wawancara belum selesai / skor null)', () => {
-  assert.equal(rekomendasiKelulusan(null, { status: 'Selesai', skor: 80 }, 70), 'Belum Lengkap')
+cek('rekomendasiKelulusan: Belum Lengkap (tes kosong / ada skor wawancara yang kosong)', () => {
+  const lengkap = { skor: 80, skor_quran: 80, skor_siswa: 80 }
+  assert.equal(rekomendasiKelulusan(null, lengkap, 70), 'Belum Lengkap')
   assert.equal(rekomendasiKelulusan(undefined, undefined, 70), 'Belum Lengkap')
   assert.equal(rekomendasiKelulusan({ skor: 90 }, null, 70), 'Belum Lengkap')
-  assert.equal(rekomendasiKelulusan({ skor: 90 }, { status: 'Dijadwalkan', skor: 80 }, 70), 'Belum Lengkap')
-  assert.equal(rekomendasiKelulusan({ skor: 90 }, { status: 'Selesai', skor: null }, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, { ...lengkap, skor_quran: null }, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiKelulusan({ skor: 90 }, { skor: 80 }, 70), 'Belum Lengkap')
 })
 
 const baris = [

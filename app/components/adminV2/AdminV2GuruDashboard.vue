@@ -7,6 +7,7 @@ import AdminV2Icon from './AdminV2Icon.vue'
 import AdminV2ExamSchedule from './AdminV2ExamSchedule.vue'
 import AdminV2Announcements from './AdminV2Announcements.vue'
 import AdminV2Kosong from './AdminV2Kosong.vue'
+import CbtV2BankAlertGuru from './cbt/CbtV2BankAlertGuru.vue'
 import { jendelaMulai, persen, teksPersen } from '~/composables/dashboardCore'
 import type { RekapAbsensi, TabUjian, BarisUjian } from '~/composables/dashboardCore'
 import type { BarisPengumuman, JadwalHariIni } from '~/composables/useDashboard'
@@ -137,6 +138,8 @@ const mulaiMengajar = async (j: JadwalHariIni) => {
     <p v-if="!tertaut" class="mb-3.5 rounded-xl border border-[#FEDF89] bg-[#FFFAEB] px-4 py-3 text-xs text-[#B54708]" role="alert">
       Akun ini belum tertaut ke data guru, jadi absensi, jadwal mengajar, dan ujian pribadi belum bisa ditampilkan. Minta Superadmin menautkan akun Anda di Data Guru &amp; Staff.
     </p>
+
+    <CbtV2BankAlertGuru class="mb-3.5" />
 
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
       <!-- Rekap absensi pribadi -->

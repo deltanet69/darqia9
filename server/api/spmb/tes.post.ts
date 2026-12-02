@@ -48,5 +48,5 @@ export default defineEventHandler(async (event) => {
     if ((error as { code?: string }).code === '23505') return { ok: false, keadaan: 'sudah' as const }
     throw createError({ statusCode: 502, statusMessage: 'Jawaban gagal disimpan. Coba lagi.' })
   }
-  return { ok: true, keadaan: 'terkirim' as const, skor, benar, total: soal.length }
+  return { ok: true, keadaan: 'terkirim' as const, total: soal.length }
 })

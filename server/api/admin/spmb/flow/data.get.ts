@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
     admin.from('spmb_set_soal').select('*').order('created_at'),
     admin.from('spmb_soal').select('*').order('urutan'),
     admin.from('spmb_tes').select('reg_id, set_id, skor, benar, total, submitted_at'),
-    admin.from('spmb_wawancara').select('reg_id, status, skor, catatan, updated_at'),
+    admin.from('spmb_wawancara').select('reg_id, status, skor, skor_quran, skor_siswa, catatan, updated_at'),
     admin.from('spmb_registrations').select('id, jenjang, gelombang, keputusan_tes, student_id, ditempatkan_at, kelas, nis').is('deleted_at', null),
     admin.from('wa_outbox').select('reg_id, jenjang, status, keadaan, tujuan, galat, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000),
     admin.from('keuangan_paket').select('kode, nama, grade, nominal_1, nominal_2, nominal_3, nominal_akhir, aktif').order('kode')

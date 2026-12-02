@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, toRef } from 'vue'
+import { computed, onMounted, toRef, watch } from 'vue'
+import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { useSpmbFlow } from '~/composables/useSpmbFlow'
 import Langkah1Pendaftar from '~/components/adminV2/spmb/flow/Langkah1Pendaftar.vue'
@@ -8,7 +9,7 @@ import Langkah3TesWawancara from '~/components/adminV2/spmb/flow/Langkah3TesWawa
 import Langkah4Keputusan from '~/components/adminV2/spmb/flow/Langkah4Keputusan.vue'
 import Langkah5Diterima from '~/components/adminV2/spmb/flow/Langkah5Diterima.vue'
 
-// Tab "Tes & Kelulusan": hero + 5 kartu navigasi; hanya SATU langkah tampil per waktu.
+// Tab "Tes & Kelulusan": 5 kartu navigasi; hanya SATU langkah tampil per waktu.
 // Seluruh state & aksi ada di useSpmbFlow; tiap langkah ada di adminV2/spmb/flow/.
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
 const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'], detail: [id: string] }>()
@@ -16,7 +17,10 @@ const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'], 
 const flow = useSpmbFlow(toRef(props, 'jenjang'), (m, t) => emit('toast', m, t))
 onMounted(() => { void flow.mulai() })
 
-const langkah = ref(1)
+const langkahQ = useQueryRef('langkah', '1', ['1', '2', '3', '4', '5'])
+const langkah = computed({ get: () => Number(langkahQ.value), set: (n: number) => { langkahQ.value = String(n) as typeof langkahQ.value } })
+// Nilai tes & wawancara bisa berubah dari luar (siswa selesai tes): segarkan tiap pindah langkah.
+watch(langkah, () => { if (flow.siap) void flow.muat() })
 const LANGKAH = [
   { n: 1, judul: 'Data Pendaftar', desk: 'Semua anak yang sudah mendaftar, lengkap dengan berkasnya' },
   { n: 2, judul: 'Kirim Notifikasi WhatsApp', desk: 'Kirim pengingat / info / peringatan ke wali — satu orang atau banyak' },
@@ -24,27 +28,10 @@ const LANGKAH = [
   { n: 4, judul: 'Hasil Tes & Keputusan', desk: 'Putuskan lulus / tidak, lalu kabari orang tuanya lewat WA' },
   { n: 5, judul: 'Siswa SPMB', desk: 'Anak yang lulus dicatat sebagai Siswa SPMB dengan NIS sementara' }
 ]
-const CHIPS = [
-  '5 langkah berurutan',
-  'Template WA bebas dibuat admin',
-  'Jeda WA acak 15–30 detik (anti-banned)',
-  'Bank Soal SPMB tersendiri',
-  'Hasil tes tampil untuk orang tua',
-  'Yang lulus → Siswa SPMB (NIS sementara)'
-]
 </script>
 
 <template>
   <div class="mt-4 space-y-4">
-    <section class="rounded-2xl bg-gradient-to-br from-[#0B2A5B] to-[#14467F] p-6 text-white">
-      <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-blue-200">Alur SPMB 2027/2028 · {{ jenjang === 'SMK' ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam' }}</p>
-      <h2 class="mt-2 text-2xl font-bold">Dari Anak Mendaftar, Sampai Resmi Jadi Siswa</h2>
-      <p class="mt-2 max-w-3xl text-sm leading-relaxed text-blue-100">Lima langkah berurutan di dalam menu SPMB. Tinggal ikuti nomornya: lihat data pendaftar → kirim pesan WA → jalankan tes &amp; wawancara → putuskan lulus / tidak → yang lulus dicatat sebagai Siswa SPMB. Soal tes berasal dari Bank Soal SPMB (punya SPMB sendiri, terpisah dari Bank Soal LMS), dan orang tua melihat perkembangan pendaftaran anaknya di halaman hasil resmi.</p>
-      <div class="mt-4 flex flex-wrap gap-2">
-        <span v-for="c in CHIPS" :key="c" class="rounded-full border border-white/25 bg-white/10 px-3 py-1 text-xs">{{ c }}</span>
-      </div>
-    </section>
-
     <div class="grid grid-cols-1 gap-3 xl:grid-cols-5">
       <button
         v-for="s in LANGKAH" :key="s.n" type="button"

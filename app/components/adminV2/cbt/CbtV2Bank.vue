@@ -4,6 +4,8 @@ import AdminV2Icon from '../AdminV2Icon.vue'
 import CbtV2BankForm from './CbtV2BankForm.vue'
 import CbtV2BankKisi from './CbtV2BankKisi.vue'
 import CbtV2UjiBank from './CbtV2UjiBank.vue'
+import CbtV2BankRekap from './CbtV2BankRekap.vue'
+import CbtV2BankAlertGuru from './CbtV2BankAlertGuru.vue'
 import type { GradeType, BankPackage, BankQuestionItem } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
 import { isArabicText, renderKaTeXHtml } from '~/utils/cbtFormula'
@@ -557,6 +559,17 @@ const confirmImport = async () => {
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+        <CbtV2BankRekap
+          v-if="cbtData.adalahSuperadmin.value"
+          :grade="grade"
+          :source="source ?? 'cbt'"
+          :packages="currentGradePackages"
+          :classes="cbtData.classes.value"
+          :subjects="cbtData.subjects.value"
+          :teachers="cbtData.teachers.value"
+          :class-subjects="cbtData.classSubjects.value"
+          @toast="(m) => emit('toast', m)"
+        />
         <button v-if="hasSavedDraft" type="button" class="min-h-11 rounded-xl border px-3 text-xs font-bold text-[#344054]" @click="restoreFormDraft">Lanjutkan draf</button>
         <button v-if="bolehBuatBank" type="button" class="min-h-11 rounded-xl border border-[#E7EBF2] bg-white px-3 text-xs font-bold text-[#344054]" @click="isImportModalOpen = true">Impor Word / Excel</button>
         <button v-if="bolehBuatBank"
@@ -570,6 +583,7 @@ const confirmImport = async () => {
         </div>
       </div>
 
+      <CbtV2BankAlertGuru v-if="!cbtData.adalahSuperadmin.value" />
       <!-- Search Toolstrip -->
       <div class="flex flex-col gap-3 sm:flex-row">
       <div class="relative w-full">

@@ -24,13 +24,13 @@ cek('renderTemplateFlow mengisi semua 10 tag', () => {
   assert.equal(lk, lh + '?lihat=kartu') // halaman hasil yang sama, menggulir ke kartu tes
 })
 
-cek('rekomendasiFlow: Lulus hanya bila tes >= KKM dan wawancara >= 60', () => {
-  const sel = s => ({ status: 'Selesai', skor: s })
+cek('rekomendasiFlow: Lulus hanya bila tes >= KKM dan rata-rata wawancara >= 60', () => {
+  const sel = s => ({ skor: s, skor_quran: s, skor_siswa: s })
   assert.equal(rekomendasiFlow({ skor: 70 }, sel(60), 70), 'Lulus')
   assert.equal(rekomendasiFlow({ skor: 69 }, sel(90), 70), 'Tidak Lulus')
   assert.equal(rekomendasiFlow({ skor: 90 }, sel(59), 70), 'Tidak Lulus')
   assert.equal(rekomendasiFlow(null, sel(90), 70), 'Belum Lengkap')
-  assert.equal(rekomendasiFlow({ skor: 90 }, { status: 'Terjadwal', skor: null }, 70), 'Belum Lengkap')
+  assert.equal(rekomendasiFlow({ skor: 90 }, { skor: null, skor_quran: 80, skor_siswa: 80 }, 70), 'Belum Lengkap')
 })
 
 cek('ringkasRiwayatWa: hanya yang terkirim, total per jenis, terakhir = terbaru', () => {

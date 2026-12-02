@@ -39,7 +39,7 @@ const bacaLokal = (k: string) => { try { return localStorage.getItem(k) } catch 
 const tokenInput = ref('')
 const sisa = ref(0)
 const mengirim = ref(false)
-const hasil = ref<{ skor: number, benar: number, total: number } | null>(null)
+const hasil = ref<{ total: number } | null>(null)
 let pewaktu: ReturnType<typeof setInterval> | null = null
 
 const sisaTeks = computed(() => {
@@ -123,7 +123,7 @@ async function kirim(otomatis = false) {
   try {
     const r = await $fetch<any>('/api/spmb/tes', { method: 'POST', body: { id: id.value, token: token.value, sesi: sesi.value, jawaban: jawaban.value } })
     if (r?.ok) {
-      hasil.value = { skor: r.skor, benar: r.benar, total: r.total }
+      hasil.value = { total: r.total }
       simpanLokal(kunciDraf.value, null)
       if (pewaktu) clearInterval(pewaktu)
       if (detak) clearInterval(detak)
@@ -213,7 +213,7 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu); if (detak) clearInt
         <div v-else-if="hasil" class="mt-6 rounded-3xl border border-emerald-200 bg-emerald-50 p-8 text-center shadow-sm">
           <p class="text-4xl">🎉</p>
           <h2 class="mt-2 text-lg font-bold text-emerald-800">Tes Terkirim!</h2>
-          <p class="mt-1 text-sm text-emerald-700">Skor ananda: <b class="text-xl">{{ hasil.skor }}</b> ({{ hasil.benar }} dari {{ hasil.total }} soal benar).</p>
+          <p class="mt-1 text-sm text-emerald-700">{{ hasil.total }} soal sudah terjawab dan tercatat.</p>
           <p class="mt-2 text-sm text-emerald-700">Hasil akhir (lulus/tidak) diumumkan panitia setelah wawancara orang tua selesai, melalui WhatsApp dan halaman hasil.</p>
         </div>
 

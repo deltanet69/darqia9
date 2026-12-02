@@ -51,15 +51,13 @@ const langkah = computed(() => {
       judul: '2. Tes Masuk',
       isi: !h.tes.sudah
         ? `Belum dikerjakan. Jadwal: ${h.jadwalTes}. Link tes dikirim lewat WhatsApp.`
-        : h.tes.skor !== null && h.tes.skor !== undefined
-          ? `Sudah dikerjakan — skor ananda: ${h.tes.skor}.`
-          : 'Sudah dikerjakan. Nilai diumumkan bersama hasil akhir.',
+        : 'Sudah dikerjakan. Hasil diumumkan panitia bersama hasil akhir.',
       selesai: h.tes.sudah
     },
     {
       judul: '3. Wawancara Orang Tua',
       isi: h.wawancara.status === 'Selesai'
-        ? 'Sudah dilaksanakan.' + (h.wawancara.skor !== null && h.wawancara.skor !== undefined ? ` Skor wawancara: ${h.wawancara.skor}.` : '')
+        ? 'Sudah dilaksanakan.'
         : h.wawancara.tanggal
           ? `Terjadwal — tanggal wawancara gelombang ini: ${h.wawancara.tanggal}.`
           : 'Jadwal menyusul dari panitia.',
@@ -134,11 +132,9 @@ const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => 
           </li>
         </ol>
 
-        <div v-if="hasil.tes.sudah" class="mt-6 rounded-2xl border p-4" :class="hasil.tes.lulus ? 'border-emerald-200 bg-emerald-50' : 'border-amber-200 bg-amber-50'">
-          <h3 class="font-semibold">Hasil Tes Masuk</h3>
-          <p class="mt-2 text-4xl font-extrabold" :class="hasil.tes.lulus ? 'text-emerald-700' : 'text-amber-700'">{{ hasil.tes.skor }}<span class="text-base font-semibold text-slate-500"> / 100</span></p>
-          <p class="mt-1 text-sm" :class="hasil.tes.lulus ? 'text-emerald-800' : 'text-amber-800'">{{ hasil.tes.lulus ? `Mencapai nilai minimal tes (${hasil.batasTes}).` : `Belum mencapai nilai minimal tes (${hasil.batasTes}).` }}</p>
-          <p v-if="hasil.publikasi && hasil.keputusan && hasil.keputusan !== 'Belum Diputuskan'" class="mt-2 text-sm font-bold text-slate-800">Keputusan panitia: {{ hasil.keputusan }}</p>
+        <div v-if="hasil.publikasi && hasil.keputusan && hasil.keputusan !== 'Belum Diputuskan'" class="mt-6 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <h3 class="font-semibold">Keputusan Panitia</h3>
+          <p class="mt-1 text-lg font-bold text-slate-800">{{ hasil.keputusan }}</p>
         </div>
 
         <div id="kartu" class="mt-4 rounded-2xl border border-slate-200 p-4">

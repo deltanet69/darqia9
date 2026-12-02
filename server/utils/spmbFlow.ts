@@ -4,6 +4,7 @@
 // publik tes/hasil (server/api/spmb/tes*, hasil*).
 import { nomorWa62 } from './spmbWaTemplate.ts'
 import { sidik, acakan, kocok } from '../../app/utils/cbtAcak.ts'
+import { rekomendasiKelulusan } from '../../app/utils/spmbFlowCore.ts'
 
 export type JenjangKey = 'SMP' | 'SMK'
 
@@ -161,15 +162,8 @@ export function renderTemplateFlow(
   return Object.entries(peta).reduce((teks, [tag, nilai]) => teks.split(tag).join(nilai), isi || '')
 }
 
-/** Rekomendasi sistem: Lulus bila skor tes >= KKM dan skor wawancara >= 60. */
-export function rekomendasiFlow(
-  tes: { skor: number } | null,
-  wawancara: { status: string, skor: number | null } | null,
-  kkm: number
-): 'Lulus' | 'Tidak Lulus' | 'Belum Lengkap' {
-  if (!tes || !wawancara || wawancara.status !== 'Selesai' || wawancara.skor == null) return 'Belum Lengkap'
-  return tes.skor >= kkm && wawancara.skor >= 60 ? 'Lulus' : 'Tidak Lulus'
-}
+/** Rekomendasi sistem: sama dengan rekomendasiKelulusan di app/utils/spmbFlowCore.ts. */
+export const rekomendasiFlow = rekomendasiKelulusan
 
 export interface RiwayatWa {
   total: number

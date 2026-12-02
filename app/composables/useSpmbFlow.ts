@@ -16,7 +16,7 @@ export interface Tpl { id: string, kunci: string | null, nama: string, jenis: st
 export interface Soal { id: string, pertanyaan: string, opsi: string[], kunci: number }
 export interface SetSoal { id: string, nama: string, jenjang: string, soal: Soal[] }
 export interface TesRow { skor: number, benar: number, total: number, submitted_at: string }
-export interface WawRow { status: string, skor: number | null, catatan: string | null }
+export interface WawRow { status: string, skor: number | null, skor_quran: number | null, skor_siswa: number | null, catatan: string | null }
 export interface RiwRow { total: number, terakhirLabel: string, terakhirWaktu: string | null, pengingat: number, hasilTerkirim: boolean, perJenis?: Record<string, number> }
 export interface AlurRow { gelombang: number, keputusan_tes: string, student_id: string | null, kelas: string | null, nis: string | null }
 export interface AntreanRow { reg_id: string, status: string, keadaan: string, tujuan: string, galat: string | null, terkirim_at: string | null, dibuat_at: string }
@@ -432,10 +432,14 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }
 
   /* ---------- Langkah 3: wawancara ---------- */
-  const wawForm = ref<Record<string, { status: string, skor: string, catatan: string }>>({})
+  const wawForm = ref<Record<string, { status: string, skor: string, skorQuran: string, skorSiswa: string, catatan: string }>>({})
+  const strSkor = (n: number | null | undefined) => n !== null && n !== undefined ? String(n) : ''
+  const angkaSkor = (s: string) => s === '' ? null : Number(s)
   const barisWawForm = (b: Baris) => ({
     status: b.waw?.status || 'Belum Dijadwalkan',
-    skor: b.waw?.skor !== null && b.waw?.skor !== undefined ? String(b.waw.skor) : '',
+    skor: strSkor(b.waw?.skor),
+    skorQuran: strSkor(b.waw?.skor_quran),
+    skorSiswa: strSkor(b.waw?.skor_siswa),
     catatan: b.waw?.catatan || ''
   })
   function isiFormWawancara() {
@@ -447,7 +451,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     try {
       await $fetch('/api/admin/spmb/flow/wawancara', {
         method: 'POST',
-        body: { reg_id: id, status: f.status, skor: f.skor === '' ? null : Number(f.skor), catatan: f.catatan }
+        body: { reg_id: id, status: f.status, skor: angkaSkor(f.skor), skor_quran: angkaSkor(f.skorQuran), skor_siswa: angkaSkor(f.skorSiswa), catatan: f.catatan }
       })
       ok('Hasil wawancara tersimpan.')
       await muat()

@@ -37,13 +37,26 @@ export function sudahBayar(status: string): boolean {
   return s === 'pembayaran terverifikasi' || s === 'diterima'
 }
 
+export const MIN_RATA_WAWANCARA = 60
+
+export interface SkorWawancara { skor: number | null, skor_quran?: number | null, skor_siswa?: number | null }
+/** Rata-rata tiga skor (baca Qur'an, wawancara siswa, wawancara orang tua); null bila ada yang kosong. */
+export function rataWawancara(waw: SkorWawancara | null | undefined): number | null {
+  if (!waw) return null
+  const s = [waw.skor_quran, waw.skor_siswa, waw.skor]
+  if (s.some(v => v === null || v === undefined)) return null
+  return Math.round((s as number[]).reduce((a, b) => a + b, 0) / 3)
+}
+
+// Lulus bila skor tes >= KKM dan rata-rata tiga skor wawancara >= 60; otomatis ikut skor terbaru.
 export function rekomendasiKelulusan(
   tes: { skor: number } | null | undefined,
-  waw: { status: string, skor: number | null } | null | undefined,
+  waw: SkorWawancara | null | undefined,
   kkm: number
 ): 'Lulus' | 'Tidak Lulus' | 'Belum Lengkap' {
-  if (!tes || !waw || waw.status !== 'Selesai' || waw.skor === null || waw.skor === undefined) return 'Belum Lengkap'
-  return tes.skor >= kkm && waw.skor >= 60 ? 'Lulus' : 'Tidak Lulus'
+  const rata = rataWawancara(waw)
+  if (!tes || rata === null) return 'Belum Lengkap'
+  return tes.skor >= kkm && rata >= MIN_RATA_WAWANCARA ? 'Lulus' : 'Tidak Lulus'
 }
 
 export function pilihCepat(

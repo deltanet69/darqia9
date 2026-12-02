@@ -27,6 +27,11 @@ const supabase = useSupabaseClient()
 const authUser = useSupabaseUser()
 const { isDark, toggleTheme, initTheme } = useAdminTheme()
 const rbac = useRbac()
+const notif = useNotifikasi()
+const bukaNotif = async (href: string) => {
+  emit('close-all')
+  await navigateTo(href)
+}
 onMounted(() => { initTheme(); rbac.muat() })
 
 const profileName = computed(() => {
@@ -124,63 +129,35 @@ const handleProfileAction = async (label: string) => {
           type="button"
           class="text-xs font-bold transition p-0"
           :class="jenjang === 'smp' ? 'text-[#16A34A] hover:text-[#14532D]' : 'text-[#1B5FD9] hover:text-[#0A2A5C]'"
-          @click="emit('item-click', 'Semua notifikasi ditandai dibaca')"
+          @click="notif.tandaiDibaca()"
         >
           Tandai dibaca
         </button>
       </div>
 
-      <div class="flex flex-col divide-y divide-[#EFF2F7]">
-        <div
-          class="flex items-center gap-3 px-4 py-3 hover:bg-[#F8FAFD] transition cursor-pointer"
-          @click="emit('item-click', 'Tunggakan SPP')"
+      <div class="max-h-96 overflow-y-auto flex flex-col divide-y divide-[#EFF2F7]">
+        <button
+          v-for="item in notif.daftar.value"
+          :key="item.id"
+          type="button"
+          class="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[#F8FAFD] transition"
+          :class="item.baru ? 'bg-[#F6F9FF]' : ''"
+          @click="bukaNotif(item.href)"
         >
           <span
             class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors"
             :class="jenjang === 'smp' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'"
           >
-            <AdminV2Icon name="wallet" :size="17" />
+            <AdminV2Icon :name="item.ikon" :size="17" />
           </span>
           <div class="flex-1 min-w-0">
-            <b class="text-xs font-bold text-[#101828] block truncate">SPP 24 siswa jatuh tempo</b>
-            <span class="text-[11px] text-[#667085] block truncate mt-0.5">Tunggakan bulan Oktober</span>
+            <b class="text-xs font-bold text-[#101828] block truncate">{{ item.judul }}</b>
+            <span class="text-[11px] text-[#667085] block truncate mt-0.5">{{ item.isi }}</span>
           </div>
-          <span class="text-[10px] text-[#98A2B3] shrink-0 font-medium">2 j</span>
-        </div>
-
-        <div
-          class="flex items-center gap-3 px-4 py-3 hover:bg-[#F8FAFD] transition cursor-pointer"
-          @click="emit('item-click', 'Persiapan Gladi Bersih CBT')"
-        >
-          <span
-            class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors"
-            :class="jenjang === 'smp' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'"
-          >
-            <AdminV2Icon name="cal" :size="17" />
-          </span>
-          <div class="flex-1 min-w-0">
-            <b class="text-xs font-bold text-[#101828] block truncate">Gladi bersih CBT 6 hari lagi</b>
-            <span class="text-[11px] text-[#667085] block truncate mt-0.5">120 perangkat lab perlu dicek</span>
-          </div>
-          <span class="text-[10px] text-[#98A2B3] shrink-0 font-medium">5 j</span>
-        </div>
-
-        <div
-          class="flex items-center gap-3 px-4 py-3 hover:bg-[#F8FAFD] transition cursor-pointer"
-          @click="emit('item-click', 'Pengajuan Cuti Guru')"
-        >
-          <span
-            class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 transition-colors"
-            :class="jenjang === 'smp' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'"
-          >
-            <AdminV2Icon name="users" :size="17" />
-          </span>
-          <div class="flex-1 min-w-0">
-            <b class="text-xs font-bold text-[#101828] block truncate">3 pengajuan cuti menunggu</b>
-            <span class="text-[11px] text-[#667085] block truncate mt-0.5">Dari guru mapel produktif</span>
-          </div>
-          <span class="text-[10px] text-[#98A2B3] shrink-0 font-medium">1 h</span>
-        </div>
+          <span v-if="item.baru" class="w-2 h-2 rounded-full bg-[#F04438] shrink-0" aria-label="Belum dibaca" />
+          <span class="text-[10px] text-[#98A2B3] shrink-0 font-medium">{{ waktuRelatif(item.waktu) }}</span>
+        </button>
+        <p v-if="!notif.daftar.value.length" class="px-4 py-8 text-center text-xs text-[#667085]">Belum ada notifikasi.</p>
       </div>
     </div>
 

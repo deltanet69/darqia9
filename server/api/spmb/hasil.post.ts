@@ -1,12 +1,12 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { ambilGelombang, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
-import { batasLulusTes, daftarBerkas, jadwalKartu, sudahBayar } from '../../../app/utils/spmbFlowCore'
+import { daftarBerkas, jadwalKartu, sudahBayar } from '../../../app/utils/spmbFlowCore'
 
 // POST /api/spmb/hasil { id, nisn }
 // Orang tua melihat perkembangan & hasil tes anaknya: nomor pendaftaran +
 // NISN anak sebagai verifikasi (keduanya hanya diketahui keluarga pendaftar).
-// Skor & keputusan HANYA tampil setelah panitia menayangkan hasil gelombang
-// itu (publikasi); sebelum itu halaman menampilkan "masih diproses".
+// Keputusan HANYA tampil setelah panitia menayangkan hasil gelombang
+// itu (publikasi); sebelum itu halaman menampilkan "masih diproses". Skor tidak pernah tampil.
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
@@ -23,8 +23,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const gel = await ambilGelombang(admin, reg.gelombang || 1)
-  const { data: tes } = await admin.from('spmb_tes').select('skor, submitted_at').eq('reg_id', id).maybeSingle()
-  const { data: waw } = await admin.from('spmb_wawancara').select('status, skor').eq('reg_id', id).maybeSingle()
+  const { data: tes } = await admin.from('spmb_tes').select('submitted_at').eq('reg_id', id).maybeSingle()
+  const { data: waw } = await admin.from('spmb_wawancara').select('status').eq('reg_id', id).maybeSingle()
   // Hasil terbuka bila gelombang ditayangkan ATAU panitia sudah mengabari keputusan anak ini lewat WA hasil.
   const { count: waHasil } = await admin.from('wa_outbox').select('reg_id', { count: 'exact', head: true }).eq('reg_id', id).ilike('status', 'Hasil%')
   const publikasi = gel?.publikasi === true || (waHasil || 0) > 0
@@ -51,17 +51,13 @@ export default defineEventHandler(async (event) => {
     kartu: jadwal
       ? { id: reg.id, nama: reg.s_nama, nisn: reg.s_nisn, jenjang: jenjangKeyDariJenjang(reg.jenjang), jurusan: reg.jurusan || '', gelombang: reg.gelombang || 1, jadwal, ruang: gel?.ruang_tes || '', token: reg.token_tes || '', foto }
       : null,
-    tes: tes
-      // Skor tes selalu terlihat: anak sudah melihatnya sendiri saat selesai tes.
-      ? { sudah: true, waktu: tes.submitted_at, skor: tes.skor, lulus: tes.skor >= batasLulusTes(gel?.kkm) }
-      : { sudah: false, waktu: null, skor: null, lulus: false },
+    // Semua skor (tes, baca Qur'an, wawancara) rahasia manajemen sekolah: tidak pernah dikirim ke orang tua.
+    tes: tes ? { sudah: true, waktu: tes.submitted_at } : { sudah: false, waktu: null },
     wawancara: {
       status: waw?.status || 'Belum Dijadwalkan',
-      skor: publikasi ? (waw?.skor ?? null) : null,
       tanggal: gel?.wawancara_tgl || null
     },
     publikasi,
-    batasTes: batasLulusTes(gel?.kkm),
     keputusan: publikasi ? reg.keputusan_tes : null,
     penempatan: reg.student_id
       ? { kelas: reg.kelas || 'SPMB 2027/2028', nis: reg.nis || null }

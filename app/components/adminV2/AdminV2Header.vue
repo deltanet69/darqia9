@@ -1,5 +1,5 @@
 ﻿<script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import AdminV2Icon from './AdminV2Icon.vue'
 import { useRbac } from '~/composables/useRbac'
 
@@ -36,7 +36,14 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const rbac = useRbac()
-onMounted(() => rbac.muat())
+const notif = useNotifikasi()
+let penarikNotif: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  void rbac.muat()
+  void notif.muat()
+  penarikNotif = setInterval(() => { if (!document.hidden) void notif.muat() }, 60000)
+})
+onBeforeUnmount(() => clearInterval(penarikNotif))
 
 // Grup tanpa satu pun modul yang diizinkan peran pengguna disembunyikan.
 const visibleGroups = computed(() => {
@@ -184,11 +191,11 @@ const isItemActive = (groupId: string) => {
         <button
           type="button"
           class="relative w-9 sm:w-10 h-9 sm:h-10 rounded-xl flex items-center justify-center text-[#344054] hover:bg-[#EFF2F7] transition cursor-pointer"
-          aria-label="Notifikasi"
-          @click.stop="emit('toggle-notif')"
+          :aria-label="notif.jumlahBaru.value ? `Notifikasi, ${notif.jumlahBaru.value} baru` : 'Notifikasi'"
+          @click.stop="emit('toggle-notif'); void notif.muat()"
         >
           <AdminV2Icon name="bell" :size="20" />
-          <span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#F04438] border-2 border-white" />
+          <span v-if="notif.jumlahBaru.value" class="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F04438] border-2 border-white text-[9px] font-bold leading-3 text-white text-center">{{ notif.jumlahBaru.value > 9 ? '9+' : notif.jumlahBaru.value }}</span>
         </button>
 
         <!-- Jenjang Switcher -->

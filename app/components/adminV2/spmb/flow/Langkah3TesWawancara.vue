@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
 
@@ -7,13 +8,13 @@ import type { SpmbFlow } from '~/composables/useSpmbFlow'
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
 
 type Sub = 'jadwal' | 'banksoal' | 'hasiltes' | 'wawancara'
-const sub = ref<Sub>('jadwal')
 const SUB_LIST: Array<{ k: Sub, l: string }> = [
   { k: 'jadwal', l: 'Jadwal Tes' },
   { k: 'banksoal', l: 'Bank Soal SPMB' },
   { k: 'hasiltes', l: 'Hasil Tes' },
   { k: 'wawancara', l: 'Wawancara' }
 ]
+const sub = useQueryRef<Sub>('sub', 'jadwal', SUB_LIST.map(t => t.k))
 
 const HURUF = ['A', 'B', 'C', 'D']
 const pill = {
@@ -52,7 +53,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Langkah 3 — Tes &amp; Wawancara</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Empat bagian: atur jadwal tes, isi Bank Soal SPMB, nilai tes siswa masuk otomatis dari tes online, lalu catat hasil wawancara orang tua. Siswa masuk dengan nomor pendaftaran dan token di kartu tes: login dibuka 10 menit sebelum jam tes, soal baru tampil saat jam tes dimulai.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Empat bagian: atur jadwal tes, isi Bank Soal SPMB, nilai tes siswa masuk otomatis dari tes online, lalu catat skor baca Qur'an dan wawancara. Siswa masuk dengan nomor pendaftaran dan token di kartu tes: login dibuka 10 menit sebelum jam tes, soal baru tampil saat jam tes dimulai.</p>
 
     <div class="mt-4 flex flex-wrap gap-1.5">
       <button
@@ -217,8 +218,8 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
     <!-- Wawancara -->
     <div v-else class="mt-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
-        <p class="font-semibold">Wawancara Orang Tua</p>
-        <p class="mt-1">Daftar ini berisi semua pendaftar — yang akan wawancara dan yang sudah wawancara. Setelah wawancara selesai, ubah statusnya jadi Selesai, isi skor (0–100) dan catatan singkat, lalu Simpan.</p>
+        <p class="font-semibold">Tes Baca Qur'an &amp; Wawancara</p>
+        <p class="mt-1">Daftar ini berisi semua pendaftar. Setelah selesai, ubah statusnya jadi Selesai, isi tiga skor (0–100: baca Qur'an, wawancara siswa, wawancara orang tua) dan catatan singkat, lalu Simpan. Skor hanya terlihat oleh manajemen sekolah, tidak tampil di halaman orang tua.</p>
       </div>
       <div class="mt-3 flex flex-wrap gap-1.5">
         <button
@@ -229,14 +230,16 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
         >{{ f.l }}</button>
       </div>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
-        <table class="tabel-kartu w-full min-w-[860px] text-left text-sm font-normal">
+        <table class="tabel-kartu w-full min-w-[1100px] text-left text-sm font-normal">
           <thead>
             <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <th class="px-4 py-2.5 font-medium">Pendaftar</th>
               <th class="px-3 py-2.5 font-medium">Wali</th>
               <th class="px-3 py-2.5 font-medium">Tanggal</th>
               <th class="px-3 py-2.5 font-medium">Status</th>
-              <th class="px-3 py-2.5 font-medium">Skor</th>
+              <th class="px-3 py-2.5 font-medium">Baca Qur'an</th>
+              <th class="px-3 py-2.5 font-medium">Wawancara Siswa</th>
+              <th class="px-3 py-2.5 font-medium">Wawancara Orang Tua</th>
               <th class="px-3 py-2.5 font-medium">Catatan</th>
               <th class="px-4 py-2.5 font-medium" />
             </tr>
@@ -256,8 +259,14 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                   <option>Selesai</option>
                 </select>
               </td>
-              <td data-label="Skor" class="px-3 py-3">
-                <input v-model="flow.wawForm[b.id]!.skor" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              <td data-label="Baca Qur'an" class="px-3 py-3">
+                <input v-model="flow.wawForm[b.id]!.skorQuran" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor baca Qur'an ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              </td>
+              <td data-label="Wawancara Siswa" class="px-3 py-3">
+                <input v-model="flow.wawForm[b.id]!.skorSiswa" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara siswa ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+              </td>
+              <td data-label="Wawancara Orang Tua" class="px-3 py-3">
+                <input v-model="flow.wawForm[b.id]!.skor" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara orang tua ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
               </td>
               <td data-label="Catatan" class="px-3 py-3">
                 <input v-model="flow.wawForm[b.id]!.catatan" placeholder="Catatan singkat" :aria-label="`Catatan wawancara ${b.r.s_nama}`" class="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
@@ -266,7 +275,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                 <button type="button" class="rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.simpanWawancara(b.id)">Simpan</button>
               </td>
             </tr>
-            <tr v-if="!barisWawancara.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">Tidak ada data pada saringan ini.</td></tr>
+            <tr v-if="!barisWawancara.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">Tidak ada data pada saringan ini.</td></tr>
           </tbody>
         </table>
       </div>

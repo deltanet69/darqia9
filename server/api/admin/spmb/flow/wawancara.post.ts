@@ -11,17 +11,25 @@ export default defineEventHandler(async (event) => {
   if (!regId) throw createError({ statusCode: 400, statusMessage: 'ID pendaftaran wajib diisi.' })
   const status = String(b?.status || 'Terjadwal')
   if (!STATUS.includes(status)) throw createError({ statusCode: 400, statusMessage: 'Status wawancara tidak valid.' })
-  let skor: number | null = null
-  if (b?.skor !== null && b?.skor !== undefined && b?.skor !== '') {
-    skor = Number(b.skor)
-    if (!Number.isFinite(skor) || skor < 0 || skor > 100) throw createError({ statusCode: 400, statusMessage: 'Skor wawancara harus 0–100.' })
+  const bacaSkor = (v: unknown, nama: string) => {
+    if (v === null || v === undefined || v === '') return null
+    const n = Number(v)
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw createError({ statusCode: 400, statusMessage: `Skor ${nama} harus 0–100.` })
+    return n
   }
-  if (status === 'Selesai' && skor === null) throw createError({ statusCode: 400, statusMessage: 'Wawancara yang selesai wajib memiliki skor.' })
+  const skor = bacaSkor(b?.skor, 'wawancara orang tua')
+  const skorQuran = bacaSkor(b?.skor_quran, 'baca Qur\'an')
+  const skorSiswa = bacaSkor(b?.skor_siswa, 'wawancara siswa')
+  if (status === 'Selesai' && (skor === null || skorQuran === null || skorSiswa === null)) {
+    throw createError({ statusCode: 400, statusMessage: 'Wawancara yang selesai wajib memiliki ketiga skor.' })
+  }
   const admin = await serverSupabaseServiceRole(event)
   const { data, error } = await admin.from('spmb_wawancara').upsert({
     reg_id: regId,
     status,
     skor,
+    skor_quran: skorQuran,
+    skor_siswa: skorSiswa,
     catatan: typeof b?.catatan === 'string' ? b.catatan : null,
     updated_at: new Date().toISOString()
   }, { onConflict: 'reg_id' }).select('*').single()
