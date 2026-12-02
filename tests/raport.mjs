@@ -175,3 +175,18 @@ assert.equal(pm.c.jumlah, 72)
 assert.equal(pm.c.peringkat, 3)
 assert.equal(pm.a.peringkat, 1)
 console.log('Raport dokumen cetak OK')
+
+// ---- Urutan mapel SMK & ekskul leger (Master Data SMK, tab Mata Pelajaran / Legger) ----
+import { pisahEkskul, jumlahEkskulPilihan } from '../app/composables/raportCore.ts'
+const acak = kelompokRapor([
+  mp('Bahasa Indonesia', 'Muatan Nasional'), mp('Kewirausahaan', 'Muatan Nasional'), mp('Pendidikan Agama Islam dan Budi Pekerti', 'Muatan Nasional'),
+  mp('Pendidikan Pancasila', 'Muatan Nasional'), mp('Bahasa Inggris', 'Muatan Kewilayahan'), mp('Matematika', 'Muatan Kewilayahan'),
+  mp('Praktik Ibadah', 'Kelompok Muatan Lokal'), mp('Monitoring', 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp("Tahsin Qur'an", 'Kelompok Muatan Lokal')
+], 'SMK').flatMap(g => g.baris.map(b => b.nama))
+assert.deepEqual(acak, ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Kewirausahaan',
+  'Matematika', 'Bahasa Inggris', 'Mulok***)', "a. Tahsin Qur'an", "b. Tahfidz Qur'an", 'c. Praktik Ibadah', 'd. Monitoring'])
+assert.deepEqual(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }, { nama: 'Futsal', nilai: 'A' }], 'SMK'), { muhadoroh: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
+assert.equal(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }], 'SMP').pilihan.length, 1)
+assert.equal(jumlahEkskulPilihan([{ ekskul: [] }], 'SMK'), 1)
+assert.equal(jumlahEkskulPilihan([{ ekskul: [{ nama: 'Muhadoroh', nilai: 'A' }, { nama: 'A', nilai: 'A' }, { nama: 'B', nilai: 'A' }] }, { ekskul: [] }], 'SMK'), 2)
+console.log('raport: urutan mapel & ekskul leger lulus')
