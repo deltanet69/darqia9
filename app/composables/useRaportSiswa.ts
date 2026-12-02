@@ -13,13 +13,13 @@ export const useRaportSiswa = () => {
       ambilSemua((dari, sampai) => client.from(tabel as any).select(kolom).in('buku_id', ids).order('id').range(dari, sampai))
     ))).flat()
 
-  const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2): Promise<{ kelas: { id: string; name: string }[]; siswa: RaportSiswa[] }> => {
+  const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2): Promise<{ kelas: { id: string; name: string; waliId: string }[]; siswa: RaportSiswa[] }> => {
     const kelasRes = await client.from('classes')
-      .select('id, name, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
+      .select('id, name, homeroom_teacher_id, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
       .eq('grade', grade).eq('academic_year', tahunAjaran).eq('active', true).order('name')
     if (kelasRes.error) throw kelasRes.error
     const kelas = ((kelasRes.data ?? []) as any[]).map(k => ({
-      id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string,
+      id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string, waliId: (k.homeroom_teacher_id ?? '') as string,
       waliNomor: (k.wali?.nuptk ? `NUPTK. ${k.wali.nuptk}` : k.wali?.nip ? `NIP. ${k.wali.nip}` : '') as string
     }))
     if (!kelas.length) return { kelas: [], siswa: [] }
@@ -65,12 +65,14 @@ export const useRaportSiswa = () => {
         const r = await saring(client.from(tabel as any).select(kolom).in('student_id', ids))
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
-    const [ekskul, keputusan] = await Promise.all([
+    const [ekskul, keputusan, nilaiManual] = await Promise.all([
       ambilOpsional('nilai_ekskul', 'student_id, nama, nilai, urutan', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)),
-      ambilOpsional('raport_keputusan', 'student_id, keputusan', q => q.eq('tahun_ajaran', tahunAjaran))
+      ambilOpsional('raport_keputusan', 'student_id, keputusan', q => q.eq('tahun_ajaran', tahunAjaran)),
+      // Nilai manual Leger (0127); disaring per siswa, buku semester lain diabaikan susunRaport.
+      ambilOpsional('raport_nilai_manual', 'student_id, buku_id, nilai', q => q)
     ])
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual }) }
   }
 
   return { muat }

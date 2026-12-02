@@ -148,4 +148,30 @@ assert.equal(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [s
   keputusan: [{ student_id: 'a', keputusan: 'Naik Kelas' }] })[0].keputusan, 'Naik Kelas')
 assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75'])
 assert.deepEqual(kolomLeger([], 'SMK'), [])
+// ---- Nilai manual Leger (0127) ----
+import { ringkasNilai, peringkatRombel } from '../app/composables/raportCore.ts'
+const man = susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'X AK', wali: 'W' }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1'), siswa('c', 'k1')],
+  buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', kategori: 'Muatan Nasional', guru: 'G', kkm: 60 }],
+  pertemuan: [{ buku_id: 'bi', pertemuan_ke: 1 }],
+  kehadiran: [],
+  nilai: [...nk('a', 100), ...nk('b', 50), ...nk('c', 0)],
+  absenHarian: [],
+  // c diubah manual jadi 90: katrol a & b tetap memakai nilai asli c (50) sebagai minimum
+  nilaiManual: [{ student_id: 'c', buku_id: 'bi', nilai: 90 }, { student_id: 'c', buku_id: 'buku-semester-lain', nilai: 10 }]
+})
+const pm = Object.fromEntries(man.map(s => [s.id, s]))
+assert.deepEqual(['a', 'b', 'c'].map(id => pm[id].mapel[0].nilai), [85, 79, 90])
+assert.equal(pm.c.mapel[0].manual, true)
+assert.equal(pm.c.mapel[0].nilaiOtomatis, 72)
+assert.equal(pm.c.peringkat, 1)
+assert.equal(pm.c.ketuntasan, 'Tuntas')
+// ubah di Leger: kembali otomatis -> ringkasan & peringkat dihitung ulang
+pm.c.mapel[0].nilai = pm.c.mapel[0].nilaiOtomatis; pm.c.mapel[0].manual = false
+ringkasNilai(pm.c); peringkatRombel(man)
+assert.equal(pm.c.jumlah, 72)
+assert.equal(pm.c.peringkat, 3)
+assert.equal(pm.a.peringkat, 1)
 console.log('Raport dokumen cetak OK')

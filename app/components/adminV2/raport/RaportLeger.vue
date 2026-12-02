@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { kolomLeger, opsiKeputusan, persenHari, type RaportSiswa } from '~/composables/raportCore'
+import { kolomLeger, opsiKeputusan, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel, susunan kolom mengikuti tab Legger Master Data SMK:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -10,12 +10,17 @@ const props = defineProps<{
   semester: 1 | 2
   academicYear: string
   className: string
+  /** teachers.id wali kelas rombel ini (untuk izin ubah nilai manual). */
+  waliId: string
 }>()
 const emit = defineEmits<{ toast: [pesan: string] }>()
 
 const supabase = useSupabaseClient()
 const rbac = useRbac()
 const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanAktif.value ? rbac.bisaSaya('Raport Siswa', 'ubah') : true))
+
+// Nilai manual: hanya Superadmin dan wali kelas rombel ini (sama dengan aturan tabel raport_nilai_manual, 0127).
+const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
 
 const kolom = computed(() => kolomLeger(props.students, props.grade))
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
@@ -24,6 +29,40 @@ const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.
 const nilaiMapel = (s: RaportSiswa, bukuId: string) => s.mapel.find(m => m.bukuId === bukuId)?.nilai ?? null
 
 const menyimpan = ref('')
+
+const mapelSiswa = (s: RaportSiswa, bukuId: string) => s.mapel.find(m => m.bukuId === bukuId)
+const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) => {
+  const m = mapelSiswa(s, bukuId)
+  if (!m) return
+  const teks = el.value.trim()
+  // Kosong atau sama dengan nilai otomatis = kembali ke otomatis (baris manual dihapus).
+  const baru = teks === '' ? null : Number(teks)
+  if (baru !== null && (!Number.isInteger(baru) || baru < 0 || baru > 100)) {
+    el.value = m.nilai === null ? '' : String(m.nilai)
+    emit('toast', 'Nilai harus bilangan bulat 0 sampai 100.')
+    return
+  }
+  const pakaiOtomatis = baru === null || baru === m.nilaiOtomatis
+  if (pakaiOtomatis ? !m.manual : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
+  const kunci = `${s.id}:${bukuId}`
+  menyimpan.value = kunci
+  const r = pakaiOtomatis
+    ? await supabase.from('raport_nilai_manual' as any).delete().eq('student_id', s.id).eq('buku_id', bukuId)
+    : await supabase.from('raport_nilai_manual' as any).upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
+  menyimpan.value = ''
+  if (r.error) {
+    el.value = m.nilai === null ? '' : String(m.nilai)
+    emit('toast', /raport_nilai_manual/.test(r.error.message)
+      ? 'Tabel nilai manual belum ada. Jalankan migrasi 0127_raport_nilai_manual.sql di Supabase.'
+      : 'Nilai gagal disimpan: ' + r.error.message)
+    return
+  }
+  m.manual = !pakaiOtomatis
+  m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
+  ringkasNilai(s)
+  peringkatRombel(props.students)
+  emit('toast', pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} kembali otomatis.` : `Nilai ${m.mapel} ${s.name} disimpan manual.`)
+}
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   const lama = s.keputusan
   s.keputusan = nilai
@@ -52,6 +91,9 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         {{ grade === 'SMK' ? 'Nilai katrol yang dibulatkan' : 'Nilai asli' }} per mata pelajaran &bull; Absensi dari 120 hari efektif
       </p>
       <p v-if="semester === 1" class="text-xs text-[#667085] mt-0.5">Ket. Naik/Lulus diisi pada semester genap.</p>
+      <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
+        Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Nilai manual ditandai latar kuning.
+      </p>
     </div>
 
     <p v-if="!students.length" class="py-12 text-center text-xs text-[#98A2B3] font-medium">Belum ada siswa di rombel ini.</p>
@@ -93,9 +135,25 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td class="text-left font-bold text-[#101828] whitespace-nowrap">{{ s.name }}</td>
             <td
               v-for="k in kolom" :key="k.bukuId"
-              :class="nilaiMapel(s, k.bukuId) !== null && nilaiMapel(s, k.bukuId)! < k.kkm ? 'text-[#B42318] font-bold' : ''"
+              :class="[
+                nilaiMapel(s, k.bukuId) !== null && nilaiMapel(s, k.bukuId)! < k.kkm ? 'text-[#B42318] font-bold' : '',
+                mapelSiswa(s, k.bukuId)?.manual ? 'manual' : ''
+              ]"
+              :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
             >
-              {{ nilaiMapel(s, k.bukuId) ?? '-' }}
+              <input
+                v-if="bolehUbahNilai && mapelSiswa(s, k.bukuId)"
+                :value="nilaiMapel(s, k.bukuId) ?? ''"
+                type="text"
+                inputmode="numeric"
+                maxlength="3"
+                :disabled="menyimpan === `${s.id}:${k.bukuId}`"
+                :aria-label="`Nilai ${k.nama} ${s.name}`"
+                class="nilai-input"
+                @change="ubahNilai(s, k.bukuId, $event.target as HTMLInputElement)"
+                @keydown.enter="($event.target as HTMLInputElement).blur()"
+              >
+              <template v-else>{{ nilaiMapel(s, k.bukuId) ?? '-' }}</template>
             </td>
             <td v-if="!kolom.length">-</td>
             <td class="font-bold">{{ s.jumlah ?? '-' }}</td>
@@ -136,4 +194,8 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
 .leger .tegak { vertical-align: bottom; padding: 8px 4px; }
 .leger .tegak span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 160px; white-space: normal; line-height: 1.2; text-align: left; }
 .leger tbody tr:hover td { background: #F8FAFC; }
+.leger td.manual, .leger tbody tr:hover td.manual { background: #FEF7C3; }
+.nilai-input { width: 3.25rem; padding: 3px 4px; text-align: center; font-variant-numeric: tabular-nums; color: inherit; font-weight: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; }
+.nilai-input:hover { border-color: #E2E8F0; }
+.nilai-input:focus { outline: none; border-color: #1B5FD9; background: #fff; }
 </style>

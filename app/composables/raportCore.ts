@@ -22,7 +22,11 @@ export interface RaportMapel {
   pts: number | null
   pas: number | null
   nilaiAsli: number | null
-  /** Nilai raport: katrol dibulatkan (SMK) atau nilai asli (SMP). */
+  /** Nilai otomatis: katrol dibulatkan (SMK) atau nilai asli (SMP). */
+  nilaiOtomatis: number | null
+  /** true bila nilai diisi manual di Leger (raport_nilai_manual, 0127). */
+  manual: boolean
+  /** Nilai raport yang dipakai: manual bila ada, selain itu otomatis. */
   nilai: number | null
   kurang: string
   predikat: string
@@ -69,6 +73,7 @@ export interface InputRaport {
   absenHarian: { student_id: string; status: string }[]
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
   keputusan?: { student_id: string; keputusan: string }[]
+  nilaiManual?: { student_id: string; buku_id: string; nilai: number }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -133,7 +138,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         bukuId: b.id, mapel: b.mapel, kategori: b.kategori ?? '', guru: b.guru, kkm: b.kkm, mode,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
-        nilaiAsli: h.finalScore, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
+        nilaiAsli: h.finalScore, nilaiOtomatis: h.finalScore, manual: false, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
       }
     }).sort((a, b) => a.mapel.localeCompare(b.mapel))
     return { st, mapel }
@@ -151,7 +156,18 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       const max = Math.max(...asli)
       for (const m of daftar) {
         m.kkm = k.kkm
-        m.nilai = m.nilaiAsli === null ? null : Math.round(katrol(m.nilaiAsli, min, max, k))
+        m.nilai = m.nilaiOtomatis = m.nilaiAsli === null ? null : Math.round(katrol(m.nilaiAsli, min, max, k))
+      }
+    }
+  }
+
+  // Nilai manual Leger menimpa nilai otomatis (setelah katrol, jadi tidak menggeser katrol siswa lain).
+  const manual = new Map((input.nilaiManual ?? []).map(n => [`${n.student_id}:${n.buku_id}`, Number(n.nilai)]))
+  if (manual.size) {
+    for (const { st, mapel } of perSiswa0) {
+      for (const m of mapel) {
+        const v = manual.get(`${st.id}:${m.bukuId}`)
+        if (v !== undefined) { m.nilai = v; m.manual = true }
       }
     }
   }
@@ -159,9 +175,6 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   const ekskulPerSiswa = kelompok([...(input.ekskul ?? [])].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0)), e => e.student_id)
   const keputusanPerSiswa = new Map((input.keputusan ?? []).map(k => [k.student_id, k.keputusan]))
   const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
-
-    const dinilai = mapel.filter(m => m.nilai !== null)
-    const jumlah = dinilai.reduce((n, m) => n + m.nilai!, 0)
     const totalPertemuan = mapel.reduce((n, m) => n + m.pertemuan, 0)
     return {
       id: st.id, nisn: st.nisn, nis: st.nis ?? '', name: st.name, gender: st.gender,
@@ -169,12 +182,12 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       waliNomor: kelas.get(st.class_id)?.waliNomor ?? '', orangTua: st.orangTua ?? '',
       hariEfektif: HARI_EFEKTIF,
       mapel,
-      jumlah: dinilai.length ? jumlah : null,
-      rataRata: dinilai.length ? Math.round(jumlah / dinilai.length * 100) / 100 : null,
+      jumlah: null,
+      rataRata: null,
       peringkat: null,
       jumlahDiperingkat: 0,
-      ketuntasan: !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas',
-      status: !dinilai.length ? 'Belum Ada Nilai' : mapel.every(m => m.mode === 'akhir' && m.nilai !== null) ? 'Siap Cetak' : 'Belum Lengkap',
+      ketuntasan: 'Belum Dinilai',
+      status: 'Belum Ada Nilai',
       kehadiranKbm: totalPertemuan ? satuDesimal(mapel.reduce((n, m) => n + m.hadir, 0) / totalPertemuan * 100) : null,
       absen: { sakit: 0, izin: 0, alpa: 0 },
       ekskul: urutkanEkskul((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai }))),
@@ -182,22 +195,37 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   })
 
+  hasil.forEach(ringkasNilai)
   const perSiswa = new Map(hasil.map(s => [s.id, s]))
   for (const a of input.absenHarian) {
     const s = perSiswa.get(a.student_id)
     if (s && (a.status === 'sakit' || a.status === 'izin' || a.status === 'alpa')) s.absen[a.status]++
   }
 
-  // Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3).
-  for (const anggota of kelompok(hasil.filter(s => s.jumlah !== null), s => s.classId).values()) {
+  peringkatRombel(hasil)
+  return hasil.sort((a, b) => a.className.localeCompare(b.className) || (a.peringkat ?? 1e9) - (b.peringkat ?? 1e9) || a.name.localeCompare(b.name))
+}
+
+/** Hitung ulang Jumlah, Rata-rata, ketuntasan & status dari nilai mapel (dipakai juga setelah ubah nilai manual). */
+export function ringkasNilai(s: RaportSiswa): void {
+  const dinilai = s.mapel.filter(m => m.nilai !== null)
+  const jumlah = dinilai.reduce((n, m) => n + m.nilai!, 0)
+  s.jumlah = dinilai.length ? jumlah : null
+  s.rataRata = dinilai.length ? Math.round(jumlah / dinilai.length * 100) / 100 : null
+  s.ketuntasan = !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas'
+  s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => m.nilai !== null && (m.manual || m.mode === 'akhir')) ? 'Siap Cetak' : 'Belum Lengkap'
+}
+
+/** Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3). */
+export function peringkatRombel(siswa: RaportSiswa[]): void {
+  for (const s of siswa) { s.peringkat = null; s.jumlahDiperingkat = 0 }
+  for (const anggota of kelompok(siswa.filter(s => s.jumlah !== null), s => s.classId).values()) {
     anggota.sort((a, b) => b.jumlah! - a.jumlah!)
     anggota.forEach((s, i) => {
       s.peringkat = i > 0 && anggota[i - 1]!.jumlah === s.jumlah ? anggota[i - 1]!.peringkat : i + 1
       s.jumlahDiperingkat = anggota.length
     })
   }
-
-  return hasil.sort((a, b) => a.className.localeCompare(b.className) || (a.peringkat ?? 1e9) - (b.peringkat ?? 1e9) || a.name.localeCompare(b.name))
 }
 
 // Rentang tanggal semester: Ganjil = Juli-Desember tahun pertama, Genap = Januari-Juni tahun kedua (sama dengan 0090).

@@ -69,7 +69,7 @@ const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId ===
 const { tahun } = useTahunAjaran()
 const semester = ref<1 | 2>(Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
 const raport = useRaportSiswa()
-const classes = ref<{ id: string, name: string }[]>([])
+const classes = ref<{ id: string, name: string, waliId: string }[]>([])
 const reportStudents = ref<RaportSiswa[]>([])
 const loading = ref(false)
 const loadError = ref('')
@@ -361,6 +361,7 @@ const handleSelectModule = (title: string) => {
           :semester="semester"
           :academic-year="tahun"
           :class-name="selectedClassName"
+          :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
           @toast="triggerToast"
         />
       </template>
