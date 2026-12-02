@@ -29,6 +29,8 @@ const nPilihan = computed(() => jumlahEkskulPilihan(props.students, props.grade)
 const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, props.grade)
 // Warna nilai: >= nilai terendah tabel ketentuan SMK hijau, di bawahnya merah. SMP belum punya tabel -> pakai KKM.
 const terendah = computed(() => props.grade === 'SMK' ? ketentuanSmk(props.className, props.semester)?.terendah ?? null : null)
+// Rata-rata pakai batas yang sama; SMP (tanpa tabel) pakai KKM mapel pertama.
+const batasRata = computed(() => terendah.value ?? kolom.value[0]?.kkm ?? 0)
 const warnaNilai = (v: number | null, kkm: number) => v === null ? '' : v >= (terendah.value ?? kkm) ? 'aman' : 'kurang'
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
 const opsi = computed(() => opsiKeputusan(props.className))
@@ -102,7 +104,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         Hijau: nilai {{ terendah !== null ? `di atas atau sama dengan nilai terendah (${terendah})` : 'mencapai KKM' }} &bull; Merah: di bawahnya.
       </p>
       <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
-        Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Nilai manual ditandai garis kuning di bawah sel.
+        Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
     </div>
 
@@ -172,7 +174,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             </td>
             <td v-if="!kolom.length">-</td>
             <td class="font-bold">{{ s.jumlah ?? '-' }}</td>
-            <td class="font-bold text-[#1B5FD9]">{{ s.rataRata ?? '-' }}</td>
+            <td class="font-bold" :class="s.rataRata === null ? '' : s.rataRata >= batasRata ? 'text-[#067647]' : 'text-[#B42318]'">{{ s.rataRata ?? '-' }}</td>
             <td>{{ s.peringkat ?? '-' }}</td>
             <td v-if="adaMuhadoroh" class="font-bold">{{ ekskulSiswa(s).muhadoroh || '-' }}</td>
             <template v-for="n in nPilihan" :key="`ep${n}`">
@@ -212,7 +214,6 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
 .leger tbody tr:hover td { background: #F8FAFC; }
 .leger td.aman, .leger tbody tr:hover td.aman { background: #ECFDF3; color: #101828; }
 .leger td.kurang, .leger tbody tr:hover td.kurang { background: #FEF3F2; color: #B42318; font-weight: 700; }
-.leger td.manual { box-shadow: inset 0 -3px 0 #FAC515; }
 .nilai-input { width: 3.25rem; padding: 3px 4px; text-align: center; font-variant-numeric: tabular-nums; color: inherit; font-weight: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; }
 .nilai-input:hover { border-color: #E2E8F0; }
 .nilai-input:focus { outline: none; border-color: #1B5FD9; background: #fff; }
