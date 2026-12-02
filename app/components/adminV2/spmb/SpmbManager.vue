@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import SpmbDetail from '~/components/adminV2/spmb/SpmbDetail.vue'
 import SpmbForm from '~/components/adminV2/spmb/SpmbForm.vue'
+import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
 import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
 import SpmbPlacement from '~/components/adminV2/spmb/SpmbPlacement.vue'
 import SpmbWaPanel from '~/components/adminV2/spmb/SpmbWaPanel.vue'
@@ -143,6 +144,14 @@ async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
   tampilan.value = 'daftar'
 }
 
+// Wizard manual menyimpan langsung ke database; daftar dimuat ulang dari sana.
+function manualSelesai(reg: { id: string, s_nama: string }) {
+  admin.termuat.value = false
+  admin.muat()
+  toast(`Pendaftaran manual ${reg.s_nama} tersimpan dengan ID ${reg.id}.`)
+  tampilan.value = 'daftar'
+}
+
 const waMengirim = ref(false)
 async function kirimWa(r: SpmbAdminRecord) {
   if (waMengirim.value) return
@@ -225,6 +234,12 @@ function eksporCsv() {
       @hapus="hapus"
       @ubah="bukaFormulir"
       @wa="kirimWaId"
+    />
+    <SpmbFormManual
+      v-else-if="tampilan === 'formulir' && !untukEdit"
+      :jenjang="jenjang"
+      @selesai="manualSelesai"
+      @batal="tampilan = 'daftar'"
     />
     <SpmbForm
       v-else-if="tampilan === 'formulir'"

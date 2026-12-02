@@ -132,8 +132,9 @@ async function kirim(otomatis = false) {
     } else {
       galat.value = 'Jawaban tidak terkirim karena berada di luar jendela tes.'
     }
-  } catch {
-    galat.value = 'Jawaban gagal terkirim. Periksa koneksi internet lalu coba lagi.'
+  } catch (e: any) {
+    // Pesan dari server (mis. sesi ganda) ditampilkan apa adanya; hanya galat jaringan yang memakai pesan umum.
+    galat.value = e?.data?.statusMessage || 'Jawaban gagal terkirim. Periksa koneksi internet lalu coba lagi.'
   } finally {
     mengirim.value = false
   }

@@ -559,6 +559,14 @@ watch(() => w.form.wali_sumber, (v) => {
         Bayar ke Staf TU di sekolah pada jam kerja, terima kwitansinya, lalu <b>foto kwitansi tersebut dan unggah fotonya</b> pada kolom bukti pembayaran di bawah ini sebelum mengirim formulir.
       </div>
 
+      <div v-if="w.manual">
+        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5" for="manual-bayar">Status pembayaran formulir</label>
+        <select id="manual-bayar" v-model="w.form.bayar" :class="kelasWilayah">
+          <option value="sudah">Sudah dibayar (langsung terverifikasi)</option>
+          <option value="belum">Belum dibayar (menunggu verifikasi)</option>
+        </select>
+      </div>
+
       <label class="flex items-start gap-3 p-4 rounded-2xl border-2 cursor-pointer transition-all" :class="w.errs.agree ? 'border-red-500 bg-red-50/30' : 'border-slate-200 bg-slate-50 hover:bg-slate-100/70'">
         <input v-model="w.form.agree" type="checkbox" data-k="agree" class="mt-1 w-4 h-4 rounded" :class="T.cek">
         <span class="text-xs sm:text-sm text-slate-700 leading-relaxed">

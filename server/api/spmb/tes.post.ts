@@ -40,7 +40,10 @@ export default defineEventHandler(async (event) => {
 
   const benar = soal.filter(q => jawaban[q.id] === q.kunci).length
   const skor = Math.round((benar / soal.length) * 100)
-  const { error } = await admin.from('spmb_tes').insert({ reg_id: id, set_id: null, skor, benar, total: soal.length, jawaban, soal })
+  const baris = { reg_id: id, set_id: null, skor, benar, total: soal.length, jawaban }
+  let { error } = await admin.from('spmb_tes').insert({ ...baris, soal })
+  // Kolom `soal` (migrasi 0122) belum ada: jawaban siswa tetap harus tersimpan, tanpa salinan soal.
+  if (error && (error as { code?: string }).code !== '23505') ({ error } = await admin.from('spmb_tes').insert(baris))
   if (error) {
     if ((error as { code?: string }).code === '23505') return { ok: false, keadaan: 'sudah' as const }
     throw createError({ statusCode: 502, statusMessage: 'Jawaban gagal disimpan. Coba lagi.' })

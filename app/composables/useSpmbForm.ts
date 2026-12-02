@@ -93,7 +93,10 @@ export function isiDraf(form: Record<string, unknown>, draf: unknown) {
   }
 }
 
-export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
+// `manual`: dipakai admin (Tambah Manual) — isian, aturan, dan data yang disimpan sama persis dengan pendaftaran
+// online; bedanya hanya via = 'Manual', status pembayaran dipilih petugas, dan hasilnya diserahkan ke `onSukses`.
+export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manual?: boolean, onSukses?: (reg: SpmbRegistration) => void } = {}) {
+  const manual = !!opsi.manual
   const step = ref(1)
   const wizEl = ref<HTMLElement | null>(null)
   const supabase = useSupabaseClient()
@@ -122,13 +125,14 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     wali_sumber: 'ayah' as 'ayah' | 'ibu' | 'lain',
     notif_ke: '' as '' | SpmbPeran,
     metode: '' as '' | 'transfer' | 'tu',
+    bayar: 'sudah' as 'sudah' | 'belum',
     agree: false
   })
 
   // Autosave: isian bertahan saat halaman dimuat ulang, hilang saat tab ditutup
   // (sessionStorage). File unggahan tidak ikut tersimpan. `pulih` naik setelah draf
   // dipulihkan, dipakai halaman sebagai :key agar formulir memuat ulang daftar wilayah.
-  const kunciDraf = `spmb_draf_${initialJenjang}`
+  const kunciDraf = `spmb_draf_${manual ? 'manual_' : ''}${initialJenjang}`
   const pulih = ref(0)
   onMounted(() => {
     try {
@@ -462,11 +466,12 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
         o_tempat: notif.tempat_lahir.trim(),
         o_tgl: notif.tgl_lahir || null,
         o_alamat: gabungAlamat(notif),
-        via: 'Online',
+        via: manual ? 'Manual' : 'Online',
+        ...(manual && { oleh: 'Admin TU' }),
         metode: SPMB_METODE[form.metode as 'transfer' | 'tu'],
         bukti_path: buktiPath,
         dokumen: petaDokumen,
-        status: 'Menunggu verifikasi'
+        status: manual && form.bayar === 'sudah' ? 'Pembayaran terverifikasi' : 'Menunggu verifikasi'
       }
       const { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
       if (errIns) {
@@ -476,6 +481,12 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
           step.value = 1
           mengirim.value = false
           scrollToTop()
+          return
+        }
+        if (manual) {
+          // Admin harus tahu bila data tidak masuk database; simpanan lokal tidak boleh menggantikannya.
+          galatKirim.value = `Pendaftaran gagal disimpan: ${errIns.message}`
+          mengirim.value = false
           return
         }
         // PGRST204 = kolom belum ada: migrasi 0109 belum dijalankan.
@@ -504,9 +515,10 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
     }
 
     mengirim.value = false
+    try { sessionStorage.removeItem(kunciDraf) } catch { /* abaikan */ }
+    if (manual) return opsi.onSukses?.(reg)
     submittedReg.value = reg
     modalSuccess.value = true
-    try { sessionStorage.removeItem(kunciDraf) } catch { /* abaikan */ }
   }
 
   const copyId = async () => {
@@ -579,6 +591,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk') {
   }
 
   return {
+    manual,
     step,
     pulih,
     wizEl,
