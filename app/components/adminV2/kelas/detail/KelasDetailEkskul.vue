@@ -13,7 +13,8 @@ const props = withDefaults(defineProps<{
   jenjang?: 'smp' | 'smk'
 }>(), { jenjang: 'smk' })
 
-const supabase = useSupabaseClient()
+// Tabel nilai_ekskul (0125) belum ada di tipe Database proyek; klien tanpa tipe tabel.
+const supabase = useSupabaseClient<any>()
 const rbac = useRbac()
 const bolehUbah = computed(() => rbac.bolehAksi('Manajemen Kelas', 'ekskul', 'ubah', true))
 
@@ -38,7 +39,7 @@ const muat = async () => {
   const ids = props.students.map(s => s.id)
   if (!ids.length || !props.academicYear) { isian.value = {}; awal.value = {}; idLama.value = []; return }
   memuat.value = true
-  const { data, error } = await supabase.from('nilai_ekskul' as any)
+  const { data, error } = await supabase.from('nilai_ekskul')
     .select('id, student_id, nama, nilai, urutan')
     .in('student_id', ids).eq('tahun_ajaran', props.academicYear).eq('semester', semester.value)
     .order('urutan')
@@ -78,13 +79,13 @@ const simpan = async () => {
   menyimpan.value = true
   // Simpan dulu, baru hapus baris yang dibuang: bila simpan gagal, data lama tidak hilang.
   if (tulis.length) {
-    const r = await supabase.from('nilai_ekskul' as any).upsert(tulis, { onConflict: 'student_id,tahun_ajaran,semester,nama' })
+    const r = await supabase.from('nilai_ekskul').upsert(tulis, { onConflict: 'student_id,tahun_ajaran,semester,nama' })
     if (r.error) { menyimpan.value = false; galat.value = 'Gagal menyimpan: ' + r.error.message; return }
   }
   const tetap = new Set(tulis.map(t => `${t.student_id}:${t.nama}`))
   const buang = idLama.value.filter(r => ubah.includes(r.student_id) && !tetap.has(`${r.student_id}:${r.nama}`)).map(r => r.id)
   if (buang.length) {
-    const r = await supabase.from('nilai_ekskul' as any).delete().in('id', buang)
+    const r = await supabase.from('nilai_ekskul').delete().in('id', buang)
     if (r.error) { menyimpan.value = false; galat.value = 'Nilai tersimpan, tetapi ekskul yang dihapus gagal dibuang: ' + r.error.message; await muat(); return }
   }
   menyimpan.value = false

@@ -15,7 +15,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ toast: [pesan: string] }>()
 
-const supabase = useSupabaseClient()
+// Tabel raport (0126/0127) belum ada di tipe Database proyek; klien tanpa tipe tabel.
+const supabase = useSupabaseClient<any>()
 const rbac = useRbac()
 const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanAktif.value ? rbac.bisaSaya('Raport Siswa', 'ubah') : true))
 
@@ -31,7 +32,24 @@ const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, props.grade)
 const terendah = computed(() => props.grade === 'SMK' ? ketentuanSmk(props.className, props.semester)?.terendah ?? null : null)
 // Rata-rata pakai batas yang sama; SMP (tanpa tabel) pakai KKM mapel pertama.
 const batasRata = computed(() => terendah.value ?? kolom.value[0]?.kkm ?? 0)
-const warnaNilai = (v: number | null, kkm: number) => v === null ? '' : v >= (terendah.value ?? kkm) ? 'aman' : 'kurang'
+// Kelas sel (Tailwind). Latar diberi per sel supaya kolom terkunci (sticky) tidak tembus saat digeser.
+const SEL = 'border-r border-b border-[#E7EBF2] px-2 py-1.5 tabular-nums'
+const TH_KIRI = `${SEL} text-left bg-[#F8FAFC] text-[#475467] font-bold text-[10.5px]`
+const TH = `${SEL} text-center bg-[#F8FAFC] text-[#475467] font-bold text-[10.5px]`
+const TD_KIRI = `${SEL} text-left bg-white group-hover:bg-[#F8FAFC]`
+const TD = `${SEL} text-center bg-white group-hover:bg-[#F8FAFC]`
+const TEGAK = `${TH} align-bottom px-1 py-2`
+const TEKS_TEGAK = 'inline-block max-h-40 rotate-180 whitespace-normal text-left leading-tight [writing-mode:vertical-rl]'
+// Desktop: No, NIS, NISN, Nama terkunci di kiri saat tabel digeser.
+const KUNCI = {
+  no: 'md:sticky md:z-[1] md:left-0 md:w-[44px] md:min-w-[44px] md:max-w-[44px]',
+  nis: 'md:sticky md:z-[1] md:left-[44px] md:w-[100px] md:min-w-[100px] md:max-w-[100px]',
+  nisn: 'md:sticky md:z-[1] md:left-[144px] md:w-[112px] md:min-w-[112px] md:max-w-[112px]',
+  nama: 'md:sticky md:z-[1] md:left-[256px] md:w-[220px] md:min-w-[220px] md:max-w-[220px] md:shadow-[4px_0_6px_-4px_rgba(16,24,40,0.18)]'
+}
+const warnaNilai = (v: number | null, kkm: number) => v === null
+  ? TD
+  : v >= (terendah.value ?? kkm) ? `${SEL} text-center bg-[#ECFDF3] text-[#101828]` : `${SEL} text-center bg-[#FEF3F2] text-[#B42318] font-bold`
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
 const opsi = computed(() => opsiKeputusan(props.className))
 const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.hariEfektif); return p === null ? '-' : `${p}%` }
@@ -56,8 +74,8 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   const kunci = `${s.id}:${bukuId}`
   menyimpan.value = kunci
   const r = pakaiOtomatis
-    ? await supabase.from('raport_nilai_manual' as any).delete().eq('student_id', s.id).eq('buku_id', bukuId)
-    : await supabase.from('raport_nilai_manual' as any).upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
+    ? await supabase.from('raport_nilai_manual').delete().eq('student_id', s.id).eq('buku_id', bukuId)
+    : await supabase.from('raport_nilai_manual').upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
   menyimpan.value = ''
   if (r.error) {
     el.value = m.nilai === null ? '' : String(m.nilai)
@@ -77,8 +95,8 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   s.keputusan = nilai
   menyimpan.value = s.id
   const r = nilai
-    ? await supabase.from('raport_keputusan' as any).upsert({ student_id: s.id, tahun_ajaran: props.academicYear, keputusan: nilai })
-    : await supabase.from('raport_keputusan' as any).delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear)
+    ? await supabase.from('raport_keputusan').upsert({ student_id: s.id, tahun_ajaran: props.academicYear, keputusan: nilai })
+    : await supabase.from('raport_keputusan').delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear)
   menyimpan.value = ''
   if (r.error) {
     s.keputusan = lama
@@ -111,51 +129,56 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
     <p v-if="!students.length" class="py-12 text-center text-xs text-[#98A2B3] font-medium">Belum ada siswa di rombel ini.</p>
 
     <div v-else class="overflow-x-auto">
-      <table class="leger text-xs text-[#344054]">
+      <table class="min-w-full border-separate border-spacing-0 border-t border-l border-[#E7EBF2] text-xs text-[#344054]">
         <thead>
           <tr>
-            <th rowspan="2" class="kunci k-no">No</th>
-            <th rowspan="2" class="kunci k-nis">NIS</th>
-            <th rowspan="2" class="kunci k-nisn">NISN</th>
-            <th rowspan="2" class="kunci k-nama text-left">Nama Siswa</th>
-            <th :colspan="kolom.length || 1">Mata Pelajaran</th>
-            <th rowspan="2" class="tegak"><span>Jumlah</span></th>
-            <th rowspan="2" class="tegak"><span>Rata-rata</span></th>
-            <th rowspan="2" class="tegak"><span>Rangking</span></th>
-            <th :colspan="(adaMuhadoroh ? 1 : 0) + nPilihan * 2">Ekskul</th>
-            <th colspan="3">Absensi</th>
-            <th v-if="semester === 2" rowspan="2">Ket. Naik/Lulus</th>
+            <th rowspan="2" :class="[TH, KUNCI.no, 'md:z-[2]']">No</th>
+            <th rowspan="2" :class="[TH_KIRI, KUNCI.nis, 'md:z-[2]']">NIS</th>
+            <th rowspan="2" :class="[TH_KIRI, KUNCI.nisn, 'md:z-[2]']">NISN</th>
+            <th rowspan="2" :class="[TH_KIRI, KUNCI.nama, 'md:z-[2]']">Nama Siswa</th>
+            <th :colspan="kolom.length || 1" :class="TH">Mata Pelajaran</th>
+            <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Jumlah</span></th>
+            <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rata-rata</span></th>
+            <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rangking</span></th>
+            <th :colspan="(adaMuhadoroh ? 1 : 0) + nPilihan * 2" :class="TH">Ekskul</th>
+            <th colspan="3" :class="TH">Absensi</th>
+            <th v-if="semester === 2" rowspan="2" :class="TH">Ket. Naik/Lulus</th>
           </tr>
           <tr>
-            <th v-for="k in kolom" :key="k.bukuId" class="tegak" :title="k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"><span>{{ k.nama }}</span></th>
-            <th v-if="!kolom.length">-</th>
-            <th v-if="adaMuhadoroh" class="tegak"><span>Muhadoroh</span></th>
-            <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2">Ekskul Pilihan {{ n }}</th>
-            <th>S</th><th>I</th><th>A</th>
+            <th
+              v-for="k in kolom" :key="k.bukuId" :class="TEGAK"
+              :title="k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
+            >
+              <span :class="TEKS_TEGAK">{{ k.nama }}</span>
+            </th>
+            <th v-if="!kolom.length" :class="TH">-</th>
+            <th v-if="adaMuhadoroh" :class="TEGAK"><span :class="TEKS_TEGAK">Muhadoroh</span></th>
+            <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2" :class="TH">Ekskul Pilihan {{ n }}</th>
+            <th :class="TH">S</th><th :class="TH">I</th><th :class="TH">A</th>
           </tr>
-          <tr class="kkm">
-            <td colspan="4" class="kunci k-no k-akhir text-right">KKM</td>
-            <td v-for="k in kolom" :key="k.bukuId">{{ k.kkm }}</td>
-            <td v-if="!kolom.length" />
-            <td colspan="3" />
-            <td v-if="adaMuhadoroh" />
-            <template v-for="n in nPilihan" :key="`epj${n}`"><td class="sub">Nama Ekskul</td><td class="sub">Nilai</td></template>
-            <td colspan="3" />
-            <td v-if="semester === 2" />
+          <tr>
+            <td colspan="4" :class="[TH, 'text-xs md:sticky md:left-0 md:z-[2] md:w-[476px] md:min-w-[476px] md:max-w-[476px] md:shadow-[4px_0_6px_-4px_rgba(16,24,40,0.18)]']">KKM</td>
+            <td v-for="k in kolom" :key="k.bukuId" :class="[TH, 'text-xs']">{{ k.kkm }}</td>
+            <td v-if="!kolom.length" :class="TH" />
+            <td colspan="3" :class="TH" />
+            <td v-if="adaMuhadoroh" :class="TH" />
+            <template v-for="n in nPilihan" :key="`epj${n}`">
+              <td :class="[TH, 'font-semibold text-[#667085]']">Nama Ekskul</td>
+              <td :class="[TH, 'font-semibold text-[#667085]']">Nilai</td>
+            </template>
+            <td colspan="3" :class="TH" />
+            <td v-if="semester === 2" :class="TH" />
           </tr>
         </thead>
         <tbody>
-          <tr v-for="(s, i) in urut" :key="s.id">
-            <td class="kunci k-no">{{ i + 1 }}</td>
-            <td class="kunci k-nis font-mono">{{ s.nis || '-' }}</td>
-            <td class="kunci k-nisn font-mono">{{ s.nisn || '-' }}</td>
-            <td class="kunci k-nama text-left font-bold text-[#101828]">{{ s.name }}</td>
+          <tr v-for="(s, i) in urut" :key="s.id" class="group">
+            <td :class="[TD, KUNCI.no]">{{ i + 1 }}</td>
+            <td :class="[TD_KIRI, KUNCI.nis, 'font-mono']">{{ s.nis || '-' }}</td>
+            <td :class="[TD_KIRI, KUNCI.nisn, 'font-mono']">{{ s.nisn || '-' }}</td>
+            <td :class="[TD_KIRI, KUNCI.nama, 'font-bold text-[#101828]']">{{ s.name }}</td>
             <td
               v-for="k in kolom" :key="k.bukuId"
-              :class="[
-                warnaNilai(nilaiMapel(s, k.bukuId), k.kkm),
-                mapelSiswa(s, k.bukuId)?.manual ? 'manual' : ''
-              ]"
+              :class="warnaNilai(nilaiMapel(s, k.bukuId), k.kkm)"
               :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
@@ -166,25 +189,25 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
                 maxlength="3"
                 :disabled="menyimpan === `${s.id}:${k.bukuId}`"
                 :aria-label="`Nilai ${k.nama} ${s.name}`"
-                class="nilai-input"
+                class="w-[3.25rem] px-1 py-[3px] text-center tabular-nums text-inherit [font-weight:inherit] bg-transparent border border-transparent rounded-md hover:border-[#E2E8F0] focus:outline-none focus:border-[#1B5FD9] focus:bg-white"
                 @change="ubahNilai(s, k.bukuId, $event.target as HTMLInputElement)"
                 @keydown.enter="($event.target as HTMLInputElement).blur()"
               >
               <template v-else>{{ nilaiMapel(s, k.bukuId) ?? '-' }}</template>
             </td>
-            <td v-if="!kolom.length">-</td>
-            <td class="font-bold">{{ s.jumlah ?? '-' }}</td>
-            <td class="font-bold" :class="s.rataRata === null ? '' : s.rataRata >= batasRata ? 'text-[#067647]' : 'text-[#B42318]'">{{ s.rataRata ?? '-' }}</td>
-            <td>{{ s.peringkat ?? '-' }}</td>
-            <td v-if="adaMuhadoroh" class="font-bold">{{ ekskulSiswa(s).muhadoroh || '-' }}</td>
+            <td v-if="!kolom.length" :class="TD">-</td>
+            <td :class="[TD, 'font-bold']">{{ s.jumlah ?? '-' }}</td>
+            <td :class="[TD, 'font-bold', s.rataRata === null ? '' : s.rataRata >= batasRata ? 'text-[#067647]' : 'text-[#B42318]']">{{ s.rataRata ?? '-' }}</td>
+            <td :class="TD">{{ s.peringkat ?? '-' }}</td>
+            <td v-if="adaMuhadoroh" :class="[TD, 'font-bold']">{{ ekskulSiswa(s).muhadoroh || '-' }}</td>
             <template v-for="n in nPilihan" :key="`ep${n}`">
-              <td class="text-left whitespace-nowrap">{{ ekskulSiswa(s).pilihan[n - 1]?.nama || '-' }}</td>
-              <td class="font-bold">{{ ekskulSiswa(s).pilihan[n - 1]?.nilai || '-' }}</td>
+              <td :class="[TD_KIRI, 'whitespace-nowrap']">{{ ekskulSiswa(s).pilihan[n - 1]?.nama || '-' }}</td>
+              <td :class="[TD, 'font-bold']">{{ ekskulSiswa(s).pilihan[n - 1]?.nilai || '-' }}</td>
             </template>
-            <td>{{ persen(s.absen.sakit, s) }}</td>
-            <td>{{ persen(s.absen.izin, s) }}</td>
-            <td>{{ persen(s.absen.alpa, s) }}</td>
-            <td v-if="semester === 2">
+            <td :class="TD">{{ persen(s.absen.sakit, s) }}</td>
+            <td :class="TD">{{ persen(s.absen.izin, s) }}</td>
+            <td :class="TD">{{ persen(s.absen.alpa, s) }}</td>
+            <td v-if="semester === 2" :class="TD">
               <select
                 :disabled="!bolehUbah || menyimpan === s.id"
                 :aria-label="`Ket. Naik/Lulus ${s.name}`"
@@ -201,35 +224,3 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
     </div>
   </div>
 </template>
-
-<style scoped>
-/* border-collapse: separate supaya garis kolom terkunci (sticky) tidak hilang saat digeser. */
-.leger { border-collapse: separate; border-spacing: 0; min-width: 100%; border-top: 1px solid #E7EBF2; border-left: 1px solid #E7EBF2; }
-.leger th, .leger td { border-right: 1px solid #E7EBF2; border-bottom: 1px solid #E7EBF2; padding: 6px 8px; text-align: center; font-variant-numeric: tabular-nums; background: #fff; }
-.leger thead th { background: #F8FAFC; color: #475467; font-weight: 700; font-size: 10.5px; }
-.leger .kkm td { background: #F8FAFC; font-weight: 700; color: #475467; }
-.leger .kkm td.sub { font-size: 10.5px; font-weight: 600; color: #667085; }
-.leger .tegak { vertical-align: bottom; padding: 8px 4px; }
-.leger .tegak span { writing-mode: vertical-rl; transform: rotate(180deg); display: inline-block; max-height: 160px; white-space: normal; line-height: 1.2; text-align: left; }
-.leger tbody tr:hover td { background: #F8FAFC; }
-.leger td.aman, .leger tbody tr:hover td.aman { background: #ECFDF3; color: #101828; }
-.leger td.kurang, .leger tbody tr:hover td.kurang { background: #FEF3F2; color: #B42318; font-weight: 700; }
-.nilai-input { width: 3.25rem; padding: 3px 4px; text-align: center; font-variant-numeric: tabular-nums; color: inherit; font-weight: inherit; background: transparent; border: 1px solid transparent; border-radius: 6px; }
-.nilai-input:hover { border-color: #E2E8F0; }
-.nilai-input:focus { outline: none; border-color: #1B5FD9; background: #fff; }
-/* Desktop: kolom No, NIS, NISN, Nama tetap terlihat saat tabel digeser ke samping. */
-@media (min-width: 768px) {
-  .leger .k-no { min-width: 44px; max-width: 44px; width: 44px; }
-  .leger .k-nis { min-width: 100px; max-width: 100px; width: 100px; }
-  .leger .k-nisn { min-width: 112px; max-width: 112px; width: 112px; }
-  .leger .k-nama { min-width: 220px; max-width: 220px; width: 220px; }
-  .leger .kunci { position: sticky; z-index: 1; }
-  .leger thead .kunci { z-index: 2; }
-  .leger .k-no { left: 0; }
-  .leger .k-nis { left: 44px; }
-  .leger .k-nisn { left: 144px; }
-  .leger .k-nama { left: 256px; }
-  .leger .k-nama, .leger .k-akhir { box-shadow: 4px 0 6px -4px rgba(16, 24, 40, 0.18); }
-  .leger .k-akhir { min-width: 476px; max-width: 476px; width: 476px; }
-}
-</style>
