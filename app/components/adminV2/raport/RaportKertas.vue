@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { deskripsiKemajuan, kelompokRapor, persenHari, terbilang, type RaportSiswa } from '~/composables/raportCore'
+import { deskripsiKemajuan, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Lembar raport A4 mengikuti "Format Rapor" sekolah (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
@@ -76,7 +76,7 @@ const ketidakhadiran = computed(() => [
               <td class="tengah">{{ b.m.kkm }}</td>
               <template v-if="b.m.nilai !== null">
                 <td class="tengah">{{ Math.round(b.m.nilai) }}</td>
-                <td>{{ terbilang(b.m.nilai) }}</td>
+                <td>{{ terbilangNilai(b.m.nilai) }}</td>
                 <td>{{ deskripsiKemajuan(b.m.nilai, b.m.kkm) }}</td>
               </template>
               <template v-else><td class="tengah">-</td><td class="tengah">-</td><td class="tengah">-</td></template>

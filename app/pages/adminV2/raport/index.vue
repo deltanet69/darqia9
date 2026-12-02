@@ -344,7 +344,8 @@ const handleSelectModule = (title: string) => {
                 <th class="py-3.5 px-4">NISN / NIS</th>
                 <th class="py-3.5 px-4">Nama Lengkap</th>
                 <th class="py-3.5 px-4 text-center">Kelas</th>
-                <th class="py-3.5 px-4 text-center">Rata-rata Nilai</th>
+                <th class="py-3.5 px-4 text-center">Nilai</th>
+                <th class="py-3.5 px-4 text-center">Rata-rata</th>
                 <th class="py-3.5 px-4 text-center">Ketuntasan</th>
                 <th class="py-3.5 px-4 text-center">Status Rapor</th>
                 <th class="py-3.5 px-4 text-right">Aksi</th>
@@ -369,6 +370,9 @@ const handleSelectModule = (title: string) => {
                   <span class="px-2.5 py-0.5 rounded-xl text-[10.5px] font-bold bg-[#EFF2F7] text-[#344054]">
                     {{ s.className }}
                   </span>
+                </td>
+                <td class="py-3.5 px-4 text-center font-mono font-bold text-[#101828] text-sm">
+                  {{ s.jumlah ?? '—' }}
                 </td>
                 <td class="py-3.5 px-4 text-center font-mono font-extrabold text-[#1B5FD9] text-sm">
                   {{ s.rataRata ?? '—' }}
@@ -408,7 +412,7 @@ const handleSelectModule = (title: string) => {
                 </td>
               </tr>
               <tr v-if="filteredList.length === 0">
-                <td colspan="8" class="py-12 text-center text-[#98A2B3] font-medium">
+                <td colspan="9" class="py-12 text-center text-[#98A2B3] font-medium">
                   {{ loading ? 'Memuat data rapor…' : 'Tidak ada data rapor siswa ditemukan pada rombel ini.' }}
                 </td>
               </tr>

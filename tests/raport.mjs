@@ -63,7 +63,7 @@ assert.deepEqual(rentangSemester('2026/2027', 2), { dari: '2027-01-01', sampai: 
 console.log('raport: semua tes lulus')
 
 // ---- Dokumen raport cetak ----
-import { terbilang, deskripsiKemajuan, persenHari, kelompokRapor } from '../app/composables/raportCore.ts'
+import { terbilangNilai as terbilang, deskripsiKemajuan, persenHari, kelompokRapor } from '../app/composables/raportCore.ts'
 assert.equal(terbilang(82), 'Delapan Puluh Dua')
 assert.equal(terbilang(80), 'Delapan Puluh')
 assert.equal(terbilang(74), 'Tujuh Puluh Empat')
@@ -87,15 +87,37 @@ assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer',
 // Kelompok kosong dilewati sehingga nomor romawi tetap berurutan
 assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I MUATAN KEWILAYAHAN'])
 
-// hari efektif = tanggal berbeda pertemuan se-rombel; persentase ketidakhadiran memakai hasilnya
-const he = susunRaport({
-  kelas: [{ id: 'k1', name: 'X', wali: 'W', waliNomor: 'NUPTK. 1' }],
-  siswa: [siswa('a', 'k1')],
-  buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'A', kategori: 'Muatan Nasional', guru: 'G', kkm: 75 }, { id: 'b2', kelas_id: 'k1', mapel: 'B', guru: 'G', kkm: 75 }],
-  pertemuan: [{ buku_id: 'b1', pertemuan_ke: 1, tanggal: '2026-01-05' }, { buku_id: 'b2', pertemuan_ke: 1, tanggal: '2026-01-05' }, { buku_id: 'b2', pertemuan_ke: 2, tanggal: '2026-01-06' }],
-  kehadiran: [], nilai: [], absenHarian: []
-})[0]
-assert.equal(he.hariEfektif, 2)
-assert.equal(he.waliNomor, 'NUPTK. 1')
-assert.equal(he.mapel.find(m => m.mapel === 'A').kategori, 'Muatan Nasional')
+// ---- Katrol & ketentuan SMK (angka dari file nilai Bahasa Indonesia X. AK: min asli 49,5, maks 91,5) ----
+import { katrol, ketentuanSmk, HARI_EFEKTIF } from '../app/composables/raportCore.ts'
+const kx = ketentuanSmk('X. AK', 1)
+assert.deepEqual(kx, { kkm: 75, tertinggi: 85, terendah: 72 })
+assert.deepEqual(ketentuanSmk('XI TKJ 2', 2), { kkm: 82, tertinggi: 91, terendah: 79 })
+assert.deepEqual(ketentuanSmk('XII AK', 1), { kkm: 85, tertinggi: 95, terendah: 82 })
+assert.equal(ketentuanSmk('Kelas SPMB 2027', 1), null)
+assert.equal(Math.round(katrol(85.33333, 49.5, 91.5, kx) * 1000) / 1000, 83.091)
+assert.equal(Math.round(katrol(89, 49.5, 91.5, kx) * 1000) / 1000, 84.226)
+assert.equal(Math.round(katrol(71, 49.5, 91.5, kx)), 79)
+assert.equal(katrol(80, 80, 80, kx), 85)
+
+const nk = (id, pts) => [n('bi', id, 'tugas', '100'), n('bi', id, 'pts', String(pts))]
+const smk = susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'X AK', wali: 'W' }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1'), siswa('c', 'k1')],
+  buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', kategori: 'Muatan Nasional', guru: 'G', kkm: 60 }],
+  pertemuan: [{ buku_id: 'bi', pertemuan_ke: 1 }],
+  kehadiran: [],
+  // asli sementara = 30 + 20 + PTS x 0,5 -> 100, 75, 50
+  nilai: [...nk('a', 100), ...nk('b', 50), ...nk('c', 0)],
+  absenHarian: []
+})
+const ps = Object.fromEntries(smk.map(s => [s.id, s]))
+assert.deepEqual(['a', 'b', 'c'].map(id => ps[id].mapel[0].nilaiAsli), [100, 75, 50])
+assert.deepEqual(['a', 'b', 'c'].map(id => ps[id].mapel[0].nilai), [85, 79, 72]) // 78,5 dibulatkan 79
+assert.equal(ps.a.mapel[0].kkm, 75)
+assert.equal(ps.c.ketuntasan, 'Remedial')
+assert.equal(ps.a.jumlah, 85)
+assert.equal(ps.a.peringkat, 1)
+assert.equal(ps.a.hariEfektif, HARI_EFEKTIF)
+assert.equal(persenHari(7, HARI_EFEKTIF), 6) // 7/120 = 5,8%
 console.log('Raport dokumen cetak OK')

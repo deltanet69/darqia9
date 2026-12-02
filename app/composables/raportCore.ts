@@ -21,6 +21,8 @@ export interface RaportMapel {
   jumlahTugas: number
   pts: number | null
   pas: number | null
+  nilaiAsli: number | null
+  /** Nilai raport: katrol dibulatkan (SMK) atau nilai asli (SMP). */
   nilai: number | null
   kurang: string
   predikat: string
@@ -39,6 +41,7 @@ export interface RaportSiswa {
   orangTua: string
   hariEfektif: number
   mapel: RaportMapel[]
+  jumlah: number | null
   rataRata: number | null
   peringkat: number | null
   jumlahDiperingkat: number
@@ -49,16 +52,41 @@ export interface RaportSiswa {
 }
 
 export interface InputRaport {
+  /** Katrol & KKM per tingkat-semester hanya berlaku untuk SMK (format Excel sekolah). */
+  grade?: 'SMP' | 'SMK'
+  semester?: 1 | 2
   kelas: { id: string; name: string; wali: string; waliNomor?: string }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; guru: string; kkm: number }[]
-  pertemuan: { buku_id: string; pertemuan_ke: number; tanggal?: string }[]
+  pertemuan: { buku_id: string; pertemuan_ke: number }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
   absenHarian: { student_id: string; status: string }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
+
+// Persentase ketidakhadiran dibagi 120 hari efektif per semester (tab Kehadiran, Master Data SMK).
+export const HARI_EFEKTIF = 120
+
+// Ketentuan nilai SMK per tingkat & semester: [KKM, nilai tertinggi, nilai terendah] (file nilai mapel sekolah).
+const KETENTUAN_SMK: Record<string, [number, number, number][]> = {
+  X: [[75, 85, 72], [77, 85, 74]],
+  XI: [[80, 88, 77], [82, 91, 79]],
+  XII: [[85, 95, 82], [87, 95, 84]]
+}
+
+/** KKM & batas katrol dari nama rombel ("X TKJ 1", "XI. AK"); null bila tingkat tidak dikenali. */
+export function ketentuanSmk(namaKelas: string, semester: 1 | 2) {
+  const tingkat = /^\s*(XII|XI|X)\b/i.exec(namaKelas)?.[1]?.toUpperCase()
+  const k = tingkat ? KETENTUAN_SMK[tingkat]?.[semester - 1] : undefined
+  return k ? { kkm: k[0], tertinggi: k[1], terendah: k[2] } : null
+}
+
+/** Rumus katrol Excel: sebar ulang nilai asli rombel ke rentang terendah-tertinggi. Semua sama -> nilai tertinggi. */
+export function katrol(asli: number, min: number, max: number, k: { tertinggi: number; terendah: number }): number {
+  return max === min ? k.tertinggi : (k.tertinggi - k.terendah) / (max - min) * (asli - min) + k.terendah
+}
 
 const kelompok = <T>(daftar: T[], kunci: (x: T) => string) => {
   const peta = new Map<string, T[]>()
@@ -79,17 +107,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   const nilaiPerSiswaBuku = kelompok(input.nilai, n => `${n.buku_id}:${n.siswa_id}`)
   // Nilai akhir bila PAS sudah ada di buku itu, selain itu nilai sementara (sama dengan Kelas Detail > Nilai).
   const bukuAkhir = new Set(input.nilai.filter(n => n.jenis === 'pas' && n.nilai !== '').map(n => n.buku_id))
-  // Hari efektif rombel = jumlah tanggal berbeda tempat ada pertemuan Agenda Mengajar (dasar persentase ketidakhadiran).
-  const kelasBuku = new Map(input.buku.map(b => [b.id, b.kelas_id]))
-  const hariPerKelas = new Map<string, Set<string>>()
-  for (const p of input.pertemuan) {
-    const k = kelasBuku.get(p.buku_id)
-    if (!k || !p.tanggal) continue
-    if (!hariPerKelas.has(k)) hariPerKelas.set(k, new Set())
-    hariPerKelas.get(k)!.add(p.tanggal)
-  }
-
-  const hasil = input.siswa.map((st): RaportSiswa => {
+  const perSiswa0 = input.siswa.map(st => {
     const mapel = (bukuPerKelas.get(st.class_id) ?? []).map((b): RaportMapel => {
       const pertemuan = pertemuanPerBuku.get(b.id) ?? []
       const nilai = nilaiPerSiswaBuku.get(`${b.id}:${st.id}`) ?? []
@@ -108,19 +126,42 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         bukuId: b.id, mapel: b.mapel, kategori: b.kategori ?? '', guru: b.guru, kkm: b.kkm, mode,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
-        nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
+        nilaiAsli: h.finalScore, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
       }
     }).sort((a, b) => a.mapel.localeCompare(b.mapel))
+    return { st, mapel }
+  })
+
+  // SMK: nilai raport = katrol per mapel per rombel (min-max nilai asli rombel), KKM dari tabel tingkat-semester.
+  if (input.grade === 'SMK' && input.semester) {
+    const perBuku = kelompok(perSiswa0.flatMap(x => x.mapel), m => m.bukuId)
+    for (const daftar of perBuku.values()) {
+      const kelasNama = kelas.get(input.buku.find(b => b.id === daftar[0]!.bukuId)?.kelas_id ?? '')?.name ?? ''
+      const k = ketentuanSmk(kelasNama, input.semester)
+      if (!k) continue
+      const asli = daftar.filter(m => m.nilaiAsli !== null).map(m => m.nilaiAsli!)
+      const min = Math.min(...asli)
+      const max = Math.max(...asli)
+      for (const m of daftar) {
+        m.kkm = k.kkm
+        m.nilai = m.nilaiAsli === null ? null : Math.round(katrol(m.nilaiAsli, min, max, k))
+      }
+    }
+  }
+
+  const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
 
     const dinilai = mapel.filter(m => m.nilai !== null)
+    const jumlah = dinilai.reduce((n, m) => n + m.nilai!, 0)
     const totalPertemuan = mapel.reduce((n, m) => n + m.pertemuan, 0)
     return {
       id: st.id, nisn: st.nisn, nis: st.nis ?? '', name: st.name, gender: st.gender,
       classId: st.class_id, className: kelas.get(st.class_id)?.name ?? '—', waliKelas: kelas.get(st.class_id)?.wali ?? '',
       waliNomor: kelas.get(st.class_id)?.waliNomor ?? '', orangTua: st.orangTua ?? '',
-      hariEfektif: hariPerKelas.get(st.class_id)?.size ?? 0,
+      hariEfektif: HARI_EFEKTIF,
       mapel,
-      rataRata: dinilai.length ? satuDesimal(dinilai.reduce((n, m) => n + m.nilai!, 0) / dinilai.length) : null,
+      jumlah: dinilai.length ? jumlah : null,
+      rataRata: dinilai.length ? Math.round(jumlah / dinilai.length * 100) / 100 : null,
       peringkat: null,
       jumlahDiperingkat: 0,
       ketuntasan: !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas',
@@ -136,11 +177,11 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     if (s && (a.status === 'sakit' || a.status === 'izin' || a.status === 'alpa')) s.absen[a.status]++
   }
 
-  // Peringkat per rombel dari rata-rata; nilai sama = peringkat sama (1, 1, 3).
-  for (const anggota of kelompok(hasil.filter(s => s.rataRata !== null), s => s.classId).values()) {
-    anggota.sort((a, b) => b.rataRata! - a.rataRata!)
+  // Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3).
+  for (const anggota of kelompok(hasil.filter(s => s.jumlah !== null), s => s.classId).values()) {
+    anggota.sort((a, b) => b.jumlah! - a.jumlah!)
     anggota.forEach((s, i) => {
-      s.peringkat = i > 0 && anggota[i - 1]!.rataRata === s.rataRata ? anggota[i - 1]!.peringkat : i + 1
+      s.peringkat = i > 0 && anggota[i - 1]!.jumlah === s.jumlah ? anggota[i - 1]!.peringkat : i + 1
       s.jumlahDiperingkat = anggota.length
     })
   }
@@ -161,7 +202,7 @@ export function rentangSemester(tahunAjaran: string, semester: 1 | 2): { dari: s
 const SATUAN = ['Nol', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan']
 
 /** Nilai 0-100 dalam kata, mis. 82 -> "Delapan Puluh Dua" (kolom Huruf). */
-export function terbilang(nilai: number): string {
+export function terbilangNilai(nilai: number): string {
   const n = Math.round(nilai)
   if (n < 10) return SATUAN[n] ?? ''
   if (n === 10) return 'Sepuluh'

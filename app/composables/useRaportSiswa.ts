@@ -48,7 +48,7 @@ export const useRaportSiswa = () => {
     const { dari, sampai } = rentangSemester(tahunAjaran, semester)
 
     const [pertemuan, kehadiran, nilai, absenHarian] = await Promise.all([
-      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke, tanggal', bukuIds),
+      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nilai', bukuIds),
       // Presensi harian (gerbang/manual) semester ini; baris soft delete (0105) diabaikan.
@@ -59,7 +59,7 @@ export const useRaportSiswa = () => {
     ])
 
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian }) }
   }
 
   return { muat }
