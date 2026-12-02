@@ -61,3 +61,41 @@ assert.deepEqual(rentangSemester('2026/2027', 1), { dari: '2026-07-01', sampai: 
 assert.deepEqual(rentangSemester('2026/2027', 2), { dari: '2027-01-01', sampai: '2027-06-30' })
 
 console.log('raport: semua tes lulus')
+
+// ---- Dokumen raport cetak ----
+import { terbilang, deskripsiKemajuan, persenHari, kelompokRapor } from '../app/composables/raportCore.ts'
+assert.equal(terbilang(82), 'Delapan Puluh Dua')
+assert.equal(terbilang(80), 'Delapan Puluh')
+assert.equal(terbilang(74), 'Tujuh Puluh Empat')
+assert.equal(terbilang(100), 'Seratus')
+assert.equal(terbilang(11), 'Sebelas')
+assert.equal(terbilang(15), 'Lima Belas')
+// Contoh PDF sekolah, KKM 77
+assert.deepEqual([74, 76, 77, 79, 80, 81, 82, 85].map(v => deskripsiKemajuan(v, 77)),
+  ['Belum Tuntas', 'Belum Tuntas', 'Tuntas', 'Tuntas dan Tercapai', 'Tuntas dan Tercapai', 'Terlampaui', 'Terlampaui Baik Sekali', 'Terlampaui Baik Sekali'])
+assert.equal(persenHari(3, 100), 3)
+assert.equal(persenHari(3, 0), null)
+assert.equal(persenHari(200, 100), 100)
+
+const mp = (mapel, kategori) => ({ mapel, kategori })
+const k = kelompokRapor([
+  mp('Matematika', 'Muatan Kewilayahan'), mp('Bahasa Indonesia', 'Muatan Nasional'),
+  mp('Sistem Komputer', 'Muatan Peminatan Kejuruan'), mp('Tahsin', 'Kelompok Muatan Lokal'), mp('Tahfidz', 'Kelompok Muatan Lokal')
+], 'SMK')
+assert.deepEqual(k.map(g => g.judul), ['I MUATAN NASIONAL', 'II MUATAN KEWILAYAHAN', 'III MUATAN PEMINATAN KEJURUAN'])
+assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer', '4|Mulok***)', '|a. Tahsin', '|b. Tahfidz'])
+// Kelompok kosong dilewati sehingga nomor romawi tetap berurutan
+assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I MUATAN KEWILAYAHAN'])
+
+// hari efektif = tanggal berbeda pertemuan se-rombel; persentase ketidakhadiran memakai hasilnya
+const he = susunRaport({
+  kelas: [{ id: 'k1', name: 'X', wali: 'W', waliNomor: 'NUPTK. 1' }],
+  siswa: [siswa('a', 'k1')],
+  buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'A', kategori: 'Muatan Nasional', guru: 'G', kkm: 75 }, { id: 'b2', kelas_id: 'k1', mapel: 'B', guru: 'G', kkm: 75 }],
+  pertemuan: [{ buku_id: 'b1', pertemuan_ke: 1, tanggal: '2026-01-05' }, { buku_id: 'b2', pertemuan_ke: 1, tanggal: '2026-01-05' }, { buku_id: 'b2', pertemuan_ke: 2, tanggal: '2026-01-06' }],
+  kehadiran: [], nilai: [], absenHarian: []
+})[0]
+assert.equal(he.hariEfektif, 2)
+assert.equal(he.waliNomor, 'NUPTK. 1')
+assert.equal(he.mapel.find(m => m.mapel === 'A').kategori, 'Muatan Nasional')
+console.log('Raport dokumen cetak OK')

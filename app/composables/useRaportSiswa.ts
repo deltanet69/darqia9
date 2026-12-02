@@ -15,19 +15,22 @@ export const useRaportSiswa = () => {
 
   const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2): Promise<{ kelas: { id: string; name: string }[]; siswa: RaportSiswa[] }> => {
     const kelasRes = await client.from('classes')
-      .select('id, name, wali:teachers!homeroom_teacher_id(name)')
+      .select('id, name, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
       .eq('grade', grade).eq('academic_year', tahunAjaran).eq('active', true).order('name')
     if (kelasRes.error) throw kelasRes.error
-    const kelas = ((kelasRes.data ?? []) as any[]).map(k => ({ id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string }))
+    const kelas = ((kelasRes.data ?? []) as any[]).map(k => ({
+      id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string,
+      waliNomor: (k.wali?.nuptk ? `NUPTK. ${k.wali.nuptk}` : k.wali?.nip ? `NIP. ${k.wali.nip}` : '') as string
+    }))
     if (!kelas.length) return { kelas: [], siswa: [] }
     const kelasIds = kelas.map(k => k.id)
 
     const [siswa, bukuRes, jadwal] = await Promise.all([
       ambilSemua((dari, sampai) => client.from('students')
-        .select('id, nisn, nis, name, gender, class_id')
+        .select('id, nisn, nis, name, gender, class_id, father_name, mother_name')
         .in('class_id', kelasIds).eq('active', true).order('name').order('id').range(dari, sampai)),
       client.from('agenda_buku')
-        .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm)')
+        .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category)')
         .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran),
       ambilSemua((dari, sampai) => client.from('class_schedules')
         .select('class_id, subject_id, teacher_id')
@@ -38,14 +41,14 @@ export const useRaportSiswa = () => {
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
     const buku = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`)).map(b => ({
       id: b.id as string, kelas_id: b.kelas_id as string,
-      mapel: (b.subjects?.name ?? '—') as string, guru: (b.teachers?.name ?? '') as string,
+      mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string, guru: (b.teachers?.name ?? '') as string,
       kkm: Number(b.subjects?.kkm) || 75
     }))
     const bukuIds = buku.map(b => b.id)
     const { dari, sampai } = rentangSemester(tahunAjaran, semester)
 
     const [pertemuan, kehadiran, nilai, absenHarian] = await Promise.all([
-      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
+      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke, tanggal', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nilai', bukuIds),
       // Presensi harian (gerbang/manual) semester ini; baris soft delete (0105) diabaikan.
@@ -55,7 +58,8 @@ export const useRaportSiswa = () => {
         .gte('attendance_date', dari).lte('attendance_date', sampai).order('id').range(d, s))
     ])
 
-    return { kelas, siswa: susunRaport({ kelas, siswa, buku, pertemuan, kehadiran, nilai, absenHarian }) }
+    const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
+    return { kelas, siswa: susunRaport({ kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian }) }
   }
 
   return { muat }

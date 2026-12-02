@@ -421,6 +421,7 @@ const handleSelectModule = (title: string) => {
     <!-- MODAL PRATINJAU RAPOR DIGITAL -->
     <RaportPreviewModal
       :student="activePreviewStudent"
+      :grade="grade"
       :school-name="schoolName"
       :semester="semester"
       :academic-year="tahun"

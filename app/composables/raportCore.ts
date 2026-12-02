@@ -2,6 +2,7 @@
 // Sumber = buku Agenda Mengajar (agenda_buku/pertemuan/kehadiran/nilai); Tugas berisi ujian harian (0090),
 // PTS/PAS berisi hasil CBT (0107) atau isian guru. Rumus nilai = calculateAgendaScore, sama dengan rekap guru.
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
+import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
 
 export type Ketuntasan = 'Tuntas' | 'Remedial' | 'Belum Dinilai'
 export type StatusRapor = 'Siap Cetak' | 'Belum Lengkap' | 'Belum Ada Nilai'
@@ -9,6 +10,7 @@ export type StatusRapor = 'Siap Cetak' | 'Belum Lengkap' | 'Belum Ada Nilai'
 export interface RaportMapel {
   bukuId: string
   mapel: string
+  kategori: string
   guru: string
   kkm: number
   mode: AgendaMode
@@ -33,6 +35,9 @@ export interface RaportSiswa {
   classId: string
   className: string
   waliKelas: string
+  waliNomor: string
+  orangTua: string
+  hariEfektif: number
   mapel: RaportMapel[]
   rataRata: number | null
   peringkat: number | null
@@ -44,10 +49,10 @@ export interface RaportSiswa {
 }
 
 export interface InputRaport {
-  kelas: { id: string; name: string; wali: string }[]
-  siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string }[]
-  buku: { id: string; kelas_id: string; mapel: string; guru: string; kkm: number }[]
-  pertemuan: { buku_id: string; pertemuan_ke: number }[]
+  kelas: { id: string; name: string; wali: string; waliNomor?: string }[]
+  siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
+  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; guru: string; kkm: number }[]
+  pertemuan: { buku_id: string; pertemuan_ke: number; tanggal?: string }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
   absenHarian: { student_id: string; status: string }[]
@@ -74,6 +79,15 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   const nilaiPerSiswaBuku = kelompok(input.nilai, n => `${n.buku_id}:${n.siswa_id}`)
   // Nilai akhir bila PAS sudah ada di buku itu, selain itu nilai sementara (sama dengan Kelas Detail > Nilai).
   const bukuAkhir = new Set(input.nilai.filter(n => n.jenis === 'pas' && n.nilai !== '').map(n => n.buku_id))
+  // Hari efektif rombel = jumlah tanggal berbeda tempat ada pertemuan Agenda Mengajar (dasar persentase ketidakhadiran).
+  const kelasBuku = new Map(input.buku.map(b => [b.id, b.kelas_id]))
+  const hariPerKelas = new Map<string, Set<string>>()
+  for (const p of input.pertemuan) {
+    const k = kelasBuku.get(p.buku_id)
+    if (!k || !p.tanggal) continue
+    if (!hariPerKelas.has(k)) hariPerKelas.set(k, new Set())
+    hariPerKelas.get(k)!.add(p.tanggal)
+  }
 
   const hasil = input.siswa.map((st): RaportSiswa => {
     const mapel = (bukuPerKelas.get(st.class_id) ?? []).map((b): RaportMapel => {
@@ -91,7 +105,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         mode
       })
       return {
-        bukuId: b.id, mapel: b.mapel, guru: b.guru, kkm: b.kkm, mode,
+        bukuId: b.id, mapel: b.mapel, kategori: b.kategori ?? '', guru: b.guru, kkm: b.kkm, mode,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
         nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
@@ -103,6 +117,8 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     return {
       id: st.id, nisn: st.nisn, nis: st.nis ?? '', name: st.name, gender: st.gender,
       classId: st.class_id, className: kelas.get(st.class_id)?.name ?? '—', waliKelas: kelas.get(st.class_id)?.wali ?? '',
+      waliNomor: kelas.get(st.class_id)?.waliNomor ?? '', orangTua: st.orangTua ?? '',
+      hariEfektif: hariPerKelas.get(st.class_id)?.size ?? 0,
       mapel,
       rataRata: dinilai.length ? satuDesimal(dinilai.reduce((n, m) => n + m.nilai!, 0) / dinilai.length) : null,
       peringkat: null,
@@ -138,4 +154,62 @@ export function rentangSemester(tahunAjaran: string, semester: 1 | 2): { dari: s
   return semester === 1
     ? { dari: `${awal}-07-01`, sampai: `${awal}-12-31` }
     : { dari: `${awal + 1}-01-01`, sampai: `${awal + 1}-06-30` }
+}
+
+// ---- Dokumen raport cetak (format Buku Laporan Hasil Asesmen sekolah) ----
+
+const SATUAN = ['Nol', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan']
+
+/** Nilai 0-100 dalam kata, mis. 82 -> "Delapan Puluh Dua" (kolom Huruf). */
+export function terbilang(nilai: number): string {
+  const n = Math.round(nilai)
+  if (n < 10) return SATUAN[n] ?? ''
+  if (n === 10) return 'Sepuluh'
+  if (n === 11) return 'Sebelas'
+  if (n < 20) return `${SATUAN[n - 10]} Belas`
+  if (n < 100) return `${SATUAN[Math.floor(n / 10)]} Puluh${n % 10 ? ` ${SATUAN[n % 10]}` : ''}`
+  return n === 100 ? 'Seratus' : String(n)
+}
+
+// shortcut: batas selisih dari contoh PDF sekolah (selisih 1 = tebakan), ganti bila sekolah punya aturan resmi.
+/** Deskripsi Kemajuan Belajar dari selisih nilai bulat terhadap KKM. */
+export function deskripsiKemajuan(nilai: number, kkm: number): string {
+  const s = Math.round(nilai) - kkm
+  if (s < 0) return 'Belum Tuntas'
+  if (s === 0) return 'Tuntas'
+  if (s < 4) return 'Tuntas dan Tercapai'
+  return s === 4 ? 'Terlampaui' : 'Terlampaui Baik Sekali'
+}
+
+/** Persentase hari tidak hadir dari hari efektif; null bila hari efektif belum diketahui. */
+export const persenHari = (hari: number, hariEfektif: number): number | null =>
+  hariEfektif > 0 ? Math.min(100, Math.round(hari / hariEfektif * 100)) : null
+
+export interface BarisRapor { no: string; nama: string; m: RaportMapel | null }
+export interface KelompokRapor { judul: string; baris: BarisRapor[] }
+
+const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI']
+const MULOK = 'Kelompok Muatan Lokal'
+
+/** Mapel dikelompokkan per muatan sesuai jenjang; Mulok jadi satu nomor dengan butir a, b, c di kelompok terakhir. */
+export function kelompokRapor(mapel: RaportMapel[], grade: 'SMP' | 'SMK'): KelompokRapor[] {
+  const urut: string[] = KATEGORI_PER_JENJANG[grade].filter(k => k !== MULOK)
+  const lain = [...new Set(mapel.map(m => m.kategori))].filter(k => k !== MULOK && !urut.includes(k))
+  let no = 0
+  const hasil = [...urut, ...lain]
+    .map(k => ({ k, isi: mapel.filter(m => m.kategori === k) }))
+    .filter(g => g.isi.length)
+    .map((g, i): KelompokRapor => ({
+      judul: `${ROMAWI[i]} ${g.k.toUpperCase()}`,
+      baris: g.isi.map(m => ({ no: String(++no), nama: m.mapel, m }))
+    }))
+  const mulok = mapel.filter(m => m.kategori === MULOK)
+  if (mulok.length) {
+    if (!hasil.length) hasil.push({ judul: `I ${MULOK.toUpperCase()}`, baris: [] })
+    hasil[hasil.length - 1]!.baris.push(
+      { no: String(++no), nama: 'Mulok***)', m: null },
+      ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
+    )
+  }
+  return hasil
 }
