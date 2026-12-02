@@ -1,5 +1,5 @@
 import { ambilSemua } from './useAbsensiData'
-import { rentangSemester, susunRaport, type RaportSiswa } from './raportCore'
+import { rentangSemester, susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -33,18 +33,31 @@ export const useRaportSiswa = () => {
         .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category)')
         .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran),
       ambilSemua((dari, sampai) => client.from('class_schedules')
-        .select('class_id, subject_id, teacher_id')
+        .select('class_id, subject_id, teacher_id, subjects(name, kkm, category), teachers(name)')
         .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai))
     ])
     if (bukuRes.error) throw bukuRes.error
     // Hanya mapel aktif kelas itu: buku yang kelas + mapel + guru-nya ada di jadwal aktif (aturan sama dengan 0090).
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
-    const buku = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`)).map(b => ({
+    const bukuAktif = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`))
+    const buku: InputRaport['buku'] = bukuAktif.map(b => ({
       id: b.id as string, kelas_id: b.kelas_id as string,
       mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string, guru: (b.teachers?.name ?? '') as string,
       kkm: Number(b.subjects?.kkm) || 75
     }))
-    const bukuIds = buku.map(b => b.id)
+    // Leger & raport mengikuti jadwal rombel secara lengkap: mapel jadwal yang belum punya buku Agenda
+    // (mis. guru belum ditetapkan) tetap tampil sebagai kolom kosong.
+    const adaBuku = new Set(bukuAktif.map(b => `${b.kelas_id}:${b.mapel_id}`))
+    for (const j of jadwal as any[]) {
+      const kunci = `${j.class_id}:${j.subject_id}`
+      if (adaBuku.has(kunci)) continue
+      adaBuku.add(kunci)
+      buku.push({
+        id: `jadwal:${kunci}`, kelas_id: j.class_id, mapel: j.subjects?.name ?? '—', kategori: j.subjects?.category ?? '',
+        guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
+      })
+    }
+    const bukuIds = bukuAktif.map(b => b.id as string)
     const { dari, sampai } = rentangSemester(tahunAjaran, semester)
 
     const [pertemuan, kehadiran, nilai, absenHarian] = await Promise.all([

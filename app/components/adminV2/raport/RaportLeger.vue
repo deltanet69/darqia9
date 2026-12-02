@@ -127,7 +127,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <th v-if="semester === 2" rowspan="2">Ket. Naik/Lulus</th>
           </tr>
           <tr>
-            <th v-for="k in kolom" :key="k.bukuId" class="tegak" :title="`${k.nama} (KKM ${k.kkm})`"><span>{{ k.nama }}</span></th>
+            <th v-for="k in kolom" :key="k.bukuId" class="tegak" :title="k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"><span>{{ k.nama }}</span></th>
             <th v-if="!kolom.length">-</th>
             <th v-if="adaMuhadoroh" class="tegak"><span>Muhadoroh</span></th>
             <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2">Ekskul Pilihan {{ n }}</th>
@@ -159,7 +159,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
               :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
-                v-if="bolehUbahNilai && mapelSiswa(s, k.bukuId)"
+                v-if="bolehUbahNilai && mapelSiswa(s, k.bukuId) && !k.tanpaBuku"
                 :value="nilaiMapel(s, k.bukuId) ?? ''"
                 type="text"
                 inputmode="numeric"

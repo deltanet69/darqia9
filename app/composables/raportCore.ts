@@ -26,6 +26,8 @@ export interface RaportMapel {
   nilaiOtomatis: number | null
   /** true bila nilai diisi manual di Leger (raport_nilai_manual, 0127). */
   manual: boolean
+  /** Mapel jadwal rombel tanpa buku Agenda Mengajar: nilai kosong, tidak bisa diisi manual. */
+  tanpaBuku?: boolean
   /** Nilai raport yang dipakai: manual bila ada, selain itu otomatis. */
   nilai: number | null
   kurang: string
@@ -66,7 +68,8 @@ export interface InputRaport {
   semester?: 1 | 2
   kelas: { id: string; name: string; wali: string; waliNomor?: string }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
-  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; guru: string; kkm: number }[]
+  /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
+  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; guru: string; kkm: number; tanpaBuku?: boolean }[]
   pertemuan: { buku_id: string; pertemuan_ke: number }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
@@ -137,7 +140,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         mode
       })
       return {
-        bukuId: b.id, mapel: b.mapel, kategori: b.kategori ?? '', guru: b.guru, kkm: b.kkm, mode,
+        bukuId: b.id, mapel: b.mapel, kategori: b.kategori ?? '', guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
         nilaiAsli: h.finalScore, nilaiOtomatis: h.finalScore, manual: false, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
@@ -393,5 +396,5 @@ export const jumlahEkskulPilihan = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') 
 /** Kolom mapel leger rombel: urutan kelompok muatan raport, Mulok dengan awalan a., b., c. */
 export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   siswa.length
-    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm })))
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku })))
     : []

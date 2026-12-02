@@ -196,3 +196,11 @@ const dasarMuh = { kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [sisw
 assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMK', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika'])
 assert.equal(susunRaport({ ...dasarMuh, grade: 'SMP', semester: 1 })[0].mapel.length, 2)
 console.log('raport: Muhadoroh SMK di ekskul lulus')
+// Mapel jadwal tanpa buku Agenda tetap jadi kolom leger (kosong, ditandai tanpaBuku)
+const jd = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')],
+  buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 },
+    { id: 'jadwal:k1:m9', kelas_id: 'k1', mapel: 'Akuntansi Keuangan', kategori: 'Muatan Peminatan Kejuruan', guru: '', kkm: 75, tanpaBuku: true }],
+  pertemuan: [], kehadiran: [], nilai: [], absenHarian: [] })
+assert.deepEqual(kolomLeger(jd, 'SMK').map(k => `${k.nama}|${k.kkm}|${k.tanpaBuku}`), ['Matematika|85|false', 'Akuntansi Keuangan|85|true'])
+assert.equal(jd[0].mapel.find(m => m.tanpaBuku).nilai, null)
+console.log('raport: mapel jadwal tanpa buku lulus')
