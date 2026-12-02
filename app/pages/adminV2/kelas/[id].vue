@@ -14,6 +14,7 @@ import KelasDetailSiswa from '~/components/adminV2/kelas/detail/KelasDetailSiswa
 import KelasDetailAbsensi from '~/components/adminV2/kelas/detail/KelasDetailAbsensi.vue'
 import KelasDetailJadwal from '~/components/adminV2/kelas/detail/KelasDetailJadwal.vue'
 import KelasDetailNilai from '~/components/adminV2/kelas/detail/KelasDetailNilai.vue'
+import KelasDetailEkskul from '~/components/adminV2/kelas/detail/KelasDetailEkskul.vue'
 import KelasDetailUjian from '~/components/adminV2/kelas/detail/KelasDetailUjian.vue'
 import KelasV2MoveStudentModal from '~/components/adminV2/kelas/KelasV2MoveStudentModal.vue'
 import KelasDetailTambahSiswaModal from '~/components/adminV2/kelas/KelasDetailTambahSiswaModal.vue'
@@ -111,7 +112,7 @@ const triggerToast = (msg: string) => {
 }
 
 // 6 Submenus (Sesuai docs/Admin Portal/manajemen kelas/kelasdetail.md)
-export type DetailSubmenuId = 'overview' | 'siswa' | 'absensi' | 'jadwal' | 'nilai' | 'ujian'
+export type DetailSubmenuId = 'overview' | 'siswa' | 'absensi' | 'jadwal' | 'nilai' | 'ekskul' | 'ujian'
 const activeSubmenu = ref<DetailSubmenuId>('overview')
 
 // Daftar siswa rombel: query ringan per kelas (bukan halaman listing Data Siswa), di-cache per kelas
@@ -227,6 +228,7 @@ const submenus = computed(() => [
   { id: 'absensi' as const, label: 'Absensi', icon: 'clock' },
   { id: 'jadwal' as const, label: 'Jadwal Pelajaran', icon: 'cal' },
   { id: 'nilai' as const, label: 'Penilaian Siswa', icon: 'doc' },
+  { id: 'ekskul' as const, label: 'Nilai Ekstrakurikuler', icon: 'doc' },
   { id: 'ujian' as const, label: 'Jadwal Ujian', icon: 'monitor' }
 ])
 const rbacKelas = useRbac()
@@ -534,6 +536,15 @@ onMounted(async () => {
           :class-id="currentClass.id"
           :class-name="currentClass.name"
           :academic-year="tahunAjaranKelas"
+          :jenjang="jenjang"
+        />
+
+        <KelasDetailEkskul
+          v-else-if="activeSubmenu === 'ekskul'"
+          :class-id="currentClass.id"
+          :class-name="currentClass.name"
+          :academic-year="tahunAjaranKelas"
+          :students="studentsList"
           :jenjang="jenjang"
         />
 

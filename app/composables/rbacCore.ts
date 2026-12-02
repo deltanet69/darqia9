@@ -36,7 +36,7 @@ export const RBAC_SUBMODUL: Record<string, SubModulRbac[]> = {
     { kunci: 'overview', label: 'Overview & Kapasitas' }, { kunci: 'daftar', label: 'Daftar Rombel Kelas' },
     { kunci: 'siswa', label: 'Detail Kelas · Data Siswa' }, { kunci: 'absensi', label: 'Detail Kelas · Absensi' },
     { kunci: 'jadwal', label: 'Detail Kelas · Jadwal Pelajaran' }, { kunci: 'nilai', label: 'Detail Kelas · Penilaian Siswa' },
-    { kunci: 'ujian', label: 'Detail Kelas · Jadwal Ujian' }
+    { kunci: 'ekskul', label: 'Detail Kelas · Nilai Ekstrakurikuler' }, { kunci: 'ujian', label: 'Detail Kelas · Jadwal Ujian' }
   ],
   'Jadwal Pelajaran': [{ kunci: 'kelas', label: 'Per Kelas' }, { kunci: 'guru', label: 'Per Guru' }],
   'Absensi Guru': [

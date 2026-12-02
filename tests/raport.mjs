@@ -120,4 +120,20 @@ assert.equal(ps.a.jumlah, 85)
 assert.equal(ps.a.peringkat, 1)
 assert.equal(ps.a.hariEfektif, HARI_EFEKTIF)
 assert.equal(persenHari(7, HARI_EFEKTIF), 6) // 7/120 = 5,8%
+// ---- Nilai ekstrakurikuler ----
+import { barisEkskulRapor, rapikanEkskul, keteranganEkskul } from '../app/composables/raportCore.ts'
+// SMK tanpa Muhadoroh tersimpan: tetap muncul di baris pertama, minimal 4 baris
+assert.deepEqual(barisEkskulRapor([{ nama: 'Futsal', nilai: 'A' }], 'SMK'), [{ nama: 'Muhadoroh', nilai: null }, { nama: 'Futsal', nilai: 'A' }, null, null])
+assert.equal(barisEkskulRapor([{ nama: 'Futsal', nilai: 'A' }], 'SMP')[0].nama, 'Futsal')
+// lebih dari 4 ekskul tetap tampil semua, Muhadoroh dipindah ke atas
+const banyak = ['Futsal', 'Basket', 'Voli', 'Hadroh', 'Muhadoroh'].map(nama => ({ nama, nilai: 'B' }))
+assert.deepEqual(barisEkskulRapor(banyak, 'SMK').map(e => e.nama), ['Muhadoroh', 'Futsal', 'Basket', 'Voli', 'Hadroh'])
+assert.equal(keteranganEkskul('B'), 'Baik')
+assert.equal(keteranganEkskul(null), '-')
+// rapikan: baris kosong & Muhadoroh tanpa nilai dibuang, nama ganda ditolak
+assert.deepEqual(rapikanEkskul([{ nama: 'Muhadoroh', nilai: null }, { nama: '  Seni   Musik ', nilai: 'A' }, { nama: '', nilai: 'B' }]),
+  { baris: [{ nama: 'Seni Musik', nilai: 'A' }], galat: '' })
+assert.match(rapikanEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'futsal', nilai: 'B' }]).galat, /dua kali/)
+assert.deepEqual(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
+  ekskul: [{ student_id: 'a', nama: 'Futsal', nilai: 'A', urutan: 1 }, { student_id: 'a', nama: 'Muhadoroh', nilai: 'B', urutan: 0 }] })[0].ekskul.map(e => e.nama), ['Muhadoroh', 'Futsal'])
 console.log('Raport dokumen cetak OK')

@@ -49,7 +49,10 @@ export interface RaportSiswa {
   status: StatusRapor
   kehadiranKbm: number | null
   absen: { sakit: number; izin: number; alpa: number }
+  ekskul: EkskulSiswa[]
 }
+
+export interface EkskulSiswa { nama: string; nilai: string | null }
 
 export interface InputRaport {
   /** Katrol & KKM per tingkat-semester hanya berlaku untuk SMK (format Excel sekolah). */
@@ -62,6 +65,7 @@ export interface InputRaport {
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
   absenHarian: { student_id: string; status: string }[]
+  ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -149,6 +153,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
+  const ekskulPerSiswa = kelompok([...(input.ekskul ?? [])].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0)), e => e.student_id)
   const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
 
     const dinilai = mapel.filter(m => m.nilai !== null)
@@ -167,7 +172,8 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       ketuntasan: !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas',
       status: !dinilai.length ? 'Belum Ada Nilai' : mapel.every(m => m.mode === 'akhir' && m.nilai !== null) ? 'Siap Cetak' : 'Belum Lengkap',
       kehadiranKbm: totalPertemuan ? satuDesimal(mapel.reduce((n, m) => n + m.hadir, 0) / totalPertemuan * 100) : null,
-      absen: { sakit: 0, izin: 0, alpa: 0 }
+      absen: { sakit: 0, izin: 0, alpa: 0 },
+      ekskul: urutkanEkskul((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai })))
     }
   })
 
@@ -253,4 +259,36 @@ export function kelompokRapor(mapel: RaportMapel[], grade: 'SMP' | 'SMK'): Kelom
     )
   }
   return hasil
+}
+
+// ---- Nilai Ekstrakurikuler (tabel nilai_ekskul, migrasi 0125) ----
+
+export const MUHADOROH = 'Muhadoroh'
+// Daftar ekskul dari Master Data SMK (tab Legger); nama lain tetap boleh diketik manual.
+export const DAFTAR_EKSKUL = [MUHADOROH, 'Paskibra', 'Marawis', 'Hadroh', 'Voli', 'Futsal', 'Basket', 'Seni Musik', 'Taekwondo']
+export const NILAI_EKSKUL = ['A', 'B', 'C', 'D'] as const
+const KET_EKSKUL: Record<string, string> = { A: 'Sangat Baik', B: 'Baik', C: 'Cukup', D: 'Kurang' }
+export const keteranganEkskul = (nilai: string | null | undefined): string => (nilai && KET_EKSKUL[nilai]) || '-'
+
+const samaNama = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** Muhadoroh selalu di urutan pertama; sisanya mengikuti urutan input. */
+export const urutkanEkskul = <T extends { nama: string }>(daftar: T[]): T[] =>
+  [...daftar.filter(e => samaNama(e.nama, MUHADOROH)), ...daftar.filter(e => !samaNama(e.nama, MUHADOROH))]
+
+/** Baris tabel Pengembangan Diri di raport: SMK selalu ada Muhadoroh, minimal 4 baris (kosong = '-'). */
+export function barisEkskulRapor(ekskul: EkskulSiswa[], grade: 'SMP' | 'SMK'): Array<EkskulSiswa | null> {
+  const isi: EkskulSiswa[] = grade === 'SMK' && !ekskul.some(e => samaNama(e.nama, MUHADOROH))
+    ? [{ nama: MUHADOROH, nilai: null }, ...ekskul]
+    : urutkanEkskul(ekskul)
+  return [...isi, ...Array<null>(Math.max(0, 4 - isi.length)).fill(null)]
+}
+
+/** Isian form ekskul -> baris simpan: nama dirapikan, baris tanpa nama dibuang, nama ganda ditolak. */
+export function rapikanEkskul(isian: EkskulSiswa[]): { baris: EkskulSiswa[]; galat: string } {
+  const baris = isian
+    .map(e => ({ nama: e.nama.trim().replace(/\s+/g, ' '), nilai: e.nilai || null }))
+    .filter(e => e.nama && !(samaNama(e.nama, MUHADOROH) && !e.nilai))
+  const ganda = baris.find((e, i) => baris.findIndex(x => samaNama(x.nama, e.nama)) !== i)
+  return { baris, galat: ganda ? `Ekskul "${ganda.nama}" tercatat dua kali.` : '' }
 }

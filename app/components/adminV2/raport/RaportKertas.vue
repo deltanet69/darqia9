@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { deskripsiKemajuan, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { barisEkskulRapor, deskripsiKemajuan, keteranganEkskul, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Lembar raport A4 mengikuti "Format Rapor" sekolah (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
@@ -21,6 +21,7 @@ const sekolah = computed(() => props.grade === 'SMK'
   : { logo: '/asset/logosmp.webp', alamat: '', kepala: '', nomor: '' })
 
 const kelompok = computed(() => kelompokRapor(props.student.mapel, props.grade))
+const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, props.grade))
 const ketidakhadiran = computed(() => [
   { label: 'Sakit', hari: props.student.absen.sakit },
   { label: 'Izin', hari: props.student.absen.izin },
@@ -91,7 +92,11 @@ const ketidakhadiran = computed(() => [
     <table class="tabel kecil">
       <thead><tr><th class="no">No</th><th>Kegiatan Pengembangan Diri</th><th class="angka">Nilai</th><th>Keterangan</th></tr></thead>
       <tbody>
-        <tr v-for="n in 4" :key="n"><td class="tengah">{{ n }}</td><td class="tengah">-</td><td class="tengah">-</td><td class="tengah">-</td></tr>
+        <tr v-for="(e, i) in ekskul" :key="i">
+          <td class="tengah">{{ i + 1 }}</td>
+          <template v-if="e"><td>{{ e.nama }}</td><td class="tengah">{{ e.nilai || '-' }}</td><td>{{ keteranganEkskul(e.nilai) }}</td></template>
+          <template v-else><td class="tengah">-</td><td class="tengah">-</td><td class="tengah">-</td></template>
+        </tr>
       </tbody>
     </table>
 

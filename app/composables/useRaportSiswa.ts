@@ -58,8 +58,14 @@ export const useRaportSiswa = () => {
         .gte('attendance_date', dari).lte('attendance_date', sampai).order('id').range(d, s))
     ])
 
+    // Nilai ekskul (0125); bila migrasi belum dijalankan, raport tetap tampil dengan ekskul kosong.
+    const ekskul = (await Promise.all(potong(siswa.map((x: any) => x.id as string)).map(async ids => {
+      const r = await client.from('nilai_ekskul' as any).select('student_id, nama, nilai, urutan')
+        .in('student_id', ids).eq('tahun_ajaran', tahunAjaran).eq('semester', semester)
+      return (r.error ? [] : r.data ?? []) as any[]
+    }))).flat()
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul }) }
   }
 
   return { muat }
