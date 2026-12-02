@@ -1,5 +1,5 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
-import { ambilGelombang, jendelaTes, bankSoalJenjang, tokenCocok, klaimSesi, GALAT_SESI_AKTIF, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
+import { ambilGelombang, jendelaTes, bankSoalJenjang, soalSiswa, tokenCocok, klaimSesi, GALAT_SESI_AKTIF, jenjangKeyDariJenjang, fmtJadwalTes } from '../../utils/spmbFlow'
 import { sidik, acakan, kocok } from '../../../app/utils/cbtAcak'
 
 // GET /api/spmb/tes?id=<no-pendaftaran>   headers: x-token-tes, x-sesi-tes
@@ -46,8 +46,9 @@ export default defineEventHandler(async (event) => {
   const bank = await bankSoalJenjang(admin, key)
   if (!bank.length) return { ...dasar, keadaan: 'belum_diatur' as const }
   const rnd = acakan(sidik(`${reg.id}|tes-spmb`))
-  const soal = kocok(bank, rnd).map((q) => {
-    const urut = kocok([0, 1, 2, 3], rnd)
+  const dipilih = await soalSiswa(admin, reg, gel, bank)
+  const soal = (gel.acak_soal === false ? dipilih : kocok(dipilih, rnd)).map((q) => {
+    const urut = gel.acak_soal === false ? [0, 1, 2, 3] : kocok([0, 1, 2, 3], rnd)
     return { id: q.id, pertanyaan: q.pertanyaan, opsi: urut.map(i => q.opsi[i]), urut }
   })
   return {

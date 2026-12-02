@@ -11,7 +11,7 @@ import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmb
 // per muat, tanpa polling. Dipakai komponen Langkah 1-5 di
 // app/components/adminV2/spmb/flow/. Semua aksi: $fetch -> toast pesan awam -> muat ulang.
 
-export interface Gelombang { gelombang: number, label: string, tes_at: string | null, durasi_menit: number, kkm: number, wawancara_tgl: string | null, set_smp_id: string | null, set_smk_id: string | null, ruang_tes?: string | null, publikasi: boolean }
+export interface Gelombang { gelombang: number, label: string, tes_at: string | null, durasi_menit: number, kkm: number, wawancara_tgl: string | null, set_smp_id: string | null, set_smk_id: string | null, ruang_tes?: string | null, acak_soal?: boolean, jumlah_soal?: number, publikasi: boolean }
 export interface Tpl { id: string, kunci: string | null, nama: string, jenis: string, isi: string }
 export interface Soal { id: string, pertanyaan: string, opsi: string[], kunci: number }
 export interface SetSoal { id: string, nama: string, jenjang: string, soal: Soal[] }
@@ -302,10 +302,11 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }
 
   /* ---------- Langkah 3: jadwal (gelombang) ---------- */
-  const formGel = ref<Record<number, { label: string, tes_local: string, durasi: number, kkm: number, wawancara_tgl: string, set_smp_id: string, set_smk_id: string, ruang: string }>>({})
+  const formGel = ref<Record<number, { label: string, tes_local: string, durasi: number, kkm: number, wawancara_tgl: string, set_smp_id: string, set_smk_id: string, ruang: string, acak_soal: boolean, jumlah_soal: number }>>({})
   const barisFormGel = (g: Gelombang) => ({
     label: g.label, tes_local: keLocalInput(g.tes_at), durasi: g.durasi_menit, kkm: g.kkm,
-    wawancara_tgl: g.wawancara_tgl || '', set_smp_id: g.set_smp_id || '', set_smk_id: g.set_smk_id || '', ruang: g.ruang_tes || ''
+    wawancara_tgl: g.wawancara_tgl || '', set_smp_id: g.set_smp_id || '', set_smk_id: g.set_smk_id || '', ruang: g.ruang_tes || '',
+    acak_soal: g.acak_soal !== false, jumlah_soal: g.jumlah_soal || 40
   })
   function isiFormGelombang() {
     formGel.value = Object.fromEntries(gelombangList.value.map(g => [g.gelombang, barisFormGel(g)]))
@@ -341,6 +342,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       durasi_menit: f.durasi, kkm: f.kkm,
       wawancara_tgl: f.wawancara_tgl || null,
       set_smp_id: f.set_smp_id || null, set_smk_id: f.set_smk_id || null, ruang_tes: f.ruang || null,
+      acak_soal: f.acak_soal, jumlah_soal: f.jumlah_soal,
       publikasi: g.publikasi
     }, `Pengaturan ${f.label} tersimpan.`, 'Pengaturan gelombang gagal disimpan.')
     if (ok) segarkanFormGelombang(g.gelombang)
@@ -416,6 +418,17 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       ok(`${soal.length} soal diimpor ke Bank Soal SPMB.`)
       await muat()
     } catch (e: any) { gagal(galat(e, 'Berkas Word gagal diimpor.')) }
+  }
+
+  /* ---------- Langkah 3: rincian jawaban calon siswa ---------- */
+  interface RincianTes { skor: number, benar: number, total: number, butir: Array<{ no: number, pertanyaan: string, opsi: string[], kunci: number, jawab: number | null }> }
+  const rincian = ref<{ id: string, nama: string, data: RincianTes | null } | null>(null)
+  async function bukaRincian(id: string, nama: string) {
+    rincian.value = { id, nama, data: null }
+    try {
+      const data = await $fetch<RincianTes>('/api/admin/spmb/flow/tes-detail', { query: { id } })
+      if (rincian.value?.id === id) rincian.value.data = data
+    } catch (e: any) { rincian.value = null; gagal(galat(e, 'Rincian jawaban gagal dimuat.')) }
   }
 
   /* ---------- Langkah 3: wawancara ---------- */
@@ -612,7 +625,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // gelombang
     formGel, simpanGelombang, tayangkanGelombang, tambahGelombang,
     // bank soal
-    soalBank, formSoal, tambahSoal, hapusSoal, eksporSoal, unduhTemplateSoal, imporSoal,
+    soalBank, formSoal, tambahSoal, hapusSoal, eksporSoal, unduhTemplateSoal, imporSoal, rincian, bukaRincian,
     // wawancara
     wawForm, simpanWawancara,
     // keputusan

@@ -3,6 +3,7 @@
 // Dipakai endpoint admin (server/api/admin/spmb/flow/*) dan endpoint
 // publik tes/hasil (server/api/spmb/tes*, hasil*).
 import { nomorWa62 } from './spmbWaTemplate.ts'
+import { sidik, acakan, kocok } from '../../app/utils/cbtAcak.ts'
 
 export type JenjangKey = 'SMP' | 'SMK'
 
@@ -37,6 +38,8 @@ export interface BarisGelombang {
   set_smp_id: string | null
   set_smk_id: string | null
   ruang_tes?: string | null
+  acak_soal?: boolean
+  jumlah_soal?: number
   publikasi: boolean
 }
 
@@ -84,6 +87,23 @@ export async function bankSoalJenjang(admin: any, key: JenjangKey): Promise<Arra
   if (!ids.length) return []
   const { data } = await admin.from('spmb_soal').select('id, pertanyaan, opsi, kunci').in('set_id', ids)
   return ((data || []) as any[]).sort((a, b) => (a.id < b.id ? -1 : 1))
+}
+
+/**
+ * Soal yang dikerjakan satu calon siswa: `jumlah_soal` dari bank. Acak nyala: bank dikocok sekali per jenjang,
+ * lalu tiap pendaftar (urut id dalam gelombangnya) mengambil jendela berbeda (geser 7 soal; 7 koprima 100),
+ * jadi himpunan soal antar calon siswa berbeda. Acak mati: semua mendapat n soal pertama, urutan sama.
+ * shortcut: peringkat dihitung dari id pendaftar yang lebih kecil, id baru yang menyisip di tengah menggeser peringkat; ganti ke kolom nomor_soal bila perlu.
+ */
+export async function soalSiswa(admin: any, reg: { id: string, jenjang: string, gelombang?: number | null }, gel: BarisGelombang, bank: Awaited<ReturnType<typeof bankSoalJenjang>>) {
+  const n = Math.min(gel.jumlah_soal || 40, bank.length)
+  if (gel.acak_soal === false) return bank.slice(0, n)
+  const key = jenjangKeyDariJenjang(reg.jenjang)
+  const { count } = await admin.from('spmb_registrations').select('id', { count: 'exact', head: true })
+    .ilike('jenjang', `${key}%`).eq('gelombang', reg.gelombang || 1).lt('id', reg.id)
+  const dasar = kocok(bank, acakan(sidik(`${key}|bank-spmb`)))
+  const awal = ((count || 0) * 7) % dasar.length
+  return Array.from({ length: n }, (_, i) => dasar[(awal + i) % dasar.length]!)
 }
 
 /** Satu bank per jenjang: pakai set pertama jenjang itu, buat otomatis bila belum ada. */

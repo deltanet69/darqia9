@@ -32,6 +32,10 @@ const sesi = ref('')
 const sesiHilang = ref(false)
 let detak: ReturnType<typeof setInterval> | null = null
 const kunciSesi = computed(() => `spmb-tes-sesi-${id.value}`)
+// Token & jawaban disimpan di perangkat agar refresh tidak mengeluarkan siswa atau menghapus jawabannya.
+const kunciDraf = computed(() => `spmb-tes-draf-${id.value}`)
+const simpanLokal = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch {} }
+const bacaLokal = (k: string) => { try { return localStorage.getItem(k) } catch { return null } }
 const tokenInput = ref('')
 const sisa = ref(0)
 const mengirim = ref(false)
@@ -55,10 +59,13 @@ async function muat() {
       query: { id: id.value },
       headers: token.value ? { 'x-token-tes': token.value, 'x-sesi-tes': sesi.value || localStorage.getItem(kunciSesi.value) || '' } : {}
     })
+    simpanLokal(kunciDraf.value, JSON.stringify({ token: token.value, jawaban: jawaban.value }))
     const baru = (data.value as { sesi?: string }).sesi
     if (baru) { sesi.value = baru; try { localStorage.setItem(kunciSesi.value, baru) } catch {} ; mulaiDetak() }
     if (data.value.keadaan === 'bisa' && data.value.soal) {
       sisa.value = data.value.sisaDetik || 0
+      const ada = new Set(data.value.soal.map(q => q.id))
+      jawaban.value = Object.fromEntries(Object.entries(jawaban.value).filter(([k]) => ada.has(k)))
       pewaktu = setInterval(() => {
         sisa.value--
         if (sisa.value <= 0) {
@@ -74,6 +81,8 @@ async function muat() {
     }
   } catch (e: any) {
     token.value = ''
+    // Token tersimpan dibuang agar tidak mengulang galat yang sama tiap refresh; jawaban tetap aman.
+    simpanLokal(kunciDraf.value, JSON.stringify({ token: '', jawaban: jawaban.value }))
     galat.value = e?.data?.statusMessage || 'Halaman tes tidak dapat dimuat. Periksa kembali link dari panitia.'
   } finally {
     memuat.value = false
@@ -89,6 +98,11 @@ function mulaiDetak() {
       sesiHilang.value = false
     } catch (e: any) { if (e?.statusCode === 409 || e?.status === 409) sesiHilang.value = true }
   }, 15000)
+}
+
+function pilih(soalId: string, indeks: number) {
+  jawaban.value[soalId] = indeks
+  simpanLokal(kunciDraf.value, JSON.stringify({ token: token.value, jawaban: jawaban.value }))
 }
 
 async function masuk() {
@@ -110,6 +124,7 @@ async function kirim(otomatis = false) {
     const r = await $fetch<any>('/api/spmb/tes', { method: 'POST', body: { id: id.value, token: token.value, sesi: sesi.value, jawaban: jawaban.value } })
     if (r?.ok) {
       hasil.value = { skor: r.skor, benar: r.benar, total: r.total }
+      simpanLokal(kunciDraf.value, null)
       if (pewaktu) clearInterval(pewaktu)
       if (detak) clearInterval(detak)
     } else if (r?.keadaan === 'sudah') {
@@ -124,7 +139,14 @@ async function kirim(otomatis = false) {
   }
 }
 
-onMounted(muat)
+onMounted(() => {
+  // Pulihkan sesi setelah refresh: token & jawaban terakhir dibaca dari perangkat.
+  try {
+    const d = JSON.parse(bacaLokal(kunciDraf.value) || 'null')
+    if (d?.token) { token.value = d.token; jawaban.value = d.jawaban || {} }
+  } catch {}
+  void muat()
+})
 onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu); if (detak) clearInterval(detak) })
 </script>
 
@@ -209,7 +231,7 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu); if (detak) clearInt
                 v-for="(opsi, oi) in q.opsi" :key="oi" type="button"
                 class="rounded-xl border px-4 py-2.5 text-left text-sm transition"
                 :class="jawaban[q.id] === q.urut[oi] ? 'border-[#1B5FD9] bg-blue-50 font-semibold text-[#0B2A5B]' : 'border-slate-200 hover:border-slate-300'"
-                @click="jawaban[q.id] = q.urut[oi]!"
+                @click="pilih(q.id, q.urut[oi]!)"
               >
                 <span class="mr-2 font-bold">{{ 'ABCD'[oi] }}.</span>{{ opsi }}
               </button>

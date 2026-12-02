@@ -10,6 +10,7 @@ const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'] }
 
 const admin = useSpmbAdmin()
 const target = ref('')
+const targetEfektif = computed(() => rombels.value.some(r => r.nama === target.value) ? target.value : rombels.value[0]?.nama || '')
 const terpilih = ref<Set<string>>(new Set())
 
 const daftar = computed(() => admin.records.value.filter(r => jenjangKeyDari(r) === props.jenjang && !r.deleted && r.status === 'Diterima'))
@@ -40,7 +41,7 @@ function toggleSemua(on: boolean) {
 function tempatkanTerpilih() {
   const ids = [...terpilih.value]
   if (!ids.length) return emit('toast', 'Centang dulu siswa yang akan ditempatkan.', 'failed')
-  const rombel = rombels.value.find(r => r.nama === target.value) || rombels.value[0]
+  const rombel = rombels.value.find(r => r.nama === targetEfektif.value)
   if (!rombel) return emit('toast', 'Belum ada rombel — tambahkan rombel dulu.', 'failed')
   const siswa = ids.map(id => admin.records.value.find(r => r.id === id)).filter((r): r is SpmbAdminRecord => !!r)
   if (props.jenjang === 'SMK') {
@@ -112,23 +113,33 @@ function tambahRombel() {
 
 <template>
   <div>
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
-      <p class="text-sm text-[#475467]">Diterima <span class="font-medium text-[#101828]">{{ daftar.length }}</span> · Sudah ditempatkan <span class="font-medium text-[#101828]">{{ placed.length }}</span> · Belum ditempatkan <span class="font-medium text-[#101828]">{{ pool.length }}</span></p>
-      <div class="flex flex-wrap items-center gap-2">
-        <select v-model="target" class="min-h-10 rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm">
+    <div class="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">
+      <div v-for="k in [{ l: 'Diterima', v: daftar.length }, { l: 'Ditempatkan', v: placed.length }, { l: 'Menunggu', v: pool.length }]" :key="k.l" class="rounded-xl border border-[#E7EBF2] bg-white px-3 py-2.5">
+        <p class="text-lg font-semibold leading-tight text-[#101828]">{{ k.v }}</p>
+        <p class="text-xs text-[#667085]">{{ k.l }}</p>
+      </div>
+    </div>
+
+    <div class="mt-3 flex flex-col gap-3 rounded-2xl border border-[#E7EBF2] bg-white p-3 sm:p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div class="min-w-0 lg:w-80">
+        <label for="rombel-tujuan" class="block text-xs font-medium text-[#667085]">Rombel tujuan</label>
+        <select id="rombel-tujuan" :value="targetEfektif" @change="target = ($event.target as HTMLSelectElement).value" class="mt-1 min-h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm">
           <option v-for="r in rombels" :key="r.nama" :value="r.nama">{{ r.nama }}{{ r.jurusan ? ` — ${r.jurusan}` : '' }}</option>
         </select>
-        <button type="button" class="min-h-10 rounded-lg bg-[#1B5FD9] px-4 text-sm font-medium text-white" @click="tempatkanTerpilih">Tempatkan Terpilih</button>
-        <button type="button" class="min-h-10 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054]" @click="bagiRata">Bagi Rata Otomatis</button>
-        <button type="button" class="min-h-10 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054]" @click="tambahRombel">+ Rombel</button>
+      </div>
+      <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
+        <button type="button" :disabled="!terpilih.size" class="min-h-11 rounded-lg bg-[#1B5FD9] px-4 text-sm font-medium text-white transition hover:bg-[#164DB0] disabled:opacity-50" @click="tempatkanTerpilih">Tempatkan Terpilih{{ terpilih.size ? ` (${terpilih.size})` : '' }}</button>
+        <button type="button" :disabled="!pool.length" class="min-h-11 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054] transition hover:bg-[#F9FAFB] disabled:opacity-50" @click="bagiRata">Bagi Rata Otomatis</button>
+        <button type="button" class="min-h-11 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054] transition hover:bg-[#F9FAFB]" @click="tambahRombel">+ Rombel</button>
       </div>
     </div>
 
     <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div v-for="r in rombels" :key="r.nama" class="rounded-2xl border border-[#E7EBF2] bg-white p-4">
-        <div class="flex items-baseline justify-between gap-2"><span class="font-medium">{{ r.nama }}</span><span class="text-sm text-[#475467]">{{ terisi[r.nama] || 0 }} / {{ r.kap }}</span></div>
-        <p class="mt-0.5 text-xs text-[#667085]">{{ r.jurusan || 'Kelas VII' }}</p>
-        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EFF2F7]"><div class="h-full rounded-full bg-[#1B5FD9]" :style="{ width: `${Math.min(100, Math.round((terisi[r.nama] || 0) / r.kap * 100))}%` }" /></div>
+      <div v-for="r in rombels" :key="r.nama" class="rounded-2xl border bg-white p-4" :class="r.nama === targetEfektif ? 'border-[#1B5FD9] ring-1 ring-[#1B5FD9]/30' : 'border-[#E7EBF2]'">
+        <div class="flex items-baseline justify-between gap-2"><span class="font-semibold">{{ r.nama }}</span><span class="text-sm tabular-nums text-[#475467]">{{ terisi[r.nama] || 0 }} / {{ r.kap }}</span></div>
+        <p class="mt-0.5 truncate text-xs text-[#667085]">{{ r.jurusan || 'Kelas VII' }}</p>
+        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EFF2F7]"><div class="h-full rounded-full" :class="(terisi[r.nama] || 0) >= r.kap ? 'bg-[#B42318]' : 'bg-[#1B5FD9]'" :style="{ width: `${Math.min(100, Math.round((terisi[r.nama] || 0) / r.kap * 100))}%` }" /></div>
+        <p class="mt-1.5 text-[11px] text-[#667085]">{{ (terisi[r.nama] || 0) >= r.kap ? 'Penuh' : `Sisa ${r.kap - (terisi[r.nama] || 0)} kursi` }}</p>
       </div>
     </div>
 
@@ -139,7 +150,7 @@ function tambahRombel() {
           <table class="tabel-kartu w-full min-w-[430px] text-left text-sm">
             <thead>
               <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
-                <th class="px-4 py-2.5 font-medium"><input type="checkbox" class="h-4 w-4 accent-[#1B5FD9]" @change="toggleSemua(($event.target as HTMLInputElement).checked)"></th>
+                <th class="w-12 px-4 py-2.5 font-medium"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" aria-label="Pilih semua calon siswa" :checked="pool.length > 0 && terpilih.size === pool.length" @change="toggleSemua(($event.target as HTMLInputElement).checked)"></th>
                 <th class="px-2 py-2.5 font-medium">Calon Siswa</th>
                 <th class="px-2 py-2.5 font-medium">NISN</th>
                 <th class="px-4 py-2.5 font-medium">{{ jenjang === 'SMK' ? 'Jurusan' : 'Asal Sekolah' }}</th>
@@ -147,7 +158,7 @@ function tambahRombel() {
             </thead>
             <tbody>
               <tr v-for="s in pool" :key="s.id" class="border-b border-[#F5F7FA]">
-                <td class="px-4 py-3"><input type="checkbox" class="h-4 w-4 accent-[#1B5FD9]" :checked="terpilih.has(s.id)" @change="togglePilih(s.id, ($event.target as HTMLInputElement).checked)"></td>
+                <td class="px-4 py-3"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" :aria-label="`Pilih ${s.s_nama}`" :checked="terpilih.has(s.id)" @change="togglePilih(s.id, ($event.target as HTMLInputElement).checked)"></td>
                 <td data-label="Calon Siswa" class="px-2 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
                 <td data-label="NISN" class="px-2 py-3 text-[#475467]">{{ s.s_nisn }}</td>
                 <td data-label="Asal / Jurusan" class="px-4 py-3 text-[#475467]">{{ jenjang === 'SMK' ? (s.jurusan || '-') : s.s_sekolah }}</td>
@@ -168,7 +179,7 @@ function tambahRombel() {
                 <th class="px-4 py-2.5 font-medium">Siswa</th>
                 <th class="px-2 py-2.5 font-medium">NIS</th>
                 <th class="px-2 py-2.5 font-medium">Kelas</th>
-                <th class="px-4 py-2.5 text-right font-medium">Aksi</th>
+                <th class="w-24 px-4 py-2.5 text-right font-medium">Aksi</th>
               </tr>
             </thead>
             <tbody>
@@ -176,7 +187,7 @@ function tambahRombel() {
                 <td data-label="Siswa" class="px-4 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
                 <td data-label="NIS" class="px-2 py-3 text-[#475467]">{{ s.nis }}</td>
                 <td data-label="Kelas" class="px-2 py-3 text-[#475467]">{{ s.kelas }}</td>
-                <td class="px-4 py-3 text-right"><button type="button" class="text-sm font-medium text-[#B42318]" @click="batalkan(s.id)">Batalkan</button></td>
+                <td class="px-4 py-3 text-right"><button type="button" class="min-h-10 rounded-lg px-2 text-sm font-medium text-[#B42318] hover:bg-[#FEF3F2]" @click="batalkan(s.id)">Batalkan</button></td>
               </tr>
               <tr v-if="!placed.length"><td colspan="4" class="px-4 py-8 text-center text-[#667085]">Belum ada siswa yang ditempatkan.</td></tr>
             </tbody>

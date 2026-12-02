@@ -1,5 +1,5 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
-import { ambilGelombang, jendelaTes, bankSoalJenjang, tokenCocok, klaimSesi, GALAT_SESI_AKTIF, jenjangKeyDariJenjang } from '../../utils/spmbFlow'
+import { ambilGelombang, jendelaTes, bankSoalJenjang, soalSiswa, tokenCocok, klaimSesi, GALAT_SESI_AKTIF, jenjangKeyDariJenjang } from '../../utils/spmbFlow'
 
 // POST /api/spmb/tes { id, token, sesi, jawaban: { [soalId]: 0..3 (indeks pilihan ASLI) } }
 // Kirim jawaban tes: token & jendela diperiksa ulang di server, skor dihitung
@@ -34,12 +34,13 @@ export default defineEventHandler(async (event) => {
   if (sekarang < jendela.mulai || sekarang > jendela.tutup) {
     return { ok: false, keadaan: 'di_luar_jendela' as const }
   }
-  const soal = await bankSoalJenjang(admin, jenjangKeyDariJenjang(reg.jenjang))
+  const bank = await bankSoalJenjang(admin, jenjangKeyDariJenjang(reg.jenjang))
+  const soal = bank.length ? await soalSiswa(admin, reg, gel, bank) : []
   if (!soal.length) throw createError({ statusCode: 400, statusMessage: 'Soal belum tersedia.' })
 
   const benar = soal.filter(q => jawaban[q.id] === q.kunci).length
   const skor = Math.round((benar / soal.length) * 100)
-  const { error } = await admin.from('spmb_tes').insert({ reg_id: id, set_id: null, skor, benar, total: soal.length, jawaban })
+  const { error } = await admin.from('spmb_tes').insert({ reg_id: id, set_id: null, skor, benar, total: soal.length, jawaban, soal })
   if (error) {
     if ((error as { code?: string }).code === '23505') return { ok: false, keadaan: 'sudah' as const }
     throw createError({ statusCode: 502, statusMessage: 'Jawaban gagal disimpan. Coba lagi.' })

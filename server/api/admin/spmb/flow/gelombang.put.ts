@@ -27,6 +27,9 @@ export default defineEventHandler(async (event) => {
     set_smp_id: uuidAtauNull(b?.set_smp_id),
     set_smk_id: uuidAtauNull(b?.set_smk_id),
     publikasi: b?.publikasi === true,
+    // Hanya ditimpa bila dikirim, jadi tayangkan/tambah gelombang tidak mereset pengaturan tes.
+    ...(typeof b?.acak_soal === 'boolean' && { acak_soal: b.acak_soal }),
+    ...(b?.jumlah_soal !== undefined && { jumlah_soal: Math.min(100, Math.max(1, Math.round(Number(b.jumlah_soal)) || 40)) }),
     updated_at: new Date().toISOString()
   }, { onConflict: 'gelombang' }).select('*').single()
   if (error) throw createError({ statusCode: 502, statusMessage: 'Pengaturan gelombang gagal disimpan: ' + error.message })

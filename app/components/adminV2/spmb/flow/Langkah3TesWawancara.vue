@@ -87,6 +87,14 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                 <input :id="`gel-kkm-${g.gelombang}`" v-model.number="flow.formGel[g.gelombang]!.kkm" type="number" min="0" max="100" :class="input">
               </div>
               <div>
+                <label class="text-sm" :for="`gel-jml-${g.gelombang}`">Jumlah Soal Tampil per Siswa</label>
+                <input :id="`gel-jml-${g.gelombang}`" v-model.number="flow.formGel[g.gelombang]!.jumlah_soal" type="number" min="1" max="100" :class="input">
+              </div>
+              <label class="flex items-center gap-2 pt-6 text-sm">
+                <input v-model="flow.formGel[g.gelombang]!.acak_soal" type="checkbox" class="h-4 w-4">
+                Acak soal tiap siswa (set soal berbeda)
+              </label>
+              <div>
                 <label class="text-sm" :for="`gel-ruang-${g.gelombang}`">Ruang Tes (tercetak di kartu)</label>
                 <input :id="`gel-ruang-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.ruang" maxlength="60" placeholder="Contoh: Lab Komputer 1" :class="input">
               </div>
@@ -190,6 +198,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                 <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusTes(b).kelas">{{ statusTes(b).teks }}</span>
               </td>
               <td class="px-4 py-3 text-right">
+                <button v-if="b.tes" type="button" class="mb-2 whitespace-nowrap rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50" @click="flow.bukaRincian(b.id, b.r.s_nama)">Lihat Jawaban</button>
                 <button v-if="!b.tes" type="button" :disabled="flow.linkSedangKirim.has(b.id)" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimLinkTes(b.id)">{{ flow.linkSedangKirim.has(b.id) ? 'Mengirim…' : 'Kirim Link Tes via WA' }}</button>
                 <div v-else-if="lulusTes(b)" class="flex flex-wrap justify-end gap-2">
                   <span v-if="b.studentId" class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium" :class="pill.ok">Sudah jadi siswa</span>
@@ -260,6 +269,38 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
             <tr v-if="!barisWawancara.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">Tidak ada data pada saringan ini.</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- Rincian jawaban satu calon siswa -->
+    <div v-if="flow.rincian" class="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" @click.self="flow.rincian = null">
+      <div class="flex max-h-[92vh] w-full max-w-2xl flex-col rounded-t-2xl bg-white shadow-xl sm:rounded-2xl" role="dialog" aria-modal="true" :aria-label="`Rincian jawaban ${flow.rincian.nama}`">
+        <div class="flex items-start justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h3 class="text-sm font-semibold">Jawaban {{ flow.rincian.nama }}</h3>
+            <p class="text-xs text-slate-500">{{ flow.rincian.id }}<template v-if="flow.rincian.data"> · Skor {{ flow.rincian.data.skor }} · Benar {{ flow.rincian.data.benar }}/{{ flow.rincian.data.total }}</template></p>
+          </div>
+          <button type="button" class="min-h-[44px] min-w-[44px] rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Tutup" @click="flow.rincian = null">✕</button>
+        </div>
+        <div class="overflow-y-auto px-5 py-3">
+          <p v-if="!flow.rincian.data" class="py-6 text-center text-sm text-slate-400">Memuat…</p>
+          <p v-else-if="!flow.rincian.data.butir.length" class="py-6 text-center text-sm text-slate-400">Rincian soal tidak tersedia untuk tes ini.</p>
+          <ol v-else class="divide-y divide-slate-100">
+            <li v-for="q in flow.rincian.data.butir" :key="q.no" class="py-3 text-sm">
+              <p><span class="text-slate-400">{{ q.no }}.</span> {{ q.pertanyaan }}</p>
+              <ul class="mt-1.5 grid gap-1">
+                <li
+                  v-for="(o, oi) in q.opsi" :key="oi" class="rounded-lg px-2.5 py-1 text-[13px]"
+                  :class="oi === q.kunci ? 'bg-emerald-50 text-emerald-700' : oi === q.jawab ? 'bg-rose-50 text-rose-600' : 'bg-slate-50 text-slate-600'"
+                >{{ HURUF[oi] }}. {{ o }}
+                  <span v-if="oi === q.kunci" class="ml-1 font-medium">✓ kunci</span>
+                  <span v-if="oi === q.jawab" class="ml-1 font-medium">· jawaban anak</span>
+                </li>
+              </ul>
+              <p v-if="q.jawab === null" class="mt-1 text-xs font-medium text-amber-700">Tidak dijawab</p>
+            </li>
+          </ol>
+        </div>
       </div>
     </div>
   </section>

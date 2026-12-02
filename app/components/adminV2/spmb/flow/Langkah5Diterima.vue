@@ -42,7 +42,7 @@ async function simpanNis(b: Baris) {
     <p class="mt-1 text-[13.5px] text-slate-500">Daftar ini hanya berisi anak yang keputusannya Lulus. Centang lalu klik tombolnya — anak langsung tercatat sebagai Siswa SPMB dengan NIS sementara, lengkap dengan data orang tuanya. NIS sementara dipakai kasir untuk mencatat pembayaran administrasi. Portal Orang Tua terbuka penuh setelah administrasi Tahap 1 (tagihan Tingkat 1) lunas. Siswa SPMB tidak masuk rombel Manajemen Kelas; NIS resmi ditetapkan di tabel ini saat tahun ajaran dimulai, lalu rombel diatur lewat Manajemen Kelas.</p>
 
     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
-      <table class="tabel-kartu w-full min-w-[1180px] text-left text-sm font-normal">
+      <table class="tabel-kartu w-full min-w-[1000px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="w-10 px-4 py-2.5" />
@@ -58,7 +58,7 @@ async function simpanNis(b: Baris) {
         <tbody>
           <tr v-for="b in flow.lulusList" :key="b.id" class="border-t border-slate-100 align-top">
             <td class="px-4 py-3">
-              <input v-if="!b.studentId" type="checkbox" class="h-4 w-4 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
+              <input v-if="!b.studentId" type="checkbox" class="h-5 w-5 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
             </td>
             <td data-label="Pendaftar" class="px-3 py-3">
               {{ b.r.s_nama }}
@@ -95,10 +95,10 @@ async function simpanNis(b: Baris) {
               <span v-else class="text-slate-400">—</span>
             </td>
             <td data-label="Akses Portal Orang Tua" class="px-3 py-3">
-              <template v-if="b.studentId">
-                <span class="mr-2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="flow.aksesTerkirim(b) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ flow.aksesTerkirim(b) ? 'Sudah dikirim' : 'Belum dikirim' }}</span>
+              <div v-if="b.studentId" class="flex flex-wrap items-center gap-2">
+                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="flow.aksesTerkirim(b) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ flow.aksesTerkirim(b) ? 'Sudah dikirim' : 'Belum dikirim' }}</span>
                 <button type="button" :disabled="flow.sedangAkses" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimAkses([b.id])">{{ flow.aksesTerkirim(b) ? 'Kirim Ulang' : 'Kirim Akses via WA' }}</button>
-              </template>
+              </div>
               <span v-else class="text-xs text-slate-400">Catat dulu sebagai Siswa SPMB</span>
             </td>
           </tr>
@@ -107,24 +107,27 @@ async function simpanNis(b: Baris) {
       </table>
     </div>
 
-    <div class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-      <label for="kode-terima-5" class="font-medium text-slate-700">Kode Keuangan</label>
-      <select id="kode-terima-5" v-model="flow.kodeTerima" class="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm sm:w-auto">
-        <option value="">Pasang belakangan di menu Keuangan</option>
-        <option v-for="p in flow.paketJenjang" :key="p.kode" :value="p.kode">{{ p.kode }} — {{ p.nama }}</option>
-      </select>
-      <span class="text-xs text-slate-500">Dipasang ke siswa yang dicatat, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</span>
-    </div>
+    <div class="mt-4 grid gap-4 lg:grid-cols-2">
+      <div class="rounded-xl border border-slate-200 p-4">
+        <h3 class="text-sm font-semibold">1. Catat sebagai Siswa SPMB</h3>
+        <label for="kode-terima-5" class="mt-3 block text-sm font-medium text-slate-700">Kode Keuangan</label>
+        <select id="kode-terima-5" v-model="flow.kodeTerima" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm">
+          <option value="">Pasang belakangan di menu Keuangan</option>
+          <option v-for="p in flow.paketJenjang" :key="p.kode" :value="p.kode">{{ p.kode }} — {{ p.nama }}</option>
+        </select>
+        <p class="mt-1.5 text-xs text-slate-500">Dipasang ke siswa yang dicatat, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</p>
+        <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50 sm:w-auto" @click="masukkan()">
+          {{ flow.menempatkan ? 'Memproses…' : `Catat sebagai Siswa SPMB (${flow.pilihTempat.size})` }}
+        </button>
+      </div>
 
-    <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size" class="mt-3 rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="masukkan()">
-      {{ flow.menempatkan ? 'Memproses…' : `Catat sebagai Siswa SPMB (${flow.pilihTempat.size})` }}
-    </button>
-
-    <div class="mt-4 flex flex-wrap items-center gap-3">
-      <button type="button" :disabled="flow.sedangAkses || !flow.belumDikirimAkses.length" class="rounded-lg bg-[#128C4B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimAkses(flow.belumDikirimAkses.map(b => b.id))">
-        {{ flow.sedangAkses ? 'Mengirim…' : `Kirim Akses via WA ke Semua yang Belum (${flow.belumDikirimAkses.length})` }}
-      </button>
-      <p class="text-xs text-slate-500">Orang tua masuk ke Portal Orang Tua dengan NISN anak dan kata sandi acak yang dikirim lewat WA. Kata sandi wajib diganti saat pertama masuk. Orang tua yang sudah mengganti kata sandi tidak direset.</p>
+      <div class="rounded-xl border border-slate-200 p-4">
+        <h3 class="text-sm font-semibold">2. Kirim Akses Portal Orang Tua</h3>
+        <p class="mt-3 text-xs text-slate-500">Orang tua masuk ke Portal Orang Tua dengan NISN anak dan kata sandi acak yang dikirim lewat WA. Kata sandi wajib diganti saat pertama masuk. Orang tua yang sudah mengganti kata sandi tidak direset.</p>
+        <button type="button" :disabled="flow.sedangAkses || !flow.belumDikirimAkses.length" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#128C4B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50 sm:w-auto" @click="flow.kirimAkses(flow.belumDikirimAkses.map(b => b.id))">
+          {{ flow.sedangAkses ? 'Mengirim…' : `Kirim Akses via WA ke Semua yang Belum (${flow.belumDikirimAkses.length})` }}
+        </button>
+      </div>
     </div>
 
     <div class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
