@@ -36,12 +36,12 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
   <Teleport to="body">
   <div
     v-if="student"
-    class="rapor-cetak fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs"
+    class="rapor-cetak fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs print:static print:block print:p-0 print:bg-transparent print:backdrop-blur-none"
     @click.self="emit('close')"
   >
-    <div class="relative w-full bg-white rounded-3xl shadow-2xl border border-[#E7EBF2] max-w-[860px] max-h-[92vh] flex flex-col overflow-hidden">
+    <div class="relative w-full bg-white rounded-3xl shadow-2xl border border-[#E7EBF2] max-w-[860px] max-h-[92vh] flex flex-col overflow-hidden print:block print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
       <!-- Modal Header -->
-      <header class="px-5 py-4 border-b border-[#F1F5F9] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0">
+      <header class="px-5 py-4 border-b border-[#F1F5F9] bg-[#F8FAFC] flex items-center justify-between gap-3 shrink-0 print:hidden">
         <div class="flex items-center gap-2.5">
           <div class="w-8 h-8 rounded-xl bg-[#EFF4FF] text-[#1B5FD9] flex items-center justify-center shrink-0">
             <AdminV2Icon name="printer" :size="16" />
@@ -64,8 +64,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
       </header>
 
       <!-- Lembar raport A4 (diskalakan agar muat di layar kecil) -->
-      <div class="flex min-h-0 flex-1 flex-col bg-[#E4E7EC]">
-        <div class="no-print flex flex-wrap items-center gap-2 px-3 pt-3 sm:px-5 sm:pt-5">
+      <div class="flex min-h-0 flex-1 flex-col bg-[#E4E7EC] print:block print:bg-transparent">
+        <div class="flex flex-wrap items-center gap-2 px-3 pt-3 sm:px-5 sm:pt-5 print:hidden">
           <p
             class="min-w-0 basis-full rounded-xl border px-3.5 py-2 text-xs font-semibold sm:flex-1 sm:basis-0"
             :class="student.status === 'Siap Cetak' ? 'border-[#A6E9C5] bg-[#E7F6ED] text-[#166534]' : 'border-[#F9DBAF] bg-[#FEF6EE] text-[#B93815]'"
@@ -78,9 +78,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
             <button type="button" class="rounded-lg px-2.5 py-1.5 hover:bg-[#F2F4F7]" aria-label="Perbesar" @click="ubahZoom(0.25)">Perbesar</button>
           </div>
         </div>
-        <div class="min-h-0 flex-1 overflow-auto p-3 sm:p-5">
-          <div class="mx-auto" :style="{ width: `${210 * 3.7795 * skala}px` }">
-            <div class="kertas-skala" :style="{ zoom: skala }">
+        <div class="min-h-0 flex-1 overflow-auto p-3 sm:p-5 print:overflow-visible print:p-0">
+          <div class="mx-auto print:!w-auto" :style="{ width: `${210 * 3.7795 * skala}px` }">
+            <div class="print:![zoom:1]" :style="{ zoom: skala }">
               <RaportKertas :student="student" :grade="grade" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
             </div>
           </div>
@@ -88,7 +88,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
       </div>
 
       <!-- Footer Buttons -->
-      <footer class="px-5 py-3.5 border-t border-[#F1F5F9] bg-[#F8FAFC] flex items-center justify-end gap-2.5 shrink-0">
+      <footer class="px-5 py-3.5 border-t border-[#F1F5F9] bg-[#F8FAFC] flex items-center justify-end gap-2.5 shrink-0 print:hidden">
         <button
           type="button"
           class="px-4 py-2 rounded-xl text-xs font-bold text-[#667085] hover:bg-[#E2E8F0] transition cursor-pointer"
@@ -111,17 +111,9 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
 </template>
 
 <style>
-/* Cetak hanya lembar raport (A4): halaman di belakang modal, header, footer, dan catatan status tidak ikut. */
+/* Hanya yang tidak bisa ditulis dengan Tailwind: ukuran kertas cetak dan menyembunyikan halaman di belakang modal (anak body lain). */
 @media print {
   @page { size: A4 portrait; margin: 0; }
   body:has(> .rapor-cetak) > :not(.rapor-cetak) { display: none !important; }
-  .rapor-cetak { position: static !important; padding: 0 !important; background: none !important; backdrop-filter: none !important; }
-  .rapor-cetak > div { max-width: none !important; max-height: none !important; overflow: visible !important; border: 0 !important; box-shadow: none !important; border-radius: 0 !important; }
-  .rapor-cetak header, .rapor-cetak footer, .rapor-cetak .no-print { display: none !important; }
-  .rapor-cetak .overflow-auto { overflow: visible !important; padding: 0 !important; }
-  .rapor-cetak .flex-col { background: none !important; display: block !important; }
-  .rapor-cetak .overflow-auto > div { width: auto !important; }
-  .rapor-cetak .kertas-skala { zoom: 1 !important; }
-  .rapor-cetak * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
