@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { vMuatSelRaport } from '~/composables/muatSelRaport'
 import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 import { KOKURIKULER_SMP, kelompokRaporSmp } from '~/composables/raportSmp'
 
@@ -32,18 +33,20 @@ const ketidakhadiran = computed(() => [
 }))
 
 // Kelas Tailwind sel tabel lembar raport (garis hitam 0,3 mm seperti format cetak sekolah).
-const SEL = 'border-[0.3mm] border-solid border-black px-[1.6mm] py-[0.8mm] align-middle'
+const SEL = 'border-[0.3mm] border-solid border-black px-[1.6mm] py-[0.3mm] align-middle'
 const TH = `${SEL} font-bold text-center`
 const TENGAH = `${SEL} text-center`
 const ABU = 'bg-[#bfbfbf]'
+// Isi tabel satu baris seperti Excel (tinggi baris tetap); teks panjang mengecil lewat v-muat-sel-raport.
+const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
 </script>
 
 <template>
   <!-- Lembar putih 21 x 32,2 cm (tinggi penuh hanya di layar, saat cetak ukuran dari @page); teks hitam di atas putih agar sama dengan hasil cetak. -->
-  <article class="box-border w-[210mm] min-h-[322mm] print:min-h-0 bg-white px-[14mm] py-[12mm] text-[9.5pt] leading-[1.35] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
-    <header class="mb-[4mm] flex items-center text-left font-bold">
-      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[22mm] w-[20mm] flex-none object-contain">
-      <div class="flex-1 leading-[1.5]">
+  <article class="box-border w-[210mm] min-h-[322mm] print:min-h-0 bg-white px-[14mm] py-[8mm] text-[9.5pt] leading-[1.2] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+    <header class="mb-[3mm] flex items-center text-left font-bold">
+      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[19mm] w-[18mm] flex-none object-contain">
+      <div class="flex-1 leading-[1.4]">
         <p>{{ judul }}</p>
         <p>{{ schoolName.toUpperCase() }}</p>
         <p v-if="sekolah.alamat">{{ sekolah.alamat }}</p>
@@ -63,18 +66,19 @@ const ABU = 'bg-[#bfbfbf]'
       </dl>
     </div>
 
-    <table class="mb-[3mm] w-full border-collapse">
+    <table class="mb-[2mm] w-full table-fixed border-collapse">
+      <colgroup><col class="w-[9mm]"><col class="w-[60mm]"><col class="w-[22mm]"><col class="w-[15mm]"><col class="w-[38mm]"><col></colgroup>
       <thead>
         <tr class="[break-inside:avoid]">
-          <th rowspan="2" :class="[TH, ABU, 'w-[9mm]']">No.</th>
+          <th rowspan="2" :class="[TH, ABU]">No.</th>
           <th rowspan="2" :class="[TH, ABU]">Mata Pelajaran</th>
-          <th rowspan="2" :class="[TH, ABU, 'w-[26mm]']">Kriteria Ketuntasan Minimal (KKM*)</th>
+          <th rowspan="2" :class="[TH, ABU]">Kriteria Ketuntasan Minimal (KKM*)</th>
           <th colspan="2" :class="[TH, ABU]">Nilai Hasil Belajar</th>
           <th rowspan="2" :class="[TH, ABU]">Deskripsi Kemajuan Belajar</th>
         </tr>
-        <tr class="[break-inside:avoid]"><th :class="[TH, ABU, 'w-[17mm]']">Angka</th><th :class="[TH, ABU, 'w-[44mm]']">Huruf</th></tr>
+        <tr class="[break-inside:avoid]"><th :class="[TH, ABU]">Angka</th><th :class="[TH, ABU]">Huruf</th></tr>
       </thead>
-      <tbody>
+      <tbody v-muat-sel-raport :class="SATU_BARIS">
         <template v-for="g in kelompok" :key="g.judul">
           <tr class="[break-inside:avoid]"><td colspan="6" :class="[TH, ABU]">{{ g.judul }}</td></tr>
           <tr v-for="(b, i) in g.baris" :key="`${g.judul}${i}`" class="[break-inside:avoid]">
@@ -97,7 +101,7 @@ const ABU = 'bg-[#bfbfbf]'
     </table>
 
     <!-- Kelompok Kokurikuler: deskripsi kualitatif tanpa angka, diisi wali kelas di Leger (0129). -->
-    <table class="mb-[3mm] w-full border-collapse">
+    <table class="mb-[2mm] w-full border-collapse">
       <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="[TH, 'w-[44mm]']">Kelompok Kokurikuler</th><th :class="TH">Deskripsi</th></tr></thead>
       <tbody>
         <tr v-for="(k, i) in KOKURIKULER_SMP" :key="k" class="[break-inside:avoid]">
@@ -108,9 +112,9 @@ const ABU = 'bg-[#bfbfbf]'
       </tbody>
     </table>
 
-    <table class="mb-[3mm] w-full border-collapse">
+    <table class="mb-[2mm] w-full table-fixed border-collapse">
       <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Kegiatan Pengembangan Diri</th><th :class="[TH, 'w-[17mm]']">Nilai</th><th :class="TH">Keterangan</th></tr></thead>
-      <tbody>
+      <tbody v-muat-sel-raport :class="SATU_BARIS">
         <tr v-for="(e, i) in ekskul" :key="i" class="[break-inside:avoid]">
           <td :class="TENGAH">{{ i + 1 }}</td>
           <template v-if="e"><td :class="SEL">{{ e.nama }}</td><td :class="TENGAH">{{ e.nilai || '-' }}</td><td :class="SEL">{{ keteranganEkskul(e.nilai) }}</td></template>
@@ -119,34 +123,34 @@ const ABU = 'bg-[#bfbfbf]'
       </tbody>
     </table>
 
-    <table class="mb-[3mm] w-full border-collapse">
-      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Ketidakhadiran</th><th :class="[TH, 'w-[17mm]']">Persentase</th><th :class="TH">Keputusan</th></tr></thead>
-      <tbody>
+    <table class="mb-[2mm] w-full table-fixed border-collapse">
+      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Ketidakhadiran</th><th :class="[TH, 'w-[20mm]']">Persentase</th><th :class="TH">Keputusan</th></tr></thead>
+      <tbody v-muat-sel-raport :class="SATU_BARIS">
         <tr v-for="(b, i) in ketidakhadiran" :key="b.label" class="[break-inside:avoid]">
           <td :class="TENGAH">{{ i + 1 }}</td><td :class="SEL">{{ b.label }}</td><td :class="TENGAH">{{ b.persen }}</td>
-          <td v-if="i === 0" rowspan="3" :class="keputusan === '-' ? TENGAH : SEL">{{ keputusan }}</td>
+          <td v-if="i === 0" rowspan="3" :class="[keputusan === '-' ? TENGAH : SEL, '!whitespace-normal']">{{ keputusan }}</td>
         </tr>
       </tbody>
     </table>
 
-    <div class="mt-[4mm] grid grid-cols-2 gap-[6mm]">
+    <div class="mt-[3mm] grid grid-cols-2 gap-[6mm]">
       <div>
         <p>Mengetahui,</p>
         <p>Orang Tua/Wali</p>
-        <p class="mt-[14mm] font-bold underline">{{ student.orangTua || '' }}</p>
+        <p class="mt-[11mm] font-bold underline">{{ student.orangTua || '' }}</p>
       </div>
       <div class="pl-[20mm] text-left">
         <p>Diberikan di : Bekasi</p>
         <p>Tanggal : -</p>
         <p>Wali Kelas</p>
-        <p class="mt-[14mm] font-bold underline">{{ student.waliKelas }}</p>
+        <p class="mt-[11mm] font-bold underline">{{ student.waliKelas }}</p>
         <p v-if="student.waliNomor">{{ student.waliNomor }}</p>
       </div>
     </div>
     <div class="mt-[2mm] text-center">
       <p>Mengetahui,</p>
       <p>Kepala {{ schoolName }}</p>
-      <p class="mt-[14mm] font-bold underline">{{ sekolah.kepala }}</p>
+      <p class="mt-[11mm] font-bold underline">{{ sekolah.kepala }}</p>
       <p v-if="sekolah.nomor">{{ sekolah.nomor }}</p>
     </div>
   </article>
