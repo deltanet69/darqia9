@@ -43,9 +43,9 @@ const ABU = 'bg-[#bfbfbf]'
 <template>
   <!-- Lembar putih ukuran A4; teks hitam di atas putih agar sama dengan hasil cetak. -->
   <article class="box-border w-[210mm] bg-white px-[14mm] py-[12mm] text-[9.5pt] leading-[1.35] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
-    <header class="mb-[4mm] flex items-center text-center font-bold">
-      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="-mr-[20mm] h-[24mm] w-[20mm] flex-none object-contain">
-      <div class="flex-1">
+    <header class="mb-[4mm] flex items-center text-left font-bold">
+      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[22mm] w-[20mm] flex-none object-contain">
+      <div class="flex-1 leading-[1.5]">
         <p>{{ judul }}</p>
         <p>{{ schoolName.toUpperCase() }}</p>
         <p v-if="sekolah.alamat">{{ sekolah.alamat }}</p>
