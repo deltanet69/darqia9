@@ -117,7 +117,10 @@ export async function cetakKartuSpmb(daftar: KartuSpmb[]): Promise<string> {
 
 // Khusus gambar: html2canvas menggambar teks sedikit lebih rendah dan memotong teks ber-overflow:hidden
 // (nama, NISN), jadi teks dibiarkan tampil penuh dan diberi ruang dari garis di bawahnya.
-const GAYA_PNG = `.nama, .row b { overflow: visible; text-overflow: clip; }
+// Font tanpa Inter: Inter hanya dimuat di halaman utama, bukan di iframe kartu. Di perangkat tanpa
+// Segoe UI (HP), kartu disusun dengan Arial tapi digambar dengan Inter -> spasi hilang & teks bertumpuk.
+const GAYA_PNG = `body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; }
+  .nama, .row b { overflow: visible; text-overflow: clip; } .row b { min-width: 0; }
   .rows { margin-top: 5px; } .jd .ruang { padding-bottom: 4px; } .pill { padding: 1.5px 9px 3.5px; }`
 
 // Unduh satu kartu langsung sebagai gambar PNG (lebih mudah dipakai orang tua daripada PDF/cetak).
@@ -132,6 +135,11 @@ export async function unduhKartuSpmbPng(k: KartuSpmb): Promise<string> {
     d.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><style>${GAYA_KARTU}${GAYA_TAMBAHAN}${GAYA_PNG}</style></head><body>${await htmlKartu(k)}</body></html>`)
     d.close()
     await Promise.all([...d.images].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r })))
+    // Nilai terlalu panjang (nama, jurusan): huruf dikecilkan sampai muat satu baris di dalam kartu.
+    for (const el of d.querySelectorAll<HTMLElement>('.nama, .row b')) {
+      let ukuran = parseFloat(d.defaultView!.getComputedStyle(el).fontSize)
+      while (el.scrollWidth > el.clientWidth && ukuran > 5) el.style.fontSize = `${(ukuran -= 0.25)}px`
+    }
     const { default: html2canvas } = await import('html2canvas')
     const kanvas = await html2canvas(d.querySelector('.kartu') as HTMLElement, { scale: 3, backgroundColor: '#FFFFFF', useCORS: true }) // ±290 DPI di ukuran kartu
     const blob = await new Promise<Blob | null>(r => kanvas.toBlob(r, 'image/png'))
