@@ -353,18 +353,6 @@ export function genSpmbId(key: SpmbJenjangKey, sudahAda: Set<string>): string {
   return id
 }
 
-/** NIS berurutan per jenjang: SMK mulai 2700101, SMP mulai 2700201. */
-export function nisBerikutnya(records: SpmbAdminRecord[], key: SpmbJenjangKey): string {
-  const dasar = key === 'SMK' ? 2700100 : 2700200
-  let maks = dasar
-  for (const r of records) {
-    if (jenjangKeyDari(r) !== key || !r.nis) continue
-    const n = parseInt(r.nis, 10)
-    if (!Number.isNaN(n) && n > maks) maks = n
-  }
-  return String(maks + 1)
-}
-
 export interface SpmbInputManual {
   s_nama: string
   s_nisn: string
@@ -423,46 +411,6 @@ export function validasiManual(input: SpmbInputManual, key: SpmbJenjangKey, reco
   if (!emailOk(input.ot_email)) return 'Email orang tua kandung tidak valid.'
   if (!input.bukti) return 'Bukti pembayaran wajib diupload untuk semua metode pembayaran (untuk tunai di sekolah: foto kwitansi dari TU).'
   return ''
-}
-
-/**
- * Bagi rata siswa ke rombel: round-robin per kelompok (jurusan untuk SMK,
- * satu kelompok untuk SMP), menghormati kapasitas yang sudah terisi.
- * Mengembalikan pasangan {id, rombel} + daftar id yang tidak tertampung.
- */
-export function bagiRataPenempatan(
-  pool: SpmbAdminRecord[],
-  rombelUntuk: (r: SpmbAdminRecord) => SpmbRombel[],
-  terisi: Record<string, number>
-): { pasangan: { id: string; rombel: string }[]; sisa: string[] } {
-  const isi: Record<string, number> = { ...terisi }
-  const pasangan: { id: string; rombel: string }[] = []
-  const sisa: string[] = []
-  const kelompok = new Map<string, SpmbAdminRecord[]>()
-  for (const r of pool) {
-    const kunci = rombelUntuk(r).map(x => x.nama).join('|') || 'SEMUA'
-    if (!kelompok.has(kunci)) kelompok.set(kunci, [])
-    kelompok.get(kunci)!.push(r)
-  }
-  for (const daftar of kelompok.values()) {
-    const tujuan = rombelUntuk(daftar[0])
-    let i = 0
-    for (const r of daftar) {
-      let ok = false
-      for (let j = 0; j < tujuan.length; j++) {
-        const rb = tujuan[(i + j) % tujuan.length]
-        if ((isi[rb.nama] || 0) < rb.kap) {
-          pasangan.push({ id: r.id, rombel: rb.nama })
-          isi[rb.nama] = (isi[rb.nama] || 0) + 1
-          i++
-          ok = true
-          break
-        }
-      }
-      if (!ok) sisa.push(r.id)
-    }
-  }
-  return { pasangan, sisa }
 }
 
 /** Teks pekerjaan dengan isian manual "Pekerja Lainnya". */

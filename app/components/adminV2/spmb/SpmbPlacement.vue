@@ -1,200 +1,136 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import {
-  SPMB_JURUSAN_SMK, bagiRataPenempatan, jenjangKeyDari, nisBerikutnya, useSpmbAdmin,
-  type SpmbAdminRecord, type SpmbJenjangKey, type SpmbRombel
-} from '~/composables/useSpmbAdmin'
+import { computed, onMounted, ref, watch } from 'vue'
+import { jenjangKeyDari, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 
+// Penempatan Kelas: siswa yang sudah dicatat sebagai Siswa SPMB (Langkah 5) ditampung tanpa kelas,
+// lalu kapan saja dicentang beberapa sekaligus dan dipindahkan ke kelas asli Manajemen Kelas.
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
 const emit = defineEmits<{ toast: [pesan: string, tipe?: 'success' | 'failed'] }>()
 
-const admin = useSpmbAdmin()
-const target = ref('')
-const targetEfektif = computed(() => rombels.value.some(r => r.nama === target.value) ? target.value : rombels.value[0]?.nama || '')
+// Sama dengan NAMA_KELAS di server/api/admin/spmb/flow/penempatan.post.ts (penampung Siswa SPMB).
+const KELAS_SPMB = 'SPMB 2027/2028'
+
+interface Baris { id: string, nama: string, jurusan: string, studentId: string, nis: string, classId: string }
+interface Kelas { id: string, name: string, academic_year: string | null }
+
+const supabase = useSupabaseClient()
+const baris = ref<Baris[]>([])
+const kelas = ref<Kelas[]>([])
+const belumDicatat = ref(0)
+const memuat = ref(false)
+const menyimpan = ref(false)
 const terpilih = ref<Set<string>>(new Set())
+const tujuan = ref('')
 
-const daftar = computed(() => admin.records.value.filter(r => jenjangKeyDari(r) === props.jenjang && !r.deleted && r.status === 'Diterima'))
-const pool = computed(() => daftar.value.filter(r => !r.kelas))
-const placed = computed(() => daftar.value.filter(r => r.kelas))
-const rombels = computed(() => admin.rombel.value[props.jenjang])
-const terisi = computed(() => {
-  const peta: Record<string, number> = {}
-  for (const r of placed.value) peta[r.kelas] = (peta[r.kelas] || 0) + 1
-  return peta
-})
+const namaKelas = computed(() => new Map(kelas.value.map(k => [k.id, k.name])))
+const semuaTerpilih = computed(() => baris.value.length > 0 && terpilih.value.size === baris.value.length)
 
-function rombelUntuk(r: SpmbAdminRecord): SpmbRombel[] {
-  if (props.jenjang !== 'SMK') return rombels.value
-  return rombels.value.filter(rb => rb.jurusan === r.jurusan)
+async function muat() {
+  memuat.value = true
+  try {
+    const [{ data: regs }, { data: kls }] = await Promise.all([
+      supabase.from('spmb_registrations').select('id, s_nama, jurusan, jenjang, student_id, keputusan_tes').is('deleted_at', null),
+      supabase.from('classes').select('id, name, academic_year').eq('grade', props.jenjang).eq('active', true).neq('name', KELAS_SPMB).order('name')
+    ])
+    const milik = ((regs || []) as any[]).filter(r => jenjangKeyDari(r) === props.jenjang)
+    belumDicatat.value = milik.filter(r => !r.student_id && r.keputusan_tes === 'Lulus').length
+    const tercatat = milik.filter(r => r.student_id)
+    const { data: siswa } = tercatat.length
+      ? await supabase.from('students').select('id, nis, class_id').in('id', tercatat.map(r => r.student_id))
+      : { data: [] }
+    const peta = new Map(((siswa || []) as any[]).map(s => [s.id, s]))
+    baris.value = tercatat
+      .map(r => ({ id: r.id, nama: r.s_nama, jurusan: r.jurusan || '', studentId: r.student_id, nis: peta.get(r.student_id)?.nis || '', classId: peta.get(r.student_id)?.class_id || '' }))
+      .sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
+    kelas.value = (kls || []) as Kelas[]
+    terpilih.value = new Set([...terpilih.value].filter(id => baris.value.some(b => b.id === id)))
+  } finally {
+    memuat.value = false
+  }
 }
 
-function togglePilih(id: string, on: boolean) {
+function toggle(id: string, on: boolean) {
   const s = new Set(terpilih.value)
   if (on) s.add(id)
   else s.delete(id)
   terpilih.value = s
 }
-function toggleSemua(on: boolean) {
-  terpilih.value = on ? new Set(pool.value.map(r => r.id)) : new Set()
+
+async function pindahkan() {
+  const pilih = baris.value.filter(b => terpilih.value.has(b.id))
+  if (!pilih.length) return emit('toast', 'Centang dulu siswa yang akan dipindahkan.', 'failed')
+  const k = kelas.value.find(x => x.id === tujuan.value) || null
+  menyimpan.value = true
+  try {
+    const { error } = await supabase.from('students').update({ class_id: k?.id ?? null } as never).in('id', pilih.map(b => b.studentId))
+    if (error) return emit('toast', `Gagal memindahkan siswa: ${error.message}`, 'failed')
+    // Nama kelas di data pendaftaran ikut diperbarui agar panel SPMB lain tetap sinkron.
+    await supabase.from('spmb_registrations').update({ kelas: k?.name ?? KELAS_SPMB } as never).in('id', pilih.map(b => b.id))
+    emit('toast', k ? `${pilih.length} siswa dipindahkan ke kelas ${k.name}.` : `${pilih.length} siswa dikembalikan ke Siswa SPMB (tanpa kelas).`)
+    terpilih.value = new Set()
+    await muat()
+  } finally {
+    menyimpan.value = false
+  }
 }
 
-function tempatkanTerpilih() {
-  const ids = [...terpilih.value]
-  if (!ids.length) return emit('toast', 'Centang dulu siswa yang akan ditempatkan.', 'failed')
-  const rombel = rombels.value.find(r => r.nama === targetEfektif.value)
-  if (!rombel) return emit('toast', 'Belum ada rombel — tambahkan rombel dulu.', 'failed')
-  const siswa = ids.map(id => admin.records.value.find(r => r.id === id)).filter((r): r is SpmbAdminRecord => !!r)
-  if (props.jenjang === 'SMK') {
-    const salah = siswa.filter(s => s.jurusan !== rombel.jurusan)
-    if (salah.length) return emit('toast', `Jurusan tidak cocok dengan ${rombel.nama}: ${salah.map(s => s.s_nama).join(', ')}.`, 'failed')
-  }
-  if ((terisi.value[rombel.nama] || 0) + siswa.length > rombel.kap) {
-    return emit('toast', `${rombel.nama} tidak cukup: terisi ${terisi.value[rombel.nama] || 0} dari ${rombel.kap}, tambahan ${siswa.length} siswa.`, 'failed')
-  }
-  for (const s of siswa) {
-    s.kelas = rombel.nama
-    s.nis = nisBerikutnya(admin.records.value, props.jenjang)
-  }
-  admin.simpan()
-  for (const s of siswa) void admin.simpanRecordDb(s)
-  terpilih.value = new Set()
-  emit('toast', `${siswa.length} siswa ditempatkan ke ${rombel.nama} dan tercatat sebagai data siswa resmi.`)
-}
-
-function bagiRata() {
-  if (!pool.value.length) return emit('toast', 'Tidak ada siswa yang menunggu penempatan.', 'failed')
-  const { pasangan, sisa } = bagiRataPenempatan(pool.value, rombelUntuk, terisi.value)
-  const berubah: SpmbAdminRecord[] = []
-  for (const p of pasangan) {
-    const s = admin.records.value.find(r => r.id === p.id)
-    if (!s) continue
-    s.kelas = p.rombel
-    s.nis = nisBerikutnya(admin.records.value, props.jenjang)
-    berubah.push(s)
-  }
-  admin.simpan()
-  for (const s of berubah) void admin.simpanRecordDb(s)
-  terpilih.value = new Set()
-  emit('toast', sisa.length
-    ? `Sebagian siswa tidak tertampung — ${sisa.length} siswa tetap menunggu (semua rombel tujuannya penuh).`
-    : `${pasangan.length} siswa dibagi rata ke rombel dan tercatat sebagai data siswa resmi.`)
-}
-
-function batalkan(id: string) {
-  const s = admin.records.value.find(r => r.id === id)
-  if (!s) return
-  if (!window.confirm(`Batalkan penempatan ${s.s_nama} dari ${s.kelas}? Catatan data siswa resminya ditarik kembali ke daftar tunggu.`)) return
-  s.kelas = ''
-  s.nis = ''
-  admin.simpan()
-  void admin.simpanRecordDb(s)
-  emit('toast', `${s.s_nama} kembali ke daftar belum ditempatkan.`)
-}
-
-function tambahRombel() {
-  const nama = (window.prompt('Nama rombel baru (contoh: X TKJ 3 / VII D):') || '').trim()
-  if (!nama) return
-  if (rombels.value.some(r => r.nama.toLowerCase() === nama.toLowerCase())) return emit('toast', 'Rombel itu sudah ada.', 'failed')
-  let jurusan: string | undefined
-  if (props.jenjang === 'SMK') {
-    jurusan = (window.prompt(`Jurusan rombel ini (ketik persis salah satu):\n- ${SPMB_JURUSAN_SMK.join('\n- ')}`) || '').trim()
-    if (!(SPMB_JURUSAN_SMK as readonly string[]).includes(jurusan)) return emit('toast', 'Jurusan tidak dikenal — rombel batal dibuat.', 'failed')
-  }
-  const kap = parseInt((window.prompt('Kapasitas rombel:', props.jenjang === 'SMK' ? '36' : '32') || '').trim(), 10)
-  if (!kap || kap < 1) return emit('toast', 'Kapasitas tidak valid — rombel batal dibuat.', 'failed')
-  admin.rombel.value = {
-    ...admin.rombel.value,
-    [props.jenjang]: [...rombels.value, { nama, jurusan, kap }]
-  }
-  admin.simpanPengaturan()
-  emit('toast', `Rombel ${nama} ditambahkan.`)
-}
+onMounted(muat)
+watch(() => props.jenjang, () => { terpilih.value = new Set(); tujuan.value = ''; void muat() })
 </script>
 
 <template>
-  <div>
-    <div class="mt-4 grid grid-cols-3 gap-2 sm:max-w-md">
-      <div v-for="k in [{ l: 'Diterima', v: daftar.length }, { l: 'Ditempatkan', v: placed.length }, { l: 'Menunggu', v: pool.length }]" :key="k.l" class="rounded-xl border border-[#E7EBF2] bg-white px-3 py-2.5">
-        <p class="text-lg font-semibold leading-tight text-[#101828]">{{ k.v }}</p>
-        <p class="text-xs text-[#667085]">{{ k.l }}</p>
+  <section class="mt-4 rounded-2xl border border-[#E7EBF2] bg-white">
+    <div class="flex flex-col gap-3 border-b border-[#EFF2F7] p-4 lg:flex-row lg:items-end lg:justify-between">
+      <div>
+        <h3 class="font-semibold text-[#101828]">Siswa SPMB <span class="font-normal text-[#667085]">({{ baris.length }})</span></h3>
+        <p class="mt-0.5 text-xs text-[#667085]">Centang siswa, pilih kelas tujuan, lalu klik Pindahkan. Bisa dilakukan kapan saja dan diubah lagi.</p>
       </div>
-    </div>
-
-    <div class="mt-3 flex flex-col gap-3 rounded-2xl border border-[#E7EBF2] bg-white p-3 sm:p-4 lg:flex-row lg:items-end lg:justify-between">
-      <div class="min-w-0 lg:w-80">
-        <label for="rombel-tujuan" class="block text-xs font-medium text-[#667085]">Rombel tujuan</label>
-        <select id="rombel-tujuan" :value="targetEfektif" @change="target = ($event.target as HTMLSelectElement).value" class="mt-1 min-h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm">
-          <option v-for="r in rombels" :key="r.nama" :value="r.nama">{{ r.nama }}{{ r.jurusan ? ` — ${r.jurusan}` : '' }}</option>
-        </select>
-      </div>
-      <div class="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-        <button type="button" :disabled="!terpilih.size" class="min-h-11 rounded-lg bg-[#1B5FD9] px-4 text-sm font-medium text-white transition hover:bg-[#164DB0] disabled:opacity-50" @click="tempatkanTerpilih">Tempatkan Terpilih{{ terpilih.size ? ` (${terpilih.size})` : '' }}</button>
-        <button type="button" :disabled="!pool.length" class="min-h-11 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054] transition hover:bg-[#F9FAFB] disabled:opacity-50" @click="bagiRata">Bagi Rata Otomatis</button>
-        <button type="button" class="min-h-11 rounded-lg border border-[#D0D5DD] bg-white px-4 text-sm font-medium text-[#344054] transition hover:bg-[#F9FAFB]" @click="tambahRombel">+ Rombel</button>
-      </div>
-    </div>
-
-    <div class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <div v-for="r in rombels" :key="r.nama" class="rounded-2xl border bg-white p-4" :class="r.nama === targetEfektif ? 'border-[#1B5FD9] ring-1 ring-[#1B5FD9]/30' : 'border-[#E7EBF2]'">
-        <div class="flex items-baseline justify-between gap-2"><span class="font-semibold">{{ r.nama }}</span><span class="text-sm tabular-nums text-[#475467]">{{ terisi[r.nama] || 0 }} / {{ r.kap }}</span></div>
-        <p class="mt-0.5 truncate text-xs text-[#667085]">{{ r.jurusan || 'Kelas VII' }}</p>
-        <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-[#EFF2F7]"><div class="h-full rounded-full" :class="(terisi[r.nama] || 0) >= r.kap ? 'bg-[#B42318]' : 'bg-[#1B5FD9]'" :style="{ width: `${Math.min(100, Math.round((terisi[r.nama] || 0) / r.kap * 100))}%` }" /></div>
-        <p class="mt-1.5 text-[11px] text-[#667085]">{{ (terisi[r.nama] || 0) >= r.kap ? 'Penuh' : `Sisa ${r.kap - (terisi[r.nama] || 0)} kursi` }}</p>
-      </div>
-    </div>
-
-    <div class="mt-4 grid items-start gap-4 xl:grid-cols-2">
-      <div class="rounded-2xl border border-[#E7EBF2] bg-white">
-        <div class="border-b border-[#EFF2F7] px-4 py-3"><h3 class="font-semibold">Belum Ditempatkan</h3></div>
-        <div class="overflow-x-auto">
-          <table class="tabel-kartu w-full min-w-[430px] text-left text-sm">
-            <thead>
-              <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
-                <th class="w-12 px-4 py-2.5 font-medium"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" aria-label="Pilih semua calon siswa" :checked="pool.length > 0 && terpilih.size === pool.length" @change="toggleSemua(($event.target as HTMLInputElement).checked)"></th>
-                <th class="px-2 py-2.5 font-medium">Calon Siswa</th>
-                <th class="px-2 py-2.5 font-medium">NISN</th>
-                <th class="px-4 py-2.5 font-medium">{{ jenjang === 'SMK' ? 'Jurusan' : 'Asal Sekolah' }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="s in pool" :key="s.id" class="border-b border-[#F5F7FA]">
-                <td class="px-4 py-3"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" :aria-label="`Pilih ${s.s_nama}`" :checked="terpilih.has(s.id)" @change="togglePilih(s.id, ($event.target as HTMLInputElement).checked)"></td>
-                <td data-label="Calon Siswa" class="px-2 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
-                <td data-label="NISN" class="px-2 py-3 text-[#475467]">{{ s.s_nisn }}</td>
-                <td data-label="Asal / Jurusan" class="px-4 py-3 text-[#475467]">{{ jenjang === 'SMK' ? (s.jurusan || '-') : s.s_sekolah }}</td>
-              </tr>
-              <tr v-if="!pool.length"><td colspan="4" class="px-4 py-8 text-center text-[#667085]">Semua siswa diterima sudah ditempatkan.</td></tr>
-            </tbody>
-          </table>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-end">
+        <div class="min-w-0 sm:w-72">
+          <label for="kelas-tujuan" class="block text-xs font-medium text-[#667085]">Kelas tujuan</label>
+          <select id="kelas-tujuan" v-model="tujuan" class="mt-1 min-h-11 w-full rounded-lg border border-[#D0D5DD] bg-white px-3 text-sm">
+            <option value="">Siswa SPMB (tanpa kelas)</option>
+            <option v-for="k in kelas" :key="k.id" :value="k.id">{{ k.name }}{{ k.academic_year ? ` · ${k.academic_year}` : '' }}</option>
+          </select>
         </div>
-        <p class="border-t border-[#EFF2F7] px-4 py-3 text-xs text-[#667085]">{{ pool.length }} siswa menunggu penempatan. Centang siswa, pilih rombel tujuan, lalu Tempatkan Terpilih.</p>
-      </div>
-
-      <div class="rounded-2xl border border-[#E7EBF2] bg-white">
-        <div class="border-b border-[#EFF2F7] px-4 py-3"><h3 class="font-semibold">Sudah Ditempatkan — Data Siswa Resmi</h3></div>
-        <div class="overflow-x-auto">
-          <table class="tabel-kartu w-full min-w-[430px] text-left text-sm">
-            <thead>
-              <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
-                <th class="px-4 py-2.5 font-medium">Siswa</th>
-                <th class="px-2 py-2.5 font-medium">NIS</th>
-                <th class="px-2 py-2.5 font-medium">Kelas</th>
-                <th class="w-24 px-4 py-2.5 text-right font-medium">Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="s in placed" :key="s.id" class="border-b border-[#F5F7FA]">
-                <td data-label="Siswa" class="px-4 py-3"><span class="font-medium">{{ s.s_nama }}</span></td>
-                <td data-label="NIS" class="px-2 py-3 text-[#475467]">{{ s.nis }}</td>
-                <td data-label="Kelas" class="px-2 py-3 text-[#475467]">{{ s.kelas }}</td>
-                <td class="px-4 py-3 text-right"><button type="button" class="min-h-10 rounded-lg px-2 text-sm font-medium text-[#B42318] hover:bg-[#FEF3F2]" @click="batalkan(s.id)">Batalkan</button></td>
-              </tr>
-              <tr v-if="!placed.length"><td colspan="4" class="px-4 py-8 text-center text-[#667085]">Belum ada siswa yang ditempatkan.</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="border-t border-[#EFF2F7] px-4 py-3 text-xs text-[#667085]">Siswa yang ditempatkan langsung tercatat sebagai data siswa resmi tahun ajaran 2027/2028 dan tampil di Data Siswa &amp; Manajemen Kelas — tanpa input ulang.</p>
+        <button type="button" :disabled="!terpilih.size || menyimpan" class="min-h-11 rounded-lg bg-[#1B5FD9] px-4 text-sm font-medium text-white transition hover:bg-[#164DB0] disabled:opacity-50" @click="pindahkan">
+          {{ menyimpan ? 'Memindahkan…' : `Pindahkan${terpilih.size ? ` (${terpilih.size})` : ''}` }}
+        </button>
       </div>
     </div>
-  </div>
+
+    <div class="overflow-x-auto">
+      <table class="tabel-kartu w-full min-w-[560px] text-left text-sm">
+        <thead>
+          <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
+            <th class="w-12 px-4 py-2.5 font-medium"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" aria-label="Pilih semua Siswa SPMB" :checked="semuaTerpilih" @change="terpilih = ($event.target as HTMLInputElement).checked ? new Set(baris.map(b => b.id)) : new Set()"></th>
+            <th class="px-2 py-2.5 font-medium">Siswa</th>
+            <th class="px-2 py-2.5 font-medium">{{ jenjang === 'SMK' ? 'Jurusan' : 'Minat' }}</th>
+            <th class="px-2 py-2.5 font-medium">NIS</th>
+            <th class="px-4 py-2.5 font-medium">Kelas</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="b in baris" :key="b.id" class="border-b border-[#F5F7FA]" :class="terpilih.has(b.id) ? 'bg-[#F5F8FF]' : ''">
+            <td class="px-4 py-3"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" :aria-label="`Pilih ${b.nama}`" :checked="terpilih.has(b.id)" @change="toggle(b.id, ($event.target as HTMLInputElement).checked)"></td>
+            <td data-label="Siswa" class="px-2 py-3">
+              <span class="font-medium text-[#101828]">{{ b.nama }}</span>
+              <span class="block text-xs text-[#98A2B3]">{{ b.id }}</span>
+            </td>
+            <td :data-label="jenjang === 'SMK' ? 'Jurusan' : 'Minat'" class="px-2 py-3 text-[#475467]">{{ b.jurusan || '–' }}</td>
+            <td data-label="NIS" class="px-2 py-3 font-mono text-[13px] text-[#475467]">{{ b.nis || '–' }}</td>
+            <td data-label="Kelas" class="px-4 py-3">
+              <span v-if="namaKelas.get(b.classId)" class="whitespace-nowrap rounded-full bg-[#EEF3FC] px-2.5 py-0.5 text-xs font-medium text-[#1B5FD9]">{{ namaKelas.get(b.classId) }}</span>
+              <span v-else class="whitespace-nowrap rounded-full bg-[#F2F4F7] px-2.5 py-0.5 text-xs font-medium text-[#475467]">Siswa SPMB</span>
+            </td>
+          </tr>
+          <tr v-if="!baris.length">
+            <td colspan="5" class="px-4 py-8 text-center text-[#667085]">{{ memuat ? 'Memuat Siswa SPMB…' : `Belum ada Siswa SPMB ${jenjang}.` }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p v-if="belumDicatat" class="border-t border-[#EFF2F7] px-4 py-3 text-xs text-[#93370D]">{{ belumDicatat }} siswa sudah Lulus tapi belum dicatat sebagai Siswa SPMB — catat dulu di tab Tes &amp; Kelulusan, Langkah 5.</p>
+  </section>
 </template>
