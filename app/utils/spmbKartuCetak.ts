@@ -28,7 +28,7 @@ export const linkTesSpmb = (jenjang: 'SMP' | 'SMK', id: string) =>
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!))
 
 const GAYA_TAMBAHAN = `
-  .jd { flex-direction: column; align-items: stretch; gap: 3px; }
+  .jd { flex-direction: column; align-items: stretch; gap: 1px; }
   .jd .hari { font-size: 11.5px; font-weight: 800; color: var(--utama); line-height: 1.25; }
   .jd .jam { font-size: 9.5px; font-weight: 700; color: #101828; }
   .jd .ruang { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 2px; padding-top: 4px; border-top: 1px solid #C9D9F6; }
@@ -37,7 +37,10 @@ const GAYA_TAMBAHAN = `
   .jd .token { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin-top: 2px; padding-top: 4px; border-top: 1px solid #C9D9F6; }
   .kartu.smp .jd .token { border-top-color: #A6E9C5; }
   .jd .token b { font-family: monospace; font-size: 12px; letter-spacing: 1.5px; color: var(--utama); }
-  .qr-box img.besar { width: 58px; height: 58px; }
+  .qr-box img.besar { width: 48px; height: 48px; }
+  /* Jarak dirapatkan agar QR muat utuh di dalam kartu 7 × 10 cm. */
+  .judul-blok { padding-top: 5px; } .info { margin-top: 5px; padding: 6px; } .foto { width: 51px; height: 68px; }
+  .tokenbox { margin-top: 5px; padding: 5px 8px; } .bawah { margin-top: 5px; } .qr-txt span { display: block; line-height: 1.3; }
   .bawah.spmb { align-items: center; }
 `
 
@@ -112,12 +115,10 @@ export async function cetakKartuSpmb(daftar: KartuSpmb[]): Promise<string> {
   return ''
 }
 
-// Khusus gambar (tetap 7 × 10 cm): html2canvas memotong teks ber-overflow:hidden (nama, NISN),
-// dan jarak antarbagian dirapatkan agar kode QR muat utuh di atas teks kaki.
+// Khusus gambar: html2canvas menggambar teks sedikit lebih rendah dan memotong teks ber-overflow:hidden
+// (nama, NISN), jadi teks dibiarkan tampil penuh dan diberi ruang dari garis di bawahnya.
 const GAYA_PNG = `.nama, .row b { overflow: visible; text-overflow: clip; }
-  .judul-blok { padding-top: 5px; } .info { margin-top: 5px; padding: 6px; } .foto { width: 51px; height: 68px; }
-  .tokenbox { margin-top: 5px; padding: 5px 8px; } .jd { gap: 1px; } .rows { margin-top: 5px; } .jd .ruang { padding-bottom: 4px; } .pill { padding: 1.5px 9px 3.5px; }
-  .bawah { margin-top: 5px; } .qr-box img.besar { width: 48px; height: 48px; } .qr-txt span { display: block; line-height: 1.3; }`
+  .rows { margin-top: 5px; } .jd .ruang { padding-bottom: 4px; } .pill { padding: 1.5px 9px 3.5px; }`
 
 // Unduh satu kartu langsung sebagai gambar PNG (lebih mudah dipakai orang tua daripada PDF/cetak).
 // Kartu dirender di iframe tersembunyi agar gaya kartu tidak bocor ke halaman. '' = berhasil.
