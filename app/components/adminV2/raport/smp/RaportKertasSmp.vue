@@ -4,7 +4,7 @@ import { vMuatSelRaport } from '~/composables/muatSelRaport'
 import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 import { KOKURIKULER_SMP, kelompokRaporSmp } from '~/composables/raportSmp'
 
-// Lembar raport 21 x 32,2 cm SMP mengikuti tab Rapor file raport SMP IT BCA (Buku Laporan Hasil Asesmen).
+// Lembar raport 21 x 32 cm SMP mengikuti tab Rapor file raport SMP IT BCA (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
   student: RaportSiswa
   schoolName: string
@@ -42,8 +42,8 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
 </script>
 
 <template>
-  <!-- Lembar putih 21 x 32,2 cm (tinggi penuh hanya di layar, saat cetak ukuran dari @page); teks hitam di atas putih agar sama dengan hasil cetak. -->
-  <article class="box-border w-[210mm] min-h-[322mm] print:min-h-0 bg-white px-[14mm] py-[8mm] text-[9.5pt] leading-[1.2] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+  <!-- Lembar putih 21 x 32 cm, margin 7 mm seperti raport fisik sekolah (tinggi penuh hanya di layar, saat cetak ukuran dari @page); teks hitam di atas putih agar sama dengan hasil cetak. -->
+  <article class="box-border w-[210mm] min-h-[320mm] print:min-h-0 bg-white p-[7mm] text-[9.5pt] leading-[1.2] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
     <header class="mb-[3mm] flex items-center text-left font-bold">
       <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[19mm] w-[18mm] flex-none object-contain">
       <div class="flex-1 leading-[1.4]">
@@ -67,10 +67,10 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
     </div>
 
     <table class="mb-[2mm] w-full table-fixed border-collapse">
-      <colgroup><col class="w-[9mm]"><col class="w-[60mm]"><col class="w-[22mm]"><col class="w-[15mm]"><col class="w-[38mm]"><col></colgroup>
+      <colgroup><col class="w-[7mm]"><col class="w-[60mm]"><col class="w-[30mm]"><col class="w-[30mm]"><col class="w-[35mm]"><col></colgroup>
       <thead>
         <tr class="[break-inside:avoid]">
-          <th rowspan="2" :class="[TH, ABU]">No.</th>
+          <th rowspan="2" :class="[TH, ABU, '!px-0']">No.</th>
           <th rowspan="2" :class="[TH, ABU]">Mata Pelajaran</th>
           <th rowspan="2" :class="[TH, ABU]">Kriteria Ketuntasan Minimal (KKM*)</th>
           <th colspan="2" :class="[TH, ABU]">Nilai Hasil Belajar</th>
@@ -113,7 +113,8 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
     </table>
 
     <table class="mb-[2mm] w-full table-fixed border-collapse">
-      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Kegiatan Pengembangan Diri</th><th :class="[TH, 'w-[17mm]']">Nilai</th><th :class="TH">Keterangan</th></tr></thead>
+      <colgroup><col class="w-[7mm]"><col class="w-[60mm]"><col class="w-[30mm]"><col></colgroup>
+      <thead><tr><th :class="TH">No</th><th :class="TH">Kegiatan Pengembangan Diri</th><th :class="TH">Nilai</th><th :class="TH">Keterangan</th></tr></thead>
       <tbody v-muat-sel-raport :class="SATU_BARIS">
         <tr v-for="(e, i) in ekskul" :key="i" class="[break-inside:avoid]">
           <td :class="TENGAH">{{ i + 1 }}</td>
@@ -124,7 +125,8 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
     </table>
 
     <table class="mb-[2mm] w-full table-fixed border-collapse">
-      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Ketidakhadiran</th><th :class="[TH, 'w-[20mm]']">Persentase</th><th :class="TH">Keputusan</th></tr></thead>
+      <colgroup><col class="w-[7mm]"><col class="w-[60mm]"><col class="w-[30mm]"><col></colgroup>
+      <thead><tr><th :class="TH">No</th><th :class="TH">Ketidakhadiran</th><th :class="TH">Persentase</th><th :class="TH">Keputusan</th></tr></thead>
       <tbody v-muat-sel-raport :class="SATU_BARIS">
         <tr v-for="(b, i) in ketidakhadiran" :key="b.label" class="[break-inside:avoid]">
           <td :class="TENGAH">{{ i + 1 }}</td><td :class="SEL">{{ b.label }}</td><td :class="TENGAH">{{ b.persen }}</td>
@@ -133,17 +135,20 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
       </tbody>
     </table>
 
-    <div class="mt-[3mm] grid grid-cols-2 gap-[6mm]">
-      <div>
+    <!-- Baris 1 judul (rata bawah), baris 2 nama: nama Orang Tua/Wali sejajar dengan nama Wali Kelas. -->
+    <div class="mt-[3mm] grid grid-cols-2 gap-x-[6mm]">
+      <div class="self-end">
         <p>Mengetahui,</p>
         <p>Orang Tua/Wali</p>
-        <p class="mt-[11mm] font-bold underline">{{ student.orangTua || '' }}</p>
       </div>
       <div class="pl-[20mm] text-left">
         <p>Diberikan di : Bekasi</p>
         <p>Tanggal : -</p>
         <p>Wali Kelas</p>
-        <p class="mt-[11mm] font-bold underline">{{ student.waliKelas }}</p>
+      </div>
+      <p class="mt-[11mm] font-bold underline">{{ student.orangTua || '' }}</p>
+      <div class="mt-[11mm] pl-[20mm] text-left">
+        <p class="font-bold underline">{{ student.waliKelas }}</p>
         <p v-if="student.waliNomor">{{ student.waliNomor }}</p>
       </div>
     </div>
