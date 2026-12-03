@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 definePageMeta({ layout: false })
 
@@ -13,6 +13,11 @@ const konfirmasi = ref('')
 const sibuk = ref(false)
 const galat = ref('')
 const berhasil = ref(false)
+const lihat = reactive<Record<string, boolean>>({})
+const kolom = [
+  { id: 'gp-baru', label: 'Kata sandi baru', ph: 'Minimal 8 karakter', model: sandiBaru },
+  { id: 'gp-konfirmasi', label: 'Konfirmasi kata sandi baru', ph: 'Ulangi kata sandi baru', model: konfirmasi }
+]
 
 const emailSaya = computed(() => (user.value as any)?.email || '')
 const namaSaya = computed(() => {
@@ -79,13 +84,27 @@ const kelasInput = 'w-full min-h-11 px-3.5 rounded-xl border border-[#D0D5DD] bg
       </div>
 
       <form v-else class="mt-6 space-y-4" @submit.prevent="simpan">
-        <div>
-          <label class="block text-xs font-bold text-[#344054] mb-1.5" for="gp-baru">Kata sandi baru</label>
-          <input id="gp-baru" v-model="sandiBaru" type="password" autocomplete="new-password" :class="kelasInput" placeholder="Minimal 8 karakter">
-        </div>
-        <div>
-          <label class="block text-xs font-bold text-[#344054] mb-1.5" for="gp-konfirmasi">Konfirmasi kata sandi baru</label>
-          <input id="gp-konfirmasi" v-model="konfirmasi" type="password" autocomplete="new-password" :class="kelasInput" placeholder="Ulangi kata sandi baru">
+        <div v-for="k in kolom" :key="k.id">
+          <label class="block text-xs font-bold text-[#344054] mb-1.5" :for="k.id">{{ k.label }}</label>
+          <div class="relative">
+            <input :id="k.id" v-model="k.model.value" :type="lihat[k.id] ? 'text' : 'password'" autocomplete="new-password" :class="[kelasInput, 'pr-12']" :placeholder="k.ph">
+            <button
+              type="button"
+              class="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700"
+              :aria-label="lihat[k.id] ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+              @click="lihat[k.id] = !lihat[k.id]"
+            >
+              <svg v-if="!lihat[k.id]" class="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              <svg v-else class="w-4 h-4 fill-none stroke-current stroke-2" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                <line x1="1" y1="1" x2="23" y2="23" />
+              </svg>
+            </button>
+          </div>
         </div>
         <p v-if="galat" class="text-sm text-[#B42318] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3.5 py-2.5">{{ galat }}</p>
         <button type="submit" :disabled="sibuk" class="w-full min-h-11 px-4 rounded-xl bg-[#101828] text-white text-sm font-bold hover:bg-[#1D2939] disabled:opacity-60">
