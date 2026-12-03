@@ -37,7 +37,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
   <Teleport to="body">
   <div
     v-if="student"
-    class="rapor-cetak fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs print:static print:block print:p-0 print:bg-transparent print:backdrop-blur-none"
+    class="rapor-cetak fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 backdrop-blur-xs print:static print:block print:p-0 print:bg-transparent print:backdrop-blur-none"
     @click.self="emit('close')"
   >
     <div class="relative w-full bg-white rounded-3xl shadow-2xl border border-[#E7EBF2] max-w-[860px] max-h-[92vh] flex flex-col overflow-hidden print:block print:max-w-none print:max-h-none print:overflow-visible print:border-0 print:shadow-none print:rounded-none">
