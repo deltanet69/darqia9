@@ -15,7 +15,9 @@ const DATA_HEADERS = (grade: GradeType) => [
   'No', 'Tipe', 'Kesulitan', 'Pertanyaan',
   ...(grade === 'SMP' ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C', 'D', 'E']).map(key => `Pilihan ${key}`),
   'Kunci', 'Rubrik', 'Gambar (URL)', 'Jenis Media', 'Media (URL YouTube / Path Audio)', 'Arab RTL', 'Jenis Jawaban Interaktif',
-  'Kode Cerita', 'Teks Cerita', 'Jawaban Pasti', 'Minimal Kata'
+  'Kode Cerita', 'Teks Cerita', 'Jawaban Pasti', 'Minimal Kata',
+  // Khusus bank Produktif 1/2 SMK: nama sub mapel soal itu (sesuai pembagian sub mapel kelas).
+  ...(grade === 'SMK' ? ['Sub Mapel'] : [])
 ]
 
 export const readExcelBankTemplate = async (file: File, currentGrade: GradeType, classes: string[], subjects: string[]): Promise<WordBankPreview> => {
@@ -137,6 +139,8 @@ export const readExcelBankTemplate = async (file: File, currentGrade: GradeType,
           question.key = key
         }
       }
+      const subMapel = cellOf(row, 'Sub Mapel')
+      if (subMapel) question.subMapelNama = subMapel
       baris.push({ number, kode: cellOf(row, 'Kode Cerita'), teks: cellOf(row, 'Teks Cerita'), soal: question })
     } catch (error) {
       issues.push({ number, message: error instanceof Error ? error.message : 'Format soal tidak valid.' })
@@ -177,7 +181,7 @@ export const readExcelBankTemplate = async (file: File, currentGrade: GradeType,
 // Gambar tertanam tidak ikut diekspor; hanya tautan gambar (http/https) yang diekspor. Jumlah yang dilewati dikembalikan ke pemanggil.
 const URL_GAMBAR_EKSPOR = /^https?:\/\//i
 
-export const buildBankExcel = async (pkg: BankPackage): Promise<{ blob: Blob; fileName: string; gambarDilewati: number }> => {
+export const buildBankExcel = async (pkg: BankPackage, namaSubMapel?: (id?: string) => string): Promise<{ blob: Blob; fileName: string; gambarDilewati: number }> => {
   const XLSX = await import('xlsx')
   const workbook = XLSX.utils.book_new()
   const metadataSheet = XLSX.utils.aoa_to_sheet([
@@ -217,7 +221,8 @@ export const buildBankExcel = async (pkg: BankPackage): Promise<{ blob: Blob; fi
       cerita[indeks]!.kode,
       cerita[indeks]!.teks,
       question.type === 'Esai' ? question.jawabanPasti || '' : '',
-      question.type === 'Esai' ? question.minKata ?? 0 : ''
+      question.type === 'Esai' ? question.minKata ?? 0 : '',
+      ...(pkg.grade === 'SMK' ? [namaSubMapel?.(question.subMapelId) ?? ''] : [])
     ])
   }
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), 'Data Soal')

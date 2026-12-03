@@ -70,6 +70,10 @@ export interface BankQuestionItem {
   rubricImageUrl?: string
   // Esai berjawaban pasti (isian titik-titik, mis. Bahasa Inggris): dinilai otomatis tanpa AI. Beberapa jawaban benar dipisah titik koma.
   jawabanPasti?: string
+  // Bank Produktif 1/2: id sub mapel soal ini (nilainya masuk ke sub mapel tersebut).
+  subMapelId?: string
+  // Hanya saat impor Excel: nama sub mapel dari berkas, dicocokkan ke subMapelId per kelas tujuan.
+  subMapelNama?: string
   // Soal cerita = soal-soal dengan storyGroup sama (PG atau Esai); teks ceritanya di storyText.
   storyText?: string
   storyGroup?: string

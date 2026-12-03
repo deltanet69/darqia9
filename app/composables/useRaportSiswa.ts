@@ -1,5 +1,6 @@
 import { ambilSemua } from './useAbsensiData'
 import { rentangSemester, susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
+import { useProduktif, type DataProduktif } from './useProduktif'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -7,6 +8,7 @@ const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
 
 export const useRaportSiswa = () => {
   const client = useSupabaseClient()
+  const produktifStore = useProduktif()
 
   const ambilPerBuku = async (tabel: string, kolom: string, bukuIds: string[]) =>
     (await Promise.all(potong(bukuIds).map(ids =>
@@ -25,7 +27,7 @@ export const useRaportSiswa = () => {
     if (!kelas.length) return { kelas: [], siswa: [] }
     const kelasIds = kelas.map(k => k.id)
 
-    const [siswa, bukuRes, jadwal] = await Promise.all([
+    const [siswa, bukuRes, jadwalAsli, produktif] = await Promise.all([
       ambilSemua((dari, sampai) => client.from('students')
         .select('id, nisn, nis, name, gender, class_id, father_name, mother_name')
         .in('class_id', kelasIds).eq('active', true).order('name').order('id').range(dari, sampai)),
@@ -34,9 +36,29 @@ export const useRaportSiswa = () => {
         .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran),
       ambilSemua((dari, sampai) => client.from('class_schedules')
         .select('class_id, subject_id, teacher_id, subjects(name, kkm, category, category_tambahan), teachers(name)')
-        .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai))
+        .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai)),
+      grade === 'SMK' ? produktifStore.muat() : Promise.resolve<DataProduktif>({ siap: false, baris: [], mapelPaket: {} })
     ])
     if (bukuRes.error) throw bukuRes.error
+    // Produktif SMK (0132): sub mapel menggantikan mapel produktif jadwal (mis. "Produktif AK") di kelas yang sudah diatur,
+    // dan penugasan sub mapel diperlakukan seperti jadwal (kelas, mapel, guru). Mapel ujian Produktif 1/2 tidak tampil.
+    const barisProduktif = produktif.baris.filter(b => kelasIds.includes(b.kelas_id))
+    const tersembunyi = new Set([
+      ...barisProduktif.filter(b => b.induk_mapel_id).map(b => `${b.kelas_id}:${b.induk_mapel_id}`),
+      ...kelasIds.flatMap(k => Object.values(produktif.mapelPaket).map(m => `${k}:${m}`))
+    ])
+    const namaMapel = new Map<string, any>()
+    if (barisProduktif.length) {
+      const { data: sub } = await client.from('subjects').select('id, name, kkm, category, category_tambahan')
+        .in('id', [...new Set(barisProduktif.map(b => b.mapel_id))])
+      for (const s of sub ?? []) namaMapel.set(s.id, s)
+    }
+    const jadwal = [
+      ...(jadwalAsli as any[]).filter(j => !tersembunyi.has(`${j.class_id}:${j.subject_id}`)),
+      ...barisProduktif.filter(b => b.guru_id).map(b => ({
+        class_id: b.kelas_id, subject_id: b.mapel_id, teacher_id: b.guru_id, subjects: namaMapel.get(b.mapel_id) ?? null, teachers: null
+      }))
+    ]
     // Hanya mapel aktif kelas itu: buku yang kelas + mapel + guru-nya ada di jadwal aktif (aturan sama dengan 0090).
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
     const bukuAktif = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`))

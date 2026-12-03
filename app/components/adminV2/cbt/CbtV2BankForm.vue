@@ -20,6 +20,8 @@ interface Props {
   // Keterangan / Bab hanya untuk LMS (ujian harian).
   source?: 'cbt' | 'ujian_harian'
   initialStep?: 'PG' | 'Isian' | 'Esai' | 'Interaktif'
+  // Bank Produktif 1/2: sub mapel kelas + mapel terpilih; milik = akun boleh mengisi soal sub mapel itu.
+  subMapelOf?: (classroom: string, subject: string) => { id: string, name: string, milik: boolean }[]
 }
 
 const props = defineProps<Props>()
@@ -50,6 +52,22 @@ watch(() => draft.value.classroom, () => {
 watch(() => props.subjectOptions, options => {
   if (!options.includes(draft.value.subject)) { draft.value.subject = ''; draft.value.subjectId = undefined }
 })
+
+// Sub mapel produktif: setiap soal wajib berlabel. Pengampu yang bukan pemilik bank hanya bisa mengubah soal sub mapelnya.
+const subMapelOpsi = computed(() => props.subMapelOf?.(draft.value.classroom, draft.value.subject) ?? [])
+const subMapelMilik = computed(() => subMapelOpsi.value.filter(o => o.milik))
+const idSoalAwal = new Set(props.pkg.questions.map(q => q.id))
+const soalTerkunci = (q: BankQuestionItem) => subMapelOpsi.value.some(o => !o.milik) && idSoalAwal.has(q.id)
+  && !subMapelOpsi.value.find(o => o.id === q.subMapelId)?.milik
+const namaSubMapel = (q: BankQuestionItem) => subMapelOpsi.value.find(o => o.id === q.subMapelId)?.name ?? ''
+const jumlahPerSubMapel = computed(() => [
+  ...subMapelOpsi.value.map(o => ({ id: o.id, name: o.name, jumlah: draft.value.questions.filter(q => q.subMapelId === o.id).length })),
+  { id: '', name: 'Belum berlabel', jumlah: draft.value.questions.filter(q => !subMapelOpsi.value.some(o => o.id === q.subMapelId)).length }
+].filter(item => item.id || item.jumlah))
+const setSubMapel = (q: BankQuestionItem, e: Event) => {
+  const id = (e.target as HTMLSelectElement).value || undefined
+  for (const item of anggota(q)) item.subMapelId = id
+}
 
 const currentStep = ref<'PG' | 'Isian' | 'Esai' | 'Interaktif'>(props.initialStep || 'PG')
 const isSettingsOpen = ref(!props.editing)
@@ -117,7 +135,9 @@ const blankQuestion = (type: 'PG' | 'Isian' | 'Esai' | 'Interaktif', cerita = fa
     rubric: '',
     mediaType: 'video',
     mediaUrl: '',
-    interactiveAnswerType: 'PG'
+    interactiveAnswerType: 'PG',
+    // Guru yang hanya mengampu satu sub mapel di bank Produktif: label terisi otomatis.
+    subMapelId: subMapelMilik.value.length === 1 ? subMapelMilik.value[0]!.id : undefined
   }
 }
 
@@ -143,6 +163,7 @@ const addSubSoal = (q: BankQuestionItem) => {
   baru.storyGroup = q.storyGroup
   baru.storyText = q.storyText
   baru.difficulty = q.difficulty
+  baru.subMapelId = q.subMapelId
   // Sub-soal baru diselipkan tepat setelah sub-soal terakhir dalam kelompoknya.
   const akhir = draft.value.questions.lastIndexOf(subSoalCerita(q).at(-1) || q)
   draft.value.questions.splice(akhir + 1, 0, baru)
@@ -239,6 +260,13 @@ const submitForm = () => {
     return
   }
   const validQuestions = draft.value.questions.filter(q => q.text.trim())
+  const tanpaLabel = subMapelOpsi.value.length ? validQuestions.find(q => !subMapelOpsi.value.some(o => o.id === q.subMapelId)) : undefined
+  if (tanpaLabel) {
+    currentStep.value = tanpaLabel.type
+    activeQuestionId.value = tanpaLabel.id
+    emit('toast', 'Pilih sub mapel untuk setiap soal Produktif.')
+    return
+  }
   const ceritaKosong = validQuestions.find(q => q.storyGroup && !q.storyText?.trim())
   if (ceritaKosong) {
     currentStep.value = ceritaKosong.type
@@ -430,6 +458,16 @@ const submitForm = () => {
           <p class="mt-1 text-xs text-[#667085]">{{ lockTeacher ? 'Terisi otomatis sesuai akun Anda.' : 'Ketik nama siapa pun sebagai penyusun, atau pilih dari daftar guru. Nama di luar daftar guru tetap tersimpan.' }}</p>
         </div>
       </div>
+      <div v-if="subMapelOpsi.length" class="border-t border-[#E7EBF2] pt-3">
+        <h4 class="text-xs font-extrabold text-[#101828]">Soal per sub mapel</h4>
+        <p class="mt-0.5 text-[11px] text-[#667085]">Nilai tiap sub mapel di raport dihitung dari soal berlabel sub mapel itu.</p>
+        <ul class="mt-2 space-y-1">
+          <li v-for="item in jumlahPerSubMapel" :key="item.id || 'tanpa'" class="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs" :class="item.id ? 'bg-[#F7F9FC] text-[#344054]' : 'bg-[#FFFAEB] text-[#A15C00]'">
+            <span class="min-w-0 truncate font-semibold">{{ item.name }}</span>
+            <span class="shrink-0 font-extrabold" :class="item.id && !item.jumlah ? 'text-[#A15C00]' : ''">{{ item.jumlah }} soal</span>
+          </li>
+        </ul>
+      </div>
       <nav class="hidden lg:block border-t border-[#E7EBF2] pt-3" aria-label="Jenis soal">
         <button
           v-for="st in questionSteps"
@@ -581,6 +619,18 @@ const submitForm = () => {
                   <option value="Sedang">Sedang</option>
                   <option value="Sukar">Sukar</option>
                 </select>
+                <select
+                  v-if="subMapelOpsi.length"
+                  :value="q.subMapelId || ''"
+                  :disabled="soalTerkunci(q)"
+                  aria-label="Sub mapel soal ini"
+                  class="max-w-[12rem] rounded-lg border px-2 py-1 text-xs font-bold outline-none"
+                  :class="q.subMapelId ? 'border-[#B9D1F9] bg-[#F6F9FF] text-[#0A2A5C]' : 'border-[#F5C26B] bg-[#FFFAEB] text-[#A15C00]'"
+                  @change="setSubMapel(q, $event)"
+                >
+                  <option value="" disabled>Pilih sub mapel</option>
+                  <option v-for="o in subMapelOpsi" :key="o.id" :value="o.id" :disabled="!o.milik">{{ o.name }}</option>
+                </select>
               </div>
 
               <div class="flex items-center gap-1.5">
@@ -595,7 +645,7 @@ const submitForm = () => {
                 <button
                   type="button"
                   class="px-2.5 py-1 rounded-lg border border-[#F8D3CE] text-[#C43232] hover:bg-[#FDECEA] text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed"
-                  :disabled="ocrBerjalan"
+                  :disabled="ocrBerjalan || soalTerkunci(q)"
                   @click="removeQuestion(q)"
                 >
                   {{ q.storyGroup ? 'Hapus cerita' : 'Hapus' }}
@@ -603,8 +653,12 @@ const submitForm = () => {
               </div>
             </div>
 
+            <p v-if="soalTerkunci(q)" class="border-b border-[#E7EBF2] bg-[#F9FAFC] px-4 py-2.5 text-xs text-[#667085]">
+              Soal {{ namaSubMapel(q) || 'tanpa sub mapel' }} disusun guru pengampu lain, hanya bisa dilihat.
+            </p>
+
             <!-- Isi butir: soal biasa = 1 pertanyaan; soal cerita = teks cerita + beberapa pertanyaan -->
-            <div class="p-4 space-y-3">
+            <fieldset :disabled="soalTerkunci(q)" class="p-4 space-y-3 min-w-0">
               <div v-if="q.storyGroup" class="rounded-xl border border-[#B9D1F9] bg-[#F6F9FF] p-3 space-y-2">
                 <span class="inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-[#1B5FD9]">Soal cerita · {{ anggota(q).length }} pertanyaan</span>
                 <label class="block text-xs font-bold text-[#344054]">Teks cerita / bacaan</label>
@@ -818,7 +872,7 @@ const submitForm = () => {
               >
                 + Tambah pertanyaan untuk cerita ini
               </button>
-            </div>
+            </fieldset>
           </article>
 
           <!-- Tambah butir: PG & Esai bisa soal biasa atau soal cerita -->

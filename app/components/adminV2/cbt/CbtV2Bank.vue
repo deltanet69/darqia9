@@ -193,6 +193,14 @@ const guruPenyusunOpsi = computed(() => [...cbtData.teachers.value]
   .sort((a, b) => Number(b.grade === props.grade || b.grade === 'Yayasan') - Number(a.grade === props.grade || a.grade === 'Yayasan') || a.name.localeCompare(b.name, 'id'))
   .map(item => item.name))
 
+// Bank Produktif 1/2 (SMK): pilihan label sub mapel untuk soal di form.
+const subMapelForm = (classroom: string, subject: string) => {
+  const kelas = cbtData.classes.value.find(item => item.grade === props.grade && item.name === classroom)
+  const mapel = cbtData.subjects.value.find(item => item.grade === props.grade && item.name === subject)
+  const bank = formDraft.value?.id ? packages.value.find(item => item.id === formDraft.value!.id) : undefined
+  return cbtData.subMapelBank(kelas?.id, mapel?.id, bank)
+}
+
 const allClasses = computed(() => {
   return cbtData.classes.value.filter(item => item.grade === props.grade && cbtData.bolehKelolaBank(item.id)).map(item => item.name)
 })
@@ -361,7 +369,8 @@ const exportCsv = (pkg: BankPackage) => {
 
 const exportExcel = async (pkg: BankPackage) => {
   try {
-    const { blob, fileName, gambarDilewati } = await buildBankExcel(pkg)
+    const namaSub = new Map(cbtData.subjects.value.map(item => [item.id, item.name]))
+    const { blob, fileName, gambarDilewati } = await buildBankExcel(pkg, id => (id && namaSub.get(id)) || '')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
     link.download = fileName
@@ -460,6 +469,20 @@ const closeImport = () => {
   duplicateUpdate.value = {}
 }
 
+// Bank Produktif: kolom "Sub Mapel" Excel dicocokkan ke pembagian sub mapel kelas tujuan. Tanpa isian, soal baru
+// guru yang hanya mengampu satu sub mapel otomatis berlabel sub mapel itu; label soal lama tidak diubah.
+const labelSubMapelImpor = (classroom: string, subject: string, questions: BankQuestionItem[]) => {
+  const opsi = subMapelForm(classroom, subject)
+  const milik = opsi.filter(item => item.milik)
+  return questions.map(({ subMapelNama, ...question }) => {
+    if (!opsi.length) return question
+    const nama = subMapelNama?.trim().toLowerCase()
+    const cocok = nama ? opsi.find(item => item.name.trim().toLowerCase() === nama) : undefined
+    if (nama && !cocok) throw new Error(`sub mapel "${subMapelNama}" tidak ada di pembagian Produktif kelas ini.`)
+    return { ...question, subMapelId: cocok?.id ?? question.subMapelId ?? (milik.length === 1 ? milik[0]!.id : undefined) }
+  })
+}
+
 const confirmImport = async () => {
   if (!importPreview.value || isImporting.value) return
   isImporting.value = true
@@ -494,6 +517,7 @@ const confirmImport = async () => {
           updated = { ...preview.package, id: `${preview.package.id}-${index}`, code: `${preview.package.code}-${index + 1}`, classroom, questions: preview.package.questions.map(q => ({ ...q })) }
           ringkas.push(`${classroom}: paket baru`)
         }
+        updated.questions = labelSubMapelImpor(classroom, preview.subject, updated.questions)
         const savedId = await cbtData.saveBankPackage(updated, props.grade)
         savedFirst ||= savedId
       } catch (error) {
@@ -538,6 +562,7 @@ const confirmImport = async () => {
         :teacher-options="guruPenyusunOpsi"
         :self-name="cbtData.namaPenyusunSaya.value"
         :initial-step="formStep"
+        :sub-mapel-of="subMapelForm"
         @save="handleSavePackage"
         @cancel="handleCancelForm"
         @update-draft="updateFormDraft"
@@ -643,7 +668,7 @@ const confirmImport = async () => {
             >
               Lihat
             </button>
-            <button v-if="bolehHapusBank" type="button" class="min-h-11 rounded-xl border border-[#F8D3CE] px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
+            <button v-if="bolehHapusBank && cbtData.aksesPenuhBank(p)" type="button" class="min-h-11 rounded-xl border border-[#F8D3CE] px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
             <button type="button" class="col-span-3 min-h-11 rounded-xl border border-[#E7EBF2] px-3 text-xs font-bold text-[#344054] active:bg-[#F3F5F9]" @click="ujiBank = { id: p.id, judul: `${p.name} - ${p.subject} (${p.classroom})` }">Uji Bank Soal</button>
           </div>
         </article>
@@ -699,7 +724,7 @@ const confirmImport = async () => {
                     >
                       Ubah
                     </button>
-                    <button v-if="bolehHapusBank" type="button" class="min-h-11 px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
+                    <button v-if="bolehHapusBank && cbtData.aksesPenuhBank(p)" type="button" class="min-h-11 px-3 text-xs font-bold text-[#B42318]" @click="deletePackage(p.id)">Hapus</button>
                     <button type="button" class="min-h-11 px-3 text-xs font-bold text-[#344054] hover:underline" @click="ujiBank = { id: p.id, judul: `${p.name} - ${p.subject} (${p.classroom})` }">Uji Bank Soal</button>
                     <button
                       type="button"
@@ -774,7 +799,7 @@ const confirmImport = async () => {
           >
             <span>Edit Paket Lengkap</span>
           </button>
-          <button v-if="bolehHapusBank"
+          <button v-if="bolehHapusBank && cbtData.aksesPenuhBank(selectedPackage)"
             type="button"
             class="px-3.5 py-2 rounded-full border border-[#F8D3CE] text-[#C43232] hover:bg-[#FDECEA] text-xs font-semibold transition"
             @click="deletePackage(selectedPackage.id)"

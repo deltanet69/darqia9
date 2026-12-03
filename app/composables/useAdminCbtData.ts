@@ -2,9 +2,10 @@ import { computed } from 'vue'
 import type { BankPackage, BankQuestionItem, ExamItem, GradeType, LiveStudent } from '~/components/adminV2/cbt/cbtV2Data'
 import { parseButirKisi, teksDariButir, type ButirKisi } from '~/utils/kisiBloom'
 import type { AksiRbac } from './rbacCore'
-import { bolehAksesBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
+import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
+import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
 export interface EsaiKoreksi {
   questionId: string
@@ -122,6 +123,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const classes = useState<CbtClass[]>(`${stateKey}-master-classes`, () => [])
   const subjects = useState<CbtSubject[]>(`${stateKey}-master-subjects`, () => [])
   const classSubjects = useState<(BarisJadwal & { teacher_id?: string | null })[]>(`${stateKey}-class-subjects`, () => [])
+  const produktifStore = useProduktif()
+  const produktif = useState<DataProduktif>(`${stateKey}-produktif`, () => ({ siap: false, baris: [], mapelPaket: {} }))
   const rbac = useRbac()
   const teachers = useState<CbtTeacher[]>('admin-master-teachers', () => [])
   const bankPackages = useState<BankPackage[]>(`${stateKey}-bank-packages`, () => [])
@@ -204,7 +207,11 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       if (firstError) throw firstError
 
       const classRows = classResult.data ?? []
-      if (!ringan) classSubjects.value = scheduleResult.data ?? []
+      if (!ringan) {
+        // Penugasan sub mapel produktif (0132) ikut dihitung sebagai jadwal mengajar (tanpa jam).
+        produktif.value = await produktifStore.muat()
+        classSubjects.value = [...(scheduleResult.data ?? []), ...barisAmpuProduktif(produktif.value, source)]
+      }
       const subjectRows = subjectResult.data ?? []
       const teacherRows = teacherResult.data ?? []
       const teacherById = new Map((ringan ? teachers.value : teacherRows).map((row: any) => [row.id, row]))
@@ -547,11 +554,18 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     questionsLoading.value = true
     try {
       // Supabase membatasi 1000 baris per permintaan: tanpa paging, bank soal di atas 1000 butir terpotong diam-diam.
+      // Label sub mapel produktif (0132) hanya di bank CBT; sebelum migrasi dijalankan, muat tanpa kolom itu.
+      let kolomSoal = 'id, bank_id, number, type, difficulty, text, image_url, is_rtl, is_multi_select, options, answer_key, rubric, rubric_image_url, media_type, media_url, media_file_name, interactive_answer_type, story_text, story_group, min_kata, jawaban_pasti'
+        + (source === 'cbt' ? ', sub_mapel_id' : '')
       const halaman = (from: number, withCount = false) => client
         .from(tables.questions)
-        .select('id, bank_id, number, type, difficulty, text, image_url, is_rtl, is_multi_select, options, answer_key, rubric, rubric_image_url, media_type, media_url, media_file_name, interactive_answer_type, story_text, story_group, min_kata, jawaban_pasti', withCount ? { count: 'exact' } : undefined)
-        .order('number').order('id').range(from, from + 999)
-      const pertama = await halaman(0, true)
+        .select(kolomSoal, withCount ? { count: 'exact' } : undefined)
+        .order('number').order('id').range(from, from + 999) as any
+      let pertama = await halaman(0, true)
+      if (pertama.error && /sub_mapel_id/.test(pertama.error.message || '')) {
+        kolomSoal = kolomSoal.replace(', sub_mapel_id', '')
+        pertama = await halaman(0, true)
+      }
       if (pertama.error) throw pertama.error
       const offsets: number[] = []
       for (let from = 1000; from < (pertama.count ?? 0); from += 1000) offsets.push(from)
@@ -580,6 +594,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
           storyGroup: row.story_group ?? undefined,
           minKata: row.min_kata ?? 0,
           jawabanPasti: row.jawaban_pasti ?? undefined,
+          subMapelId: row.sub_mapel_id ?? undefined,
           mediaType: row.media_type ?? undefined,
           mediaUrl: row.media_url ?? undefined,
           mediaFileName: row.media_file_name ?? undefined,
@@ -633,9 +648,27 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       superadmin: adalahSuperadmin.value,
       pimpinanJenjang: ['ketua_yayasan', 'kepala_sekolah', 'wakil_kepala_sekolah'].includes(rbac.peranSaya.value?.kunci ?? '') ? rbac.penugasanSaya.value?.jenjang ?? [] : [],
       guruId,
-      waliKelasIds: guruId ? classes.value.filter(item => item.homeroomTeacherId && String(item.homeroomTeacherId) === guruId).map(item => item.id) : []
+      waliKelasIds: guruId ? classes.value.filter(item => item.homeroomTeacherId && String(item.homeroomTeacherId) === guruId).map(item => item.id) : [],
+      produktifKunci: guruId && source === 'cbt'
+        ? barisAmpuProduktif(produktif.value, 'cbt').filter(b => String(b.teacher_id) === guruId).map(b => `${b.class_id}:${b.subject_id}`)
+        : []
     }
   })
+  // Bank Produktif 1/2: sub mapel kelas itu + apakah akun ini boleh mengisi soal berlabel sub mapel tersebut.
+  // Kosong = bukan bank Produktif (atau pembagian sub mapel belum diatur).
+  const subMapelBank = (classId?: string | null, subjectId?: string | null, bank?: BankPackage) => {
+    const paket = source === 'cbt' ? paketDariMapel(produktif.value, subjectId) : null
+    if (!paket || !classId) return []
+    const penuh = adalahSuperadmin.value || (bank ? bolehAksesBank(aksesBankSaya.value, bank) : false)
+    const saya = aksesBankSaya.value.guruId
+    return produktif.value.baris
+      .filter(b => b.kelas_id === classId && b.paket === paket)
+      .map(b => ({
+        id: b.mapel_id,
+        name: subjects.value.find(s => s.id === b.mapel_id)?.name ?? '—',
+        milik: penuh || (!!saya && String(b.guru_id) === saya)
+      }))
+  }
   // Guru membuat bank hanya di kelas+mapel yang jadwalnya memang menugaskan dia (bukan sekadar wali kelas).
   const mengampuSaya = (classId?: string | null, subjectId?: string | null) => {
     const saya = aksesBankSaya.value.guruId
@@ -646,7 +679,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // Membuat / memindahkan bank (tanpa argumen bank): hanya kelas+mapel yang diampu.
   const bolehKelolaBank = (classId?: string | null, subjectId?: string | null, bank?: BankPackage) => {
     if (adalahSuperadmin.value) return true
-    if (bank) return bolehAksesBank(aksesBankSaya.value, bank)
+    if (bank) return bolehAksesBank(aksesBankSaya.value, bank) || pengampuProduktifBank(aksesBankSaya.value, bank)
     return mengampuSaya(classId, subjectId)
   }
   // Ujian LMS: Superadmin semua kelas+mapel; guru & wali kelas hanya kelas+mapel yang jadwalnya menugaskan akunnya (sama dengan 0071).
@@ -654,7 +687,14 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const bolehUjianKelas = (classId?: string | null, subjectId?: string | null) => source === 'ujian_harian'
     ? adalahSuperadmin.value || mengampuSaya(classId, subjectId)
     : dalamCakupanSaya(classId, subjectId)
-  const jadwalUjian = (classId: string, subjectId: string) => blokJadwal(classSubjects.value, classId, subjectId)
+  // Sub mapel produktif memakai jam mapel produktif jadwalnya (mis. "Produktif AK"); mapel itu sendiri tidak lagi
+  // dipakai di kelas yang sudah dibagi sub mapel (nilai tugasnya masuk ke buku sub mapel).
+  const jadwalUjian = (classId: string, subjectId: string) => {
+    const baris = produktif.value.baris.filter(b => b.kelas_id === classId)
+    if (baris.some(b => b.induk_mapel_id === subjectId)) return []
+    const induk = baris.find(b => b.mapel_id === subjectId)?.induk_mapel_id
+    return blokJadwal(classSubjects.value, classId, induk || subjectId)
+  }
   // Guru penyusun bawaan = akun yang login. Superadmin tanpa data guru dicatat sebagai "Superadmin"
   // (agar bisa menyusun bank soal atas namanya sendiri); akun lain tanpa data guru dikosongkan.
   const namaPenyusunSaya = computed(() => rbac.namaAkun.value || (adalahSuperadmin.value ? 'Superadmin' : ''))
@@ -744,6 +784,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         story_group: question.storyGroup ?? null,
         min_kata: question.type === 'Esai' ? Math.max(0, Math.floor(question.minKata ?? 0)) : 0,
         jawaban_pasti: question.type === 'Esai' ? question.jawabanPasti?.trim() || null : null,
+        sub_mapel_id: question.subMapelId || null,
         media_type: question.mediaType ?? null,
         media_url: question.mediaUrl ?? null,
         media_file_name: question.mediaFileName ?? null,
@@ -805,7 +846,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const bank = bankPackages.value.find(item => item.id === id)
     if (!bank || (grade && bank.grade !== grade)) throw new Error('Bank soal tidak tersedia pada jenjang yang dipilih.')
     if (!bolehAksi('bank', 'hapus', true)) throw new Error(`Peran Anda tidak memiliki izin hapus di Bank Soal ${modulRbac}.`)
-    if (!bolehKelolaBank(bank.classId, bank.subjectId, bank)) throw new Error('Anda hanya dapat menghapus bank soal milik Anda.')
+    if (!adalahSuperadmin.value && !bolehAksesBank(aksesBankSaya.value, bank)) throw new Error('Anda hanya dapat menghapus bank soal milik Anda.')
     const { error: deleteError } = await client.from(tables.banks).delete().eq('id', id).eq('grade', grade ?? bank.grade).select('id').single()
     if (deleteError) throw new Error(deleteError.message)
     await load(true)
@@ -954,6 +995,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   return {
     adalahSuperadmin,
     bolehKelolaBank,
+    // Pemilik, wali kelas, pimpinan, Superadmin (bukan sekadar pengampu sub mapel): boleh menghapus bank.
+    aksesPenuhBank: (bank: BankPackage) => adalahSuperadmin.value || bolehAksesBank(aksesBankSaya.value, bank),
+    subMapelBank,
+    produktif,
     simpanKisiKisi,
     muatKisiButir,
     simpanKisiButir,

@@ -13,6 +13,7 @@ import MapelV2Modal, { type SubjectItem, type SubjectSaveData } from '~/componen
 import MapelV2DeleteModal from '~/components/adminV2/mapel/MapelV2DeleteModal.vue'
 import MapelV2ImportModal from '~/components/adminV2/mapel/MapelV2ImportModal.vue'
 import MapelV2PengajarModal from '~/components/adminV2/mapel/MapelV2PengajarModal.vue'
+import MapelV2ProduktifModal from '~/components/adminV2/mapel/MapelV2ProduktifModal.vue'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import { useAdminSubjects, type AdminSubject } from '~/composables/useAdminSubjects'
 import { KATEGORI_PER_JENJANG, warnaKategori } from '~/composables/mapelKategori'
@@ -67,6 +68,7 @@ const opsiKategori = computed(() => KATEGORI_PER_JENJANG[grade.value as 'SMP' | 
 watch(grade, () => { selectedCategory.value = 'all' })
 const isModalOpen = ref(false)
 const isImportOpen = ref(false)
+const isProduktifOpen = ref(false)
 
 const filteredSubjects = computed(() => {
   return subjectsStore.subjects.value.filter(s => {
@@ -363,6 +365,14 @@ const handleSelectModule = (title: string) => {
             <span>Ekspor Excel</span>
           </button>
           <button
+            v-if="grade === 'SMK'"
+            type="button"
+            class="px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] shadow-2xs flex items-center gap-2 transition cursor-pointer"
+            @click="isProduktifOpen = true"
+          >
+            <span>Sub Mapel Produktif</span>
+          </button>
+          <button
             type="button"
             class="px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] shadow-2xs flex items-center gap-2 transition cursor-pointer"
             @click="isImportOpen = true"
@@ -554,6 +564,7 @@ const handleSelectModule = (title: string) => {
 
     <!-- DETAIL PENGAJAR & KELAS -->
     <MapelV2PengajarModal :subject="pengajarTarget" @close="pengajarTarget = null" />
+    <MapelV2ProduktifModal :open="isProduktifOpen" @close="isProduktifOpen = false" @toast="triggerToast" />
 
     <!-- MODAL TAMBAH / UBAH MAPEL -->
     <MapelV2Modal
