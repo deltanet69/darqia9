@@ -4,7 +4,7 @@ import {
   batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
   jadwalKartu, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
-import { cetakKartuSpmb, type KartuSpmb } from '~/utils/spmbKartuCetak'
+import { cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
 
 // State + aksi alur SPMB ("Tes & Kelulusan"): satu GET /api/admin/spmb/flow/data
@@ -280,8 +280,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
   }
 
-  // Cetak / unduh Kartu Tes Masuk (PDF lewat dialog cetak). Jadwal harus sudah diatur di Langkah 3.
-  async function cetakKartu(ids: string[]) {
+  // Cetak Kartu Tes Masuk (dialog cetak A4), atau png = unduh satu kartu sebagai gambar. Jadwal harus sudah diatur di Langkah 3.
+  async function cetakKartu(ids: string[], png = false) {
     const kartu: KartuSpmb[] = []
     const tanpaJadwal = new Set<number>()
     for (const b of baris.value.filter(x => ids.includes(x.id))) {
@@ -297,7 +297,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     }
     if (tanpaJadwal.size) gagal(`Atur dulu tanggal & jam tes Gelombang ${[...tanpaJadwal].join(', ')} di Langkah 3 — kartu belum bisa dibuat.`)
     if (!kartu.length) return
-    const pesan = await cetakKartuSpmb(kartu)
+    const pesan = png ? await unduhKartuSpmbPng(kartu[0]!) : await cetakKartuSpmb(kartu)
     if (pesan) gagal(pesan)
   }
 

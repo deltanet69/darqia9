@@ -9,7 +9,7 @@ useHead({
   meta: [{ name: 'color-scheme', content: 'light' }]
 })
 
-import { cetakKartuSpmb } from '~/utils/spmbKartuCetak'
+import { unduhKartuSpmbPng } from '~/utils/spmbKartuCetak'
 
 const route = useRoute()
 const id = computed(() => String(route.params.id || ''))
@@ -83,7 +83,7 @@ const galatKartu = ref('')
 async function unduhKartu() {
   galatKartu.value = ''
   const k = hasil.value?.kartu
-  if (k) galatKartu.value = await cetakKartuSpmb([k])
+  if (k) galatKartu.value = await unduhKartuSpmbPng(k)
 }
 const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => b.ada).length)
 </script>
@@ -143,7 +143,7 @@ const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => 
             <p class="mt-2 text-base font-bold text-[#123A7D]">{{ hasil.kartu.jadwal.hari }}, {{ hasil.kartu.jadwal.tanggal }}</p>
             <p class="text-sm text-slate-600">Pukul {{ hasil.kartu.jadwal.jam }} · {{ hasil.kartu.jadwal.durasi }} menit · Ruang: {{ hasil.kartu.ruang || 'menyusul' }}</p>
             <p class="mt-1 text-xs text-slate-500">Link tes di kartu terbuka 10 menit sebelum jadwal.</p>
-            <button type="button" class="mt-3 w-full rounded-2xl bg-[#1B5FD9] px-5 py-3 font-semibold text-white" @click="unduhKartu">Unduh / Cetak Kartu Tes</button>
+            <button type="button" class="mt-3 w-full rounded-2xl bg-[#1B5FD9] px-5 py-3 font-semibold text-white" @click="unduhKartu">Unduh Kartu Tes (Gambar)</button>
             <p v-if="galatKartu" class="mt-2 rounded-xl bg-rose-50 px-4 py-2 text-sm text-rose-700">{{ galatKartu }}</p>
           </template>
           <p v-else class="mt-2 text-sm text-slate-500">Jadwal tes belum ditetapkan panitia. Kartu tes akan tersedia di sini setelah jadwal ditetapkan.</p>

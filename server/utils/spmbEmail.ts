@@ -48,7 +48,7 @@ export function isiEmailSpmb(r: BarisSpmb): { teks: string; html: string } {
   const barisData: Array<[string, string]> = [
     ['ID Pendaftaran', r.id],
     ['Nama Siswa', r.s_nama],
-    ...(r.jurusan ? [['Jurusan', r.jurusan] as [string, string]] : []),
+    ...(r.jurusan ? [[r.jenjang?.includes('SMP') ? 'Minat' : 'Jurusan', r.jurusan] as [string, string]] : []),
     ...(r.s_sekolah ? [['Asal Sekolah', r.s_sekolah] as [string, string]] : []),
     ['Status', r.status]
   ]

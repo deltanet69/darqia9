@@ -45,6 +45,9 @@ export const SPMB_JURUSAN_GRUP_SMK = [
 
 export const SPMB_JURUSAN_SMK = SPMB_JURUSAN_GRUP_SMK.flatMap(g => g.jurusan.map(j => j.nama))
 
+// Pilihan minat SMP; disimpan di kolom `jurusan` yang sama dengan SMK.
+export const SPMB_MINAT_SMP = ['Unggul Bahasa', 'Tahfidz Qur\'an', 'ICT'] as const
+
 export const SPMB_DOKUMEN_LABEL: Record<string, string> = {
   kk: 'Kartu Keluarga (KK)',
   akta: 'Akta Kelahiran Siswa',

@@ -90,11 +90,10 @@
 
     <!-- ======= MODAL SUKSES ======= -->
     <div v-if="modalSuccess" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="msTitle">
-      <div class="fixed inset-0" @click="modalSuccess = false"></div>
       <div class="relative w-full max-w-lg bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 z-10 max-h-[90vh] overflow-y-auto">
         <button
           class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors"
-          @click="modalSuccess = false"
+          @click="selesai"
           aria-label="Tutup"
         >
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
@@ -125,9 +124,10 @@
 
         <dl class="grid grid-cols-2 gap-2.5 text-xs mb-5">
           <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">Jenjang</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.jenjang }}</dd></div>
+          <div v-if="submittedReg.jurusan" class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">Minat</dt><dd class="font-bold text-emerald-600 mt-0.5">{{ submittedReg.jurusan }}</dd></div>
           <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">Nama Siswa</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.s_nama }}</dd></div>
           <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">NISN</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.s_nisn }}</dd></div>
-          <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">SD / MI Asal</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.s_sekolah }}</dd></div>
+          <div class="bg-slate-50 p-2.5 rounded-xl col-span-2"><dt class="text-slate-500 font-medium">SD / MI Asal</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.s_sekolah }}</dd></div>
           <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">Orang Tua</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.o_nama }} ({{ submittedReg.o_hub }})</dd></div>
           <div class="bg-slate-50 p-2.5 rounded-xl"><dt class="text-slate-500 font-medium">No. WhatsApp</dt><dd class="font-bold text-slate-800 mt-0.5">{{ submittedReg.o_hp }}</dd></div>
         </dl>
@@ -136,12 +136,21 @@
           <strong>Simpan ID pendaftaranmu!</strong> Gunakan ID tersebut pada menu <strong>Cek Status</strong> untuk memantau proses verifikasi berkas pendaftaran.
         </div>
 
-        <button
-          class="w-full py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all"
-          @click="modalSuccess = false"
-        >
-          Selesai
-        </button>
+        <div class="grid gap-2.5">
+          <button
+            class="w-full inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl border-2 border-emerald-600 text-emerald-700 hover:bg-emerald-50 font-bold text-sm transition-all"
+            @click="unduhBukti"
+          >
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5"/><path d="M4 20h16"/></svg>
+            Unduh Bukti Pendaftaran
+          </button>
+          <button
+            class="w-full py-3.5 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-lg shadow-emerald-500/25 transition-all"
+            @click="selesai"
+          >
+            Selesai
+          </button>
+        </div>
       </div>
     </div>
 
@@ -243,6 +252,7 @@ const {
   submittedReg,
   copyText,
   copyId,
+  unduhBukti,
   modalTrack,
   trackQuery,
   trackResult,
@@ -250,4 +260,7 @@ const {
   openTrackModal,
   doTrack
 } = spmb
+
+// Selesai daftar -> kembali ke web utama sekolah, agar formulir kosong saat dibuka lagi.
+const selesai = () => navigateTo('/smp')
 </script>

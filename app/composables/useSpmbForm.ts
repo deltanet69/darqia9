@@ -1,4 +1,5 @@
 import { ref, reactive, watch, onMounted } from 'vue'
+import { buatBuktiPdf, namaBuktiPdf, simpanBerkas, type BuktiSpmb } from '~/utils/spmbBuktiPdf'
 
 export interface SpmbRegistration {
   id: string
@@ -194,7 +195,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     const cek = (key: string, salah: boolean) => { if (salah) { errs[key] = true; ok = false } }
     if (n === 1) {
       const s = form.sekolah
-      cek('jurusan', form.jenjang === 'smk' && !form.jurusan)
+      cek('jurusan', !form.jurusan)
       cek('s_nama', !form.s_nama.trim())
       cek('s_nisn', !/^\d{10}$/.test(form.s_nisn))
       cek('s_nik', !!form.s_nik && !NIK.test(form.s_nik))
@@ -337,6 +338,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
   const modalSuccess = ref(false)
   const submittedReg = ref<SpmbRegistration>({ id: '', jenjang: '', s_nama: '', s_nisn: '', s_sekolah: '', o_nama: '', o_hub: '', o_hp: '', waktu: '', status: '' })
   const copyText = ref('Salin ID')
+  let buktiData: BuktiSpmb | null = null
+  let buktiBlob: Blob | null = null
 
   const genId = () => {
     const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -390,10 +393,11 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     // Penerima notifikasi (o_*) = orang tua/wali yang dicentang; bila wali sama
     // dengan ayah/ibu, notifikasi "wali" tidak bisa dipilih (lihat validStep).
     const notif = form[form.notif_ke as SpmbPeran]
+    const statusAwal = manual && form.bayar === 'sudah' ? 'Pembayaran terverifikasi' : 'Menunggu verifikasi'
     const reg: SpmbRegistration = {
       id,
       jenjang: jenjFull,
-      jurusan: form.jenjang === 'smk' ? form.jurusan : undefined,
+      jurusan: form.jurusan,
       s_nama: form.s_nama.trim(),
       s_nisn: form.s_nisn,
       s_sekolah: sekolahAsal.nama,
@@ -471,7 +475,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
         metode: SPMB_METODE[form.metode as 'transfer' | 'tu'],
         bukti_path: buktiPath,
         dokumen: petaDokumen,
-        status: manual && form.bayar === 'sudah' ? 'Pembayaran terverifikasi' : 'Menunggu verifikasi'
+        status: statusAwal
       }
       const { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
       if (errIns) {
@@ -507,6 +511,25 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       console.warn('SPMB: database tidak terjangkau.', e)
     }
 
+    // Bukti pendaftaran PDF: diunduh dari popup sukses dan dilampirkan pada WA notifikasi awal
+    // (server melampirkannya bila berkas ini ada di storage).
+    const tglLahir = form.s_tgl ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${form.s_tgl}T00:00:00`)) : ''
+    buktiData = {
+      id, jenjang: form.jenjang, waktu: reg.waktu, status: statusAwal, jurusan: form.jurusan,
+      s_nama: reg.s_nama, s_nisn: reg.s_nisn, s_jk: form.s_jk, s_ttl: [form.s_tempat.trim(), tglLahir].filter(Boolean).join(', '),
+      s_agama: form.s_agama, s_ukuran_baju: form.s_ukuran_baju, s_sekolah: sekolahAsal.nama, s_alsekolah: gabungAlamat(sekolahAsal),
+      ayah: form.ayah.nama.trim(), ibu: form.ibu.nama.trim(),
+      wali: waliLain() ? form.wali.nama.trim() : `Sama dengan ${form.wali_sumber === 'ayah' ? 'Ayah' : 'Ibu'}`,
+      o_nama: reg.o_nama, o_hub: reg.o_hub, o_hp: reg.o_hp, metode: SPMB_METODE[form.metode as 'transfer' | 'tu']
+    }
+    buktiBlob = null
+    try {
+      buktiBlob = await buatBuktiPdf(buktiData)
+      if (tersimpanDb) await supabase.storage.from('spmb-bukti').upload(`${id}/bukti-pendaftaran.pdf`, buktiBlob, { contentType: 'application/pdf' })
+    } catch (e) {
+      console.warn('SPMB: bukti pendaftaran PDF gagal dibuat/diunggah.', e)
+    }
+
     // Notifikasi resmi ke nomor WA terpilih lewat endpoint server: antrean
     // WhatsApp (OpenWA) + email (Brevo). Kegagalan notifikasi tidak
     // mengganggu keberhasilan pendaftaran.
@@ -539,6 +562,16 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       setTimeout(() => { copyText.value = 'Salin ID' }, 1800)
     } catch (e) {
       console.error('Gagal menyalin ID:', e)
+    }
+  }
+
+  const unduhBukti = async () => {
+    if (!buktiData) return
+    try {
+      buktiBlob ??= await buatBuktiPdf(buktiData)
+      simpanBerkas(buktiBlob, namaBuktiPdf(buktiData.id))
+    } catch (e) {
+      console.error('Gagal membuat bukti pendaftaran:', e)
     }
   }
 
@@ -621,6 +654,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     copyText,
     submitForm,
     copyId,
+    unduhBukti,
     modalTrack,
     trackQuery,
     trackResult,

@@ -4,7 +4,7 @@ import {
   SPMB_AGAMA, SPMB_UKURAN_BAJU, SPMB_STATUS_ANAK, SPMB_PENDIDIKAN, SPMB_PEKERJAAN, SPMB_PEKERJAAN_LAIN,
   SPMB_PENGHASILAN, SPMB_HUBUNGAN, SPMB_REKENING, gabungAlamat, type useSpmbForm, type SpmbPeran
 } from '~/composables/useSpmbForm'
-import { SPMB_BIAYA, SPMB_TAHUN_AJARAN, SPMB_JURUSAN_GRUP_SMK } from '~/composables/useSpmbAdmin'
+import { SPMB_BIAYA, SPMB_TAHUN_AJARAN, SPMB_JURUSAN_GRUP_SMK, SPMB_MINAT_SMP } from '~/composables/useSpmbAdmin'
 
 // Isi wizard 3 langkah formulir SPMB (docs/SPMB/formspmb.md), dipakai halaman
 // /spmb/smp dan /spmb/smk. `w` = reactive(useSpmbForm(...)) milik halaman.
@@ -115,13 +115,31 @@ watch(() => w.form.wali_sumber, (v) => {
       <div>
         <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight leading-tight flex items-start gap-2.5 mb-1.5">
           <svg class="w-6 h-6 shrink-0 mt-px sm:mt-0.5" :class="T.ikon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 5-6 8-6s6.5 2 8 6" /></svg>
-          {{ smp ? 'Informasi Data Siswa' : 'Pilih Jurusan & Data Siswa' }}
+          {{ smp ? 'Pilih Minat & Data Siswa' : 'Pilih Jurusan & Data Siswa' }}
         </h2>
         <p class="text-xs sm:text-sm text-slate-500">Isi sesuai dokumen resmi (akta kelahiran, KK, rapor). Tanda <span class="text-red-500">*</span> wajib diisi.</p>
       </div>
 
+      <!-- Pilih minat (SMP) -->
+      <div v-if="smp">
+        <label :class="lbl">Pilih Minat <span class="text-red-500">*</span></label>
+        <p class="text-xs text-slate-500 mb-3">Pilih salah satu program minat yang ingin diikuti.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <label
+            v-for="m in SPMB_MINAT_SMP"
+            :key="m"
+            class="relative flex items-center justify-center text-center p-4 rounded-2xl border-2 cursor-pointer transition-all duration-200"
+            :class="w.form.jurusan === m ? T.kartu : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50'"
+          >
+            <input v-model="w.form.jurusan" type="radio" :value="m" data-k="jurusan" class="sr-only">
+            <b class="text-base font-extrabold text-slate-900 leading-tight">{{ m }}</b>
+          </label>
+        </div>
+        <p v-if="w.errs.jurusan" data-galat="1" :class="galatK">Pilih salah satu minat.</p>
+      </div>
+
       <!-- Pilih jurusan (SMK) -->
-      <div v-if="!smp">
+      <div v-else>
         <label :class="lbl">Pilih Jurusan <span class="text-red-500">*</span></label>
         <p class="text-xs text-slate-500 mb-3">Pilih salah satu jurusan yang ingin didaftarkan.</p>
         <div class="space-y-5">

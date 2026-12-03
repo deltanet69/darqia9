@@ -139,7 +139,7 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
               <span v-else class="text-slate-400">Belum pernah dikirimi WA</span>
               <span v-if="!b.tes && (b.riw?.pengingat || 0) >= 1" class="mt-1 inline-block rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.warn">Sudah diingatkan {{ b.riw?.pengingat }}× — belum tes juga</span>
             </td>
-            <td class="px-3 py-3"><button type="button" class="whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.cetakKartu([b.id])">Unduh Kartu</button></td>
+            <td class="px-3 py-3"><button type="button" class="whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.cetakKartu([b.id], true)">Unduh Kartu</button></td>
           </tr>
           <tr v-if="!flow.baris.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada pendaftar {{ jenjang }}.</td></tr>
         </tbody>

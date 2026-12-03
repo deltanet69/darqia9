@@ -73,12 +73,19 @@ async function putaran() {
   if (!data?.length) return
   const p = data[0]
   try {
-    await ow(`/sessions/${sesi.id}/messages/send-text`, {
+    const chatId = `${p.tujuan}@c.us`
+    // Lampiran (mis. bukti pendaftaran PDF) dari storage spmb-bukti; gagal unduh -> kirim teks saja.
+    let dokumen = null
+    if (p.lampiran) {
+      const { data: berkas } = await supabase.storage.from('spmb-bukti').download(p.lampiran)
+      if (berkas) dokumen = { base64: Buffer.from(await berkas.arrayBuffer()).toString('base64'), filename: `Bukti-Pendaftaran-${p.reg_id}.pdf`, mimetype: 'application/pdf' }
+    }
+    await ow(`/sessions/${sesi.id}/messages/${dokumen ? 'send-document' : 'send-text'}`, {
       method: 'POST',
       // Kunci lama bisa berisi spasi (dari status) — OpenWA menolaknya;
       // sanitasi ke ASCII tampak sebelum kirim.
       headers: { 'Idempotency-Key': String(p.dedupe_key || '').replace(/[^\x21-\x7E]/g, '-').slice(0, 255) },
-      body: JSON.stringify({ chatId: `${p.tujuan}@c.us`, text: p.isi })
+      body: JSON.stringify(dokumen ? { chatId, ...dokumen, caption: p.isi.slice(0, 1024) } : { chatId, text: p.isi })
     })
     await supabase.from('wa_outbox').update({ keadaan: 'terkirim', terkirim_at: new Date().toISOString() }).eq('id', p.id)
   } catch (e) {

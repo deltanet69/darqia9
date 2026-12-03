@@ -86,7 +86,7 @@ function simpan() {
         waktu: new Date().toISOString(), status: 'Menunggu verifikasi',
         via: 'Manual', oleh: 'Admin TU', metode: '', bukti: '', kelas: '', nis: '', deleted: false
       }
-  dasar.jurusan = props.jenjang === 'SMK' ? f.jurusan : ''
+  dasar.jurusan = props.jenjang === 'SMK' ? f.jurusan : (props.record?.jurusan || '')
   dasar.s_nama = f.s_nama.trim()
   dasar.s_nisn = f.s_nisn
   dasar.s_jk = f.s_jk

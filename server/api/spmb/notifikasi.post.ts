@@ -34,14 +34,23 @@ export default defineEventHandler(async (event) => {
   let wa = 'tanpa_nomor'
   const nomor = nomorWa62(r.o_hp)
   if (nomor) {
-    const { error: errWa } = await admin.from('wa_outbox').insert({
+    // Bukti pendaftaran PDF (diunggah formulir) ikut dilampirkan bila ada; worker mengirimnya sebagai dokumen.
+    const pathBukti = `${r.id}/bukti-pendaftaran.pdf`
+    const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'bukti-pendaftaran.pdf' })
+    const lampiran = ada?.some(f => f.name === 'bukti-pendaftaran.pdf') ? pathBukti : null
+    const baris = {
       reg_id: r.id,
       jenjang: r.jenjang,
       status: r.status,
       tujuan: nomor,
-      isi: renderWaSpmb(r),
+      isi: renderWaSpmb(r, !!lampiran),
       dedupe_key: `${r.id}:${r.status.replace(/\s+/g, '-')}`
-    })
+    }
+    let { error: errWa } = await admin.from('wa_outbox').insert(lampiran ? { ...baris, lampiran } : baris)
+    // PGRST204 = kolom lampiran belum ada (migrasi 0130 belum dijalankan): kirim teks saja.
+    if ((errWa as { code?: string } | null)?.code === 'PGRST204') {
+      ({ error: errWa } = await admin.from('wa_outbox').insert({ ...baris, isi: renderWaSpmb(r) }))
+    }
     if (!errWa) wa = 'antre'
     else if ((errWa as { code?: string }).code === '23505') wa = 'sudah_antre'
     else wa = 'belum_aktif' // tabel wa_outbox belum dibuat (migrasi 0093 belum dijalankan)
