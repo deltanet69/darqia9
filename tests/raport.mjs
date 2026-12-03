@@ -84,16 +84,16 @@ const k = kelompokRapor([
 ], 'SMK')
 assert.deepEqual(k.map(g => g.judul), ['I MUATAN NASIONAL', 'II MUATAN KEWILAYAHAN', 'III MUATAN PEMINATAN KEJURUAN'])
 assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer', '4|Mulok***)', '|a. Tahsin', '|b. Tahfidz'])
-// Kelompok kosong dilewati sehingga nomor romawi tetap berurutan
-assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I MUATAN KEWILAYAHAN'])
+// Kelompok kosong dilewati sehingga nomor romawi tetap berurutan; SMP: III Muatan Unggulan selalu ada ("-" bila kosong)
+assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I. MUATAN KEWILAYAHAN', 'II. MUATAN UNGGULAN'])
 
 // ---- Katrol & ketentuan SMK (angka dari file nilai Bahasa Indonesia X. AK: min asli 49,5, maks 91,5) ----
-import { katrol, ketentuanSmk, HARI_EFEKTIF } from '../app/composables/raportCore.ts'
-const kx = ketentuanSmk('X. AK', 1)
+import { katrol, ketentuanNilai, HARI_EFEKTIF } from '../app/composables/raportCore.ts'
+const kx = ketentuanNilai('X. AK', 1)
 assert.deepEqual(kx, { kkm: 75, tertinggi: 85, terendah: 72 })
-assert.deepEqual(ketentuanSmk('XI TKJ 2', 2), { kkm: 82, tertinggi: 91, terendah: 79 })
-assert.deepEqual(ketentuanSmk('XII AK', 1), { kkm: 85, tertinggi: 95, terendah: 82 })
-assert.equal(ketentuanSmk('Kelas SPMB 2027', 1), null)
+assert.deepEqual(ketentuanNilai('XI TKJ 2', 2), { kkm: 82, tertinggi: 91, terendah: 79 })
+assert.deepEqual(ketentuanNilai('XII AK', 1), { kkm: 85, tertinggi: 95, terendah: 82 })
+assert.equal(ketentuanNilai('Kelas SPMB 2027', 1), null)
 assert.equal(Math.round(katrol(85.33333, 49.5, 91.5, kx) * 1000) / 1000, 83.091)
 assert.equal(Math.round(katrol(89, 49.5, 91.5, kx) * 1000) / 1000, 84.226)
 assert.equal(Math.round(katrol(71, 49.5, 91.5, kx)), 79)
@@ -124,7 +124,7 @@ assert.equal(persenHari(7, HARI_EFEKTIF), 6) // 7/120 = 5,8%
 import { barisEkskulRapor, rapikanEkskul, keteranganEkskul } from '../app/composables/raportCore.ts'
 // SMK tanpa Muhadoroh tersimpan: tetap muncul di baris pertama, minimal 4 baris
 assert.deepEqual(barisEkskulRapor([{ nama: 'Futsal', nilai: 'A' }], 'SMK'), [{ nama: 'Muhadoroh', nilai: null }, { nama: 'Futsal', nilai: 'A' }, null, null])
-assert.equal(barisEkskulRapor([{ nama: 'Futsal', nilai: 'A' }], 'SMP')[0].nama, 'Futsal')
+assert.deepEqual(barisEkskulRapor([{ nama: 'Futsal', nilai: 'A' }], 'SMP').map(e => e?.nama ?? null), ['Pramuka', 'Futsal', null, null])
 // lebih dari 4 ekskul tetap tampil semua, Muhadoroh dipindah ke atas
 const banyak = ['Futsal', 'Basket', 'Voli', 'Hadroh', 'Muhadoroh'].map(nama => ({ nama, nilai: 'B' }))
 assert.deepEqual(barisEkskulRapor(banyak, 'SMK').map(e => e.nama), ['Muhadoroh', 'Futsal', 'Basket', 'Voli', 'Hadroh'])
@@ -185,7 +185,7 @@ const acak = kelompokRapor([
 ], 'SMK').flatMap(g => g.baris.map(b => b.nama))
 assert.deepEqual(acak, ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Kewirausahaan',
   'Matematika', 'Bahasa Inggris', 'Mulok***)', "a. Tahsin Qur'an", "b. Tahfidz Qur'an", 'c. Praktik Ibadah', 'd. Monitoring'])
-assert.deepEqual(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }, { nama: 'Futsal', nilai: 'A' }], 'SMK'), { muhadoroh: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
+assert.deepEqual(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }, { nama: 'Futsal', nilai: 'A' }], 'SMK'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
 assert.equal(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }], 'SMP').pilihan.length, 1)
 assert.equal(jumlahEkskulPilihan([{ ekskul: [] }], 'SMK'), 1)
 assert.equal(jumlahEkskulPilihan([{ ekskul: [{ nama: 'Muhadoroh', nilai: 'A' }, { nama: 'A', nilai: 'A' }, { nama: 'B', nilai: 'A' }] }, { ekskul: [] }], 'SMK'), 2)
@@ -217,3 +217,47 @@ assert.equal(up0.jumlah, 90)
 assert.equal(up0.status, 'Siap Cetak')
 assert.equal(up('SMP', [{ student_id: 'a', nilai: 80 }]).mapel.some(m => m.ujianPraktik), false)
 console.log('raport: Ujian Praktik SMK lulus')
+
+// ---- SMP (raport Excel SMP IT BCA 9.2 & Format Nilai IPA ASTS) ----
+// Ketentuan per tingkat-semester & katrol: 7.1 IPA, nilai asli min 60,678 / maks 83,964 -> 80,75 jadi 83,2
+assert.deepEqual(ketentuanNilai('7.1', 1), { kkm: 75, tertinggi: 85, terendah: 72 })
+assert.deepEqual(ketentuanNilai('8.3', 1), { kkm: 77, tertinggi: 88, terendah: 74 })
+assert.deepEqual(ketentuanNilai('9.2', 2), { kkm: 80, tertinggi: 95, terendah: 77 })
+assert.deepEqual(ketentuanNilai('VIII-1', 2), { kkm: 78, tertinggi: 91, terendah: 75 })
+assert.equal(Math.round(katrol(80.75, 60.67857143, 83.96428571, ketentuanNilai('7.1', 1)) * 1000) / 1000, 83.206)
+// Keputusan: 7 & 8 naik ke kelas angka, 9 lulus
+assert.deepEqual(opsiKeputusan('9.2'), ['Lulus', 'Tidak Lulus'])
+assert.deepEqual(opsiKeputusan('8.1'), ['Naik Kelas', 'Naik Bersyarat', 'Tidak Naik Kelas'])
+assert.match(kalimatKeputusan('Naik Kelas', '7.4'), /naik ke kelas 8 \(Delapan\)$/)
+assert.match(kalimatKeputusan('Naik Kelas', '8.2'), /naik ke kelas 9 \(Sembilan\)$/)
+// Pramuka & Ekskul bukan mapel; Seni dan Prakarya jadi dua baris; Tahfidz (Keunggulan + Mulok) ke IV
+const bs = (id, mapel, kategori, kategoriTambahan) => ({ id, kelas_id: 'k1', mapel, kategori, kategoriTambahan, guru: 'G', kkm: 75 })
+const ns = (b, id, pts) => [n(b, id, 'tugas', '100'), n(b, id, 'pts', String(pts))]
+const smp = susunRaport({
+  grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '9.2', wali: 'W' }], siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
+  buku: [bs('mtk', 'Matematika', 'Muatan Nasional'), bs('sp', 'Seni dan Prakarya', 'Muatan Kewilayahan'),
+    bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
+    bs('pr', 'Pramuka', 'Kelompok Muatan Lokal'), bs('ek', 'Ekskul', 'Kelompok Muatan Lokal'), bs('pai', 'Pendidikan Agama Islam', 'Muatan Nasional')],
+  pertemuan: ['mtk', 'sp', 'tf', 'ts', 'pai'].map(b => ({ buku_id: b, pertemuan_ke: 1 })), kehadiran: [],
+  // asli = 50 + PTS/2 -> a 100, b 75 -> katrol kelas 9 ganjil: a 95, b 76
+  nilai: ['mtk', 'sp', 'tf', 'ts', 'pai'].flatMap(b => [...ns(b, 'a', 100), ...ns(b, 'b', 50)]),
+  absenHarian: []
+})
+const sa = smp.find(s => s.id === 'a')
+assert.deepEqual(sa.mapel.map(m => m.mapel).sort(), ['Matematika', 'Pendidikan Agama Islam', 'Prakarya', 'Seni Budaya', "Tahfidz Al-Qur'an", "Yanbu'a Tahsin Al-Qur'an"])
+assert.deepEqual(sa.mapel.map(m => `${m.nilai}|${m.kkm}`)[0], '95|79')
+assert.equal(smp.find(s => s.id === 'b').mapel[0].nilai, 76)
+assert.equal(sa.jumlah, 95 * 6) // Seni Budaya & Prakarya ikut dijumlah dua kali seperti Leger Excel
+assert.deepEqual(kelompokRapor(sa.mapel, 'SMP').map(g => `${g.judul}:${g.baris.map(b => `${b.no}|${b.nama}`).join('/')}`), [
+  'I. MUATAN NASIONAL:1|Pendidikan Agama Islam/2|Matematika',
+  'II. MUATAN KEWILAYAHAN:3|Seni Budaya/4|Prakarya',
+  'III. MUATAN UNGGULAN:|-',
+  "IV. KELOMPOK MUATAN LOKAL:5|Yanbu'a Tahsin Al-Qur'an/6|Tahfidz Al-Qur'an/7|Mulok***)"
+])
+assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kunci), ['pai:Pendidikan Agama Islam', 'mtk:Matematika', 'sp:Seni Budaya', 'sp:Prakarya', "ts:Yanbu'a Tahsin Al-Qur'an", "tf:Tahfidz Al-Qur'an"])
+// ICT (Keunggulan murni) mengisi III; Pramuka jadi kolom ekskul wajib leger
+const ict = kelompokRapor([{ mapel: 'ICT', kategori: 'Muatan Keunggulan' }, { mapel: 'Matematika', kategori: 'Muatan Nasional' }], 'SMP')
+assert.deepEqual(ict.map(g => g.judul), ['I. MUATAN NASIONAL', 'II. MUATAN UNGGULAN'])
+assert.deepEqual(pisahEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'Pramuka', nilai: 'B' }], 'SMP'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
+assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }]).baris, [])
+console.log('raport: penyesuaian SMP lulus')

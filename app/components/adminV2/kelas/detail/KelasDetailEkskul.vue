@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DAFTAR_EKSKUL, MUHADOROH, NILAI_EKSKUL, keteranganEkskul, rapikanEkskul, urutkanEkskul, type EkskulSiswa } from '~/composables/raportCore'
+import { DAFTAR_EKSKUL, EKSKUL_WAJIB, NILAI_EKSKUL, keteranganEkskul, rapikanEkskul, urutkanEkskul, type EkskulSiswa } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
 
 // Nilai Ekstrakurikuler per siswa per semester (tabel nilai_ekskul, 0125); dipakai raport & leger.
-// Jumlah ekskul per siswa bebas; untuk SMK Muhadoroh selalu ada di baris pertama.
+// Jumlah ekskul per siswa bebas; ekskul wajib (SMK Muhadoroh, SMP Pramuka) selalu ada di baris pertama.
 const props = withDefaults(defineProps<{
   classId: string
   className: string
@@ -27,10 +27,10 @@ const menyimpan = ref(false)
 const galat = ref('')
 const info = ref('')
 
-const wajibMuhadoroh = computed(() => props.jenjang === 'smk')
+const wajib = computed(() => EKSKUL_WAJIB[props.jenjang === 'smp' ? 'SMP' : 'SMK'])
 const siapkan = (daftar: EkskulSiswa[]) => {
   const urut = urutkanEkskul(daftar)
-  return wajibMuhadoroh.value && !urut.some(e => e.nama === MUHADOROH) ? [{ nama: MUHADOROH, nilai: null }, ...urut] : urut
+  return !urut.some(e => e.nama === wajib.value) ? [{ nama: wajib.value, nilai: null }, ...urut] : urut
 }
 
 const muat = async () => {
@@ -100,7 +100,7 @@ const simpan = async () => {
       <div>
         <h4 class="text-sm font-extrabold text-[#101828]">Nilai Ekstrakurikuler Rombel {{ className }}</h4>
         <p class="text-xs text-[#667085] mt-0.5">
-          Tahun Ajaran {{ academicYear || '-' }} &bull; Nilai A (Sangat Baik), B (Baik), C (Cukup), D (Kurang)<template v-if="wajibMuhadoroh"> &bull; Muhadoroh wajib</template>
+          Tahun Ajaran {{ academicYear || '-' }} &bull; Nilai A (Sangat Baik), B (Baik), C (Cukup), D (Kurang) &bull; {{ wajib }} wajib
         </p>
       </div>
       <div class="flex items-center gap-2 flex-wrap">
@@ -145,7 +145,7 @@ const simpan = async () => {
             <input
               v-model="e.nama"
               list="daftar-ekskul"
-              :readonly="!bolehUbah || (wajibMuhadoroh && e.nama === MUHADOROH && i === 0)"
+              :readonly="!bolehUbah || (e.nama === wajib && i === 0)"
               :aria-label="`Nama ekskul ${s.name}`"
               placeholder="Nama ekskul"
               maxlength="60"
@@ -162,7 +162,7 @@ const simpan = async () => {
               <option v-for="n in NILAI_EKSKUL" :key="n" :value="n">{{ n }}</option>
             </select>
             <button
-              v-if="bolehUbah && !(wajibMuhadoroh && e.nama === MUHADOROH && i === 0)"
+              v-if="bolehUbah && !(e.nama === wajib && i === 0)"
               type="button"
               class="px-2 py-1.5 text-[11px] font-bold text-[#B42318] rounded-lg hover:bg-[#FEF3F2] transition"
               :aria-label="`Hapus ekskul ${e.nama || ''} ${s.name}`"

@@ -30,10 +30,10 @@ export const useRaportSiswa = () => {
         .select('id, nisn, nis, name, gender, class_id, father_name, mother_name')
         .in('class_id', kelasIds).eq('active', true).order('name').order('id').range(dari, sampai)),
       client.from('agenda_buku')
-        .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category)')
+        .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category, category_tambahan)')
         .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran),
       ambilSemua((dari, sampai) => client.from('class_schedules')
-        .select('class_id, subject_id, teacher_id, subjects(name, kkm, category), teachers(name)')
+        .select('class_id, subject_id, teacher_id, subjects(name, kkm, category, category_tambahan), teachers(name)')
         .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai))
     ])
     if (bukuRes.error) throw bukuRes.error
@@ -42,7 +42,8 @@ export const useRaportSiswa = () => {
     const bukuAktif = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`))
     const buku: InputRaport['buku'] = bukuAktif.map(b => ({
       id: b.id as string, kelas_id: b.kelas_id as string,
-      mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string, guru: (b.teachers?.name ?? '') as string,
+      mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string,
+      kategoriTambahan: (b.subjects?.category_tambahan ?? '') as string, guru: (b.teachers?.name ?? '') as string,
       kkm: Number(b.subjects?.kkm) || 75
     }))
     // Leger & raport mengikuti jadwal rombel secara lengkap: mapel jadwal yang belum punya buku Agenda
@@ -54,6 +55,7 @@ export const useRaportSiswa = () => {
       adaBuku.add(kunci)
       buku.push({
         id: `jadwal:${kunci}`, kelas_id: j.class_id, mapel: j.subjects?.name ?? '—', kategori: j.subjects?.category ?? '',
+        kategoriTambahan: j.subjects?.category_tambahan ?? '',
         guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
       })
     }

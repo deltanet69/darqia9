@@ -15,10 +15,10 @@ const judul = computed(() => props.semester === 1
   ? 'BUKU LAPORAN HASIL ASESMEN SUMATIF TENGAH SEMESTER (ASTS) GANJIL'
   : 'BUKU LAPORAN HASIL ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP')
 
-// Alamat dan kepala sekolah SMP IT BCA belum terverifikasi: dikosongkan, tidak dikarang.
+// Alamat & kepala sekolah dari tab Data Guru file raport Excel masing-masing jenjang.
 const sekolah = computed(() => props.grade === 'SMK'
   ? { logo: '/asset/logo.png', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'H. Abd. Muiz, M.Pd', nomor: 'NUKS. 19023L0550222241178547' }
-  : { logo: '/asset/logosmp.webp', alamat: '', kepala: '', nomor: '' })
+  : { logo: '/asset/logosmp.webp', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' })
 
 const kelompok = computed(() => kelompokRapor(props.student.mapel, props.grade))
 const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, props.grade))

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { jumlahEkskulPilihan, ketentuanSmk, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { EKSKUL_WAJIB, jumlahEkskulPilihan, ketentuanNilai, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel, susunan kolom mengikuti tab Legger Master Data SMK:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -24,13 +24,13 @@ const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanA
 const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
 
 const kolom = computed(() => kolomLeger(props.students, props.grade))
-// Ekskul seperti tab Legger: kolom Muhadoroh (SMK) + Ekskul Pilihan 1..n (Nama Ekskul | Nilai), n mengikuti rombel.
-const adaMuhadoroh = computed(() => props.grade === 'SMK')
+// Ekskul seperti tab Legger: kolom ekskul wajib (SMK Muhadoroh, SMP Pramuka) + Ekskul Pilihan 1..n (Nama Ekskul | Nilai).
+const ekskulWajib = computed(() => EKSKUL_WAJIB[props.grade])
 const nPilihan = computed(() => jumlahEkskulPilihan(props.students, props.grade))
 const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, props.grade)
-// Warna nilai: >= nilai terendah tabel ketentuan SMK hijau, di bawahnya merah. SMP belum punya tabel -> pakai KKM.
-const terendah = computed(() => props.grade === 'SMK' ? ketentuanSmk(props.className, props.semester)?.terendah ?? null : null)
-// Rata-rata pakai batas yang sama; SMP (tanpa tabel) pakai KKM mapel pertama.
+// Warna nilai: >= nilai terendah tabel ketentuan tingkat hijau, di bawahnya merah; tingkat tak dikenali -> pakai KKM.
+const terendah = computed(() => ketentuanNilai(props.className, props.semester)?.terendah ?? null)
+// Rata-rata pakai batas yang sama; tanpa tabel pakai KKM mapel pertama.
 const batasRata = computed(() => terendah.value ?? kolom.value[0]?.kkm ?? 0)
 // Kelas sel (Tailwind). Latar diberi per sel supaya kolom terkunci (sticky) tidak tembus saat digeser.
 const SEL = 'border-r border-b border-[#E7EBF2] px-2 py-1.5 tabular-nums'
@@ -91,8 +91,11 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
       : 'Nilai gagal disimpan: ' + r.error.message)
     return
   }
-  m.manual = !pakaiOtomatis
-  m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
+  // Satu buku bisa tampil di dua kolom (SMP: Seni Budaya & Prakarya dari "Seni dan Prakarya").
+  for (const x of s.mapel.filter(x => x.bukuId === bukuId)) {
+    x.manual = !pakaiOtomatis
+    x.nilai = pakaiOtomatis ? x.nilaiOtomatis : baru
+  }
   ringkasNilai(s)
   peringkatRombel(props.students)
   emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.`
@@ -123,7 +126,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       <h3 class="text-sm font-extrabold text-[#101828]">Leger Rombel {{ className }}</h3>
       <p class="text-xs text-[#667085] mt-0.5">
         Semester {{ semester === 1 ? 'Ganjil' : 'Genap' }} &bull; T.A {{ academicYear }} &bull;
-        {{ grade === 'SMK' ? 'Nilai katrol yang dibulatkan' : 'Nilai asli' }} per mata pelajaran &bull; Absensi dari 120 hari efektif
+        Nilai katrol yang dibulatkan per mata pelajaran &bull; Absensi dari 120 hari efektif
       </p>
       <p v-if="semester === 1" class="text-xs text-[#667085] mt-0.5">Ket. Naik/Lulus diisi pada semester genap.</p>
       <p class="text-xs text-[#667085] mt-0.5">
@@ -148,28 +151,28 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Jumlah</span></th>
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rata-rata</span></th>
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rangking</span></th>
-            <th :colspan="(adaMuhadoroh ? 1 : 0) + nPilihan * 2" :class="TH">Ekskul</th>
+            <th :colspan="1 + nPilihan * 2" :class="TH">Ekskul</th>
             <th colspan="3" :class="TH">Absensi</th>
             <th v-if="semester === 2" rowspan="2" :class="TH">Ket. Naik/Lulus</th>
           </tr>
           <tr>
             <th
-              v-for="k in kolom" :key="k.bukuId" :class="TEGAK"
+              v-for="k in kolom" :key="k.kunci" :class="TEGAK"
               :title="k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
             >
               <span :class="TEKS_TEGAK">{{ k.nama }}</span>
             </th>
             <th v-if="!kolom.length" :class="TH">-</th>
-            <th v-if="adaMuhadoroh" :class="TEGAK"><span :class="TEKS_TEGAK">Muhadoroh</span></th>
+            <th :class="TEGAK"><span :class="TEKS_TEGAK">{{ ekskulWajib }}</span></th>
             <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2" :class="TH">Ekskul Pilihan {{ n }}</th>
             <th :class="TH">S</th><th :class="TH">I</th><th :class="TH">A</th>
           </tr>
           <tr>
             <td colspan="4" :class="[TH, 'text-xs md:sticky md:left-0 md:z-[2] md:w-[476px] md:min-w-[476px] md:max-w-[476px] md:shadow-[4px_0_6px_-4px_rgba(16,24,40,0.18)]']">KKM</td>
-            <td v-for="k in kolom" :key="k.bukuId" :class="[TH, 'text-xs']">{{ k.kkm }}</td>
+            <td v-for="k in kolom" :key="k.kunci" :class="[TH, 'text-xs']">{{ k.kkm }}</td>
             <td v-if="!kolom.length" :class="TH" />
             <td colspan="3" :class="TH" />
-            <td v-if="adaMuhadoroh" :class="TH" />
+            <td :class="TH" />
             <template v-for="n in nPilihan" :key="`epj${n}`">
               <td :class="[TH, 'font-semibold text-[#667085]']">Nama Ekskul</td>
               <td :class="[TH, 'font-semibold text-[#667085]']">Nilai</td>
@@ -185,7 +188,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td :class="[TD_KIRI, KUNCI.nisn, 'font-mono']">{{ s.nisn || '-' }}</td>
             <td :class="[TD_KIRI, KUNCI.nama, 'font-bold text-[#101828]']">{{ s.name }}</td>
             <td
-              v-for="k in kolom" :key="k.bukuId"
+              v-for="k in kolom" :key="k.kunci"
               :class="warnaNilai(nilaiMapel(s, k.bukuId), k.kkm)"
               :title="k.ujianPraktik ? 'Nilai Ujian Praktik diisi manual' : mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
             >
@@ -207,7 +210,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td :class="[TD, 'font-bold']">{{ s.jumlah ?? '-' }}</td>
             <td :class="[TD, 'font-bold', s.rataRata === null ? '' : s.rataRata >= batasRata ? 'text-[#067647]' : 'text-[#B42318]']">{{ s.rataRata ?? '-' }}</td>
             <td :class="TD">{{ s.peringkat ?? '-' }}</td>
-            <td v-if="adaMuhadoroh" :class="[TD, 'font-bold']">{{ ekskulSiswa(s).muhadoroh || '-' }}</td>
+            <td :class="[TD, 'font-bold']">{{ ekskulSiswa(s).wajib || '-' }}</td>
             <template v-for="n in nPilihan" :key="`ep${n}`">
               <td :class="[TD_KIRI, 'whitespace-nowrap']">{{ ekskulSiswa(s).pilihan[n - 1]?.nama || '-' }}</td>
               <td :class="[TD, 'font-bold']">{{ ekskulSiswa(s).pilihan[n - 1]?.nilai || '-' }}</td>
