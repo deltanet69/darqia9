@@ -112,9 +112,12 @@ export async function cetakKartuSpmb(daftar: KartuSpmb[]): Promise<string> {
   return ''
 }
 
-// Khusus gambar: html2canvas memotong teks ber-overflow:hidden (nama, NISN), dan tinggi kartu
-// mengikuti isi agar kode QR tidak terpotong di tepi bawah.
-const GAYA_PNG = '.nama, .row b { overflow: visible; text-overflow: clip; } .kartu { height: auto; } .kaki { position: static; margin: 8px 0 6px; } .qr-txt span { display: block; line-height: 1.35; }'
+// Khusus gambar (tetap 7 × 10 cm): html2canvas memotong teks ber-overflow:hidden (nama, NISN),
+// dan jarak antarbagian dirapatkan agar kode QR muat utuh di atas teks kaki.
+const GAYA_PNG = `.nama, .row b { overflow: visible; text-overflow: clip; }
+  .judul-blok { padding-top: 5px; } .info { margin-top: 5px; padding: 6px; } .foto { width: 51px; height: 68px; }
+  .tokenbox { margin-top: 5px; padding: 5px 8px; } .jd { gap: 1px; } .rows { margin-top: 5px; } .jd .ruang { padding-bottom: 4px; } .pill { padding: 1.5px 9px 3.5px; }
+  .bawah { margin-top: 5px; } .qr-box img.besar { width: 48px; height: 48px; } .qr-txt span { display: block; line-height: 1.3; }`
 
 // Unduh satu kartu langsung sebagai gambar PNG (lebih mudah dipakai orang tua daripada PDF/cetak).
 // Kartu dirender di iframe tersembunyi agar gaya kartu tidak bocor ke halaman. '' = berhasil.
@@ -129,7 +132,7 @@ export async function unduhKartuSpmbPng(k: KartuSpmb): Promise<string> {
     d.close()
     await Promise.all([...d.images].map(i => i.complete ? null : new Promise(r => { i.onload = i.onerror = r })))
     const { default: html2canvas } = await import('html2canvas')
-    const kanvas = await html2canvas(d.querySelector('.kartu') as HTMLElement, { scale: 4, backgroundColor: '#FFFFFF', useCORS: true })
+    const kanvas = await html2canvas(d.querySelector('.kartu') as HTMLElement, { scale: 3, backgroundColor: '#FFFFFF', useCORS: true }) // ±290 DPI di ukuran kartu
     const blob = await new Promise<Blob | null>(r => kanvas.toBlob(r, 'image/png'))
     if (!blob) return 'Gambar kartu gagal dibuat. Coba lagi.'
     simpanBerkas(blob, `Kartu-Tes-${k.id}.png`)
