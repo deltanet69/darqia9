@@ -160,7 +160,7 @@ export const useRuangUjian = () => {
   const muatSiswaBebas = async (grade: string, periode: string): Promise<SiswaBebas[]> => {
     const [siswa, terpakai] = await Promise.all([
       ambilSemua((from, to) => client.from('students').select('id, name, nis, class_id, classes(name)')
-        .eq('active', true).eq('grade', grade).not('class_id', 'is', null).order('id').range(from, to)),
+        .eq('active', true).eq('grade', grade).not('class_id', 'is', null).neq('student_status', 'Calon Siswa').order('id').range(from, to)),
       ambilSemua((from, to) => client.from('exam_room_members').select('student_id').eq('periode', periode).is('deleted_at', null).order('student_id').range(from, to))
     ])
     const dipakai = new Set(terpakai.map((row: any) => row.student_id))

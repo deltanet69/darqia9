@@ -84,7 +84,7 @@ export const useKartuUjian = (sumber: SumberKartu = 'cbt') => {
     const ruangQuery = client.from('exam_room_members').select('student_id, periode, exam_rooms!inner(name)').is('deleted_at', null).is('exam_rooms.deleted_at', null).range(0, 1999)
     const [kartu, siswa, ruang] = await Promise.all([
       client.from('exam_cards').select('id, student_id, token, class_id, classroom, students(name, nis, nisn, birth_place, birth_date, exam_eligible, active), classes(major)').eq('period_id', periode.id).range(0, 999),
-      client.from('students').select('id, nis, nisn, birth_place, birth_date, name, class_id, exam_eligible, classes(name, major)').eq('grade', periode.grade).eq('active', true).range(0, 999),
+      client.from('students').select('id, nis, nisn, birth_place, birth_date, name, class_id, exam_eligible, classes(name, major)').eq('grade', periode.grade).eq('active', true).neq('student_status', 'Calon Siswa').range(0, 999),
       ruangQuery
     ])
     galat(kartu.error)
