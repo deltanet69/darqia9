@@ -532,9 +532,9 @@ export function useSpmbAdmin() {
     void muatDariDb()
   }
 
-  // Database pusat adalah sumber utama: hasil baca Supabase menggantikan
-  // data lokal untuk ID yang sama; data lokal yang belum ada di database
-  // (pendaftaran lama / cadangan luring) tetap ditampilkan.
+  // Database pusat adalah satu-satunya sumber bila terbaca: salinan lokal ditimpa,
+  // agar data yang sudah dihapus di database tidak muncul lagi di browser lain.
+  // Data lokal hanya dipakai saat database tidak terjangkau.
   async function muatDariDb() {
     try {
       const supabase = useSupabaseClient()
@@ -543,9 +543,8 @@ export function useSpmbAdmin() {
         .select('*')
         .order('created_at', { ascending: false })
       if (!error && data) {
-        const dariDb = (data as Record<string, unknown>[]).map(recordDariRow)
-        const idDb = new Set(dariDb.map(r => r.id))
-        records.value = [...dariDb, ...records.value.filter(r => !idDb.has(r.id))]
+        records.value = (data as Record<string, unknown>[]).map(recordDariRow)
+        simpan()
       }
       const { data: st } = await supabase.from('spmb_settings').select('key, value')
       if (st) {
