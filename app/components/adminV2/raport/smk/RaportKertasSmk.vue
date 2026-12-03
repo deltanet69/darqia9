@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 import { kelompokRaporSmk } from '~/composables/raportSmk'
 
-// Lembar raport A4 SMK mengikuti tab Rapor file raport SMK (Buku Laporan Hasil Asesmen).
+// Lembar raport 21 x 32,2 cm SMK mengikuti tab Rapor file raport SMK (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
   student: RaportSiswa
   schoolName: string
@@ -39,8 +39,8 @@ const ABU = 'bg-[#bfbfbf]'
 </script>
 
 <template>
-  <!-- Lembar putih ukuran A4; teks hitam di atas putih agar sama dengan hasil cetak. -->
-  <article class="box-border w-[210mm] bg-white px-[14mm] py-[12mm] text-[9.5pt] leading-[1.35] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+  <!-- Lembar putih 21 x 32,2 cm (tinggi penuh hanya di layar, saat cetak ukuran dari @page); teks hitam di atas putih agar sama dengan hasil cetak. -->
+  <article class="box-border w-[210mm] min-h-[322mm] print:min-h-0 bg-white px-[14mm] py-[12mm] text-[9.5pt] leading-[1.35] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
     <header class="mb-[4mm] flex items-center text-left font-bold">
       <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[22mm] w-[20mm] flex-none object-contain">
       <div class="flex-1 leading-[1.5]">

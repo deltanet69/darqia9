@@ -23,7 +23,7 @@ const handlePrint = () => {
   window.print()
 }
 
-// Lembar A4 = 794px; di layar sempit diperkecil agar tidak perlu geser samping.
+// Lebar kertas 21 cm = 794px; di layar sempit diperkecil agar tidak perlu geser samping.
 const dasar = ref(1)
 const zoom = ref(1)
 const skala = computed(() => dasar.value * zoom.value)
@@ -64,7 +64,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
         </button>
       </header>
 
-      <!-- Lembar raport A4 (diskalakan agar muat di layar kecil) -->
+      <!-- Lembar raport 21 x 32,2 cm (diskalakan agar muat di layar kecil) -->
       <div class="flex min-h-0 flex-1 flex-col bg-[#E4E7EC] print:block print:bg-transparent">
         <div class="flex flex-wrap items-center gap-2 px-3 pt-3 sm:px-5 sm:pt-5 print:hidden">
           <p
@@ -115,7 +115,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
 <style>
 /* Hanya yang tidak bisa ditulis dengan Tailwind: ukuran kertas cetak dan menyembunyikan halaman di belakang modal (anak body lain). */
 @media print {
-  @page { size: A4 portrait; margin: 0; }
+  @page { size: 210mm 322mm; margin: 0; }
   body:has(> .rapor-cetak) > :not(.rapor-cetak) { display: none !important; }
 }
 </style>
