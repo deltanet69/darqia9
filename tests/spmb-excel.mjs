@@ -1,14 +1,20 @@
 // Uji parser impor Excel SPMB — jalankan: node --experimental-strip-types tests/spmb-excel.mjs
 import assert from 'node:assert/strict'
-import { HEADER_SPMB, aoaSpmb, namaBerkasZip, parseSpmb, tanggalSel } from '../app/utils/spmbExcel.ts'
+import { KOLOM, aoaSpmb, parseSpmb, rowImporSpmb, tanggalSel } from '../app/utils/spmbExcel.ts'
 import { normalizeRecord } from '../app/composables/useSpmbAdmin.ts'
 
 let lulus = 0
 const cek = (nama, fn) => { fn(); lulus++; console.log('ok -', nama) }
-const lama = normalizeRecord({ id: 'SPMB27-SMK-AAAAAA', jenjang: 'SMK IT Attaqwa 9', s_nama: 'Budi', s_nisn: '0012345678', s_jk: 'Laki-laki', jurusan: 'Teknik Komputer & Jaringan', o_hp: '081234567890', status: 'Diterima' })
+const ayah = { nama: 'Ahmad', hubungan: 'Ayah Kandung', nik: '3216000000000001', wa: '081234567890', tgl_lahir: '1980-01-02', pekerjaan: 'Pekerja Lainnya', pekerjaan_lain: 'Ojol', alamat: 'Jl. Melati 1', kecamatan: 'Babelan', kabupaten_kota: 'Kab. Bekasi' }
+const lama = normalizeRecord({ id: 'SPMB27-SMK-AAAAAA', jenjang: 'SMK IT Attaqwa 9', s_nama: 'Budi', s_nisn: '0012345678', s_jk: 'Laki-laki', jurusan: 'Teknik Komputer & Jaringan', status: 'Diterima', ayah, wali_sumber: 'ayah', notif_ke: 'ayah', o_nama: 'Ahmad', o_hp: '081234567890', dokumen: { kk: 'SPMB27-SMK-AAAAAA/dokumen/kk-a.jpg' } })
+const legacy = normalizeRecord({ id: 'SPMB27-SMK-CCCCCC', jenjang: 'SMK IT Attaqwa 9', s_nama: 'Cici', s_nisn: '0099999999', s_jk: 'Perempuan', jurusan: 'Desain Komunikasi Visual', o_nama: 'Siti', o_hub: 'Ibu', o_hp: '085200000000', o_nik: '3216000000000002' })
 const smp = normalizeRecord({ id: 'SPMB27-SMP-BBBBBB', jenjang: 'SMP IT Bina Cendekia Assalam', s_nama: 'Sari', s_nisn: '1111111111', s_jk: 'Perempuan' })
-const ctx = { key: 'SMK', records: [lama, smp] }
-const baris = (isi) => HEADER_SPMB.map(h => isi[h] ?? '')
+const ctx = { key: 'SMK', records: [lama, legacy, smp] }
+const [BAGIAN, JUDUL] = aoaSpmb([])
+const kol = (bagian, judul) => { const i = KOLOM.findIndex(c => c.bagian === bagian && c.judul === judul); assert.ok(i >= 0, `${bagian}/${judul}`); return i }
+const baris = (isi) => { const r = JUDUL.map(() => ''); for (const [k, v] of Object.entries(isi)) { const [b, j] = k.split('|'); r[kol(b, j)] = v } return r }
+const file = (...rows) => [BAGIAN, JUDUL, ...rows]
+const siswaBaru = { 'DATA SISWA|Nama Lengkap': 'Ani', 'DATA SISWA|NISN': '0098765432', 'DATA SISWA|Jenis Kelamin (L/P)': 'P', 'PENDAFTARAN|Jurusan / Minat': 'Desain Komunikasi Visual' }
 
 cek('tanggalSel menerima serial Excel, HH/BB/TTTT, ISO, dan nama bulan', () => {
   assert.equal(tanggalSel(40616), '2011-03-14')
@@ -19,56 +25,76 @@ cek('tanggalSel menerima serial Excel, HH/BB/TTTT, ISO, dan nama bulan', () => {
   assert.equal(tanggalSel('31/02/2011'), null)
 })
 
-cek('ekspor lalu impor ulang tanpa perubahan = dilewati', () => {
-  const [r] = parseSpmb(aoaSpmb([lama]), ctx)
-  assert.equal(r.status, 'dilewati')
+cek('template: baris bagian + nama kolom; bagian lengkap', () => {
+  assert.deepEqual([...new Set(BAGIAN)], ['PENDAFTARAN', 'DATA SISWA', 'SEKOLAH ASAL', 'DATA AYAH', 'DATA IBU', 'DATA WALI', 'DOKUMEN (TAUTAN)', 'INFO SISTEM (TIDAK DIIMPOR)'])
+  assert.equal(BAGIAN.length, JUDUL.length)
 })
 
-cek('baris baru: ID dibuat, NISN angka & HP angka dipulihkan, JK L/P, jurusan kanonis', () => {
-  const [r] = parseSpmb([HEADER_SPMB, baris({ 'Nama Siswa': 'Ani', NISN: 98765432, 'Jenis Kelamin (L/P)': 'p', 'Jurusan / Minat': 'teknik komputer & jaringan', 'No. HP/WA Wali': 81299990000, 'Tanggal Lahir Siswa (HH/BB/TTTT)': '01/07/2012' })], ctx)
-  assert.equal(r.status, 'siap')
+cek('ekspor: data ayah lengkap, pekerjaan lainnya, path dokumen; pendaftar lama tanpa ayah/ibu memakai data penerima', () => {
+  const [, , r1, r2] = aoaSpmb([lama, legacy])
+  assert.equal(r1[kol('DATA AYAH', 'NIK')], '3216000000000001')
+  assert.equal(r1[kol('DATA AYAH', 'Pekerjaan')], 'Lainnya: Ojol')
+  assert.equal(r1[kol('DATA AYAH', 'Tanggal Lahir (HH/BB/TTTT)')], '02/01/1980')
+  assert.match(r1[kol('DATA AYAH', 'Alamat Lengkap')], /Jl\. Melati 1, Kec\. Babelan, Kab\. Bekasi/)
+  assert.equal(r1[kol('DATA WALI', 'Wali Siswa (Ayah/Ibu/Orang lain)')], 'Sama dengan Ayah')
+  assert.equal(r1[kol('DOKUMEN (TAUTAN)', 'Kartu Keluarga (KK)')], 'SPMB27-SMK-AAAAAA/dokumen/kk-a.jpg')
+  assert.equal(r2[kol('DATA IBU', 'Nama Lengkap')], 'Siti')
+  assert.equal(r2[kol('DATA IBU', 'No. HP/WA')], '085200000000')
+  assert.equal(r2[kol('PENDAFTARAN', 'Notifikasi WA ke (Ayah/Ibu/Wali)')], 'Ibu')
+})
+
+cek('ekspor lalu impor ulang tanpa perubahan = dilewati (termasuk pendaftar lama)', () => {
+  const h = parseSpmb(aoaSpmb([lama, legacy]), ctx)
+  assert.deepEqual(h.map(x => x.status), ['dilewati', 'dilewati'])
+})
+
+cek('baris baru: ID dibuat, angka dipulihkan, ayah jadi penerima notifikasi', () => {
+  const [r] = parseSpmb(file(baris({ ...siswaBaru, 'DATA SISWA|NISN': 98765432, 'DATA AYAH|Nama Lengkap': 'Joko', 'DATA AYAH|No. HP/WA': 81299990000, 'DATA SISWA|Tanggal Lahir (HH/BB/TTTT)': '01/07/2012', 'SEKOLAH ASAL|Nama Sekolah': 'SMPN 1', 'SEKOLAH ASAL|NPSN': 20212345 })), ctx)
+  assert.equal(r.status, 'siap', r.alasan)
   assert.equal(r.baru, true)
   assert.match(r.data.id, /^SPMB27-SMK-[A-Z0-9]{6}$/)
   assert.equal(r.data.s_nisn, '0098765432')
-  assert.equal(r.data.o_hp, '081299990000')
-  assert.equal(r.data.s_jk, 'Perempuan')
-  assert.equal(r.data.jurusan, 'Teknik Komputer & Jaringan')
-  assert.equal(r.data.via, 'Manual')
   assert.equal(r.data.s_tgl, '2012-07-01')
+  assert.equal(r.data.ayah.wa, '081299990000')
+  assert.equal(r.data.notif_ke, 'ayah')
+  assert.equal(r.data.o_nama, 'Joko')
+  assert.equal(r.data.o_hp, '081299990000')
+  assert.equal(r.data.s_sekolah, 'SMPN 1')
+  assert.equal(r.data.sekolah_asal.npsn, '20212345')
+  const row = rowImporSpmb(r.data)
+  assert.equal(row.ayah.nama, 'Joko')
+  assert.equal(row.via, 'Manual')
 })
 
-cek('perbarui: sel kosong mempertahankan data lama', () => {
-  const [r] = parseSpmb([HEADER_SPMB, baris({ 'ID SPMB': 'spmb27-smk-aaaaaa', 'Asal Sekolah': 'SMPN 1 Babelan' })], ctx)
-  assert.equal(r.status, 'siap')
+cek('perbarui: hanya kolom yang berubah; data lain & penerima tetap', () => {
+  const [r] = parseSpmb(file(baris({ 'PENDAFTARAN|ID SPMB': 'spmb27-smk-aaaaaa', 'DATA IBU|Nama Lengkap': 'Rina', 'DATA IBU|No. HP/WA': '081300000000' })), ctx)
+  assert.equal(r.status, 'siap', r.alasan)
   assert.equal(r.baru, false)
   assert.equal(r.data.s_nama, 'Budi')
-  assert.equal(r.data.status, 'Diterima')
-  assert.equal(r.data.s_sekolah, 'SMPN 1 Babelan')
+  assert.equal(r.data.ayah.pekerjaan_lain, 'Ojol')
+  assert.equal(r.data.ibu.nama, 'Rina')
+  assert.equal(r.data.notif_ke, 'ayah')
+  assert.equal(r.data.o_nama, 'Ahmad')
 })
 
-cek('ditolak: NISN ganda (DB & dalam file), ID jenjang lain, ID tak dikenal, jurusan SMK kosong', () => {
-  const hasil = parseSpmb([
-    HEADER_SPMB,
-    baris({ 'Nama Siswa': 'Ganda', NISN: '0012345678', 'Jenis Kelamin (L/P)': 'L', 'Jurusan / Minat': 'Desain Komunikasi Visual' }),
-    baris({ 'Nama Siswa': 'A', NISN: '2222222222', 'Jenis Kelamin (L/P)': 'L', 'Jurusan / Minat': 'Desain Komunikasi Visual' }),
-    baris({ 'Nama Siswa': 'B', NISN: '2222222222', 'Jenis Kelamin (L/P)': 'L', 'Jurusan / Minat': 'Desain Komunikasi Visual' }),
-    baris({ 'ID SPMB': 'SPMB27-SMP-BBBBBB' }),
-    baris({ 'ID SPMB': 'SPMB27-SMK-ZZZZZZ' }),
-    baris({ 'Nama Siswa': 'C', NISN: '3333333333', 'Jenis Kelamin (L/P)': 'L' }),
-    baris({ 'Nama Siswa': 'D', NISN: '123', 'Jenis Kelamin (L/P)': 'L', 'Jurusan / Minat': 'Desain Komunikasi Visual' }),
-    baris({ 'Nama Siswa': 'E', NISN: 123, 'Jenis Kelamin (L/P)': 'L', 'Jurusan / Minat': 'Desain Komunikasi Visual' }),
+cek('ditolak: NISN ganda, ID jenjang lain, ID tak dikenal, jurusan kosong, NIK ayah salah, NISN pendek', () => {
+  const h = parseSpmb(file(
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '0012345678' }),
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '2222222222' }),
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '2222222222' }),
+    baris({ 'PENDAFTARAN|ID SPMB': 'SPMB27-SMP-BBBBBB', 'DATA SISWA|Agama': 'Islam' }),
+    baris({ 'PENDAFTARAN|ID SPMB': 'SPMB27-SMK-ZZZZZZ', 'DATA SISWA|Agama': 'Islam' }),
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '3333333333', 'PENDAFTARAN|Jurusan / Minat': '' }),
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '4444444444', 'DATA AYAH|NIK': 3216 }),
+    baris({ ...siswaBaru, 'DATA SISWA|NISN': '123' }),
     baris({})
-  ], ctx)
-  assert.deepEqual(hasil.map(h => h.status), ['gagal', 'siap', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal'])
-  assert.match(hasil[0].alasan, /SPMB27-SMK-AAAAAA/)
-  assert.match(hasil[3].alasan, /jenjang SMP/)
-  assert.match(hasil[5].alasan, /Jurusan wajib/)
-})
-
-cek('namaBerkasZip: label dokumen + ekstensi tetap walau nama dipotong', () => {
-  assert.equal(namaBerkasZip('dokumen/kk-foto.jpg'), 'Kartu Keluarga (KK) - foto.jpg')
-  assert.match(namaBerkasZip(`dokumen/akta-${'x'.repeat(120)}.pdf`), /^Akta Kelahiran Siswa - x+\.pdf$/)
-  assert.equal(namaBerkasZip('bukti-pendaftaran.pdf'), 'bukti-pendaftaran.pdf')
+  ), ctx)
+  assert.deepEqual(h.map(x => x.status), ['gagal', 'siap', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal'])
+  assert.match(h[0].alasan, /SPMB27-SMK-AAAAAA/)
+  assert.match(h[3].alasan, /jenjang SMP/)
+  assert.match(h[5].alasan, /Jurusan wajib/)
+  assert.match(h[6].alasan, /DATA AYAH · NIK/)
+  assert.match(h[7].alasan, /10 digit/)
 })
 
 console.log(`\n${lulus} tes lulus`)

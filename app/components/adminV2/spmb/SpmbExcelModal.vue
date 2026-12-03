@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { jenjangKeyDari, recordKeRow, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
+import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { BarisImpor } from '~/utils/keuanganExcel'
-import { bacaExcelSpmb, unduhExcelSpmb, unduhZipSpmb, type BerkasSpmb } from '~/utils/spmbExcel'
+import { bacaExcelSpmb, rowImporSpmb, unduhExcelSpmb } from '~/utils/spmbExcel'
 
 // Impor & ekspor Excel pendaftar SPMB — pola sama dengan KeuanganImportModal.
 const props = defineProps<{ open: boolean, jenjang: SpmbJenjangKey }>()
@@ -20,23 +20,7 @@ const siap = computed(() => (hasil.value || []).filter(r => r.status === 'siap')
 const baru = computed(() => siap.value.filter(r => r.baru).length)
 const masalah = computed(() => (hasil.value || []).filter(r => r.status !== 'siap'))
 
-// Ekspor lengkap: semua kolom + seluruh dokumen dalam satu ZIP.
-const zip = ref<{ selesai: number, total: number } | null>(null)
-const eksporLengkap = async () => {
-  if (zip.value || !aktif.value.length) return
-  galat.value = ''
-  zip.value = { selesai: 0, total: 0 }
-  try {
-    const { berkas } = await $fetch<{ berkas: BerkasSpmb[] }>('/api/admin/spmb/berkas', { method: 'POST', body: { ids: aktif.value.map(r => r.id) } })
-    zip.value.total = berkas.length
-    const gagal = await unduhZipSpmb(props.jenjang, aktif.value, berkas, (n) => { if (zip.value) zip.value.selesai = n })
-    if (gagal) galat.value = `${gagal} berkas tidak dapat diunduh dan tidak ikut di dalam ZIP. Coba ekspor ulang.`
-  } catch (e: any) {
-    galat.value = `Ekspor lengkap gagal: ${e?.data?.statusMessage || e?.message || 'gangguan koneksi'}.`
-  } finally {
-    zip.value = null
-  }
-}
+const unduh = (isi: SpmbAdminRecord[]) => unduhExcelSpmb(props.jenjang, isi, window.location.origin)
 
 const reset = () => {
   fileName.value = ''
@@ -67,7 +51,7 @@ const jalankan = async () => {
   phase.value = 'proses'
   galat.value = ''
   try {
-    const { error } = await useSupabaseClient().from('spmb_registrations').upsert(siap.value.map(r => recordKeRow(r.data!)) as never, { onConflict: 'id' })
+    const { error } = await useSupabaseClient().from('spmb_registrations').upsert(siap.value.map(r => rowImporSpmb(r.data!)) as never, { onConflict: 'id' })
     if (error) throw error
     await admin.muatDariDb()
     phase.value = 'selesai'
@@ -95,25 +79,18 @@ const jalankan = async () => {
       <template v-if="phase === 'pilih' || (phase === 'siap' && !hasil?.length)">
         <div class="rounded-2xl border border-[#E7EBF2] bg-[#F8FAFC] px-4 py-3.5">
           <p class="text-xs font-extrabold text-[#344054]">1. Unduh template atau data saat ini</p>
-          <p class="mt-1 text-[11.5px] leading-relaxed text-[#667085]">Template kosong untuk data lama. Ekspor berisi {{ aktif.length }} pendaftar {{ jenjang }} yang bisa diubah lalu diunggah lagi.</p>
+          <p class="mt-1 text-[11.5px] leading-relaxed text-[#667085]">Template kosong untuk data lama. Ekspor berisi data lengkap {{ aktif.length }} pendaftar {{ jenjang }}: data siswa, sekolah asal, ayah, ibu, wali, dan tautan dokumen. File yang sama bisa diubah lalu diunggah lagi.</p>
           <div class="mt-2.5 flex flex-wrap gap-2">
-            <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF]" @click="unduhExcelSpmb(jenjang, [])">Unduh Template Kosong</button>
-            <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF] disabled:opacity-50" :disabled="!aktif.length" @click="unduhExcelSpmb(jenjang, aktif)">Ekspor Data Pendaftar</button>
+            <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF]" @click="unduh([])">Unduh Template Kosong</button>
+            <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF] disabled:opacity-50" :disabled="!aktif.length" @click="unduh(aktif)">Ekspor Data Pendaftar</button>
           </div>
-        </div>
-        <div class="rounded-2xl border border-[#E7EBF2] bg-[#F8FAFC] px-4 py-3.5">
-          <p class="text-xs font-extrabold text-[#344054]">Ekspor lengkap + dokumen</p>
-          <p class="mt-1 text-[11.5px] leading-relaxed text-[#667085]">Satu file ZIP: Excel berisi seluruh data {{ aktif.length }} pendaftar {{ jenjang }} (termasuk data ayah, ibu, wali) dan folder dokumen tiap pendaftar. File ini untuk arsip, bukan untuk diimpor.</p>
-          <button type="button" class="mt-2.5 cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF] disabled:cursor-wait disabled:opacity-60" :disabled="!aktif.length || !!zip" @click="eksporLengkap">
-            {{ !zip ? 'Unduh ZIP Lengkap' : zip.total ? `Mengunduh dokumen ${zip.selesai}/${zip.total}…` : 'Menyiapkan daftar dokumen…' }}
-          </button>
         </div>
         <div class="rounded-2xl border-[1.5px] border-dashed border-[#B2CCFF] bg-[#F5F9FF] px-5 py-5 text-center">
           <p class="text-xs font-extrabold text-[#344054]">2. Unggah file yang sudah diisi</p>
           <button type="button" class="mt-3 cursor-pointer rounded-xl bg-[#1B5FD9] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#154EBC]" @click="fileInput?.click()">Pilih File .xlsx</button>
         </div>
         <div class="rounded-xl bg-[#E8F0FE] px-3.5 py-3 text-xs font-semibold leading-relaxed text-[#0A2A5C]">
-          Kolom ID SPMB kosong = pendaftar baru (ID dibuat otomatis). ID terisi = data pendaftar itu diperbarui; sel kosong tidak menghapus data lama. Wajib: Nama Siswa, NISN 10 digit, Jenis Kelamin{{ jenjang === 'SMK' ? ', Jurusan' : '' }}. Impor tidak mengirim WhatsApp ke wali.
+          Kolom ID SPMB kosong = pendaftar baru (ID dibuat otomatis). ID terisi = data pendaftar itu diperbarui; sel kosong tidak menghapus data lama. Data diisi mulai baris 3, di bawah judul bagian dan nama kolom. Wajib: Nama Lengkap siswa, NISN 10 digit, Jenis Kelamin{{ jenjang === 'SMK' ? ', Jurusan' : '' }}. Impor tidak mengirim WhatsApp ke wali.
         </div>
         <p v-if="galat" class="text-xs font-bold text-[#B42318]">{{ galat }}</p>
       </template>
