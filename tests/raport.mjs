@@ -84,7 +84,7 @@ const k = kelompokRapor([
 ], 'SMK')
 assert.deepEqual(k.map(g => g.judul), ['I MUATAN NASIONAL', 'II MUATAN KEWILAYAHAN', 'III MUATAN PEMINATAN KEJURUAN', 'IV MUATAN LOKAL'])
 assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer'])
-assert.deepEqual(k[3].baris.map(b => `${b.no}|${b.nama}`), ['4|Mulok***)', '|a. Tahsin', '|b. Tahfidz'])
+assert.deepEqual(k[3].baris.map(b => `${b.no}|${b.nama}`), ['4|Tahsin', '5|Tahfidz'])
 // Kelompok kosong dilewati sehingga nomor romawi tetap berurutan; SMP: III Muatan Unggulan selalu ada ("-" bila kosong)
 assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I. MUATAN KEWILAYAHAN', 'II. MUATAN UNGGULAN'])
 
@@ -147,7 +147,7 @@ assert.equal(kalimatKeputusan('Tidak Naik Kelas', 'X TKJ 3'), 'Berdasarkan hasil
 assert.equal(kalimatKeputusan('', 'X TKJ 3'), '')
 assert.equal(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
   keputusan: [{ student_id: 'a', keputusan: 'Naik Kelas' }] })[0].keputusan, 'Naik Kelas')
-assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75', 'Ujian Praktik|75', "a. Tahsin Qur'an|75", "b. Tahfidz Qur'an|75", 'c. Unggul Bahasa|75', 'd. Praktik Ibadah|75'])
+assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75', 'Ujian Praktik|75', "Tahsin Qur'an|75", "Tahfidz Qur'an|75", 'Unggul Bahasa|75', 'Praktik Ibadah|75'])
 assert.deepEqual(kolomLeger([], 'SMK'), [])
 // ---- Nilai manual Leger (0127) ----
 import { ringkasNilai, peringkatRombel } from '../app/composables/raportCore.ts'
@@ -185,7 +185,7 @@ const acak = kelompokRapor([
   mp('Praktik Ibadah', 'Kelompok Muatan Lokal'), mp('Unggul Bahasa', 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp("Tahsin Qur'an", 'Kelompok Muatan Lokal')
 ], 'SMK').flatMap(g => g.baris.map(b => b.nama))
 assert.deepEqual(acak, ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Kewirausahaan',
-  'Matematika', 'Bahasa Inggris', 'Mulok***)', "a. Tahsin Qur'an", "b. Tahfidz Qur'an", 'c. Unggul Bahasa', 'd. Praktik Ibadah'])
+  'Matematika', 'Bahasa Inggris', "Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa', 'Praktik Ibadah'])
 assert.deepEqual(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }, { nama: 'Futsal', nilai: 'A' }], 'SMK'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
 assert.equal(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }], 'SMP').pilihan.length, 1)
 assert.equal(jumlahEkskulPilihan([{ ekskul: [] }], 'SMK'), 1)
@@ -204,7 +204,7 @@ const jd = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'X
     { id: 'jadwal:k1:m9', kelas_id: 'k1', mapel: 'Akuntansi Keuangan', kategori: 'Muatan Peminatan Kejuruan', guru: '', kkm: 75, tanpaBuku: true }],
   pertemuan: [], kehadiran: [], nilai: [], absenHarian: [] })
 assert.deepEqual(kolomLeger(jd, 'SMK').map(k => `${k.nama}|${k.kkm}|${k.tanpaBuku}`), ['Matematika|85|false', 'Ujian Praktik|85|false', 'Akuntansi Keuangan|85|true',
-  "a. Tahsin Qur'an|85|false", "b. Tahfidz Qur'an|85|false", 'c. Unggul Bahasa|85|false', 'd. Praktik Ibadah|85|false'])
+  "Tahsin Qur'an|85|false", "Tahfidz Qur'an|85|false", 'Unggul Bahasa|85|false', 'Praktik Ibadah|85|false'])
 assert.equal(jd[0].mapel.find(m => m.tanpaBuku).nilai, null)
 console.log('raport: mapel jadwal tanpa buku lulus')
 // Ujian Praktik SMK (0128): baris di II Muatan Kewilayahan, nilai manual, kosong tidak menahan Siap Cetak
@@ -212,7 +212,7 @@ const up = (grade, praktik, mulok = []) => susunRaport({ grade, semester: 1, kel
   buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 }],
   pertemuan: [], kehadiran: [], nilai: [], absenHarian: [], nilaiManual: [{ student_id: 'a', buku_id: 'b1', nilai: 90 }], ujianPraktik: praktik, mulok })[0]
 const up1 = up('SMK', [{ student_id: 'a', nilai: 80 }])
-assert.deepEqual(kelompokRapor(up1.mapel, 'SMK').map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`), ['I MUATAN KEWILAYAHAN:Matematika/Ujian Praktik', "II MUATAN LOKAL:Mulok***)/a. Tahsin Qur'an/b. Tahfidz Qur'an/c. Unggul Bahasa/d. Praktik Ibadah"])
+assert.deepEqual(kelompokRapor(up1.mapel, 'SMK').map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`), ['I MUATAN KEWILAYAHAN:Matematika/Ujian Praktik', "II MUATAN LOKAL:Tahsin Qur'an/Tahfidz Qur'an/Unggul Bahasa/Praktik Ibadah"])
 assert.equal(up1.jumlah, 170)
 assert.equal(up1.mapel.find(m => m.ujianPraktik).kkm, 85)
 const mulokPenuh = MULOK4.map(mulok => ({ student_id: 'a', mulok, nilai: 95 }))

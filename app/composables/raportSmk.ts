@@ -66,7 +66,7 @@ const rankMapel = (nama: string) => {
   return j >= 0 ? j : URUTAN_MAPEL_SMK.length
 }
 
-/** Susunan raport SMK: judul "I MUATAN NASIONAL", Mulok di kelompok sendiri "IV MUATAN LOKAL": baris "Mulok***)" lalu butir a-d. */
+/** Susunan raport SMK: judul "I MUATAN NASIONAL", Mulok di kelompok sendiri "IV MUATAN LOKAL" (tiap Mulok bernomor lanjutan). */
 export function kelompokRaporSmk(semua: RaportMapel[]): KelompokRapor[] {
   const mapel = [...semua].sort((a, b) => rankMapel(a.mapel) - rankMapel(b.mapel))
   const urut: string[] = KATEGORI_PER_JENJANG.SMK.filter(k => k !== MULOK)
@@ -83,10 +83,7 @@ export function kelompokRaporSmk(semua: RaportMapel[]): KelompokRapor[] {
   if (mulok.length) {
     hasil.push({
       judul: `${ROMAWI[hasil.length]} MUATAN LOKAL`,
-      baris: [
-        { no: String(++no), nama: 'Mulok***)', m: null },
-        ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
-      ]
+      baris: mulok.map(m => ({ no: String(++no), nama: m.mapel, m }))
     })
   }
   return hasil
