@@ -14,7 +14,7 @@ export interface BarisSekolah {
   nama: string
   npsn: string | null
   nsm: string | null
-  jenjang: 'SD' | 'SMP' | 'MI' | 'MTs'
+  jenjang: 'SD' | 'SMPIT' | 'MI' | 'MTs'
   status: 'Negeri' | 'Swasta'
   alamat_jalan: string | null
   desa_kelurahan: string | null

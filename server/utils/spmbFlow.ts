@@ -18,8 +18,8 @@ export const DOMAIN_SPMB: Record<JenjangKey, string> = {
 
 // Nama lengkap sekolah untuk tag {jenjang} di template WA (data jenjang di DB tetap SMP/SMK).
 export const NAMA_SEKOLAH: Record<JenjangKey, string> = {
-  SMP: 'SMPIT Bina Cendekia Assalam',
-  SMK: 'SMK IT Attaqwa 9'
+  SMP: 'SMP IT. BINA CENDEKIA ASSALAM (BCA)',
+  SMK: 'SMK IT. ATTAQWA 9'
 }
 
 export interface BarisRegFlow {
