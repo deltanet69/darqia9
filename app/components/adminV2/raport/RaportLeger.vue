@@ -73,14 +73,21 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   if (pakaiOtomatis ? !m.manual : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
   const kunci = `${s.id}:${bukuId}`
   menyimpan.value = kunci
+  // Ujian Praktik: satu nilai per siswa per semester (0128); mapel lain: nilai manual per buku Agenda (0127).
+  const [tabel, migrasi] = m.ujianPraktik ? ['raport_ujian_praktik', '0128_raport_ujian_praktik'] : ['raport_nilai_manual', '0127_raport_nilai_manual']
+  const baris = m.ujianPraktik
+    ? supabase.from(tabel).delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear).eq('semester', props.semester)
+    : supabase.from(tabel).delete().eq('student_id', s.id).eq('buku_id', bukuId)
   const r = pakaiOtomatis
-    ? await supabase.from('raport_nilai_manual').delete().eq('student_id', s.id).eq('buku_id', bukuId)
-    : await supabase.from('raport_nilai_manual').upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
+    ? await baris
+    : await supabase.from(tabel).upsert(m.ujianPraktik
+      ? { student_id: s.id, tahun_ajaran: props.academicYear, semester: props.semester, nilai: baru }
+      : { student_id: s.id, buku_id: bukuId, nilai: baru })
   menyimpan.value = ''
   if (r.error) {
     el.value = m.nilai === null ? '' : String(m.nilai)
-    emit('toast', /raport_nilai_manual/.test(r.error.message)
-      ? 'Tabel nilai manual belum ada. Jalankan migrasi 0127_raport_nilai_manual.sql di Supabase.'
+    emit('toast', r.error.message.includes(tabel)
+      ? `Tabel ${m.ujianPraktik ? 'nilai Ujian Praktik' : 'nilai manual'} belum ada. Jalankan migrasi ${migrasi}.sql di Supabase.`
       : 'Nilai gagal disimpan: ' + r.error.message)
     return
   }
@@ -88,7 +95,8 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
   ringkasNilai(s)
   peringkatRombel(props.students)
-  emit('toast', pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} kembali otomatis.` : `Nilai ${m.mapel} ${s.name} disimpan manual.`)
+  emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.`
+    : m.ujianPraktik ? `Nilai ${m.mapel} ${s.name} dikosongkan.` : `Nilai ${m.mapel} ${s.name} kembali otomatis.`)
 }
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   const lama = s.keputusan
@@ -179,7 +187,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td
               v-for="k in kolom" :key="k.bukuId"
               :class="warnaNilai(nilaiMapel(s, k.bukuId), k.kkm)"
-              :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
+              :title="k.ujianPraktik ? 'Nilai Ujian Praktik diisi manual' : mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
                 v-if="bolehUbahNilai && mapelSiswa(s, k.bukuId) && !k.tanpaBuku"

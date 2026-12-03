@@ -28,6 +28,8 @@ export interface RaportMapel {
   manual: boolean
   /** Mapel jadwal rombel tanpa buku Agenda Mengajar: nilai kosong, tidak bisa diisi manual. */
   tanpaBuku?: boolean
+  /** Baris Ujian Praktik SMK (raport_ujian_praktik, 0128): diisi manual di Leger, tanpa buku Agenda. */
+  ujianPraktik?: boolean
   /** Nilai raport yang dipakai: manual bila ada, selain itu otomatis. */
   nilai: number | null
   kurang: string
@@ -77,6 +79,8 @@ export interface InputRaport {
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
   keputusan?: { student_id: string; keputusan: string }[]
   nilaiManual?: { student_id: string; buku_id: string; nilai: number }[]
+  /** Nilai Ujian Praktik SMK semester ini (0128). */
+  ujianPraktik?: { student_id: string; nilai: number }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -177,6 +181,20 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
+  // SMK: baris Ujian Praktik di kelompok II Muatan Kewilayahan, nilainya diisi manual di Leger.
+  if (input.grade === 'SMK') {
+    const praktik = new Map((input.ujianPraktik ?? []).map(n => [n.student_id, Number(n.nilai)]))
+    for (const { st, mapel } of perSiswa0) {
+      const kkm = (input.semester && ketentuanSmk(kelas.get(st.class_id)?.name ?? '', input.semester)?.kkm) || 75
+      const v = praktik.get(st.id) ?? null
+      mapel.push({
+        bukuId: UJIAN_PRAKTIK, mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', guru: '', kkm, mode: 'akhir',
+        hadir: 0, pertemuan: 0, kehadiran: 0, tugas: null, jumlahTugas: 0, pts: null, pas: null,
+        nilaiAsli: null, nilaiOtomatis: null, manual: v !== null, nilai: v, kurang: '', predikat: '', ujianPraktik: true
+      })
+    }
+  }
+
   const ekskulPerSiswa = kelompok([...(input.ekskul ?? [])].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0)), e => e.student_id)
   const keputusanPerSiswa = new Map((input.keputusan ?? []).map(k => [k.student_id, k.keputusan]))
   const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
@@ -212,13 +230,16 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
 }
 
 /** Hitung ulang Jumlah, Rata-rata, ketuntasan & status dari nilai mapel (dipakai juga setelah ubah nilai manual). */
+/** Id kolom Ujian Praktik di leger/raport (bukan buku Agenda). */
+export const UJIAN_PRAKTIK = 'ujian-praktik'
+
 export function ringkasNilai(s: RaportSiswa): void {
   const dinilai = s.mapel.filter(m => m.nilai !== null)
   const jumlah = dinilai.reduce((n, m) => n + m.nilai!, 0)
   s.jumlah = dinilai.length ? jumlah : null
   s.rataRata = dinilai.length ? Math.round(jumlah / dinilai.length * 100) / 100 : null
   s.ketuntasan = !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas'
-  s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => m.nilai !== null && (m.manual || m.mode === 'akhir')) ? 'Siap Cetak' : 'Belum Lengkap'
+  s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => (m.ujianPraktik && m.nilai === null) || (m.nilai !== null && (m.manual || m.mode === 'akhir'))) ? 'Siap Cetak' : 'Belum Lengkap'
 }
 
 /** Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3). */
@@ -281,7 +302,7 @@ const MULOK = 'Kelompok Muatan Lokal'
 const URUTAN_MAPEL_SMK = [
   'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia',
   'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Sejarah Indonesia', 'Kewirausahaan', 'Seni dan Prakarya',
-  'Matematika', 'Bahasa Inggris', 'Projek IPAS',
+  'Matematika', 'Bahasa Inggris', 'Projek IPAS', 'Ujian Praktik',
   'Gambar Teknik Otomotif', 'Sistem Komputer', 'Akuntansi Dasar', 'Pemeliharaan Mesin Sepeda Motor',
   'Administrasi Infrastruktur Jaringan', 'Praktikum Akuntansi Perusahaan Jasa dan Dagang',
   'Teknologi Jaringan Berbasis Luas', 'Praktikum Akuntansi Perusahaan Jasa, Dagang dan Manufaktur',
@@ -396,5 +417,5 @@ export const jumlahEkskulPilihan = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') 
 /** Kolom mapel leger rombel: urutan kelompok muatan raport, Mulok dengan awalan a., b., c. */
 export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   siswa.length
-    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku })))
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik })))
     : []
