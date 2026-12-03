@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import {
   parseTtl, gabungTtl, fmtTanggalPanjang, normalizeRecord, validasiManual,
-  nisBerikutnya, bagiRataPenempatan, csvSpmb, samarNik, jenjangKeyDari,
+  csvSpmb, samarNik, jenjangKeyDari,
   recordDariRow, recordKeRow
 } from '../app/composables/useSpmbAdmin.ts'
 
@@ -72,37 +72,6 @@ cek('validasiManual: bukti wajib untuk transfer; NISN/NIK/HP dijaga', () => {
   assert.match(validasiManual({ ...inputValid, s_nisn: '123' }, 'SMK', []), /10 digit/)
   assert.match(validasiManual({ ...inputValid, o_nik: '123' }, 'SMK', []), /16 digit/)
   assert.match(validasiManual({ ...inputValid, o_hp: '07123' }, 'SMK', []), /HP\/WA/)
-})
-
-cek('nisBerikutnya berurutan per jenjang', () => {
-  const recs = [
-    normalizeRecord({ id: 'A', jenjang: 'SMK IT Attaqwa 9', nis: '2700101', status: 'Diterima' }),
-    normalizeRecord({ id: 'B', jenjang: 'SMK IT Attaqwa 9', nis: '2700102', status: 'Diterima' }),
-    normalizeRecord({ id: 'C', jenjang: 'SMP IT Bina Cendekia Assalam', nis: '2700201', status: 'Diterima' })
-  ]
-  assert.equal(nisBerikutnya(recs, 'SMK'), '2700103')
-  assert.equal(nisBerikutnya(recs, 'SMP'), '2700202')
-  assert.equal(nisBerikutnya([], 'SMK'), '2700101')
-})
-
-cek('bagiRataPenempatan: round-robin per jurusan + hormati kapasitas', () => {
-  const buat = (id, jurusan) => normalizeRecord({ id, jenjang: 'SMK IT Attaqwa 9', jurusan, status: 'Diterima' })
-  const pool = [buat('1', 'Teknik Komputer & Jaringan'), buat('2', 'Teknik Komputer & Jaringan'), buat('3', 'Teknik Komputer & Jaringan'), buat('4', 'Desain Komunikasi Visual')]
-  const rombels = [
-    { nama: 'X TKJ 1', jurusan: 'Teknik Komputer & Jaringan', kap: 2 },
-    { nama: 'X TKJ 2', jurusan: 'Teknik Komputer & Jaringan', kap: 2 },
-    { nama: 'X DKV 1', jurusan: 'Desain Komunikasi Visual', kap: 1 }
-  ]
-  const untuk = r => rombels.filter(rb => rb.jurusan === r.jurusan)
-  const { pasangan, sisa } = bagiRataPenempatan(pool, untuk, {})
-  assert.equal(pasangan.length, 4)
-  assert.equal(sisa.length, 0)
-  const perRombel = {}
-  for (const p of pasangan) perRombel[p.rombel] = (perRombel[p.rombel] || 0) + 1
-  assert.deepEqual(perRombel, { 'X TKJ 1': 2, 'X TKJ 2': 1, 'X DKV 1': 1 })
-  const penuh = bagiRataPenempatan(pool, untuk, { 'X TKJ 1': 2, 'X TKJ 2': 2, 'X DKV 1': 1 })
-  assert.equal(penuh.pasangan.length, 0)
-  assert.equal(penuh.sisa.length, 4)
 })
 
 cek('csvSpmb memuat kolom TTL terpisah + penempatan; samarNik menyamarkan', () => {

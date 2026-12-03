@@ -8,6 +8,7 @@ import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
 import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
 import SpmbPlacement from '~/components/adminV2/spmb/SpmbPlacement.vue'
 import SpmbWaPanel from '~/components/adminV2/spmb/SpmbWaPanel.vue'
+import SpmbExcelModal from '~/components/adminV2/spmb/SpmbExcelModal.vue'
 import {
   SPMB_JURUSAN_SMK, SPMB_TAHUN_AJARAN, csvSpmb, fmtWaktuSpmb, jenjangKeyDari, useSpmbAdmin,
   type SpmbAdminRecord, type SpmbJenjangKey, type SpmbStatus
@@ -219,6 +220,8 @@ function ubahKuota() {
   toast(`Kuota ${props.jenjang} diubah menjadi ${n}.`)
 }
 
+const excelBuka = ref(false)
+
 function eksporCsv() {
   const csv = csvSpmb(aktif.value)
   const a = document.createElement('a')
@@ -265,10 +268,12 @@ function eksporCsv() {
         <div class="flex flex-wrap gap-2">
           <button type="button" class="inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold shadow-sm transition" :class="tampilSampah ? 'border-red-300 bg-red-50 text-red-700 ring-4 ring-red-100' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'" @click="toggleSampah">{{ tampilSampah ? '← Daftar Pendaftar' : 'Sampah' }} <span class="ml-1.5 rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 ring-1 ring-red-100">{{ sampah.length }}</span></button>
           <button type="button" class="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800" @click="eksporCsv">Ekspor CSV</button>
+          <button type="button" class="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800" @click="excelBuka = true">Impor / Ekspor Excel</button>
           <button type="button" class="inline-flex min-h-11 items-center rounded-full bg-gradient-to-r from-[#1B5FD9] to-[#175CD3] px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110 active:scale-[0.99]" @click="bukaFormulir()">+ Tambah Manual</button>
         </div>
       </div>
 
+      <SpmbExcelModal :open="excelBuka" :jenjang="jenjang" @close="excelBuka = false" @selesai="toast" />
       <SpmbWaPanel />
 
       <div class="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
