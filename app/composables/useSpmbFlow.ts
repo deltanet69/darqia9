@@ -551,7 +551,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const tidak = hasil.filter(h => !['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
       toast(berhasil.length
         ? `${berhasil.length} siswa tercatat sebagai Siswa SPMB (NIS sementara).${catatanKode(hasil)}${tidak.length ? ` ${tidak.length} belum berhasil — periksa NISN/keputusannya.` : ''}`
-        : 'Tidak ada siswa yang berhasil dicatat. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0)
+        : catatanKode(hasil).trim() || 'Tidak ada siswa yang berhasil dicatat. Periksa NISN dan keputusan Lulus-nya.', berhasil.length > 0 || hasil.some(h => h.kode === 'terpasang'))
       pilihTempat.value = new Set()
       await muat()
     } catch (e: any) { gagal(galat(e, 'Penempatan gagal.')) } finally { menempatkan.value = false }

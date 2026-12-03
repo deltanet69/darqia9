@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { useSpmbAdmin } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
@@ -26,6 +26,9 @@ const PILL_TAHAP1: Record<string, string> = {
 }
 const keu = (b: Baris) => props.flow.keuMap[b.id]
 const calon = (b: Baris) => keu(b)?.status === 'Calon Siswa'
+// Siswa SPMB yang sudah tercatat tapi belum punya kode tetap bisa dicentang untuk dipasangi kode.
+const bisaDipilih = (b: Baris) => !b.studentId || (calon(b) && !keu(b)?.kode)
+const hanyaKode = computed(() => props.flow.pilihTempat.size > 0 && props.flow.lulusList.filter(b => props.flow.pilihTempat.has(b.id)).every(b => b.studentId))
 
 // Satu baris saja yang sedang diisi NIS resminya.
 const nisEdit = ref<string | null>(null)
@@ -58,7 +61,7 @@ async function simpanNis(b: Baris) {
         <tbody>
           <tr v-for="b in flow.lulusList" :key="b.id" class="border-t border-slate-100 align-top">
             <td class="px-4 py-3">
-              <input v-if="!b.studentId" type="checkbox" class="h-5 w-5 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
+              <input v-if="bisaDipilih(b)" type="checkbox" class="h-5 w-5 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
             </td>
             <td data-label="Pendaftar" class="px-3 py-3">
               {{ b.r.s_nama }}
@@ -87,7 +90,7 @@ async function simpanNis(b: Baris) {
             </td>
             <td data-label="Kode Keuangan" class="whitespace-nowrap px-3 py-3">
               <span v-if="keu(b)?.kode" class="font-mono text-[13px]">{{ keu(b)!.kode }}</span>
-              <span v-else-if="b.studentId" class="text-xs text-slate-400">Belum dipasang (menu Keuangan)</span>
+              <span v-else-if="b.studentId" class="text-xs text-slate-400">Belum dipasang</span>
               <span v-else class="text-slate-400">—</span>
             </td>
             <td data-label="Tahap 1" class="px-3 py-3">
@@ -115,9 +118,9 @@ async function simpanNis(b: Baris) {
           <option value="">Pasang belakangan di menu Keuangan</option>
           <option v-for="p in flow.paketJenjang" :key="p.kode" :value="p.kode">{{ p.kode }} — {{ p.nama }}</option>
         </select>
-        <p class="mt-1.5 text-xs text-slate-500">Dipasang ke siswa yang dicatat, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</p>
-        <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50 sm:w-auto" @click="masukkan()">
-          {{ flow.menempatkan ? 'Memproses…' : `Catat sebagai Siswa SPMB (${flow.pilihTempat.size})` }}
+        <p class="mt-1.5 text-xs text-slate-500">Dipasang ke siswa yang dicentang, termasuk Siswa SPMB yang belum punya kode, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</p>
+        <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size || (hanyaKode && !flow.kodeTerima)" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50 sm:w-auto" @click="masukkan()">
+          {{ flow.menempatkan ? 'Memproses…' : `${hanyaKode ? 'Pasang Kode Keuangan' : 'Catat sebagai Siswa SPMB'} (${flow.pilihTempat.size})` }}
         </button>
       </div>
 

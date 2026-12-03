@@ -36,7 +36,17 @@ export default defineEventHandler(async (event) => {
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as any
     if (!r) { hasil.push({ id, keadaan: 'tidak_ditemukan' }); continue }
-    if (r.student_id) { hasil.push({ id, keadaan: 'sudah_ditempatkan', nis: r.nis || undefined }); continue }
+    if (r.student_id) {
+      // Sudah tercatat: kode keuangan tetap bisa dipasang dari Langkah 5 selama masih Calon Siswa.
+      let kodeHasil: 'terpasang' | 'gagal' | 'beda_jenjang' | undefined
+      if (paket && r.nis) {
+        const jenjang = jenjangKeyDariJenjang(String(r.jenjang || ''))
+        const { data: s } = await admin.from('students').select('student_status').eq('id', r.student_id).maybeSingle()
+        if (s?.student_status === 'Calon Siswa') kodeHasil = paket.grade !== jenjang ? 'beda_jenjang' : await pasangTahap1(admin, jenjang, r.nis, paket.kode)
+      }
+      hasil.push({ id, keadaan: 'sudah_ditempatkan', nis: r.nis || undefined, kode: kodeHasil })
+      continue
+    }
     if (r.keputusan_tes !== 'Lulus') { hasil.push({ id, keadaan: 'belum_lulus' }); continue }
     const nisn = String(r.s_nisn || '').trim()
     if (!nisn) { hasil.push({ id, keadaan: 'nisn_kosong' }); continue }
