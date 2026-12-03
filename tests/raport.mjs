@@ -131,10 +131,10 @@ assert.deepEqual(barisEkskulRapor(banyak, 'SMK').map(e => e.nama), ['Muhadoroh',
 assert.equal(keteranganEkskul('B'), 'Baik')
 assert.equal(keteranganEkskul(null), '-')
 // rapikan: baris kosong & Muhadoroh tanpa nilai dibuang, nama ganda ditolak
-assert.deepEqual(rapikanEkskul([{ nama: 'Muhadoroh', nilai: null }, { nama: '  Seni   Musik ', nilai: 'A' }, { nama: '', nilai: 'B' }]),
+assert.deepEqual(rapikanEkskul([{ nama: 'Muhadoroh', nilai: null }, { nama: '  Seni   Musik ', nilai: 'A' }, { nama: '', nilai: 'B' }], 'SMK'),
   { baris: [{ nama: 'Seni Musik', nilai: 'A' }], galat: '' })
-assert.match(rapikanEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'futsal', nilai: 'B' }]).galat, /dua kali/)
-assert.deepEqual(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
+assert.match(rapikanEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'futsal', nilai: 'B' }], 'SMK').galat, /dua kali/)
+assert.deepEqual(susunRaport({ grade: 'SMK', kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
   ekskul: [{ student_id: 'a', nama: 'Futsal', nilai: 'A', urutan: 1 }, { student_id: 'a', nama: 'Muhadoroh', nilai: 'B', urutan: 0 }] })[0].ekskul.map(e => e.nama), ['Muhadoroh', 'Futsal'])
 // ---- Leger & keputusan ----
 import { opsiKeputusan, kalimatKeputusan, kolomLeger } from '../app/composables/raportCore.ts'
@@ -259,7 +259,7 @@ assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kunci), ['pai:Pendidikan Agam
 const ict = kelompokRapor([{ mapel: 'ICT', kategori: 'Muatan Keunggulan' }, { mapel: 'Matematika', kategori: 'Muatan Nasional' }], 'SMP')
 assert.deepEqual(ict.map(g => g.judul), ['I. MUATAN NASIONAL', 'II. MUATAN UNGGULAN'])
 assert.deepEqual(pisahEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'Pramuka', nilai: 'B' }], 'SMP'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
-assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }]).baris, [])
+assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }], 'SMP').baris, [])
 console.log('raport: penyesuaian SMP lulus')
 // Kelompok Kokurikuler SMP (0129): deskripsi per kegiatan per siswa
 import { KOKURIKULER_SMP } from '../app/composables/raportSmp.ts'
@@ -270,3 +270,14 @@ const kk = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7
 assert.deepEqual(kk.find(s => s.id === 'a').kokurikuler, { ICT: 'Mampu membuat presentasi sederhana.' })
 assert.deepEqual(kk.find(s => s.id === 'b').kokurikuler, {})
 console.log('raport: kokurikuler SMP lulus')
+// Ekskul wajib SMP hanya Pramuka: Muhadoroh tidak disarankan, tidak dianggap wajib, tidak dinaikkan ke urutan pertama
+import { daftarEkskul, urutkanEkskul } from '../app/composables/raportCore.ts'
+assert.equal(daftarEkskul('SMP')[0], 'Pramuka')
+assert.equal(daftarEkskul('SMP').includes('Muhadoroh'), false)
+assert.equal(daftarEkskul('SMK')[0], 'Muhadoroh')
+assert.equal(daftarEkskul('SMK').includes('Pramuka'), false)
+assert.deepEqual(urutkanEkskul([{ nama: 'Futsal' }, { nama: 'Muhadoroh' }, { nama: 'Pramuka' }], 'SMP').map(e => e.nama), ['Pramuka', 'Futsal', 'Muhadoroh'])
+assert.match(rapikanEkskul([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMP').galat, /hanya untuk SMK/)
+assert.equal(rapikanEkskul([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMK').galat, '')
+assert.deepEqual(barisEkskulRapor([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMP').map(e => e?.nama ?? null), ['Pramuka', 'Muhadoroh', null, null])
+console.log('raport: ekskul wajib SMP Pramuka lulus')

@@ -225,7 +225,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       status: 'Belum Ada Nilai',
       kehadiranKbm: totalPertemuan ? satuDesimal(mapel.reduce((n, m) => n + m.hadir, 0) / totalPertemuan * 100) : null,
       absen: { sakit: 0, izin: 0, alpa: 0 },
-      ekskul: urutkanEkskul((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai }))),
+      ekskul: (daftar => input.grade ? urutkanEkskul(daftar, input.grade) : daftar)((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai }))),
       keputusan: keputusanPerSiswa.get(st.id) ?? '',
       kokurikuler: Object.fromEntries((kokurikulerPerSiswa.get(st.id) ?? []).map(k => [k.kegiatan, k.deskripsi]))
     }
@@ -310,37 +310,44 @@ export const kelompokRapor = (semua: RaportMapel[], grade: 'SMP' | 'SMK'): Kelom
 
 // ---- Nilai Ekstrakurikuler (tabel nilai_ekskul, migrasi 0125) ----
 
-/** Ekskul wajib per jenjang: kolom tetap di leger & baris pertama Pengembangan Diri (SMK Muhadoroh, SMP Pramuka). */
+/** Ekskul wajib per jenjang: SMP hanya Pramuka, SMK hanya Muhadoroh (kolom tetap leger & baris pertama Pengembangan Diri). */
 export const EKSKUL_WAJIB: Record<'SMP' | 'SMK', string> = { SMK: MUHADOROH, SMP: PRAMUKA }
-// Daftar ekskul dari Master Data SMK (tab Legger); nama lain tetap boleh diketik manual.
-export const DAFTAR_EKSKUL = [MUHADOROH, 'Paskibra', 'Marawis', 'Hadroh', 'Voli', 'Futsal', 'Basket', 'Seni Musik', 'Taekwondo']
+// Ekskul pilihan dari tab Leger/Legger Excel (sama untuk SMP & SMK); nama lain tetap boleh diketik manual.
+const EKSKUL_PILIHAN = ['Paskibra', 'Marawis', 'Hadroh', 'Voli', 'Futsal', 'Basket', 'Seni Musik', 'Taekwondo']
+/** Saran nama ekskul di form per jenjang: ekskul wajib jenjang itu + ekskul pilihan. */
+export const daftarEkskul = (grade: 'SMP' | 'SMK') => [EKSKUL_WAJIB[grade], ...EKSKUL_PILIHAN]
 export const NILAI_EKSKUL = ['A', 'B', 'C', 'D'] as const
 const KET_EKSKUL: Record<string, string> = { A: 'Sangat Baik', B: 'Baik', C: 'Cukup', D: 'Kurang' }
 export const keteranganEkskul = (nilai: string | null | undefined): string => (nilai && KET_EKSKUL[nilai]) || '-'
 
 const samaNama = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
-const ekskulWajib = (nama: string) => samaNama(nama, MUHADOROH) || samaNama(nama, PRAMUKA)
+const ekskulWajib = (nama: string, grade: 'SMP' | 'SMK') => samaNama(nama, EKSKUL_WAJIB[grade])
 
-/** Ekskul wajib (Muhadoroh/Pramuka) selalu di urutan pertama; sisanya mengikuti urutan input. */
-export const urutkanEkskul = <T extends { nama: string }>(daftar: T[]): T[] =>
-  [...daftar.filter(e => ekskulWajib(e.nama)), ...daftar.filter(e => !ekskulWajib(e.nama))]
+/** Ekskul wajib jenjang selalu di urutan pertama; sisanya mengikuti urutan input. */
+export const urutkanEkskul = <T extends { nama: string }>(daftar: T[], grade: 'SMP' | 'SMK'): T[] =>
+  [...daftar.filter(e => ekskulWajib(e.nama, grade)), ...daftar.filter(e => !ekskulWajib(e.nama, grade))]
 
 /** Baris tabel Pengembangan Diri di raport: ekskul wajib jenjang selalu ada, minimal 4 baris (kosong = '-'). */
 export function barisEkskulRapor(ekskul: EkskulSiswa[], grade: 'SMP' | 'SMK'): Array<EkskulSiswa | null> {
   const wajib = EKSKUL_WAJIB[grade]
   const isi: EkskulSiswa[] = !ekskul.some(e => samaNama(e.nama, wajib))
     ? [{ nama: wajib, nilai: null }, ...ekskul]
-    : urutkanEkskul(ekskul)
+    : urutkanEkskul(ekskul, grade)
   return [...isi, ...Array<null>(Math.max(0, 4 - isi.length)).fill(null)]
 }
 
-/** Isian form ekskul -> baris simpan: nama dirapikan, baris tanpa nama dibuang, nama ganda ditolak. */
-export function rapikanEkskul(isian: EkskulSiswa[]): { baris: EkskulSiswa[]; galat: string } {
+/** Isian form ekskul -> baris simpan: nama dirapikan, baris kosong & ekskul wajib tanpa nilai dibuang, nama ganda ditolak. */
+export function rapikanEkskul(isian: EkskulSiswa[], grade: 'SMP' | 'SMK'): { baris: EkskulSiswa[]; galat: string } {
   const baris = isian
     .map(e => ({ nama: e.nama.trim().replace(/\s+/g, ' '), nilai: e.nilai || null }))
-    .filter(e => e.nama && !(ekskulWajib(e.nama) && !e.nilai))
+    .filter(e => e.nama && !(ekskulWajib(e.nama, grade) && !e.nilai))
   const ganda = baris.find((e, i) => baris.findIndex(x => samaNama(x.nama, e.nama)) !== i)
-  return { baris, galat: ganda ? `Ekskul "${ganda.nama}" tercatat dua kali.` : '' }
+  // SMP tidak punya Muhadoroh (ekskul wajib SMP hanya Pramuka).
+  const muhadorohSmp = grade === 'SMP' && baris.some(e => samaNama(e.nama, MUHADOROH))
+  return {
+    baris,
+    galat: ganda ? `Ekskul "${ganda.nama}" tercatat dua kali.` : muhadorohSmp ? 'Muhadoroh hanya untuk SMK; ekskul wajib SMP adalah Pramuka.' : ''
+  }
 }
 
 // ---- Leger & keputusan kenaikan kelas (tabel raport_keputusan, migrasi 0126) ----

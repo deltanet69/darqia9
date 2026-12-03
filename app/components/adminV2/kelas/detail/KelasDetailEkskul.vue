@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { DAFTAR_EKSKUL, EKSKUL_WAJIB, NILAI_EKSKUL, keteranganEkskul, rapikanEkskul, urutkanEkskul, type EkskulSiswa } from '~/composables/raportCore'
+import { EKSKUL_WAJIB, NILAI_EKSKUL, daftarEkskul, keteranganEkskul, rapikanEkskul, urutkanEkskul, type EkskulSiswa } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
 
 // Nilai Ekstrakurikuler per siswa per semester (tabel nilai_ekskul, 0125); dipakai raport & leger.
@@ -27,9 +27,12 @@ const menyimpan = ref(false)
 const galat = ref('')
 const info = ref('')
 
-const wajib = computed(() => EKSKUL_WAJIB[props.jenjang === 'smp' ? 'SMP' : 'SMK'])
+// SMP: Pramuka wajib (tanpa Muhadoroh); SMK: Muhadoroh wajib.
+const grade = computed(() => props.jenjang === 'smp' ? 'SMP' as const : 'SMK' as const)
+const wajib = computed(() => EKSKUL_WAJIB[grade.value])
+const saranEkskul = computed(() => daftarEkskul(grade.value))
 const siapkan = (daftar: EkskulSiswa[]) => {
-  const urut = urutkanEkskul(daftar)
+  const urut = urutkanEkskul(daftar, grade.value)
   return !urut.some(e => e.nama === wajib.value) ? [{ nama: wajib.value, nilai: null }, ...urut] : urut
 }
 
@@ -72,7 +75,7 @@ const simpan = async () => {
   if (!ubah.length) return
   const tulis: any[] = []
   for (const id of ubah) {
-    const { baris, galat: g } = rapikanEkskul(isian.value[id]!)
+    const { baris, galat: g } = rapikanEkskul(isian.value[id]!, grade.value)
     if (g) { galat.value = `${props.students.find(s => s.id === id)?.name ?? 'Siswa'}: ${g}`; return }
     baris.forEach((e, i) => tulis.push({ student_id: id, tahun_ajaran: props.academicYear, semester: semester.value, nama: e.nama, nilai: e.nilai, urutan: i }))
   }
@@ -128,7 +131,7 @@ const simpan = async () => {
     <p v-if="info" class="text-xs font-semibold text-[#067647] bg-[#ECFDF3] border border-[#ABEFC6] rounded-xl px-3 py-2">{{ info }}</p>
 
     <datalist id="daftar-ekskul">
-      <option v-for="n in DAFTAR_EKSKUL" :key="n" :value="n" />
+      <option v-for="n in saranEkskul" :key="n" :value="n" />
     </datalist>
 
     <p v-if="memuat" class="py-8 text-center text-xs text-[#98A2B3]">Memuat nilai ekstrakurikuler…</p>
