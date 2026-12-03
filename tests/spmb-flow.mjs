@@ -18,7 +18,7 @@ cek('renderTemplateFlow mengisi semua 10 tag', () => {
   assert.equal(lt, 'https://spmb.smkitattaqwa9.sch.id/tes/SPMB27-SMK-AB12')
   assert.equal(lh, 'https://spmb.smkitattaqwa9.sch.id/hasil/SPMB27-SMK-AB12')
   assert.match(jadwal, /Minggu, 10 Januari 2027 pukul 08\.00 WIB/)
-  assert.equal(jj, 'SMK')
+  assert.equal(jj, 'SMK IT Attaqwa 9')
   assert.equal(jur, 'TKJ')
   assert.equal(skor, '85')
   assert.equal(lk, lh + '?lihat=kartu') // halaman hasil yang sama, menggulir ke kartu tes
