@@ -9,7 +9,7 @@ const props = defineProps<{
   grade: GradeType
   source: AssessmentSource
   packages: BankPackage[]
-  classes: { id: string, grade: string }[]
+  classes: { id: string, name: string, grade: string }[]
   subjects: CbtSubject[]
   teachers: CbtTeacher[]
   classSubjects: { class_id: string, subject_id: string, teacher_id?: string | null }[]
@@ -34,9 +34,33 @@ const jadwal = computed(() => {
   return props.classSubjects.filter(j => kelas.has(j.class_id))
 })
 const namaMapel = (id: string) => props.subjects.find(s => s.id === id)?.name ?? '-'
-const urutkan = <T extends { jumlah: number, nama: string }>(rows: T[]) => rows
-  .filter(r => !hanyaKosong.value || r.jumlah === 0)
-  .sort((a, b) => (urut.value === 'sedikit' ? a.jumlah - b.jumlah : b.jumlah - a.jumlah) || a.nama.localeCompare(b.nama, 'id'))
+const namaKelas = (id: string) => props.classes.find(c => c.id === id)?.name ?? '-'
+const urutkan = <T extends { jumlah: number, nama: string, kosong: boolean }>(rows: T[]) => rows
+  .filter(r => !hanyaKosong.value || r.kosong)
+  .sort((a, b) => (urut.value === 'sedikit' ? a.jumlah - b.jumlah : b.jumlah - a.jumlah) || a.nama.localeCompare(b.nama, 'id', { numeric: true }))
+
+// Rekap per mapel per kelas: kelas 7.4 tetap terdeteksi kosong walau 7.1–7.3 sudah punya bank soal mapel yang sama.
+const semuaMapel = computed(() => {
+  const guruPerPasangan = new Map<string, { subjectId: string, classId: string, guru: Set<string> }>()
+  for (const j of jadwal.value) {
+    const key = `${j.subject_id}|${j.class_id}`
+    const row = guruPerPasangan.get(key) ?? { subjectId: j.subject_id, classId: j.class_id, guru: new Set<string>() }
+    if (j.teacher_id) row.guru.add(j.teacher_id)
+    guruPerPasangan.set(key, row)
+  }
+  return [...guruPerPasangan].map(([id, r]) => {
+    const jumlah = props.packages.filter(p => p.subjectId === r.subjectId && p.classId === r.classId).length
+    return {
+      id,
+      nama: `${namaMapel(r.subjectId)} · ${namaKelas(r.classId)}`,
+      guruIds: [...r.guru],
+      guru: [...r.guru].map(g => props.teachers.find(t => t.id === g)?.name).filter(Boolean) as string[],
+      jumlah,
+      kosong: jumlah === 0
+    }
+  })
+})
+const barisMapel = computed(() => urutkan([...semuaMapel.value]))
 
 const semuaGuru = computed(() => {
   const mapelPerGuru = new Map<string, Set<string>>()
@@ -44,32 +68,20 @@ const semuaGuru = computed(() => {
     if (!j.teacher_id) continue
     mapelPerGuru.set(j.teacher_id, (mapelPerGuru.get(j.teacher_id) ?? new Set()).add(j.subject_id))
   }
-  return props.teachers.filter(t => mapelPerGuru.has(t.id)).map(t => ({
-    id: t.id,
-    nama: t.name,
-    mapel: [...mapelPerGuru.get(t.id)!].map(namaMapel).sort(),
-    // Bank lama tanpa owner_teacher_id dicocokkan lewat nama penyusun.
-    jumlah: props.packages.filter(p => p.ownerTeacherId === t.id || (!p.ownerTeacherId && p.teacherName?.trim().toLowerCase() === t.name.trim().toLowerCase())).length
-  }))
+  return props.teachers.filter(t => mapelPerGuru.has(t.id)).map((t) => {
+    const kurang = semuaMapel.value.filter(m => m.kosong && m.guruIds.includes(t.id)).map(m => m.nama)
+    return {
+      id: t.id,
+      nama: t.name,
+      mapel: [...mapelPerGuru.get(t.id)!].map(namaMapel).sort(),
+      kurang,
+      // Bank lama tanpa owner_teacher_id dicocokkan lewat nama penyusun.
+      jumlah: props.packages.filter(p => p.ownerTeacherId === t.id || (!p.ownerTeacherId && p.teacherName?.trim().toLowerCase() === t.name.trim().toLowerCase())).length,
+      kosong: kurang.length > 0
+    }
+  })
 })
 const barisGuru = computed(() => urutkan([...semuaGuru.value]))
-
-const semuaMapel = computed(() => {
-  const guruPerMapel = new Map<string, Set<string>>()
-  for (const j of jadwal.value) {
-    const set = guruPerMapel.get(j.subject_id) ?? new Set<string>()
-    if (j.teacher_id) set.add(j.teacher_id)
-    guruPerMapel.set(j.subject_id, set)
-  }
-  return [...guruPerMapel].map(([id, guru]) => ({
-    id,
-    nama: namaMapel(id),
-    guruIds: [...guru],
-    guru: [...guru].map(g => props.teachers.find(t => t.id === g)?.name).filter(Boolean) as string[],
-    jumlah: props.packages.filter(p => p.subjectId === id).length
-  }))
-})
-const barisMapel = computed(() => urutkan([...semuaMapel.value]))
 
 const kirim = async (teacherIds: string[], pesanUntuk: (teacherId: string) => string) => {
   if (!teacherIds.length || mengirim.value) return
@@ -81,16 +93,16 @@ const kirim = async (teacherIds: string[], pesanUntuk: (teacherId: string) => st
   mengirim.value = false
   emit('toast', error ? `Alert gagal dikirim: ${error.message}` : `Alert dikirim ke ${teacherIds.length} guru.`)
 }
-const pesanGuru = (g: { mapel: string[] }) => `Anda belum memiliki Bank Soal ${label.value}. Mohon segera buat bank soal untuk mapel: ${g.mapel.join(', ')}.`
+const pesanGuru = (g: { kurang: string[] }) => `Anda belum memiliki Bank Soal ${label.value}. Mohon segera buat bank soal untuk: ${g.kurang.join(', ')}.`
 const kirimGuru = (g: (typeof barisGuru.value)[number]) => kirim([g.id], () => pesanGuru(g))
 const kirimSemuaGuru = () => {
-  const kosong = semuaGuru.value.filter(g => g.jumlah === 0)
+  const kosong = semuaGuru.value.filter(g => g.kosong)
   void kirim(kosong.map(g => g.id), id => pesanGuru(kosong.find(g => g.id === id)!))
 }
 const kirimMapel = (m: (typeof barisMapel.value)[number]) => kirim(m.guruIds, () => `Bank Soal ${label.value} untuk mapel ${m.nama} belum ada. Mohon segera dibuat.`)
-const jumlahGuruKosong = computed(() => semuaGuru.value.filter(g => g.jumlah === 0).length)
-const jumlahMapelKosong = computed(() => semuaMapel.value.filter(m => m.jumlah === 0).length)
-const kelasJumlah = (n: number) => n === 0 ? 'bg-[#FDECEA] text-[#B42318]' : 'bg-[#ECFDF3] text-[#027A48]'
+const jumlahGuruKosong = computed(() => semuaGuru.value.filter(g => g.kosong).length)
+const jumlahMapelKosong = computed(() => semuaMapel.value.filter(m => m.kosong).length)
+const kelasJumlah = (kosong: boolean) => kosong ? 'bg-[#FDECEA] text-[#B42318]' : 'bg-[#ECFDF3] text-[#027A48]'
 </script>
 
 <template>
@@ -116,23 +128,23 @@ const kelasJumlah = (n: number) => n === 0 ? 'bg-[#FDECEA] text-[#B42318]' : 'bg
       <ul class="max-h-72 divide-y divide-[#EFF2F7] overflow-y-auto">
         <template v-if="tab === 'guru'">
           <li v-for="g in barisGuru" :key="g.id" class="flex items-center gap-2.5 px-3 py-2">
-            <span class="inline-flex min-w-14 shrink-0 justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold" :class="kelasJumlah(g.jumlah)">{{ g.jumlah || 'Belum ada' }}</span>
+            <span class="inline-flex min-w-14 shrink-0 justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold" :class="kelasJumlah(g.kosong)">{{ g.kosong ? `Kurang ${g.kurang.length}` : g.jumlah }}</span>
             <div class="min-w-0 flex-1">
               <b class="block truncate text-xs text-[#101828]">{{ g.nama }}</b>
-              <span class="block truncate text-[11px] text-[#667085]">{{ g.mapel.join(', ') }}</span>
+              <span class="block truncate text-[11px]" :class="g.kosong ? 'text-[#B42318]' : 'text-[#667085]'" :title="g.kosong ? g.kurang.join(', ') : ''">{{ g.kosong ? `Belum ada: ${g.kurang.join(', ')}` : g.mapel.join(', ') }}</span>
             </div>
-            <button v-if="g.jumlah === 0" type="button" class="min-h-9 shrink-0 rounded-lg border border-[#F8D3CE] px-2.5 text-xs font-bold text-[#B42318] disabled:opacity-50" :disabled="mengirim" @click="kirimGuru(g)">Kirim alert</button>
+            <button v-if="g.kosong" type="button" class="min-h-9 shrink-0 rounded-lg border border-[#F8D3CE] px-2.5 text-xs font-bold text-[#B42318] disabled:opacity-50" :disabled="mengirim" @click="kirimGuru(g)">Kirim alert</button>
           </li>
           <li v-if="!barisGuru.length" class="px-3 py-6 text-center text-xs text-[#667085]">Tidak ada guru yang cocok.</li>
         </template>
         <template v-else>
           <li v-for="m in barisMapel" :key="m.id" class="flex items-center gap-2.5 px-3 py-2">
-            <span class="inline-flex min-w-14 shrink-0 justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold" :class="kelasJumlah(m.jumlah)">{{ m.jumlah || 'Belum ada' }}</span>
+            <span class="inline-flex min-w-14 shrink-0 justify-center rounded-md px-1.5 py-0.5 text-[11px] font-bold" :class="kelasJumlah(m.kosong)">{{ m.jumlah || 'Belum ada' }}</span>
             <div class="min-w-0 flex-1">
               <b class="block truncate text-xs text-[#101828]">{{ m.nama }}</b>
               <span class="block truncate text-[11px] text-[#667085]">{{ m.guru.join(', ') || 'Belum ada guru pengampu di jadwal' }}</span>
             </div>
-            <button v-if="m.jumlah === 0 && m.guruIds.length" type="button" class="min-h-9 shrink-0 rounded-lg border border-[#F8D3CE] px-2.5 text-xs font-bold text-[#B42318] disabled:opacity-50" :disabled="mengirim" @click="kirimMapel(m)">Kirim alert</button>
+            <button v-if="m.kosong && m.guruIds.length" type="button" class="min-h-9 shrink-0 rounded-lg border border-[#F8D3CE] px-2.5 text-xs font-bold text-[#B42318] disabled:opacity-50" :disabled="mengirim" @click="kirimMapel(m)">Kirim alert</button>
           </li>
           <li v-if="!barisMapel.length" class="px-3 py-6 text-center text-xs text-[#667085]">Tidak ada mapel yang cocok.</li>
         </template>
