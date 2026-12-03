@@ -4,6 +4,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { GradeType, BankPackage } from './cbtV2Data'
 import type { AssessmentSource, CbtTeacher, CbtSubject } from '~/composables/useAdminCbtData'
+import { MUHADOROH } from '~/composables/raportSmk'
 
 const props = defineProps<{
   grade: GradeType
@@ -31,7 +32,8 @@ onBeforeUnmount(() => { document.removeEventListener('pointerdown', tutupLuar); 
 
 const jadwal = computed(() => {
   const kelas = new Set(props.classes.filter(c => c.grade === props.grade).map(c => c.id))
-  return props.classSubjects.filter(j => kelas.has(j.class_id))
+  // Muhadoroh tidak punya ujian, jadi tidak perlu bank soal.
+  return props.classSubjects.filter(j => kelas.has(j.class_id) && namaMapel(j.subject_id).trim().toLowerCase() !== MUHADOROH.toLowerCase())
 })
 const namaMapel = (id: string) => props.subjects.find(s => s.id === id)?.name ?? '-'
 const namaKelas = (id: string) => props.classes.find(c => c.id === id)?.name ?? '-'
