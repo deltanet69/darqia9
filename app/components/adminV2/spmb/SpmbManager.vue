@@ -16,6 +16,12 @@ import {
 const props = defineProps<{ jenjang: SpmbJenjangKey }>()
 
 const admin = useSpmbAdmin()
+const menyegarkan = ref(false)
+async function segarkan() {
+  menyegarkan.value = true
+  await admin.muatDariDb()
+  menyegarkan.value = false
+}
 onMounted(() => admin.muat())
 
 type Tampilan = 'daftar' | 'detail' | 'formulir'
@@ -320,7 +326,9 @@ function eksporCsv() {
               <button v-for="c in chips" :key="c.label" type="button" class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition" :class="filterStatus === c.label ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" :aria-pressed="filterStatus === c.label" @click="filterStatus = c.label">{{ c.label }} <span class="rounded-full px-1.5 text-xs" :class="filterStatus === c.label ? 'bg-white/20' : 'bg-white text-slate-500'">{{ c.jumlah }}</span></button>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span>Menampilkan <b class="text-slate-700">{{ tersaring.length }}</b> dari {{ tampilSampah ? sampah.length : aktif.length }} pendaftar {{ jenjang }}</span>
+              <span class="inline-flex items-center gap-1">Menampilkan <b class="text-slate-700">{{ tersaring.length }}</b> dari {{ tampilSampah ? sampah.length : aktif.length }} pendaftar {{ jenjang }}
+                <button type="button" title="Muat ulang data pendaftar" aria-label="Muat ulang data pendaftar" :disabled="menyegarkan" class="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-60" @click="segarkan"><svg class="h-4 w-4" :class="{ 'animate-spin': menyegarkan }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg></button>
+              </span>
               <button v-if="filterStatus !== 'Semua' || filterJurusan !== 'Semua jurusan' || filterSumber !== 'Semua sumber' || cari" type="button" class="min-h-9 rounded-full px-3 font-semibold text-blue-700 transition hover:bg-blue-50" @click="filterStatus = 'Semua'; filterJurusan = 'Semua jurusan'; filterSumber = 'Semua sumber'; cari = ''">Reset filter</button>
             </div>
           </div>

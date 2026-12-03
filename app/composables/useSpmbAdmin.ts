@@ -588,5 +588,5 @@ export function useSpmbAdmin() {
     })()
   }
 
-  return { records, termuat, kuota, rombel, muat, simpan, simpanPengaturan, simpanRecordDb }
+  return { records, termuat, kuota, rombel, muat, muatDariDb, simpan, simpanPengaturan, simpanRecordDb }
 }
