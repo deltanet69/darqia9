@@ -164,7 +164,7 @@ export const useRuangUjian = () => {
       ambilSemua((from, to) => client.from('exam_room_members').select('student_id').eq('periode', periode).is('deleted_at', null).order('student_id').range(from, to))
     ])
     const dipakai = new Set(terpakai.map((row: any) => row.student_id))
-    return siswa.filter((row: any) => !dipakai.has(row.id)).map((row: any) => ({
+    return siswa.filter((row: any) => !dipakai.has(row.id) && !/^SPMB /.test(row.classes?.name ?? '')).map((row: any) => ({
       id: row.id, nama: row.name, nis: row.nis ?? '-', classId: row.class_id, kelas: row.classes?.name ?? '-'
     })).sort((a: SiswaBebas, b: SiswaBebas) => a.nama.localeCompare(b.nama))
   }

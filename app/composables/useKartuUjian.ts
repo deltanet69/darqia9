@@ -108,7 +108,8 @@ export const useKartuUjian = (sumber: SumberKartu = 'cbt') => {
       }
     })
     for (const row of (siswa.data ?? []) as any[]) {
-      if (punyaKartu.has(row.id)) continue
+      // Siswa SPMB (Calon Siswa atau masih di kelas penampung "SPMB 2027/2028") belum ikut ujian sekolah.
+      if (punyaKartu.has(row.id) || /^SPMB /.test(row.classes?.name ?? '')) continue
       rows.push({
         studentId: row.id, name: row.name, nis: row.nis || '',
         nisn: row.nisn || '', birthPlace: row.birth_place || '', birthDate: row.birth_date || '', major: row.classes?.major || '',
