@@ -1,0 +1,81 @@
+// Aturan & data raport khusus SMK IT Attaqwa 9 (sumber: Master Data / Raport SMK ver. 21,5 & file nilai mapel SMK).
+// Hitungan umum (nilai Agenda, peringkat, ringkasan) ada di raportCore.ts.
+import type { KelompokRapor, RaportMapel } from './raportCore.ts'
+import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
+
+const MULOK = 'Kelompok Muatan Lokal'
+const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI']
+
+// Ketentuan nilai per tingkat & semester [KKM, nilai tertinggi, nilai terendah] (file nilai mapel SMK).
+export const KETENTUAN_SMK: Record<number, [number, number, number][]> = {
+  10: [[75, 85, 72], [77, 85, 74]],
+  11: [[80, 88, 77], [82, 91, 79]],
+  12: [[85, 95, 82], [87, 95, 84]]
+}
+
+// Kalimat "naik ke kelas ..." (tab Legger SMK); kelas XII = lulus.
+export const TINGKAT_BERIKUT_SMK: Record<number, string | null> = { 10: 'XI (Sebelas)', 11: 'XII (Dua Belas)', 12: null }
+
+/** Ekskul wajib SMK: kolom tetap di leger & baris pertama Pengembangan Diri. */
+export const MUHADOROH = 'Muhadoroh'
+
+// Muhadoroh terjadwal seperti mapel, tetapi dinilai di kolom Ekskul.
+export const BUKAN_MAPEL_SMK = /muhad\w*roh/i
+
+/** Id kolom Ujian Praktik di leger/raport (bukan buku Agenda). */
+export const UJIAN_PRAKTIK = 'ujian-praktik'
+
+/** Baris Ujian Praktik (raport_ujian_praktik, 0128) di II Muatan Kewilayahan; nilainya diisi manual di Leger. */
+export const barisUjianPraktik = (kkm: number, nilai: number | null): RaportMapel => ({
+  bukuId: UJIAN_PRAKTIK, mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', guru: '', kkm, mode: 'akhir',
+  hadir: 0, pertemuan: 0, kehadiran: 0, tugas: null, jumlahTugas: 0, pts: null, pas: null,
+  nilaiAsli: null, nilaiOtomatis: null, manual: nilai !== null, nilai, kurang: '', predikat: '', ujianPraktik: true
+})
+
+// Urutan mapel sesuai tab Mata Pelajaran / Legger Master Data SMK (semua tingkat & jurusan).
+// Mulok dicocokkan per kata kunci; mapel yang tidak ada di daftar menyusul dengan urutan semula.
+const URUTAN_MAPEL_SMK = [
+  'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia',
+  'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Sejarah Indonesia', 'Kewirausahaan', 'Seni dan Prakarya',
+  'Matematika', 'Bahasa Inggris', 'Projek IPAS', 'Ujian Praktik',
+  'Gambar Teknik Otomotif', 'Sistem Komputer', 'Akuntansi Dasar', 'Pemeliharaan Mesin Sepeda Motor',
+  'Administrasi Infrastruktur Jaringan', 'Praktikum Akuntansi Perusahaan Jasa dan Dagang',
+  'Teknologi Jaringan Berbasis Luas', 'Praktikum Akuntansi Perusahaan Jasa, Dagang dan Manufaktur',
+  'Teknologi Dasar Otomotif', 'Komputer dan Jaringan Dasar', 'Ekonomi Bisnis', 'Pemeliharaan Sasis Sepeda Motor',
+  'Akuntansi Keuangan', 'Administrasi Sistem Jaringan', 'Pekerjaan Dasar Teknik Otomotif', 'Dasar - dasar Kejuruan',
+  'Administrasi Umum', 'Pemeliharaan Kelistrikan Sepeda Motor', 'Administrasi Pajak', 'Teknologi Layanan Jaringan',
+  'Perbankan Dasar', 'Praktikum Akuntansi Lembaga/Instansi Pemerintah', 'Pengelolaan Bengkel Sepeda Motor',
+  'Spreadsheet', 'Komputer Akuntansi', 'Etika Profesi',
+  'Tahsin', 'Tahfidz', 'Unggul Bahasa', 'Praktik Ibadah'
+].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
+
+const rankMapel = (nama: string) => {
+  const k = nama.toLowerCase().replace(/[^a-z0-9]/g, '')
+  const i = URUTAN_MAPEL_SMK.indexOf(k)
+  const j = i >= 0 ? i : URUTAN_MAPEL_SMK.findIndex(u => k.includes(u))
+  return j >= 0 ? j : URUTAN_MAPEL_SMK.length
+}
+
+/** Susunan raport SMK: judul "I MUATAN NASIONAL", Mulok jadi satu nomor dengan butir a, b, c di kelompok terakhir. */
+export function kelompokRaporSmk(semua: RaportMapel[]): KelompokRapor[] {
+  const mapel = [...semua].sort((a, b) => rankMapel(a.mapel) - rankMapel(b.mapel))
+  const urut: string[] = KATEGORI_PER_JENJANG.SMK.filter(k => k !== MULOK)
+  const lain = [...new Set(mapel.map(m => m.kategori))].filter(k => k !== MULOK && !urut.includes(k))
+  let no = 0
+  const hasil = [...urut, ...lain]
+    .map(k => ({ k, isi: mapel.filter(m => m.kategori === k) }))
+    .filter(g => g.isi.length)
+    .map((g, i): KelompokRapor => ({
+      judul: `${ROMAWI[i]} ${g.k.toUpperCase()}`,
+      baris: g.isi.map(m => ({ no: String(++no), nama: m.mapel, m }))
+    }))
+  const mulok = mapel.filter(m => m.kategori === MULOK)
+  if (mulok.length) {
+    if (!hasil.length) hasil.push({ judul: `I ${MULOK.toUpperCase()}`, baris: [] })
+    hasil[hasil.length - 1]!.baris.push(
+      { no: String(++no), nama: 'Mulok***)', m: null },
+      ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
+    )
+  }
+  return hasil
+}

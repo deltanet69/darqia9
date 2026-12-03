@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { EKSKUL_WAJIB, jumlahEkskulPilihan, ketentuanNilai, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { MUHADOROH, jumlahEkskulPilihan, ketentuanNilai, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
-// Leger satu rombel, susunan kolom mengikuti tab Legger Master Data SMK:
+// Leger satu rombel SMK, susunan kolom mengikuti tab Legger Master Data SMK:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
 const props = defineProps<{
   students: RaportSiswa[]
-  grade: 'SMP' | 'SMK'
   semester: 1 | 2
   academicYear: string
   className: string
@@ -23,11 +22,10 @@ const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanA
 // Nilai manual: hanya Superadmin dan wali kelas rombel ini (sama dengan aturan tabel raport_nilai_manual, 0127).
 const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
 
-const kolom = computed(() => kolomLeger(props.students, props.grade))
-// Ekskul seperti tab Legger: kolom ekskul wajib (SMK Muhadoroh, SMP Pramuka) + Ekskul Pilihan 1..n (Nama Ekskul | Nilai).
-const ekskulWajib = computed(() => EKSKUL_WAJIB[props.grade])
-const nPilihan = computed(() => jumlahEkskulPilihan(props.students, props.grade))
-const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, props.grade)
+const kolom = computed(() => kolomLeger(props.students, 'SMK'))
+// Ekskul seperti tab Legger: kolom Muhadoroh + Ekskul Pilihan 1..n (Nama Ekskul | Nilai), n mengikuti rombel.
+const nPilihan = computed(() => jumlahEkskulPilihan(props.students, 'SMK'))
+const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, 'SMK')
 // Warna nilai: >= nilai terendah tabel ketentuan tingkat hijau, di bawahnya merah; tingkat tak dikenali -> pakai KKM.
 const terendah = computed(() => ketentuanNilai(props.className, props.semester)?.terendah ?? null)
 // Rata-rata pakai batas yang sama; tanpa tabel pakai KKM mapel pertama.
@@ -91,11 +89,8 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
       : 'Nilai gagal disimpan: ' + r.error.message)
     return
   }
-  // Satu buku bisa tampil di dua kolom (SMP: Seni Budaya & Prakarya dari "Seni dan Prakarya").
-  for (const x of s.mapel.filter(x => x.bukuId === bukuId)) {
-    x.manual = !pakaiOtomatis
-    x.nilai = pakaiOtomatis ? x.nilaiOtomatis : baru
-  }
+  m.manual = !pakaiOtomatis
+  m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
   ringkasNilai(s)
   peringkatRombel(props.students)
   emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.`
@@ -163,7 +158,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
               <span :class="TEKS_TEGAK">{{ k.nama }}</span>
             </th>
             <th v-if="!kolom.length" :class="TH">-</th>
-            <th :class="TEGAK"><span :class="TEKS_TEGAK">{{ ekskulWajib }}</span></th>
+            <th :class="TEGAK"><span :class="TEKS_TEGAK">{{ MUHADOROH }}</span></th>
             <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2" :class="TH">Ekskul Pilihan {{ n }}</th>
             <th :class="TH">S</th><th :class="TH">I</th><th :class="TH">A</th>
           </tr>

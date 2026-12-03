@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import AdminV2Icon from '../AdminV2Icon.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import RaportKertas from './RaportKertas.vue'
+import RaportKertasSmp from './smp/RaportKertasSmp.vue'
+import RaportKertasSmk from './smk/RaportKertasSmk.vue'
 import type { RaportSiswa } from '~/composables/raportCore'
 
 interface Props {
@@ -81,7 +82,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
         <div class="min-h-0 flex-1 overflow-auto p-3 sm:p-5 print:overflow-visible print:p-0">
           <div class="mx-auto print:!w-auto" :style="{ width: `${210 * 3.7795 * skala}px` }">
             <div class="print:![zoom:1]" :style="{ zoom: skala }">
-              <RaportKertas :student="student" :grade="grade" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
+              <RaportKertasSmp v-if="grade === 'SMP'" :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
+              <RaportKertasSmk v-else :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
             </div>
           </div>
         </div>

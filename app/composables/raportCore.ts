@@ -2,7 +2,10 @@
 // Sumber = buku Agenda Mengajar (agenda_buku/pertemuan/kehadiran/nilai); Tugas berisi ujian harian (0090),
 // PTS/PAS berisi hasil CBT (0107) atau isian guru. Rumus nilai = calculateAgendaScore, sama dengan rekap guru.
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
-import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
+import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kategoriMapelSmp, kelompokRaporSmp, pecahMapelSmp } from './raportSmp.ts'
+import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisUjianPraktik, kelompokRaporSmk } from './raportSmk.ts'
+
+export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK }
 
 export type Ketuntasan = 'Tuntas' | 'Remedial' | 'Belum Dinilai'
 export type StatusRapor = 'Siap Cetak' | 'Belum Lengkap' | 'Belum Ada Nilai'
@@ -88,7 +91,7 @@ const satuDesimal = (n: number) => Math.round(n * 10) / 10
 // Persentase ketidakhadiran dibagi 120 hari efektif per semester (tab Kehadiran, Master Data SMK).
 export const HARI_EFEKTIF = 120
 
-const BUKAN_MAPEL: Record<'SMP' | 'SMK', RegExp> = { SMK: /muhad\w*roh/i, SMP: /^\s*(pramuka|ekskul)\s*$/i }
+const BUKAN_MAPEL: Record<'SMP' | 'SMK', RegExp> = { SMP: BUKAN_MAPEL_SMP, SMK: BUKAN_MAPEL_SMK }
 
 const ROMAWI_TINGKAT: Record<string, number> = { VII: 7, VIII: 8, IX: 9, X: 10, XI: 11, XII: 12 }
 
@@ -98,16 +101,8 @@ export function tingkatKelas(namaKelas: string): number | null {
   return t ? ROMAWI_TINGKAT[t] ?? Number(t) : null
 }
 
-// Ketentuan nilai per tingkat & semester: [KKM, nilai tertinggi, nilai terendah].
-// SMP: tabel Ketentuan Nilai di Format Nilai SMP IT BCA; SMK: file nilai mapel SMK.
-const KETENTUAN: Record<number, [number, number, number][]> = {
-  7: [[75, 85, 72], [76, 85, 73]],
-  8: [[77, 88, 74], [78, 91, 75]],
-  9: [[79, 95, 76], [80, 95, 77]],
-  10: [[75, 85, 72], [77, 85, 74]],
-  11: [[80, 88, 77], [82, 91, 79]],
-  12: [[85, 95, 82], [87, 95, 84]]
-}
+// Ketentuan nilai per tingkat & semester [KKM, nilai tertinggi, nilai terendah]: data di raportSmp.ts & raportSmk.ts.
+const KETENTUAN = { ...KETENTUAN_SMP, ...KETENTUAN_SMK }
 
 /** KKM & batas katrol dari nama rombel ("7.1", "X TKJ 1", "XI. AK"); null bila tingkat tidak dikenali. */
 export function ketentuanNilai(namaKelas: string, semester: 1 | 2) {
@@ -157,8 +152,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         pas: angka('pas'),
         mode
       })
-      // SMP: Tahfidz & Unggul Bahasa (Keunggulan + tambahan Muatan Lokal) dicetak di Kelompok Muatan Lokal seperti raport Excel.
-      const kategori = input.grade === 'SMP' && b.kategoriTambahan === MULOK ? MULOK : b.kategori ?? ''
+      const kategori = input.grade === 'SMP' ? kategoriMapelSmp(b.kategori ?? '', b.kategoriTambahan) : b.kategori ?? ''
       return {
         bukuId: b.id, mapel: b.mapel, kategori, guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
@@ -166,10 +160,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         nilaiAsli: h.finalScore, nilaiOtomatis: h.finalScore, manual: false, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
       }
     })
-      // SMP: "Seni dan Prakarya" jadi dua baris Seni Budaya & Prakarya bernilai sama, ikut dijumlah dua kali (Leger Excel).
-      .flatMap(m => input.grade === 'SMP' && /^seni dan prakarya$/i.test(m.mapel.trim())
-        ? [{ ...m, mapel: 'Seni Budaya' }, { ...m, mapel: 'Prakarya' }]
-        : [m])
+      .flatMap(m => input.grade === 'SMP' ? pecahMapelSmp(m) : [m])
       .sort((a, b) => a.mapel.localeCompare(b.mapel))
     return { st, mapel }
   })
@@ -207,12 +198,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     const praktik = new Map((input.ujianPraktik ?? []).map(n => [n.student_id, Number(n.nilai)]))
     for (const { st, mapel } of perSiswa0) {
       const kkm = (input.semester && ketentuanNilai(kelas.get(st.class_id)?.name ?? '', input.semester)?.kkm) || 75
-      const v = praktik.get(st.id) ?? null
-      mapel.push({
-        bukuId: UJIAN_PRAKTIK, mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', guru: '', kkm, mode: 'akhir',
-        hadir: 0, pertemuan: 0, kehadiran: 0, tugas: null, jumlahTugas: 0, pts: null, pas: null,
-        nilaiAsli: null, nilaiOtomatis: null, manual: v !== null, nilai: v, kurang: '', predikat: '', ujianPraktik: true
-      })
+      mapel.push(barisUjianPraktik(kkm, praktik.get(st.id) ?? null))
     }
   }
 
@@ -251,9 +237,6 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
 }
 
 /** Hitung ulang Jumlah, Rata-rata, ketuntasan & status dari nilai mapel (dipakai juga setelah ubah nilai manual). */
-/** Id kolom Ujian Praktik di leger/raport (bukan buku Agenda). */
-export const UJIAN_PRAKTIK = 'ujian-praktik'
-
 export function ringkasNilai(s: RaportSiswa): void {
   const dinilai = s.mapel.filter(m => m.nilai !== null)
   const jumlah = dinilai.reduce((n, m) => n + m.nilai!, 0)
@@ -315,93 +298,12 @@ export const persenHari = (hari: number, hariEfektif: number): number | null =>
 export interface BarisRapor { no: string; nama: string; m: RaportMapel | null }
 export interface KelompokRapor { judul: string; baris: BarisRapor[] }
 
-const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI']
-const MULOK = 'Kelompok Muatan Lokal'
-
-// Urutan mapel SMK sesuai tab Mata Pelajaran / Legger Master Data SMK (semua tingkat & jurusan).
-// Mulok dicocokkan per kata kunci; mapel yang tidak ada di daftar menyusul dengan urutan semula.
-const URUTAN_MAPEL_SMK = [
-  'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia',
-  'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Sejarah Indonesia', 'Kewirausahaan', 'Seni dan Prakarya',
-  'Matematika', 'Bahasa Inggris', 'Projek IPAS', 'Ujian Praktik',
-  'Gambar Teknik Otomotif', 'Sistem Komputer', 'Akuntansi Dasar', 'Pemeliharaan Mesin Sepeda Motor',
-  'Administrasi Infrastruktur Jaringan', 'Praktikum Akuntansi Perusahaan Jasa dan Dagang',
-  'Teknologi Jaringan Berbasis Luas', 'Praktikum Akuntansi Perusahaan Jasa, Dagang dan Manufaktur',
-  'Teknologi Dasar Otomotif', 'Komputer dan Jaringan Dasar', 'Ekonomi Bisnis', 'Pemeliharaan Sasis Sepeda Motor',
-  'Akuntansi Keuangan', 'Administrasi Sistem Jaringan', 'Pekerjaan Dasar Teknik Otomotif', 'Dasar - dasar Kejuruan',
-  'Administrasi Umum', 'Pemeliharaan Kelistrikan Sepeda Motor', 'Administrasi Pajak', 'Teknologi Layanan Jaringan',
-  'Perbankan Dasar', 'Praktikum Akuntansi Lembaga/Instansi Pemerintah', 'Pengelolaan Bengkel Sepeda Motor',
-  'Spreadsheet', 'Komputer Akuntansi', 'Etika Profesi',
-  'Tahsin', 'Tahfidz', 'Unggul Bahasa', 'Praktik Ibadah'
-].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
-
-// Urutan mapel SMP sesuai tab Data Guru / Leger raport SMP IT BCA.
-const URUTAN_MAPEL_SMP = [
-  'Pendidikan Agama Islam', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Bahasa Inggris', 'Matematika',
-  'Seni Budaya', 'Prakarya', 'Ilmu Pengetahuan Alam', 'Ilmu Pengetahuan Sosial', 'Pendidikan Jasmani',
-  'Teknologi Informasi dan Komunikasi', 'ICT',
-  'Ubudiyah', 'Tahsin', 'Tahfidz', 'Unggul Office', 'Unggul Bahasa'
-].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
-
-const rankMapel = (nama: string, urutan: string[]) => {
-  const k = nama.toLowerCase().replace(/[^a-z0-9]/g, '')
-  const i = urutan.indexOf(k)
-  const j = i >= 0 ? i : urutan.findIndex(u => k.includes(u))
-  return j >= 0 ? j : urutan.length
-}
-
-const urutkanMapel = (semua: RaportMapel[], grade: 'SMP' | 'SMK') => {
-  const urutan = grade === 'SMK' ? URUTAN_MAPEL_SMK : URUTAN_MAPEL_SMP
-  return [...semua].sort((a, b) => rankMapel(a.mapel, urutan) - rankMapel(b.mapel, urutan))
-}
-
-// SMP (raport Excel SMP IT BCA): judul "I. MUATAN NASIONAL", III selalu ada ("-" bila rombel tanpa mapel unggulan),
-// IV Kelompok Muatan Lokal bernomor biasa, lalu baris "Mulok***)" bernomor tanpa nilai.
-function kelompokRaporSmp(mapel: RaportMapel[]): KelompokRapor[] {
-  const KEUNGGULAN = 'Muatan Keunggulan'
-  const dasar = KATEGORI_PER_JENJANG.SMP.filter(k => k !== MULOK) as string[]
-  const lain = [...new Set(mapel.map(m => m.kategori))].filter(k => k !== MULOK && !dasar.includes(k))
-  let no = 0
-  const hasil = [...dasar, ...lain, MULOK]
-    .map(k => ({ k, isi: mapel.filter(m => m.kategori === k) }))
-    .filter(g => g.isi.length || g.k === KEUNGGULAN)
-    .map((g, i): KelompokRapor => ({
-      judul: `${ROMAWI[i]}. ${g.k === KEUNGGULAN ? 'MUATAN UNGGULAN' : g.k.toUpperCase()}`,
-      baris: g.isi.length ? g.isi.map(m => ({ no: String(++no), nama: m.mapel, m })) : [{ no: '', nama: '-', m: null }]
-    }))
-  hasil[hasil.length - 1]!.baris.push({ no: String(++no), nama: 'Mulok***)', m: null })
-  return hasil
-}
-
-/** Mapel dikelompokkan per muatan sesuai jenjang; SMK: Mulok jadi satu nomor dengan butir a, b, c di kelompok terakhir. */
-export function kelompokRapor(semua: RaportMapel[], grade: 'SMP' | 'SMK'): KelompokRapor[] {
-  const mapel = urutkanMapel(semua, grade)
-  if (grade === 'SMP') return mapel.length ? kelompokRaporSmp(mapel) : []
-  const urut: string[] = KATEGORI_PER_JENJANG[grade].filter(k => k !== MULOK)
-  const lain = [...new Set(mapel.map(m => m.kategori))].filter(k => k !== MULOK && !urut.includes(k))
-  let no = 0
-  const hasil = [...urut, ...lain]
-    .map(k => ({ k, isi: mapel.filter(m => m.kategori === k) }))
-    .filter(g => g.isi.length)
-    .map((g, i): KelompokRapor => ({
-      judul: `${ROMAWI[i]} ${g.k.toUpperCase()}`,
-      baris: g.isi.map(m => ({ no: String(++no), nama: m.mapel, m }))
-    }))
-  const mulok = mapel.filter(m => m.kategori === MULOK)
-  if (mulok.length) {
-    if (!hasil.length) hasil.push({ judul: `I ${MULOK.toUpperCase()}`, baris: [] })
-    hasil[hasil.length - 1]!.baris.push(
-      { no: String(++no), nama: 'Mulok***)', m: null },
-      ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
-    )
-  }
-  return hasil
-}
+/** Mapel dikelompokkan per muatan sesuai aturan jenjang (raportSmp.ts / raportSmk.ts). */
+export const kelompokRapor = (semua: RaportMapel[], grade: 'SMP' | 'SMK'): KelompokRapor[] =>
+  grade === 'SMP' ? kelompokRaporSmp(semua) : kelompokRaporSmk(semua)
 
 // ---- Nilai Ekstrakurikuler (tabel nilai_ekskul, migrasi 0125) ----
 
-export const MUHADOROH = 'Muhadoroh'
-export const PRAMUKA = 'Pramuka'
 /** Ekskul wajib per jenjang: kolom tetap di leger & baris pertama Pengembangan Diri (SMK Muhadoroh, SMP Pramuka). */
 export const EKSKUL_WAJIB: Record<'SMP' | 'SMK', string> = { SMK: MUHADOROH, SMP: PRAMUKA }
 // Daftar ekskul dari Master Data SMK (tab Legger); nama lain tetap boleh diketik manual.
@@ -437,10 +339,8 @@ export function rapikanEkskul(isian: EkskulSiswa[]): { baris: EkskulSiswa[]; gal
 
 // ---- Leger & keputusan kenaikan kelas (tabel raport_keputusan, migrasi 0126) ----
 
-// Tingkat berikutnya untuk kalimat "naik ke kelas ..." (Leger Excel: SMP "8 (Delapan)", SMK "XI (Sebelas)"); 9 & 12 = lulus.
-const TINGKAT_BERIKUT: Record<number, string | null> = {
-  7: '8 (Delapan)', 8: '9 (Sembilan)', 9: null, 10: 'XI (Sebelas)', 11: 'XII (Dua Belas)', 12: null
-}
+// Tingkat berikutnya untuk kalimat "naik ke kelas ..." (data di raportSmp.ts & raportSmk.ts); null = tingkat akhir (lulus).
+const TINGKAT_BERIKUT: Record<number, string | null> = { ...TINGKAT_BERIKUT_SMP, ...TINGKAT_BERIKUT_SMK }
 
 /** Pilihan Ket. Naik/Lulus: tingkat akhir (9, XII) lulus/tidak lulus, selain itu kenaikan kelas. */
 export function opsiKeputusan(namaKelas: string): string[] {

@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, kelompokRapor, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { kelompokRaporSmp } from '~/composables/raportSmp'
 
-// Lembar raport A4 mengikuti "Format Rapor" sekolah (Buku Laporan Hasil Asesmen).
+// Lembar raport A4 SMP mengikuti tab Rapor file raport SMP IT BCA (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
   student: RaportSiswa
-  grade: 'SMP' | 'SMK'
   schoolName: string
   semester: 1 | 2
   academicYear: string
@@ -15,13 +15,11 @@ const judul = computed(() => props.semester === 1
   ? 'BUKU LAPORAN HASIL ASESMEN SUMATIF TENGAH SEMESTER (ASTS) GANJIL'
   : 'BUKU LAPORAN HASIL ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP')
 
-// Alamat & kepala sekolah dari tab Data Guru file raport Excel masing-masing jenjang.
-const sekolah = computed(() => props.grade === 'SMK'
-  ? { logo: '/asset/logo.png', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'H. Abd. Muiz, M.Pd', nomor: 'NUKS. 19023L0550222241178547' }
-  : { logo: '/asset/logosmp.webp', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' })
+// Alamat & kepala sekolah dari tab Data Guru file raport SMP.
+const sekolah = { logo: '/asset/logosmp.webp', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' }
 
-const kelompok = computed(() => kelompokRapor(props.student.mapel, props.grade))
-const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, props.grade))
+const kelompok = computed(() => kelompokRaporSmp(props.student.mapel))
+const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, 'SMP'))
 // Keputusan kenaikan/kelulusan hanya dicetak di raport semester genap.
 const keputusan = computed(() => (props.semester === 2 && kalimatKeputusan(props.student.keputusan, props.student.className)) || '-')
 const ketidakhadiran = computed(() => [

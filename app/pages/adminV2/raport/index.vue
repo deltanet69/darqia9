@@ -10,7 +10,8 @@ import AdminV2Toast from '~/components/adminV2/AdminV2Toast.vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.vue'
-import RaportLeger from '~/components/adminV2/raport/RaportLeger.vue'
+import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
+import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import type { RaportSiswa } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
@@ -354,10 +355,18 @@ const handleSelectModule = (title: string) => {
         <p v-if="selectedClass === 'all'" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
           Pilih satu rombel untuk menampilkan leger.
         </p>
-        <RaportLeger
+        <RaportLegerSmp
+          v-else-if="grade === 'SMP'"
+          :students="siswaLeger"
+          :semester="semester"
+          :academic-year="tahun"
+          :class-name="selectedClassName"
+          :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
+          @toast="triggerToast"
+        />
+        <RaportLegerSmk
           v-else
           :students="siswaLeger"
-          :grade="grade"
           :semester="semester"
           :academic-year="tahun"
           :class-name="selectedClassName"

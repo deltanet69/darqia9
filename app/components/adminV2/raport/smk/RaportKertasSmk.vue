@@ -1,0 +1,141 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { kelompokRaporSmk } from '~/composables/raportSmk'
+
+// Lembar raport A4 SMK mengikuti tab Rapor file raport SMK (Buku Laporan Hasil Asesmen).
+const props = defineProps<{
+  student: RaportSiswa
+  schoolName: string
+  semester: 1 | 2
+  academicYear: string
+}>()
+
+const judul = computed(() => props.semester === 1
+  ? 'BUKU LAPORAN HASIL ASESMEN SUMATIF TENGAH SEMESTER (ASTS) GANJIL'
+  : 'BUKU LAPORAN HASIL ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP')
+
+// Alamat & kepala sekolah dari tab Data Guru file raport SMK.
+const sekolah = { logo: '/asset/logo.png', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'H. Abd. Muiz, M.Pd', nomor: 'NUKS. 19023L0550222241178547' }
+
+const kelompok = computed(() => kelompokRaporSmk(props.student.mapel))
+const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, 'SMK'))
+// Keputusan kenaikan/kelulusan hanya dicetak di raport semester genap.
+const keputusan = computed(() => (props.semester === 2 && kalimatKeputusan(props.student.keputusan, props.student.className)) || '-')
+const ketidakhadiran = computed(() => [
+  { label: 'Sakit', hari: props.student.absen.sakit },
+  { label: 'Izin', hari: props.student.absen.izin },
+  { label: 'Alpa', hari: props.student.absen.alpa }
+].map(b => {
+  const p = persenHari(b.hari, props.student.hariEfektif)
+  return { ...b, persen: p === null ? '-' : `${p}%` }
+}))
+
+// Kelas Tailwind sel tabel lembar raport (garis hitam 0,3 mm seperti format cetak sekolah).
+const SEL = 'border-[0.3mm] border-solid border-black px-[1.6mm] py-[0.8mm] align-middle'
+const TH = `${SEL} font-bold text-center`
+const TENGAH = `${SEL} text-center`
+const ABU = 'bg-[#bfbfbf]'
+</script>
+
+<template>
+  <!-- Lembar putih ukuran A4; teks hitam di atas putih agar sama dengan hasil cetak. -->
+  <article class="box-border w-[210mm] bg-white px-[14mm] py-[12mm] text-[9.5pt] leading-[1.35] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+    <header class="mb-[4mm] flex items-center text-left font-bold">
+      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[22mm] w-[20mm] flex-none object-contain">
+      <div class="flex-1 leading-[1.5]">
+        <p>{{ judul }}</p>
+        <p>{{ schoolName.toUpperCase() }}</p>
+        <p v-if="sekolah.alamat">{{ sekolah.alamat }}</p>
+      </div>
+    </header>
+
+    <div class="mb-[3mm] grid grid-cols-[1.4fr_1fr] gap-x-[6mm] gap-y-[2mm]">
+      <dl>
+        <div class="flex"><dt class="w-[38mm] flex-none">Nama Sekolah</dt><dd>: {{ schoolName }}</dd></div>
+        <div class="flex"><dt class="w-[38mm] flex-none">Nama Peserta Didik</dt><dd>: <b>{{ student.name }}</b></dd></div>
+        <div class="flex"><dt class="w-[38mm] flex-none">Nomor Induk Sekolah</dt><dd>: {{ student.nis || '-' }}</dd></div>
+      </dl>
+      <dl>
+        <div class="flex"><dt class="w-[30mm] flex-none">Kelas</dt><dd>: {{ student.className }}</dd></div>
+        <div class="flex"><dt class="w-[30mm] flex-none">Semester</dt><dd>: {{ semester === 1 ? 'Ganjil (I)' : 'Genap (II)' }}</dd></div>
+        <div class="flex"><dt class="w-[30mm] flex-none">Tahun Pelajaran</dt><dd>: {{ academicYear }}</dd></div>
+      </dl>
+    </div>
+
+    <table class="mb-[3mm] w-full border-collapse">
+      <thead>
+        <tr class="[break-inside:avoid]">
+          <th rowspan="2" :class="[TH, ABU, 'w-[9mm]']">No.</th>
+          <th rowspan="2" :class="[TH, ABU]">Mata Pelajaran</th>
+          <th rowspan="2" :class="[TH, ABU, 'w-[26mm]']">Kriteria Ketuntasan Minimal (KKM*)</th>
+          <th colspan="2" :class="[TH, ABU]">Nilai Hasil Belajar</th>
+          <th rowspan="2" :class="[TH, ABU]">Deskripsi Kemajuan Belajar</th>
+        </tr>
+        <tr class="[break-inside:avoid]"><th :class="[TH, ABU, 'w-[17mm]']">Angka</th><th :class="[TH, ABU, 'w-[44mm]']">Huruf</th></tr>
+      </thead>
+      <tbody>
+        <template v-for="g in kelompok" :key="g.judul">
+          <tr class="[break-inside:avoid]"><td colspan="6" :class="[TH, ABU]">{{ g.judul }}</td></tr>
+          <tr v-for="(b, i) in g.baris" :key="`${g.judul}${i}`" class="[break-inside:avoid]">
+            <td :class="TENGAH">{{ b.no }}</td>
+            <td :class="SEL">{{ b.nama }}</td>
+            <template v-if="b.m">
+              <td :class="TENGAH">{{ b.m.kkm }}</td>
+              <template v-if="b.m.nilai !== null">
+                <td :class="TENGAH">{{ Math.round(b.m.nilai) }}</td>
+                <td :class="SEL">{{ terbilangNilai(b.m.nilai) }}</td>
+                <td :class="SEL">{{ deskripsiKemajuan(b.m.nilai, b.m.kkm) }}</td>
+              </template>
+              <template v-else><td :class="TENGAH">-</td><td :class="TENGAH">-</td><td :class="TENGAH">-</td></template>
+            </template>
+            <template v-else><td :class="SEL" /><td :class="SEL" /><td :class="SEL" /><td :class="SEL" /></template>
+          </tr>
+        </template>
+        <tr v-if="!kelompok.length"><td colspan="6" :class="[TENGAH, '!p-[4mm]']">Belum ada mata pelajaran dengan buku Agenda Mengajar untuk rombel ini pada semester ini.</td></tr>
+      </tbody>
+    </table>
+
+    <table class="mb-[3mm] w-full border-collapse">
+      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Kegiatan Pengembangan Diri</th><th :class="[TH, 'w-[17mm]']">Nilai</th><th :class="TH">Keterangan</th></tr></thead>
+      <tbody>
+        <tr v-for="(e, i) in ekskul" :key="i" class="[break-inside:avoid]">
+          <td :class="TENGAH">{{ i + 1 }}</td>
+          <template v-if="e"><td :class="SEL">{{ e.nama }}</td><td :class="TENGAH">{{ e.nilai || '-' }}</td><td :class="SEL">{{ keteranganEkskul(e.nilai) }}</td></template>
+          <template v-else><td :class="TENGAH">-</td><td :class="TENGAH">-</td><td :class="TENGAH">-</td></template>
+        </tr>
+      </tbody>
+    </table>
+
+    <table class="mb-[3mm] w-full border-collapse">
+      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="TH">Ketidakhadiran</th><th :class="[TH, 'w-[17mm]']">Persentase</th><th :class="TH">Keputusan</th></tr></thead>
+      <tbody>
+        <tr v-for="(b, i) in ketidakhadiran" :key="b.label" class="[break-inside:avoid]">
+          <td :class="TENGAH">{{ i + 1 }}</td><td :class="SEL">{{ b.label }}</td><td :class="TENGAH">{{ b.persen }}</td>
+          <td v-if="i === 0" rowspan="3" :class="keputusan === '-' ? TENGAH : SEL">{{ keputusan }}</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="mt-[4mm] grid grid-cols-2 gap-[6mm]">
+      <div>
+        <p>Mengetahui,</p>
+        <p>Orang Tua/Wali</p>
+        <p class="mt-[14mm] font-bold underline">{{ student.orangTua || '' }}</p>
+      </div>
+      <div class="pl-[20mm] text-left">
+        <p>Diberikan di : Bekasi</p>
+        <p>Tanggal : -</p>
+        <p>Wali Kelas</p>
+        <p class="mt-[14mm] font-bold underline">{{ student.waliKelas }}</p>
+        <p v-if="student.waliNomor">{{ student.waliNomor }}</p>
+      </div>
+    </div>
+    <div class="mt-[2mm] text-center">
+      <p>Mengetahui,</p>
+      <p>Kepala {{ schoolName }}</p>
+      <p class="mt-[14mm] font-bold underline">{{ sekolah.kepala }}</p>
+      <p v-if="sekolah.nomor">{{ sekolah.nomor }}</p>
+    </div>
+  </article>
+</template>
