@@ -28,13 +28,17 @@ export const useNotifikasi = () => {
   const jenjang = useAdminJenjang()
   const daftar = useState<ItemNotif[]>('notifikasi-daftar', () => [])
   const jumlahBaru = computed(() => daftar.value.filter(item => item.baru).length)
+  // Header dipasang ulang tiap pindah halaman: hasil < 1 menit untuk jenjang yang sama dipakai ulang.
+  const dimuat = useState('notifikasi-dimuat', () => ({ pada: 0, jenjang: '' }))
 
   const kunciDilihat = () => `darqia:notif-dilihat:${(user.value as any)?.id || (user.value as any)?.sub || 'anon'}`
   const dilihatTerakhir = () => {
     try { return Number(localStorage.getItem(kunciDilihat())) || Date.now() - HARI_TAMPIL * 86400000 } catch { return Date.now() - HARI_TAMPIL * 86400000 }
   }
 
-  const muat = async () => {
+  const muat = async (paksa = false) => {
+    if (!paksa && dimuat.value.jenjang === jenjang.value && Date.now() - dimuat.value.pada < 60_000) return
+    dimuat.value = { pada: Date.now(), jenjang: jenjang.value }
     await rbac.muat()
     const sejak = new Date(Date.now() - HARI_TAMPIL * 86400000).toISOString()
     const dilihat = dilihatTerakhir()

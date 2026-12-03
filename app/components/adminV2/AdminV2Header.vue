@@ -41,7 +41,7 @@ let penarikNotif: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void rbac.muat()
   void notif.muat()
-  penarikNotif = setInterval(() => { if (!document.hidden) void notif.muat() }, 60000)
+  penarikNotif = setInterval(() => { if (!document.hidden) void notif.muat(true) }, 60000)
 })
 onBeforeUnmount(() => clearInterval(penarikNotif))
 
@@ -192,7 +192,7 @@ const isItemActive = (groupId: string) => {
           type="button"
           class="relative w-9 sm:w-10 h-9 sm:h-10 rounded-xl flex items-center justify-center text-[#344054] hover:bg-[#EFF2F7] transition cursor-pointer"
           :aria-label="notif.jumlahBaru.value ? `Notifikasi, ${notif.jumlahBaru.value} baru` : 'Notifikasi'"
-          @click.stop="emit('toggle-notif'); void notif.muat()"
+          @click.stop="emit('toggle-notif'); void notif.muat(true)"
         >
           <AdminV2Icon name="bell" :size="20" />
           <span v-if="notif.jumlahBaru.value" class="absolute top-0.5 right-0.5 min-w-4 h-4 px-1 rounded-full bg-[#F04438] border-2 border-white text-[9px] font-bold leading-3 text-white text-center">{{ notif.jumlahBaru.value > 9 ? '9+' : notif.jumlahBaru.value }}</span>
