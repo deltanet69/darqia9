@@ -55,7 +55,8 @@ export const useRaportSiswa = () => {
     }
     const jadwal = [
       ...(jadwalAsli as any[]).filter(j => !tersembunyi.has(`${j.class_id}:${j.subject_id}`)),
-      ...barisProduktif.filter(b => b.guru_id).map(b => ({
+      // Sub mapel tanpa guru tetap ikut (kolom kosong), karena mapel induknya sudah disembunyikan.
+      ...barisProduktif.map(b => ({
         class_id: b.kelas_id, subject_id: b.mapel_id, teacher_id: b.guru_id, subjects: namaMapel.get(b.mapel_id) ?? null, teachers: null
       }))
     ]
