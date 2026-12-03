@@ -51,7 +51,7 @@ export const useRaportSiswa = () => {
     if (barisProduktif.length) {
       const { data: sub } = await client.from('subjects').select('id, name, kkm, category, category_tambahan')
         .in('id', [...new Set(barisProduktif.map(b => b.mapel_id))])
-      for (const s of sub ?? []) namaMapel.set(s.id, s)
+      for (const s of (sub ?? []) as any[]) namaMapel.set(s.id, s)
     }
     const jadwal = [
       ...(jadwalAsli as any[]).filter(j => !tersembunyi.has(`${j.class_id}:${j.subject_id}`)),
