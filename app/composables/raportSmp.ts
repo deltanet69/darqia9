@@ -20,6 +20,9 @@ export const TINGKAT_BERIKUT_SMP: Record<number, string | null> = { 7: '8 (Delap
 /** Ekskul wajib SMP: kolom tetap di leger & baris pertama Pengembangan Diri. */
 export const PRAMUKA = 'Pramuka'
 
+/** Tabel Kelompok Kokurikuler (di bawah tabel nilai): deskripsi kualitatif per kegiatan, diisi wali kelas di Leger (0129). */
+export const KOKURIKULER_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz'] as const
+
 // Pramuka & slot "Ekskul" terjadwal seperti mapel, tetapi dinilai di kolom Ekskul.
 export const BUKAN_MAPEL_SMP = /^\s*(pramuka|ekskul)\s*$/i
 

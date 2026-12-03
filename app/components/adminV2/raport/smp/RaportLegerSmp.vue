@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { KOKURIKULER_SMP } from '~/composables/raportSmp'
 import { PRAMUKA, jumlahEkskulPilihan, ketentuanNilai, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel SMP, susunan kolom mengikuti tab Leger raport SMP IT BCA:
@@ -92,6 +93,29 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   peringkatRombel(props.students)
   emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.` : `Nilai ${m.mapel} ${s.name} kembali otomatis.`)
 }
+// Deskripsi Kelompok Kokurikuler (raport_kokurikuler, 0129): teks kualitatif, kosong = baris dihapus.
+const ubahKokurikuler = async (s: RaportSiswa, kegiatan: string, el: HTMLTextAreaElement) => {
+  const lama = s.kokurikuler[kegiatan] ?? ''
+  const baru = el.value.trim().replace(/\s+/g, ' ')
+  if (baru === lama) { el.value = lama; return }
+  menyimpan.value = `${s.id}:kk:${kegiatan}`
+  const kunci = { student_id: s.id, tahun_ajaran: props.academicYear, semester: props.semester, kegiatan }
+  const r = baru
+    ? await supabase.from('raport_kokurikuler').upsert({ ...kunci, deskripsi: baru })
+    : await supabase.from('raport_kokurikuler').delete().match(kunci)
+  menyimpan.value = ''
+  if (r.error) {
+    el.value = lama
+    emit('toast', /raport_kokurikuler/.test(r.error.message)
+      ? 'Tabel kokurikuler belum ada. Jalankan migrasi 0129_raport_kokurikuler.sql di Supabase.'
+      : 'Deskripsi gagal disimpan: ' + r.error.message)
+    return
+  }
+  el.value = baru
+  if (baru) s.kokurikuler[kegiatan] = baru
+  else delete s.kokurikuler[kegiatan]
+  emit('toast', `Deskripsi ${kegiatan} ${s.name} ${baru ? 'tersimpan' : 'dikosongkan'}.`)
+}
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   const lama = s.keputusan
   s.keputusan = nilai
@@ -126,6 +150,9 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
+      <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
+        Kolom Kokurikuler berisi deskripsi kualitatif (maks. 500 karakter), tersimpan otomatis saat kolom ditinggalkan.
+      </p>
     </div>
 
     <p v-if="!students.length" class="py-12 text-center text-xs text-[#98A2B3] font-medium">Belum ada siswa di rombel ini.</p>
@@ -144,6 +171,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rangking</span></th>
             <th :colspan="1 + nPilihan * 2" :class="TH">Ekskul</th>
             <th colspan="3" :class="TH">Absensi</th>
+            <th :colspan="KOKURIKULER_SMP.length" :class="TH">Kokurikuler</th>
             <th v-if="semester === 2" rowspan="2" :class="TH">Ket. Naik/Lulus</th>
           </tr>
           <tr>
@@ -157,6 +185,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <th :class="TEGAK"><span :class="TEKS_TEGAK">{{ PRAMUKA }}</span></th>
             <th v-for="n in nPilihan" :key="`ep${n}`" colspan="2" :class="TH">Ekskul Pilihan {{ n }}</th>
             <th :class="TH">S</th><th :class="TH">I</th><th :class="TH">A</th>
+            <th v-for="k in KOKURIKULER_SMP" :key="`kk${k}`" :class="TH">{{ k }}</th>
           </tr>
           <tr>
             <td colspan="4" :class="[TH, 'text-xs md:sticky md:left-0 md:z-[2] md:w-[476px] md:min-w-[476px] md:max-w-[476px] md:shadow-[4px_0_6px_-4px_rgba(16,24,40,0.18)]']">KKM</td>
@@ -169,6 +198,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
               <td :class="[TH, 'font-semibold text-[#667085]']">Nilai</td>
             </template>
             <td colspan="3" :class="TH" />
+            <td :colspan="KOKURIKULER_SMP.length" :class="[TH, 'font-semibold text-[#667085]']">Deskripsi kualitatif</td>
             <td v-if="semester === 2" :class="TH" />
           </tr>
         </thead>
@@ -209,6 +239,20 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td :class="TD">{{ persen(s.absen.sakit, s) }}</td>
             <td :class="TD">{{ persen(s.absen.izin, s) }}</td>
             <td :class="TD">{{ persen(s.absen.alpa, s) }}</td>
+            <td v-for="k in KOKURIKULER_SMP" :key="`kk${k}`" :class="[TD_KIRI, 'min-w-[14rem] align-top']">
+              <textarea
+                v-if="bolehUbahNilai"
+                :value="s.kokurikuler[k] ?? ''"
+                rows="2"
+                maxlength="500"
+                placeholder="-"
+                :disabled="menyimpan === `${s.id}:kk:${k}`"
+                :aria-label="`Deskripsi ${k} ${s.name}`"
+                class="w-full min-w-[13rem] px-1.5 py-1 text-xs leading-snug resize-y bg-transparent border border-transparent rounded-md hover:border-[#E2E8F0] focus:outline-none focus:border-[#1B5FD9] focus:bg-white"
+                @change="ubahKokurikuler(s, k, $event.target as HTMLTextAreaElement)"
+              />
+              <span v-else class="block whitespace-normal">{{ s.kokurikuler[k] || '-' }}</span>
+            </td>
             <td v-if="semester === 2" :class="TD">
               <select
                 :disabled="!bolehUbah || menyimpan === s.id"

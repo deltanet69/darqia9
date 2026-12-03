@@ -261,3 +261,12 @@ assert.deepEqual(ict.map(g => g.judul), ['I. MUATAN NASIONAL', 'II. MUATAN UNGGU
 assert.deepEqual(pisahEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'Pramuka', nilai: 'B' }], 'SMP'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
 assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }]).baris, [])
 console.log('raport: penyesuaian SMP lulus')
+// Kelompok Kokurikuler SMP (0129): deskripsi per kegiatan per siswa
+import { KOKURIKULER_SMP } from '../app/composables/raportSmp.ts'
+assert.deepEqual([...KOKURIKULER_SMP], ['Unggul Bahasa', 'ICT', 'Tahfidz'])
+const kk = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.2', wali: '' }], siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
+  buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
+  kokurikuler: [{ student_id: 'a', kegiatan: 'ICT', deskripsi: 'Mampu membuat presentasi sederhana.' }] })
+assert.deepEqual(kk.find(s => s.id === 'a').kokurikuler, { ICT: 'Mampu membuat presentasi sederhana.' })
+assert.deepEqual(kk.find(s => s.id === 'b').kokurikuler, {})
+console.log('raport: kokurikuler SMP lulus')
