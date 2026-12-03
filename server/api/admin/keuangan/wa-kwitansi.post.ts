@@ -20,8 +20,14 @@ export default defineEventHandler(async (event) => {
   const admin = await serverSupabaseServiceRole(event)
   const { data: b } = await admin.from('keuangan_pembayaran').select('nis, grade, no_kwitansi, nominal').eq('id', id).is('dihapus_pada', null).maybeSingle()
   if (!b) throw createError({ statusCode: 404, statusMessage: 'Pembayaran tidak ditemukan.' })
-  const { data: s } = await admin.from('students').select('name, father_phone, mother_phone, phone').eq('grade', b.grade).eq('nis', b.nis).maybeSingle()
-  const hp = s?.father_phone || s?.mother_phone || s?.phone || ''
+  const { data: s } = await admin.from('students').select('id, name, father_phone, mother_phone, phone').eq('grade', b.grade).eq('nis', b.nis).maybeSingle()
+  let hp = s?.father_phone || s?.mother_phone || ''
+  // Siswa SPMB: nomor ortu ada di student_parents (ayah → ibu → wali), bukan di kolom siswa.
+  if (!hp && s?.id) {
+    const { data: o } = await admin.from('student_parents').select('phone').eq('student_id', s.id).not('phone', 'is', null).order('relationship').limit(1)
+    hp = o?.[0]?.phone || ''
+  }
+  hp ||= s?.phone || ''
   const nomor = nomorWa62(hp)
   if (!nomor) return { ok: false, keadaan: 'nomor_tidak_valid', pesan: `Nomor WA wali (${hp || 'kosong'}) tidak valid.` }
 

@@ -99,7 +99,9 @@ export interface DokumenWa { base64: string, filename: string, mimetype: string 
 
 /** Kirim satu pesan teks notifikasi, atau dokumen (isi jadi caption). idemKey mencegah dobel per status. */
 export async function kirimWaOpenwa(event: any, nomor62: string, isi: string, idemKey: string, dokumen?: DokumenWa): Promise<HasilKirimWa> {
-  const s = await sesiOpenwa(event)
+  // Gateway mati/tak terjangkau (mis. dijalankan di luar VPS) -> pesan jelas, bukan 500.
+  const s = await sesiOpenwa(event).catch(() => null)
+  if (!s) return { ok: false, keadaan: 'gagal', pesan: 'Gateway WhatsApp sekolah tidak dapat dihubungi. Coba lagi beberapa saat atau hubungi Tim IT.' }
   const status = String(s.status || '')
   if (!['ready', 'connected'].includes(status)) {
     return { ok: false, keadaan: 'sesi_belum_siap', pesan: 'Sesi WhatsApp sekolah belum terhubung. Minta admin memindai kode QR di panel SPMB.' }
