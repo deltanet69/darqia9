@@ -231,8 +231,10 @@ async function buatKartuPdf(k: KartuSpmb): Promise<Blob> {
   huruf(6.75, C.utama); pas(k.ruang || 'Menyusul', kx + kw, t + 2.2, kw - 14, { align: 'right' }); t += 2.86 + 1.06 + 0.26 + 0.53
   doc.line(kx, t, kx + kw, t); t += 1.06
   huruf(4.5, C.aksen).text('TOKEN TES', kx, t + 2.6, { charSpace: 0.18 })
-  // Rata kanan jsPDF tidak menghitung charSpace: geser sebanyak spasi antarhuruf.
-  huruf(9, C.utama, true, 'courier').text(k.token || '–', kx + kw - (k.token || '–').length * 0.4, t + 2.9, { align: 'right', charSpace: 0.4 })
+  // Rata kanan dihitung manual: align jsPDF tidak memperhitungkan charSpace, token jadi menabrak tepi kotak.
+  const token = k.token || '–'
+  huruf(9, C.utama, true, 'courier')
+  doc.text(token, kx + kw - doc.getTextWidth(token) - token.length * 0.4, t + 2.9, { charSpace: 0.4 })
   y += kotakH + celah
 
   // ---------- QR ----------
