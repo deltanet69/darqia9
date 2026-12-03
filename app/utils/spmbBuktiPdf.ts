@@ -26,19 +26,18 @@ export interface BuktiSpmb {
   metode: string
 }
 
-export const namaBuktiPdf = (id: string) => `Bukti-Pendaftaran-${id}.pdf`
-
-// Logo -> PNG ≤ 240 px lewat kanvas (jsPDF tidak bisa membaca WebP; logo asli terlalu besar untuk lampiran WA).
-function muatLogo(src: string): Promise<{ data: string, w: number, h: number } | null> {
+// Gambar -> PNG ≤ maks px lewat kanvas (jsPDF tidak bisa membaca WebP; logo asli terlalu besar untuk lampiran WA).
+export function muatLogo(src: string, maks = 240): Promise<{ data: string, w: number, h: number } | null> {
   return new Promise((ok) => {
     const img = new Image()
+    img.crossOrigin = 'anonymous' // foto siswa dari storage: tanpa ini kanvas ternoda dan gagal diekspor
     img.onload = () => {
-      const s = Math.min(1, 240 / Math.max(img.naturalWidth, img.naturalHeight))
+      const s = Math.min(1, maks / Math.max(img.naturalWidth, img.naturalHeight))
       const c = document.createElement('canvas')
       c.width = Math.round(img.naturalWidth * s)
       c.height = Math.round(img.naturalHeight * s)
       c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
-      ok({ data: c.toDataURL('image/png'), w: c.width, h: c.height })
+      try { ok({ data: c.toDataURL('image/png'), w: c.width, h: c.height }) } catch { ok(null) }
     }
     img.onerror = () => ok(null)
     img.src = src
@@ -164,6 +163,29 @@ export async function buatBuktiPdf(b: BuktiSpmb): Promise<Blob> {
     .text(`Dibuat otomatis oleh sistem SPMB · ${fmt(new Date(), { day: 'numeric', month: 'long', year: 'numeric' })}`, W - M, 285, { align: 'right' })
 
   return doc.output('blob')
+}
+
+// Halaman 1 PDF -> PNG (pdf.js legacy, aman untuk HP lama). Unduhan orang tua berupa gambar:
+// tampil langsung di galeri, tanpa aplikasi pembaca PDF. lebarPx = lebar gambar hasil.
+export async function pdfKePng(pdf: Blob, lebarPx: number): Promise<Blob> {
+  const pdfjs: any = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  pdfjs.GlobalWorkerOptions.workerSrc = (await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')).default
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await pdf.arrayBuffer()) }).promise
+  try {
+    const page = await doc.getPage(1)
+    const vp = page.getViewport({ scale: lebarPx / page.getViewport({ scale: 1 }).width })
+    const kanvas = document.createElement('canvas')
+    kanvas.width = Math.round(vp.width)
+    kanvas.height = Math.round(vp.height)
+    const ctx = kanvas.getContext('2d')!
+    ctx.fillStyle = '#FFFFFF'
+    ctx.fillRect(0, 0, kanvas.width, kanvas.height)
+    // intent 'print': tanpa requestAnimationFrame, jadi tetap selesai walau tab sedang di latar belakang.
+    await page.render({ canvasContext: ctx, viewport: vp, intent: 'print' }).promise
+    const png = await new Promise<Blob | null>(r => kanvas.toBlob(r, 'image/png'))
+    if (!png) throw new Error('Gambar gagal dibuat.')
+    return png
+  } finally { doc.destroy() }
 }
 
 export function simpanBerkas(blob: Blob, nama: string) {

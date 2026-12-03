@@ -1,5 +1,5 @@
 import { ref, reactive, watch, onMounted } from 'vue'
-import { buatBuktiPdf, namaBuktiPdf, simpanBerkas, type BuktiSpmb } from '~/utils/spmbBuktiPdf'
+import { buatBuktiPdf, pdfKePng, simpanBerkas, type BuktiSpmb } from '~/utils/spmbBuktiPdf'
 
 export interface SpmbRegistration {
   id: string
@@ -569,7 +569,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     if (!buktiData) return
     try {
       buktiBlob ??= await buatBuktiPdf(buktiData)
-      simpanBerkas(buktiBlob, namaBuktiPdf(buktiData.id))
+      // PDF tetap untuk lampiran WA; unduhan orang tua berupa PNG (1240 px ≈ 150 DPI A4).
+      simpanBerkas(await pdfKePng(buktiBlob, 1240), `Bukti-Pendaftaran-${buktiData.id}.png`)
     } catch (e) {
       console.error('Gagal membuat bukti pendaftaran:', e)
     }
