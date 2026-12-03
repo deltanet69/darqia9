@@ -3,6 +3,9 @@ import { computed, onBeforeUnmount, onMounted } from 'vue'
 import AdminV2Icon from './AdminV2Icon.vue'
 import { useRbac } from '~/composables/useRbac'
 
+// Favicon portal pakai logo yayasan (key 'ikon' menimpa favicon global di nuxt.config).
+useHead({ link: [{ key: 'ikon', rel: 'icon', type: 'image/png', href: '/Yayasan.png' }] })
+
 interface GroupItem {
   id: string
   label: string
@@ -116,21 +119,17 @@ const isItemActive = (groupId: string) => {
           class="flex items-center gap-2.5 shrink-0 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9] rounded-xl"
           title="Ke Dashboard Utama Admin V2"
         >
-          <span
-            class="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center shrink-0 shadow-sm transition-transform group-hover:scale-105"
-            :class="jenjang === 'smp' ? 'bg-gradient-to-br from-[#22C55E] to-[#14532D]' : 'bg-gradient-to-br from-[#1B5FD9] to-[#0A2A5C]'"
-          >
-            <AdminV2Icon name="shield" :size="22" class="text-white" />
-          </span>
+          <img src="/Yayasan.png" alt="Logo Yayasan Darqia Attaqwa" class="w-[38px] h-[38px] object-contain shrink-0 transition-transform group-hover:scale-105">
+
           <span class="hidden sm:flex flex-col leading-tight">
             <span
               class="font-extrabold text-[15px] lg:text-base tracking-tight transition-colors"
               :class="jenjang === 'smp' ? 'text-[#14532D]' : 'text-[#0A2A5C]'"
             >
-              Darqia
+              Yayasan Darqia Attaqwa
             </span>
             <span class="text-[10px] text-[#667085] font-semibold tracking-wider uppercase">
-              Attaqwa 9
+              Ujung Harapan, Bekasi
             </span>
           </span>
         </NuxtLink>

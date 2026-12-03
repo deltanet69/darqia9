@@ -10,7 +10,8 @@ useHead({
   title: 'Masuk — Portal Admin Darqia Attaqwa',
   meta: [
     { name: 'description', content: 'Halaman masuk terpadu Portal Admin Darqia 9 untuk SMP IT Bina Cendekia Assalam & SMK IT Attaqwa 9' }
-  ]
+  ],
+  link: [{ key: 'ikon', rel: 'icon', type: 'image/png', href: '/Yayasan.png' }]
 })
 
 /* ================= STATE & REACTIVITY ================= */
@@ -346,12 +347,7 @@ const handleLogin = async () => {
       <header class="w-full flex items-center justify-between gap-3">
         <!-- Logo & Identitas Sekolah -->
         <NuxtLink to="/" class="flex items-center gap-3 group"> 
-          <div class="w-[45px] h-[45px] rounded-[14px] bg-white/[0.09] border border-white/20 flex items-center justify-center text-white shrink-0 backdrop-blur-md shadow-sm transition-transform duration-200 group-hover:scale-105">
-            <svg class="w-6 h-6 fill-none stroke-current stroke-2" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <path d="M9 12l2 2 4-4" />
-            </svg>
-          </div>
+          <img src="/Yayasan.png" alt="Logo Yayasan Darqia Attaqwa" class="w-[45px] h-[45px] object-contain shrink-0 transition-transform duration-200 group-hover:scale-105">
           <div>
             <b class="block text-base font-extrabold tracking-tight leading-tight text-white">
               Darqia Attaqwa
