@@ -1,6 +1,6 @@
 // Uji parser impor Excel SPMB — jalankan: node --experimental-strip-types tests/spmb-excel.mjs
 import assert from 'node:assert/strict'
-import { HEADER_SPMB, aoaSpmb, parseSpmb, tanggalSel } from '../app/utils/spmbExcel.ts'
+import { HEADER_SPMB, aoaSpmb, namaBerkasZip, parseSpmb, tanggalSel } from '../app/utils/spmbExcel.ts'
 import { normalizeRecord } from '../app/composables/useSpmbAdmin.ts'
 
 let lulus = 0
@@ -63,6 +63,12 @@ cek('ditolak: NISN ganda (DB & dalam file), ID jenjang lain, ID tak dikenal, jur
   assert.match(hasil[0].alasan, /SPMB27-SMK-AAAAAA/)
   assert.match(hasil[3].alasan, /jenjang SMP/)
   assert.match(hasil[5].alasan, /Jurusan wajib/)
+})
+
+cek('namaBerkasZip: label dokumen + ekstensi tetap walau nama dipotong', () => {
+  assert.equal(namaBerkasZip('dokumen/kk-foto.jpg'), 'Kartu Keluarga (KK) - foto.jpg')
+  assert.match(namaBerkasZip(`dokumen/akta-${'x'.repeat(120)}.pdf`), /^Akta Kelahiran Siswa - x+\.pdf$/)
+  assert.equal(namaBerkasZip('bukti-pendaftaran.pdf'), 'bukti-pendaftaran.pdf')
 })
 
 console.log(`\n${lulus} tes lulus`)

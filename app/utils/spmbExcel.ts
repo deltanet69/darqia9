@@ -1,5 +1,5 @@
 import {
-  SPMB_JURUSAN_SMK, SPMB_MINAT_SMP, SPMB_STATUS, gabungTtl, genSpmbId, jenjangKeyDari, namaJenjangPenuh, normalizeRecord,
+  SPMB_DOKUMEN_LABEL, SPMB_JURUSAN_SMK, SPMB_MINAT_SMP, SPMB_STATUS, gabungTtl, genSpmbId, jenjangKeyDari, namaJenjangPenuh, normalizeRecord, aoaSpmbLengkap,
   type SpmbAdminRecord, type SpmbJenjangKey
 } from '../composables/useSpmbAdmin.ts'
 import type { BarisImpor } from './keuanganExcel.ts'
@@ -210,4 +210,55 @@ export async function unduhExcelSpmb(key: SpmbJenjangKey, records: SpmbAdminReco
   petunjuk['!cols'] = [{ wch: 100 }]
   XLSX.utils.book_append_sheet(wb, petunjuk, SHEET_PETUNJUK)
   XLSX.writeFile(wb, `${records.length ? 'data' : 'template'}-spmb-${key.toLowerCase()}.xlsx`)
+}
+
+export interface BerkasSpmb { path: string, url: string }
+const amanNama = (s: string) => {
+  const t = s.replace(/[^\w .()-]+/g, '_').replace(/\s+/g, ' ').trim()
+  const ext = t.match(/\.[a-z0-9]{2,5}$/i)?.[0] || ''
+  return t.slice(0, t.length - ext.length).slice(0, 80).trim() + ext // potong nama saja, ekstensi tetap
+}
+
+/** Nama berkas di dalam ZIP: "dokumen/kk-foto.jpg" -> "Kartu Keluarga (KK) - foto.jpg". */
+export function namaBerkasZip(pathDalamId: string): string {
+  const nama = pathDalamId.split('/').pop() || pathDalamId
+  const m = pathDalamId.startsWith('dokumen/') ? nama.match(/^([a-z_]+)-(.+)$/) : null
+  return amanNama(m && SPMB_DOKUMEN_LABEL[m[1]] ? `${SPMB_DOKUMEN_LABEL[m[1]]} - ${m[2]}` : nama)
+}
+
+/** Ekspor lengkap: satu ZIP berisi Excel semua kolom + folder dokumen per pendaftar. Mengembalikan jumlah berkas gagal. */
+export async function unduhZipSpmb(key: SpmbJenjangKey, records: SpmbAdminRecord[], berkas: BerkasSpmb[], kemajuan: (selesai: number) => void): Promise<number> {
+  const mod = await import('xlsx')
+  const XLSX = ('CFB' in mod && mod.CFB ? mod : (mod as unknown as { default: typeof mod }).default) // CFB hanya ada di ekspor ESM; di Node lewat default
+  const zip = XLSX.CFB.utils.cfb_new()
+  const ws = XLSX.utils.aoa_to_sheet(aoaSpmbLengkap(records))
+  ws['!cols'] = (aoaSpmbLengkap([])[0] || []).map(h => ({ wch: Math.max(14, String(h).length + 2) }))
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Data Lengkap')
+  const nama = `spmb-${key.toLowerCase()}-lengkap`
+  XLSX.CFB.utils.cfb_add(zip, `${nama}.xlsx`, new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })))
+
+  const folder = new Map(records.map(r => [r.id, amanNama(`${r.id} - ${r.s_nama}`)]))
+  let selesai = 0
+  let gagal = 0
+  const antre = berkas.filter(b => folder.has(b.path.split('/')[0]))
+  // 6 unduhan paralel: cukup cepat tanpa membanjiri koneksi sekolah.
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    for (let b = antre.shift(); b; b = antre.shift()) {
+      try {
+        const res = await fetch(b.url)
+        if (!res.ok) throw new Error(String(res.status))
+        const [id, ...sisa] = b.path.split('/')
+        XLSX.CFB.utils.cfb_add(zip, `dokumen/${folder.get(id)}/${namaBerkasZip(sisa.join('/'))}`, new Uint8Array(await res.arrayBuffer()))
+      } catch { gagal++ }
+      kemajuan(++selesai)
+    }
+  }))
+  const isi = XLSX.CFB.write(zip, { fileType: 'zip', type: 'array' }) as unknown as ArrayLike<number>
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([new Uint8Array(isi)], { type: 'application/zip' }))
+  a.download = `${nama}.zip`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000)
+  return gagal
 }

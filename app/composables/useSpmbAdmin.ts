@@ -134,6 +134,8 @@ export interface SpmbAdminRecord {
   wali?: Record<string, unknown> | null
   wali_sumber?: string
   notif_ke?: string
+  keputusan_tes?: string
+  gelombang?: number | null
 }
 
 const BULAN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
@@ -262,7 +264,9 @@ export function normalizeRecord(raw: Record<string, unknown>): SpmbAdminRecord {
     ibu: objek(raw.ibu),
     wali: objek(raw.wali),
     wali_sumber: str('wali_sumber'),
-    notif_ke: str('notif_ke')
+    notif_ke: str('notif_ke'),
+    keputusan_tes: str('keputusan_tes'),
+    gelombang: typeof raw.gelombang === 'number' ? raw.gelombang : null
   }
 }
 
@@ -430,11 +434,20 @@ const isiOrtu = (o: Record<string, unknown> | null | undefined) => {
   return o ? [v('nama'), v('hubungan'), v('nik'), v('no_kk'), v('tempat_lahir'), fmtTanggalPanjang(v('tgl_lahir')), v('email'), v('wa'), v('pendidikan'), pekerjaanOrtu(o), v('penghasilan'), alamatOrtu(o)] : KOLOM_ORTU.map(() => '')
 }
 
-export function csvSpmb(records: SpmbAdminRecord[]): string {
-  const head = ['ID', 'Sumber', 'Diinput Oleh', 'Nama Siswa', 'NISN', 'NIK Siswa', 'Jenis Kelamin', 'Tempat Lahir Siswa', 'Tanggal Lahir Siswa', 'Agama', 'Status Anak', 'Anak Ke', 'Jumlah Saudara', 'Ukuran Baju', 'HP Siswa', 'Email Siswa', 'Asal Sekolah', 'NPSN Sekolah Asal', 'NSM Sekolah Asal', 'Alamat Sekolah', 'Jurusan', 'Nama Penerima Notifikasi', 'Hubungan', 'NIK Penerima Notifikasi', 'HP/WA Notifikasi', 'Email Penerima Notifikasi', 'Tempat Lahir Penerima', 'Tanggal Lahir Penerima', 'Alamat Penerima', ...KOLOM_ORTU.map(k => `Ayah - ${k}`), ...KOLOM_ORTU.map(k => `Ibu - ${k}`), 'Wali', ...KOLOM_ORTU.map(k => `Wali - ${k}`), 'Nama Orang Tua Kandung', 'Hubungan Ortu', 'NIK Ortu', 'HP Ortu', 'Email Ortu', 'Tempat Lahir Ortu', 'Tanggal Lahir Ortu', 'Alamat Ortu', 'Metode Bayar', 'Waktu Daftar', 'Status', 'Kelas Penempatan', 'NIS']
+/** Daftar label dokumen yang sudah diunggah, termasuk bukti pembayaran. */
+export const dokumenTerunggah = (x: SpmbAdminRecord) =>
+  [...(x.bukti_path ? ['Bukti Pembayaran'] : []), ...Object.keys(x.dokumen || {}).map(k => SPMB_DOKUMEN_LABEL[k] || k)].join(', ')
+
+/** Semua kolom pendaftar (dipakai ekspor CSV dan Excel lengkap). */
+export function aoaSpmbLengkap(records: SpmbAdminRecord[]): Array<Array<string | number>> {
+  const head = ['ID', 'Sumber', 'Diinput Oleh', 'Nama Siswa', 'NISN', 'NIK Siswa', 'Jenis Kelamin', 'Tempat Lahir Siswa', 'Tanggal Lahir Siswa', 'Agama', 'Status Anak', 'Anak Ke', 'Jumlah Saudara', 'Ukuran Baju', 'HP Siswa', 'Email Siswa', 'Asal Sekolah', 'NPSN Sekolah Asal', 'NSM Sekolah Asal', 'Alamat Sekolah', 'Jurusan', 'Nama Penerima Notifikasi', 'Hubungan', 'NIK Penerima Notifikasi', 'HP/WA Notifikasi', 'Email Penerima Notifikasi', 'Tempat Lahir Penerima', 'Tanggal Lahir Penerima', 'Alamat Penerima', ...KOLOM_ORTU.map(k => `Ayah - ${k}`), ...KOLOM_ORTU.map(k => `Ibu - ${k}`), 'Wali', ...KOLOM_ORTU.map(k => `Wali - ${k}`), 'Nama Orang Tua Kandung', 'Hubungan Ortu', 'NIK Ortu', 'HP Ortu', 'Email Ortu', 'Tempat Lahir Ortu', 'Tanggal Lahir Ortu', 'Alamat Ortu', 'Metode Bayar', 'Waktu Daftar', 'Gelombang', 'Status', 'Keputusan Tes', 'Kelas Penempatan', 'NIS', 'Dokumen Terunggah']
   const waliTeks: Record<string, string> = { ayah: 'Sama dengan Ayah', ibu: 'Sama dengan Ibu', lain: 'Orang lain' }
-  const rows = records.map(x => [x.id, x.via, x.oleh || '—', x.s_nama, x.s_nisn, x.s_nik || '', x.s_jk, x.s_tempat, fmtTanggalPanjang(x.s_tgl), x.s_agama || '', x.s_status_anak || '', x.s_anak_ke ?? '', x.s_jml_saudara ?? '', x.s_ukuran_baju || '', x.s_hp, x.s_email, x.s_sekolah, String(x.sekolah_asal?.npsn ?? ''), String(x.sekolah_asal?.nsm ?? ''), x.s_alsekolah, x.jurusan || '-', x.o_nama, x.o_hub, x.o_nik, x.o_hp, x.o_email, x.o_tempat, fmtTanggalPanjang(x.o_tgl), x.o_alamat, ...isiOrtu(x.ayah), ...isiOrtu(x.ibu), waliTeks[x.wali_sumber || ''] || '', ...isiOrtu(x.wali), x.ot_nama, x.ot_hub, x.ot_nik, x.ot_hp, x.ot_email, x.ot_tempat, fmtTanggalPanjang(x.ot_tgl), x.ot_alamat, x.metode || '-', x.waktu, x.status, x.kelas || '-', x.nis || '-'])
-  return [head, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')
+  const rows = records.map(x => [x.id, x.via, x.oleh || '—', x.s_nama, x.s_nisn, x.s_nik || '', x.s_jk, x.s_tempat, fmtTanggalPanjang(x.s_tgl), x.s_agama || '', x.s_status_anak || '', x.s_anak_ke ?? '', x.s_jml_saudara ?? '', x.s_ukuran_baju || '', x.s_hp, x.s_email, x.s_sekolah, String(x.sekolah_asal?.npsn ?? ''), String(x.sekolah_asal?.nsm ?? ''), x.s_alsekolah, x.jurusan || '-', x.o_nama, x.o_hub, x.o_nik, x.o_hp, x.o_email, x.o_tempat, fmtTanggalPanjang(x.o_tgl), x.o_alamat, ...isiOrtu(x.ayah), ...isiOrtu(x.ibu), waliTeks[x.wali_sumber || ''] || '', ...isiOrtu(x.wali), x.ot_nama, x.ot_hub, x.ot_nik, x.ot_hp, x.ot_email, x.ot_tempat, fmtTanggalPanjang(x.ot_tgl), x.ot_alamat, x.metode || '-', x.waktu, x.gelombang ?? '', x.status, x.keputusan_tes || '', x.kelas || '-', x.nis || '-', dokumenTerunggah(x)])
+  return [head, ...rows]
+}
+
+export function csvSpmb(records: SpmbAdminRecord[]): string {
+  return aoaSpmbLengkap(records).map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')
 }
 
 export function rombelBawaan(): Record<SpmbJenjangKey, SpmbRombel[]> {

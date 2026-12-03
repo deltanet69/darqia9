@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { jenjangKeyDari, recordKeRow, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { BarisImpor } from '~/utils/keuanganExcel'
-import { bacaExcelSpmb, unduhExcelSpmb } from '~/utils/spmbExcel'
+import { bacaExcelSpmb, unduhExcelSpmb, unduhZipSpmb, type BerkasSpmb } from '~/utils/spmbExcel'
 
 // Impor & ekspor Excel pendaftar SPMB — pola sama dengan KeuanganImportModal.
 const props = defineProps<{ open: boolean, jenjang: SpmbJenjangKey }>()
@@ -19,6 +19,24 @@ const aktif = computed(() => admin.records.value.filter(r => !r.deleted && jenja
 const siap = computed(() => (hasil.value || []).filter(r => r.status === 'siap'))
 const baru = computed(() => siap.value.filter(r => r.baru).length)
 const masalah = computed(() => (hasil.value || []).filter(r => r.status !== 'siap'))
+
+// Ekspor lengkap: semua kolom + seluruh dokumen dalam satu ZIP.
+const zip = ref<{ selesai: number, total: number } | null>(null)
+const eksporLengkap = async () => {
+  if (zip.value || !aktif.value.length) return
+  galat.value = ''
+  zip.value = { selesai: 0, total: 0 }
+  try {
+    const { berkas } = await $fetch<{ berkas: BerkasSpmb[] }>('/api/admin/spmb/berkas', { method: 'POST', body: { ids: aktif.value.map(r => r.id) } })
+    zip.value.total = berkas.length
+    const gagal = await unduhZipSpmb(props.jenjang, aktif.value, berkas, (n) => { if (zip.value) zip.value.selesai = n })
+    if (gagal) galat.value = `${gagal} berkas tidak dapat diunduh dan tidak ikut di dalam ZIP. Coba ekspor ulang.`
+  } catch (e: any) {
+    galat.value = `Ekspor lengkap gagal: ${e?.data?.statusMessage || e?.message || 'gangguan koneksi'}.`
+  } finally {
+    zip.value = null
+  }
+}
 
 const reset = () => {
   fileName.value = ''
@@ -82,6 +100,13 @@ const jalankan = async () => {
             <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF]" @click="unduhExcelSpmb(jenjang, [])">Unduh Template Kosong</button>
             <button type="button" class="cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF] disabled:opacity-50" :disabled="!aktif.length" @click="unduhExcelSpmb(jenjang, aktif)">Ekspor Data Pendaftar</button>
           </div>
+        </div>
+        <div class="rounded-2xl border border-[#E7EBF2] bg-[#F8FAFC] px-4 py-3.5">
+          <p class="text-xs font-extrabold text-[#344054]">Ekspor lengkap + dokumen</p>
+          <p class="mt-1 text-[11.5px] leading-relaxed text-[#667085]">Satu file ZIP: Excel berisi seluruh data {{ aktif.length }} pendaftar {{ jenjang }} (termasuk data ayah, ibu, wali) dan folder dokumen tiap pendaftar. File ini untuk arsip, bukan untuk diimpor.</p>
+          <button type="button" class="mt-2.5 cursor-pointer rounded-xl border border-[#B2CCFF] bg-white px-4 py-2 text-xs font-bold text-[#1B5FD9] transition hover:bg-[#F5F9FF] disabled:cursor-wait disabled:opacity-60" :disabled="!aktif.length || !!zip" @click="eksporLengkap">
+            {{ !zip ? 'Unduh ZIP Lengkap' : zip.total ? `Mengunduh dokumen ${zip.selesai}/${zip.total}…` : 'Menyiapkan daftar dokumen…' }}
+          </button>
         </div>
         <div class="rounded-2xl border-[1.5px] border-dashed border-[#B2CCFF] bg-[#F5F9FF] px-5 py-5 text-center">
           <p class="text-xs font-extrabold text-[#344054]">2. Unggah file yang sudah diisi</p>
