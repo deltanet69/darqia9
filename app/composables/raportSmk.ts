@@ -3,7 +3,8 @@
 import type { KelompokRapor, RaportMapel } from './raportCore.ts'
 import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
 
-const MULOK = 'Kelompok Muatan Lokal'
+/** Kategori Mulok di Master Mapel; mapel jadwal berkategori ini tidak dipakai raport SMK (diganti MULOK_SMK). */
+export const MULOK = 'Kelompok Muatan Lokal'
 const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI']
 
 // Ketentuan nilai per tingkat & semester [KKM, nilai tertinggi, nilai terendah] (file nilai mapel SMK).
@@ -32,6 +33,15 @@ export const barisUjianPraktik = (kkm: number, nilai: number | null): RaportMape
   nilaiAsli: null, nilaiOtomatis: null, manual: nilai !== null, nilai, kurang: '', predikat: '', ujianPraktik: true
 })
 
+// Mulok SMK sesuai tab rapor Master Data (urutan a-d), diisi manual di Leger (raport_mulok, 0131).
+export const MULOK_SMK = ["Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa', 'Praktik Ibadah']
+
+export const barisMulok = (mapel: string, kkm: number, nilai: number | null): RaportMapel => ({
+  bukuId: `mulok:${mapel}`, mapel, kategori: MULOK, guru: '', kkm, mode: 'akhir',
+  hadir: 0, pertemuan: 0, kehadiran: 0, tugas: null, jumlahTugas: 0, pts: null, pas: null,
+  nilaiAsli: null, nilaiOtomatis: null, manual: nilai !== null, nilai, kurang: '', predikat: '', mulok: true
+})
+
 // Urutan mapel sesuai tab Mata Pelajaran / Legger Master Data SMK (semua tingkat & jurusan).
 // Mulok dicocokkan per kata kunci; mapel yang tidak ada di daftar menyusul dengan urutan semula.
 const URUTAN_MAPEL_SMK = [
@@ -46,7 +56,7 @@ const URUTAN_MAPEL_SMK = [
   'Administrasi Umum', 'Pemeliharaan Kelistrikan Sepeda Motor', 'Administrasi Pajak', 'Teknologi Layanan Jaringan',
   'Perbankan Dasar', 'Praktikum Akuntansi Lembaga/Instansi Pemerintah', 'Pengelolaan Bengkel Sepeda Motor',
   'Spreadsheet', 'Komputer Akuntansi', 'Etika Profesi',
-  'Tahsin', 'Tahfidz', 'Unggul Bahasa', 'Praktik Ibadah'
+  ...MULOK_SMK
 ].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
 
 const rankMapel = (nama: string) => {
@@ -56,7 +66,7 @@ const rankMapel = (nama: string) => {
   return j >= 0 ? j : URUTAN_MAPEL_SMK.length
 }
 
-/** Susunan raport SMK: judul "I MUATAN NASIONAL", Mulok jadi satu nomor dengan butir a, b, c di kelompok terakhir. */
+/** Susunan raport SMK: judul "I MUATAN NASIONAL", Mulok di kelompok sendiri "IV MUATAN LOKAL": baris "Mulok***)" lalu butir a-d. */
 export function kelompokRaporSmk(semua: RaportMapel[]): KelompokRapor[] {
   const mapel = [...semua].sort((a, b) => rankMapel(a.mapel) - rankMapel(b.mapel))
   const urut: string[] = KATEGORI_PER_JENJANG.SMK.filter(k => k !== MULOK)
@@ -71,11 +81,13 @@ export function kelompokRaporSmk(semua: RaportMapel[]): KelompokRapor[] {
     }))
   const mulok = mapel.filter(m => m.kategori === MULOK)
   if (mulok.length) {
-    if (!hasil.length) hasil.push({ judul: `I ${MULOK.toUpperCase()}`, baris: [] })
-    hasil[hasil.length - 1]!.baris.push(
-      { no: String(++no), nama: 'Mulok***)', m: null },
-      ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
-    )
+    hasil.push({
+      judul: `${ROMAWI[hasil.length]} MUATAN LOKAL`,
+      baris: [
+        { no: String(++no), nama: 'Mulok***)', m: null },
+        ...mulok.map((m, i) => ({ no: '', nama: `${String.fromCharCode(97 + i)}. ${m.mapel}`, m }))
+      ]
+    })
   }
   return hasil
 }

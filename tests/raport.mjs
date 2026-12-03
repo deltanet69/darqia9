@@ -82,8 +82,9 @@ const k = kelompokRapor([
   mp('Matematika', 'Muatan Kewilayahan'), mp('Bahasa Indonesia', 'Muatan Nasional'),
   mp('Sistem Komputer', 'Muatan Peminatan Kejuruan'), mp('Tahsin', 'Kelompok Muatan Lokal'), mp('Tahfidz', 'Kelompok Muatan Lokal')
 ], 'SMK')
-assert.deepEqual(k.map(g => g.judul), ['I MUATAN NASIONAL', 'II MUATAN KEWILAYAHAN', 'III MUATAN PEMINATAN KEJURUAN'])
-assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer', '4|Mulok***)', '|a. Tahsin', '|b. Tahfidz'])
+assert.deepEqual(k.map(g => g.judul), ['I MUATAN NASIONAL', 'II MUATAN KEWILAYAHAN', 'III MUATAN PEMINATAN KEJURUAN', 'IV MUATAN LOKAL'])
+assert.deepEqual(k[2].baris.map(b => `${b.no}|${b.nama}`), ['3|Sistem Komputer'])
+assert.deepEqual(k[3].baris.map(b => `${b.no}|${b.nama}`), ['4|Mulok***)', '|a. Tahsin', '|b. Tahfidz'])
 // Kelompok kosong dilewati sehingga nomor romawi tetap berurutan; SMP: III Muatan Unggulan selalu ada ("-" bila kosong)
 assert.deepEqual(kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP').map(g => g.judul), ['I. MUATAN KEWILAYAHAN', 'II. MUATAN UNGGULAN'])
 
@@ -146,7 +147,7 @@ assert.equal(kalimatKeputusan('Tidak Naik Kelas', 'X TKJ 3'), 'Berdasarkan hasil
 assert.equal(kalimatKeputusan('', 'X TKJ 3'), '')
 assert.equal(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], kehadiran: [], nilai: [], absenHarian: [],
   keputusan: [{ student_id: 'a', keputusan: 'Naik Kelas' }] })[0].keputusan, 'Naik Kelas')
-assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75', 'Ujian Praktik|75'])
+assert.deepEqual(kolomLeger(smk, 'SMK').map(k => `${k.nama}|${k.kkm}`), ['Bahasa Indonesia|75', 'Ujian Praktik|75', "a. Tahsin Qur'an|75", "b. Tahfidz Qur'an|75", 'c. Unggul Bahasa|75', 'd. Praktik Ibadah|75'])
 assert.deepEqual(kolomLeger([], 'SMK'), [])
 // ---- Nilai manual Leger (0127) ----
 import { ringkasNilai, peringkatRombel } from '../app/composables/raportCore.ts'
@@ -181,10 +182,10 @@ import { pisahEkskul, jumlahEkskulPilihan } from '../app/composables/raportCore.
 const acak = kelompokRapor([
   mp('Bahasa Indonesia', 'Muatan Nasional'), mp('Kewirausahaan', 'Muatan Nasional'), mp('Pendidikan Agama Islam dan Budi Pekerti', 'Muatan Nasional'),
   mp('Pendidikan Pancasila', 'Muatan Nasional'), mp('Bahasa Inggris', 'Muatan Kewilayahan'), mp('Matematika', 'Muatan Kewilayahan'),
-  mp('Praktik Ibadah', 'Kelompok Muatan Lokal'), mp('Monitoring', 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp("Tahsin Qur'an", 'Kelompok Muatan Lokal')
+  mp('Praktik Ibadah', 'Kelompok Muatan Lokal'), mp('Unggul Bahasa', 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp("Tahsin Qur'an", 'Kelompok Muatan Lokal')
 ], 'SMK').flatMap(g => g.baris.map(b => b.nama))
 assert.deepEqual(acak, ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Kewirausahaan',
-  'Matematika', 'Bahasa Inggris', 'Mulok***)', "a. Tahsin Qur'an", "b. Tahfidz Qur'an", 'c. Praktik Ibadah', 'd. Monitoring'])
+  'Matematika', 'Bahasa Inggris', 'Mulok***)', "a. Tahsin Qur'an", "b. Tahfidz Qur'an", 'c. Unggul Bahasa', 'd. Praktik Ibadah'])
 assert.deepEqual(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }, { nama: 'Futsal', nilai: 'A' }], 'SMK'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
 assert.equal(pisahEkskul([{ nama: 'Muhadoroh', nilai: 'B' }], 'SMP').pilihan.length, 1)
 assert.equal(jumlahEkskulPilihan([{ ekskul: [] }], 'SMK'), 1)
@@ -193,7 +194,8 @@ console.log('raport: urutan mapel & ekskul leger lulus')
 // SMK: mapel Muhadoroh tidak masuk daftar mapel (dinilai di kolom Ekskul); SMP tetap
 const bukuMuh = [{ id: 'm1', kelas_id: 'k1', mapel: 'Muhadoroh', kategori: 'Kelompok Muatan Lokal', guru: 'G', kkm: 75 }, { id: 'm2', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 }]
 const dasarMuh = { kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')], buku: bukuMuh, pertemuan: [], kehadiran: [], nilai: [], absenHarian: [] }
-assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMK', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika', 'Ujian Praktik'])
+const MULOK4 = ["Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa', 'Praktik Ibadah']
+assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMK', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika', 'Ujian Praktik', ...MULOK4])
 assert.equal(susunRaport({ ...dasarMuh, grade: 'SMP', semester: 1 })[0].mapel.length, 2)
 console.log('raport: Muhadoroh SMK di ekskul lulus')
 // Mapel jadwal tanpa buku Agenda tetap jadi kolom leger (kosong, ditandai tanpaBuku)
@@ -201,22 +203,35 @@ const jd = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'X
   buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 },
     { id: 'jadwal:k1:m9', kelas_id: 'k1', mapel: 'Akuntansi Keuangan', kategori: 'Muatan Peminatan Kejuruan', guru: '', kkm: 75, tanpaBuku: true }],
   pertemuan: [], kehadiran: [], nilai: [], absenHarian: [] })
-assert.deepEqual(kolomLeger(jd, 'SMK').map(k => `${k.nama}|${k.kkm}|${k.tanpaBuku}`), ['Matematika|85|false', 'Ujian Praktik|85|false', 'Akuntansi Keuangan|85|true'])
+assert.deepEqual(kolomLeger(jd, 'SMK').map(k => `${k.nama}|${k.kkm}|${k.tanpaBuku}`), ['Matematika|85|false', 'Ujian Praktik|85|false', 'Akuntansi Keuangan|85|true',
+  "a. Tahsin Qur'an|85|false", "b. Tahfidz Qur'an|85|false", 'c. Unggul Bahasa|85|false', 'd. Praktik Ibadah|85|false'])
 assert.equal(jd[0].mapel.find(m => m.tanpaBuku).nilai, null)
 console.log('raport: mapel jadwal tanpa buku lulus')
 // Ujian Praktik SMK (0128): baris di II Muatan Kewilayahan, nilai manual, kosong tidak menahan Siap Cetak
-const up = (grade, praktik) => susunRaport({ grade, semester: 1, kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')],
+const up = (grade, praktik, mulok = []) => susunRaport({ grade, semester: 1, kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')],
   buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'Matematika', kategori: 'Muatan Kewilayahan', guru: 'G', kkm: 75 }],
-  pertemuan: [], kehadiran: [], nilai: [], absenHarian: [], nilaiManual: [{ student_id: 'a', buku_id: 'b1', nilai: 90 }], ujianPraktik: praktik })[0]
+  pertemuan: [], kehadiran: [], nilai: [], absenHarian: [], nilaiManual: [{ student_id: 'a', buku_id: 'b1', nilai: 90 }], ujianPraktik: praktik, mulok })[0]
 const up1 = up('SMK', [{ student_id: 'a', nilai: 80 }])
-assert.deepEqual(kelompokRapor(up1.mapel, 'SMK').map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`), ['I MUATAN KEWILAYAHAN:Matematika/Ujian Praktik'])
+assert.deepEqual(kelompokRapor(up1.mapel, 'SMK').map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`), ['I MUATAN KEWILAYAHAN:Matematika/Ujian Praktik', "II MUATAN LOKAL:Mulok***)/a. Tahsin Qur'an/b. Tahfidz Qur'an/c. Unggul Bahasa/d. Praktik Ibadah"])
 assert.equal(up1.jumlah, 170)
 assert.equal(up1.mapel.find(m => m.ujianPraktik).kkm, 85)
-const up0 = up('SMK', [])
-assert.equal(up0.jumlah, 90)
+const mulokPenuh = MULOK4.map(mulok => ({ student_id: 'a', mulok, nilai: 95 }))
+const up0 = up('SMK', [], mulokPenuh)
+assert.equal(up0.jumlah, 90 + 4 * 95)
 assert.equal(up0.status, 'Siap Cetak')
+// Mulok kosong menahan Siap Cetak (wajib semua tingkat)
+assert.equal(up('SMK', [], mulokPenuh.slice(1)).status, 'Belum Lengkap')
 assert.equal(up('SMP', [{ student_id: 'a', nilai: 80 }]).mapel.some(m => m.ujianPraktik), false)
 console.log('raport: Ujian Praktik SMK lulus')
+// Mulok SMK (0131): mapel jadwal berkategori Mulok (mis. Monitoring) diganti 4 Mulok isian manual
+const mj = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'X AK', wali: '' }], siswa: [siswa('a', 'k1')],
+  buku: [{ id: 'b1', kelas_id: 'k1', mapel: 'Monitoring', kategori: 'Kelompok Muatan Lokal', guru: 'G', kkm: 75 },
+    { id: 'b2', kelas_id: 'k1', mapel: 'Tahsin dan Tahfidz', kategori: 'Kelompok Muatan Lokal', guru: 'G', kkm: 75 }],
+  pertemuan: [], kehadiran: [], nilai: [], absenHarian: [], mulok: [{ student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }] })[0]
+assert.deepEqual(mj.mapel.filter(m => m.mulok).map(m => `${m.mapel}:${m.nilai}`), ["Tahsin Qur'an:null", "Tahfidz Qur'an:null", 'Unggul Bahasa:88', 'Praktik Ibadah:null'])
+assert.equal(mj.mapel.some(m => m.mapel === 'Monitoring' || m.mapel === 'Tahsin dan Tahfidz'), false)
+assert.equal(mj.mapel.find(m => m.mulok).kkm, 75)
+console.log('raport: Mulok SMK lulus')
 
 // ---- SMP (raport Excel SMP IT BCA 9.2 & Format Nilai IPA ASTS) ----
 // Ketentuan per tingkat-semester & katrol: 7.1 IPA, nilai asli min 60,678 / maks 83,964 -> 80,75 jadi 83,2

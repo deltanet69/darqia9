@@ -3,7 +3,7 @@
 // PTS/PAS berisi hasil CBT (0107) atau isian guru. Rumus nilai = calculateAgendaScore, sama dengan rekap guru.
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
 import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kategoriMapelSmp, kelompokRaporSmp, pecahMapelSmp } from './raportSmp.ts'
-import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisUjianPraktik, kelompokRaporSmk } from './raportSmk.ts'
+import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MULOK, MULOK_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisMulok, barisUjianPraktik, kelompokRaporSmk } from './raportSmk.ts'
 
 export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK }
 
@@ -33,6 +33,8 @@ export interface RaportMapel {
   tanpaBuku?: boolean
   /** Baris Ujian Praktik SMK (raport_ujian_praktik, 0128): diisi manual di Leger, tanpa buku Agenda. */
   ujianPraktik?: boolean
+  /** Baris Mulok SMK (raport_mulok, 0131): diisi manual di Leger, tanpa buku Agenda. */
+  mulok?: boolean
   /** Nilai raport yang dipakai: manual bila ada, selain itu otomatis. */
   nilai: number | null
   kurang: string
@@ -86,6 +88,8 @@ export interface InputRaport {
   nilaiManual?: { student_id: string; buku_id: string; nilai: number }[]
   /** Nilai Ujian Praktik SMK semester ini (0128). */
   ujianPraktik?: { student_id: string; nilai: number }[]
+  /** Nilai Mulok SMK semester ini (0131). */
+  mulok?: { student_id: string; mulok: string; nilai: number }[]
   /** Deskripsi Kokurikuler SMP semester ini (0129). */
   kokurikuler?: { student_id: string; kegiatan: string; deskripsi: string }[]
 }
@@ -134,7 +138,10 @@ const kelompok = <T>(daftar: T[], kunci: (x: T) => string) => {
 export function susunRaport(input: InputRaport): RaportSiswa[] {
   const kelas = new Map(input.kelas.map(k => [k.id, k]))
   // Ekskul yang terjadwal seperti mapel dinilai di kolom Ekskul, bukan mata pelajaran: SMK Muhadoroh, SMP Pramuka & slot "Ekskul".
-  const bukuMapel = input.grade ? input.buku.filter(b => !BUKAN_MAPEL[input.grade!].test(b.mapel)) : input.buku
+  // SMK: mapel jadwal berkategori Mulok diganti 4 baris Mulok isian manual (MULOK_SMK).
+  const bukuMapel = input.grade
+    ? input.buku.filter(b => !BUKAN_MAPEL[input.grade!].test(b.mapel) && !(input.grade === 'SMK' && b.kategori === MULOK))
+    : input.buku
   const bukuPerKelas = kelompok(bukuMapel, b => b.kelas_id)
   const pertemuanPerBuku = kelompok(input.pertemuan, p => p.buku_id)
   const absenKbm = new Set(input.kehadiran.map(a => `${a.buku_id}:${a.siswa_id}:${a.pertemuan_ke}`))
@@ -197,12 +204,14 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
-  // SMK: baris Ujian Praktik di kelompok II Muatan Kewilayahan, nilainya diisi manual di Leger.
+  // SMK: Ujian Praktik (II Muatan Kewilayahan) & Mulok (IV Muatan Lokal), nilainya diisi manual di Leger.
   if (input.grade === 'SMK') {
     const praktik = new Map((input.ujianPraktik ?? []).map(n => [n.student_id, Number(n.nilai)]))
+    const mulok = new Map((input.mulok ?? []).map(n => [`${n.student_id}:${n.mulok}`, Number(n.nilai)]))
     for (const { st, mapel } of perSiswa0) {
       const kkm = (input.semester && ketentuanNilai(kelas.get(st.class_id)?.name ?? '', input.semester)?.kkm) || 75
       mapel.push(barisUjianPraktik(kkm, praktik.get(st.id) ?? null))
+      mapel.push(...MULOK_SMK.map(n => barisMulok(n, kkm, mulok.get(`${st.id}:${n}`) ?? null)))
     }
   }
 
@@ -388,5 +397,5 @@ export const jumlahEkskulPilihan = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') 
 /** Kolom mapel leger rombel: urutan kelompok muatan raport, Mulok dengan awalan a., b., c. */
 export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   siswa.length
-    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ kunci: `${b.m!.bukuId}:${b.nama}`, bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik })))
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ kunci: `${b.m!.bukuId}:${b.nama}`, bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik, mulok: !!b.m!.mulok })))
     : []
