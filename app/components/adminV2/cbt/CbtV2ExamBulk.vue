@@ -32,13 +32,16 @@ const form = ref({
 })
 // Kelas terpilih → bank soal kelas itu untuk mapel terpilih.
 const pilih = ref<Record<string, string>>({})
-const memuat = ref(true)
+// Data master (mapel, kelas, bank) sudah ada dari halaman CBT; yang ditunggu hanya indeks soal ringan bila belum ter-cache.
+const memuat = ref(false)
 const menyimpan = ref(false)
 const progres = ref('')
 const gagal = ref<string[]>([])
 
 onMounted(async () => {
-  try { await cbtData.loadQuestions() } catch (e) { emit('toast', e instanceof Error ? e.message : 'Data gagal dimuat.') } finally { memuat.value = false }
+  const belumAda = !mapelOpsi.value.length
+  memuat.value = belumAda
+  try { await Promise.all([cbtData.load(), cbtData.muatIndeksSoal()]) } catch (e) { if (belumAda) emit('toast', e instanceof Error ? e.message : 'Data gagal dimuat.') } finally { memuat.value = false }
 })
 const periodeRuang = computed(() => form.value.tanggal ? periodeUjian(form.value.jenis, form.value.tanggal) : '')
 
@@ -57,9 +60,9 @@ const nilaiMenit = (e: Event) => Number((e.target as HTMLInputElement).value) ||
 const durasi = computed(() => menitDari(form.value.jam, form.value.selesai))
 
 const bankKelas = (classId: string) => cbtData.bankPackages.value.filter(b => b.grade === props.grade && b.classId === classId
-  && b.subjectId === form.value.subjectId && b.questions.length > 0)
+  && b.subjectId === form.value.subjectId && cbtData.soalBank(b).length > 0)
 const mapelOpsi = computed(() => {
-  const ids = new Set(cbtData.bankPackages.value.filter(b => b.grade === props.grade && b.questions.length > 0).map(b => b.subjectId))
+  const ids = new Set(cbtData.bankPackages.value.filter(b => b.grade === props.grade && cbtData.soalBank(b).length > 0).map(b => b.subjectId))
   return cbtData.subjects.value.filter(s => ids.has(s.id)).sort((a, b) => a.name.localeCompare(b.name))
 })
 const kelasOpsi = computed(() => cbtData.classes.value.filter(c => c.grade === props.grade)
@@ -115,7 +118,7 @@ const simpan = async () => {
       progres.value = `Menyimpan ujian ${i + 1} dari ${kelas.length}…`
       const bank = cbtData.bankPackages.value.find(b => b.id === pilih.value[classId])
       if (!bank) { gagal.value.push(`${namaKelas(classId)}: bank soal tidak ditemukan.`); continue }
-      const urut = [...bank.questions].sort((a, c) => a.number - c.number)
+      const urut = [...cbtData.soalBank(bank)].sort((a, c) => a.number - c.number)
       const n = Math.floor(Number(f.jumlahSoal) || 0)
       const questionIds = n > 0 && n < urut.length ? pilihUnitAcak(urut, n, Math.random) : urut.map(q => q.id)
       try {
@@ -245,7 +248,7 @@ const simpan = async () => {
                 <span v-if="!k.bank.length" class="text-[#667085]">· belum ada bank soal mapel ini</span>
               </label>
               <select v-if="pilih[k.id]" v-model="pilih[k.id]" :aria-label="`Bank soal ${k.nama}`" class="min-h-11 max-w-full sm:w-72 border border-[#E7EBF2] rounded-xl px-2.5 bg-white outline-none focus:border-[#1B5FD9]">
-                <option v-for="b in k.bank" :key="b.id" :value="b.id">{{ b.name || 'Bank soal' }} ({{ b.questions.length }} soal)</option>
+                <option v-for="b in k.bank" :key="b.id" :value="b.id">{{ b.name || 'Bank soal' }} ({{ cbtData.soalBank(b).length }} soal)</option>
               </select>
             </li>
           </ul>

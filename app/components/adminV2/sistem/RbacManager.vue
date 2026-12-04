@@ -9,7 +9,8 @@ import {
 
 const rbac = useRbac()
 const state = rbac.state
-onMounted(() => rbac.muat())
+// Daftar akun login (listUsers) berat: hanya dimuat di halaman ini, bukan di jalur login.
+onMounted(() => rbac.muat().then(rbac.muatKandidatAkun))
 
 const pesan = ref('')
 const pesanGalat = ref(false)

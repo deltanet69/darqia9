@@ -20,6 +20,7 @@ export interface EsaiKoreksi {
 
 export type AssessmentSource = 'cbt' | 'ujian_harian'
 const questionRequests = new Map<AssessmentSource, Promise<void>>()
+const indeksRequests = new Map<AssessmentSource, Promise<void>>()
 // Cache detail ujian per id: membuka detail mapel yang sama lagi tidak memicu query ulang selama masih segar.
 const cacheMonitoring = new Map<string, { at: number, data: LiveStudent[] }>()
 // Nama + NIS siswa jarang berubah: disimpan sekali, polling pelanggaran cukup satu query ringan.
@@ -335,6 +336,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         })
 
       loaded.value = true
+      // Indeks soal ikut disegarkan di latar agar form Buat Ujian langsung siap.
+      if (!ringan) void muatIndeksSoal(true).catch(() => {})
     } catch (loadError: any) {
       // Segarkan ringan yang gagal (sinyal putus sesaat) tidak boleh mengosongkan data yang sudah tampil.
       if (!ringan) {
@@ -545,6 +548,43 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const { error: e } = await client.rpc('cbt_koreksi_esai', { p_source: source, p_assignment_id: assignmentId, p_question_id: questionId, p_skor: skor })
     if (e) throw new Error(e.message)
   }
+
+  // Indeks soal ringan (id, nomor, grup cerita per bank) untuk form Buat Ujian: tanpa teks/opsi/rubrik,
+  // jadi daftar mapel & jumlah soal tampil tanpa menunggu isi seluruh bank soal.
+  type IndeksSoal = { id: string, number: number, storyGroup?: string }
+  const indeksSoal = useState<Record<string, IndeksSoal[]>>(`${stateKey}-indeks-soal`, () => ({}))
+  const indeksLoaded = useState(`${stateKey}-indeks-loaded`, () => false)
+  const muatIndeksSoal = (force = false): Promise<void> => {
+    const pending = indeksRequests.get(source)
+    if (pending) return pending
+    if (indeksLoaded.value && !force) return Promise.resolve()
+    const request = (async () => {
+      try {
+        const halaman = (from: number, withCount = false) => client.from(tables.questions)
+          .select('id, bank_id, number, story_group', withCount ? { count: 'exact' } : undefined)
+          .order('number').order('id').range(from, from + 999) as any
+        const pertama = await halaman(0, true)
+        if (pertama.error) throw pertama.error
+        const offsets: number[] = []
+        for (let from = 1000; from < (pertama.count ?? 0); from += 1000) offsets.push(from)
+        const sisa = await Promise.all(offsets.map(from => halaman(from)))
+        const gagal = sisa.find((page: any) => page.error)
+        if (gagal?.error) throw gagal.error
+        const peta: Record<string, IndeksSoal[]> = {}
+        for (const row of [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])]) {
+          (peta[row.bank_id] ??= []).push({ id: row.id, number: row.number, storyGroup: row.story_group ?? undefined })
+        }
+        indeksSoal.value = peta
+        indeksLoaded.value = true
+      } finally {
+        indeksRequests.delete(source)
+      }
+    })()
+    indeksRequests.set(source, request)
+    return request
+  }
+  // Soal bank untuk Buat Ujian: isi lengkap bila sudah dimuat (paling baru), selain itu indeks ringan.
+  const soalBank = (bank: BankPackage): IndeksSoal[] => questionsLoaded.value ? bank.questions : indeksSoal.value[bank.id] ?? []
 
   const loadQuestions = (force = false): Promise<void> => {
     const pending = questionRequests.get(source)
@@ -1019,6 +1059,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     error,
     questionsLoading,
     loadQuestions,
+    muatIndeksSoal,
+    soalBank,
     loadMonitoring,
     loadPelanggaranRombel,
     loadNilai,

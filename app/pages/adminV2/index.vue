@@ -70,30 +70,34 @@ const pengumuman = ref<BarisPengumuman[]>([])
 const pembayaran = ref<BarisPembayaran[]>([])
 const guru = ref({ tertaut: true, absensi: rekapAbsensi([]), jadwal: [] as JadwalHariIni[] })
 
+// Hasil terakhir per mode+jenjang disimpan selama sesi: buka dashboard lagi langsung tampil, data disegarkan di latar.
+const cacheDashboard = useState<Record<string, any>>('dashboard-cache', () => ({}))
+const terapkan = (guruMode: boolean, d: any) => {
+  if (guruMode) guru.value = { tertaut: d.tertaut, absensi: d.absensi, jadwal: d.jadwal }
+  else {
+    overview.value = { siswa: d.siswa, siswaHadir: d.siswaHadir, siswaPct: d.siswaPct, rombel: d.rombel, guru: d.guru, guruHadir: d.guruHadir, guruPct: d.guruPct, siswaTercatat: d.siswaTercatat, guruTercatat: d.guruTercatat }
+    pembayaran.value = d.pembayaran
+  }
+  ujian.value = d.ujian
+  pengumuman.value = d.pengumuman
+  galatData.value = d.galat
+}
+
 let urutanMuat = 0
 const muatDashboard = async () => {
   const ke = ++urutanMuat
-  memuat.value = true
   try {
     await rbac.muat()
     // Dibaca setelah muat: muat bisa menyelaraskan jenjang aktif ke jenjang tempat guru mengajar.
     const grade = jenjang.value === 'smp' ? 'SMP' : 'SMK'
-    if (modeGuru.value) {
-      const d = await dashboard.muatGuru(grade, rbac.state.value.subjekSaya)
-      if (ke !== urutanMuat) return
-      guru.value = { tertaut: d.tertaut, absensi: d.absensi, jadwal: d.jadwal }
-      ujian.value = d.ujian
-      pengumuman.value = d.pengumuman
-      galatData.value = d.galat
-    } else {
-      const d = await dashboard.muatOverview(grade, bolehKeuangan.value)
-      if (ke !== urutanMuat) return
-      overview.value = { siswa: d.siswa, siswaHadir: d.siswaHadir, siswaPct: d.siswaPct, rombel: d.rombel, guru: d.guru, guruHadir: d.guruHadir, guruPct: d.guruPct, siswaTercatat: d.siswaTercatat, guruTercatat: d.guruTercatat }
-      ujian.value = d.ujian
-      pengumuman.value = d.pengumuman
-      pembayaran.value = d.pembayaran
-      galatData.value = d.galat
-    }
+    const guruMode = modeGuru.value
+    const kunci = `${guruMode ? 'guru' : 'ov'}-${grade}`
+    const lama = cacheDashboard.value[kunci]
+    if (lama) { terapkan(guruMode, lama); memuat.value = false } else memuat.value = true
+    const d = guruMode ? await dashboard.muatGuru(grade, rbac.state.value.subjekSaya) : await dashboard.muatOverview(grade, bolehKeuangan.value)
+    if (ke !== urutanMuat) return
+    cacheDashboard.value[kunci] = d
+    terapkan(guruMode, d)
   } catch (e) {
     if (ke === urutanMuat) galatData.value = [e instanceof Error ? e.message : 'Data dashboard gagal dimuat.']
   } finally {

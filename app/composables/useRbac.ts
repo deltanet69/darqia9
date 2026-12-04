@@ -139,7 +139,6 @@ export const useRbac = () => {
 
   const muat = async () => {
     if (state.value.termuat) {
-      void muatKandidatAkun()
       // Perubahan izin dari admin lain ikut terbaca tanpa muat ulang halaman (maks. 1 menit).
       // Dijalankan di latar belakang: pindah halaman tidak menunggu tiga query matriks.
       if (import.meta.client && Date.now() - state.value.dimuatPada > 60_000) void muatMatriks().then(selarasJenjang)
@@ -179,7 +178,6 @@ export const useRbac = () => {
         punyaAkun: !!g.user_id
       }))
     }
-    await muatKandidatAkun()
     const saya = await sayaPromise
     if (saya) {
       state.value.subjekSaya = saya.subjekId
@@ -398,7 +396,7 @@ export const useRbac = () => {
   }
 
   return {
-    state, muat,
+    state, muat, muatKandidatAkun,
     tambahPeran, ubahPeran, hapusPeran, simpanIzin, tugaskan, lepaskan,
     penugasanSaya, peranSaya, penegakanAktif, bisaSaya, bisaSub, bolehAksi, cakupanSaya, jagaSubmenu, modeGuru, tertautGuru, bolehJudulMenu, bisaGantiJenjang, adalahSuperadmin, namaAkun
   }
