@@ -1061,6 +1061,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     loadQuestions,
     muatIndeksSoal,
     soalBank,
+    indeksLoaded,
+    questionsLoaded,
     loadMonitoring,
     loadPelanggaranRombel,
     loadNilai,
