@@ -96,40 +96,20 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
 
           </div>
 
-          <!-- Visual Kanan (5 Cols) -->
-          <div class="lg:col-span-5 relative mt-6 lg:mt-0">
-            <div class="grid grid-cols-2 gap-[16px] relative">
-              
-              <!-- Siswi Photo Box -->
-              <div class="rounded-[20px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.4)] border-[3px] border-white/25 bg-gradient-to-br from-[#12A15E] to-[#063826] min-h-[340px] max-h-[460px] flex flex-col justify-between p-6 relative">
-                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-white shadow-inner">
-                  <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24">
-                    <circle cx="12" cy="9" r="5"/>
-                    <path d="M12 14v7M9 18h6"/>
-                  </svg>
-                </div>
-                <div class="bg-black/35 backdrop-blur-md p-3.5 rounded-xl border border-white/15">
-                  <strong class="text-white text-sm font-black block">Siswi</strong>
-                  <span class="text-xs text-[#A9D4BC]">Fokus &amp; Berkarakter</span>
-                </div>
-              </div>
-
-              <!-- Siswa Photo Box -->
-              <div class="rounded-[20px] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.4)] border-[3px] border-white/25 bg-gradient-to-br from-[#0A4A30] to-[#052E22] min-h-[340px] max-h-[460px] flex flex-col justify-between p-6 relative">
-                <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center text-[#FCD34D] shadow-inner">
-                  <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24">
-                    <path d="M16 4h4v4M20 4l-6.5 6.5"/>
-                    <circle cx="9.5" cy="14.5" r="5.5"/>
-                  </svg>
-                </div>
-                <div class="bg-black/35 backdrop-blur-md p-3.5 rounded-xl border border-white/15">
-                  <strong class="text-white text-sm font-black block">Siswa</strong>
-                  <span class="text-xs text-[#A9D4BC]">Mandiri &amp; Cerdas</span>
-                </div>
-              </div>
+          <!-- Visual Kanan (5 Cols): foto siswa (PNG transparan) menempel ke tepi bawah hero -->
+          <div class="lg:col-span-5 relative mt-6 lg:mt-0 self-end -mb-[80px] lg:-mb-[96px]">
+            <div class="relative max-w-[460px] mx-auto">
+              <img
+                src="/herosmp.png"
+                alt="Siswa dan siswi SMP IT Bina Cendekia Assalam (BCA)"
+                width="1080"
+                height="1350"
+                fetchpriority="high"
+                class="block w-full h-auto drop-shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+              />
 
               <!-- Floating Chip 1 (Top Left) -->
-              <div class="absolute top-[14px] -left-[10px] sm:left-[6px] bg-white text-[#052E22] rounded-[14px] shadow-[0_18px_44px_rgba(3,15,40,0.35)] px-[17px] py-[12px] flex items-center gap-[10px] font-extrabold text-[13.5px] whitespace-nowrap z-10 animate-bounce">
+              <div class="absolute -top-[22px] -left-[10px] sm:left-[6px] bg-white text-[#052E22] rounded-[14px] shadow-[0_18px_44px_rgba(3,15,40,0.35)] px-[17px] py-[12px] flex items-center gap-[10px] font-extrabold text-[13.5px] whitespace-nowrap z-10 animate-bounce">
                 <svg class="w-[22px] h-[22px] text-[#0E7A4E] stroke-current stroke-[1.8] fill-none" viewBox="0 0 24 24">
                   <path d="M12 2.5l7.5 2.8v5.7c0 4.8-3.3 8.2-7.5 10.5-4.2-2.3-7.5-5.7-7.5-10.5V5.3L12 2.5z"/>
                   <path d="M9 11.8l2.2 2.2 4-4.2"/>
