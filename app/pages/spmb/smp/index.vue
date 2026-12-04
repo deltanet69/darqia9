@@ -10,7 +10,7 @@
           <img src="/asset/logosmp.webp" alt="Logo SMP IT BCA" class="w-9 h-9 sm:w-10 sm:h-10 shrink-0 object-contain transition-transform duration-300 group-hover:scale-105">
           <div class="min-w-0">
             <b class="block text-sm sm:text-base font-extrabold leading-tight whitespace-nowrap" :class="isScrolled ? 'text-slate-900' : 'text-white'">SPMB Online</b>
-            <small class="block text-[11px] sm:text-xs font-semibold truncate" :class="isScrolled ? 'text-slate-500' : 'text-white/70'">SMP IT Bina Cendekia Assalam</small>
+            <small class="block text-[11px] sm:text-xs font-semibold truncate" :class="isScrolled ? 'text-slate-500' : 'text-white/70'">SMP IT Bina Cendekia Assalam (BCA)</small>
           </div>
         </NuxtLink>
         <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
@@ -41,10 +41,10 @@
             Jenjang SMP • Tahun Ajaran 2027/2028
           </span>
           <h1 class="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight text-balance mb-4">
-            SPMB <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300">SMP IT Bina Cendekia</span>
+            SPMB <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-green-300">SMP IT Bina Cendekia (BCA)</span>
           </h1>
-          <p class="text-sm sm:text-base md:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-6">
-            Formulir pendaftaran murid baru online resmi <strong class="text-white">SMP IT Bina Cendekia Assalam</strong> — isi formulir dengan teliti, tuntaskan pembayaran, dan simpan ID pendaftaranmu.
+          <p class="text-sm sm:text-base md:text-lg text-slate-300 max-w-4xl mx-auto leading-relaxed mb-6">
+            Formulir pendaftaran murid baru online resmi <strong class="text-white">SMP IT Bina Cendekia Assalam (BCA)</strong> <br/>isi formulir dengan teliti, tuntaskan pembayaran, dan simpan ID pendaftaranmu.
           </p>
 
           <div class="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
@@ -72,7 +72,7 @@
           <!-- Banner Keterangan Unit Sekolah -->
           <div class="mb-6 sm:mb-8 p-3.5 sm:p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex items-start sm:items-center gap-3 text-emerald-900 text-xs sm:text-sm font-semibold">
             <svg class="w-5 h-5 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>
-            <span>Unit Terpilih: <strong class="text-emerald-950 font-black">SMP IT Bina Cendekia Assalam</strong> (Khusus Lulusan SD / MI)</span>
+            <span>Unit Terpilih: <strong class="text-emerald-950 font-black">SMP IT Bina Cendekia Assalam (BCA)</strong> (Khusus Lulusan SD / MI)</span>
           </div>
 
           <SpmbFormulir :key="wiz.pulih" :w="wiz" jenjang="smp" />
@@ -83,7 +83,7 @@
     <!-- ======= FOOTER ======= -->
     <footer class="bg-white border-t border-slate-200 py-6 text-slate-600 text-xs sm:text-sm">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-        <span>&copy; 2026 SMP IT Bina Cendekia Assalam — Babelan, Kab. Bekasi</span>
+        <span>&copy; 2026 SMP IT Bina Cendekia Assalam (BCA) — Ujung Harapan, Bahagia, Babelan, Kab. Bekasi</span>
         <span>Butuh bantuan? <a href="tel:02188886776" class="font-bold text-emerald-600 hover:underline">021-88886776</a></span>
       </div>
     </footer>
@@ -107,7 +107,7 @@
           Pendaftaran SMP Berhasil!
         </h2>
         <p class="text-xs sm:text-sm text-slate-600 text-center mb-6">
-          Data pendaftaran calon murid SMP IT Bina Cendekia Assalam sudah kami terima. Panitia akan memverifikasi berkas dan pembayaran maksimal 1&times;24 jam.
+          Data pendaftaran calon murid SMP IT Bina Cendekia Assalam (BCA) sudah kami terima. Panitia akan memverifikasi berkas dan pembayaran maksimal 1&times;24 jam.
         </p>
 
         <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center mb-5">
@@ -222,9 +222,9 @@ import { useSpmbForm } from '~/composables/useSpmbForm'
 definePageMeta({ layout: false })
 
 useHead({
-  title: 'SPMB 2027/2028 — SMP IT Bina Cendekia Assalam',
+  title: 'SPMB 2027/2028 — SMP IT Bina Cendekia Assalam (BCA)',
   meta: [
-    { name: 'description', content: 'Penerimaan Murid Baru SMP IT Bina Cendekia Assalam Babelan Tahun Ajaran 2027/2028.' }
+    { name: 'description', content: 'Penerimaan Murid Baru SMP IT Bina Cendekia Assalam (BCA) Ujung Harapan, Bekasi. Tahun Ajaran 2027/2028.' }
   ],
   link: [
     { key: 'ikon', rel: 'icon', type: 'image/webp', href: '/asset/logosmp.webp' },

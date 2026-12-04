@@ -24,7 +24,7 @@
 
         <!-- Subtitle -->
         <p class="text-[#C9D9F5] text-[clamp(15px,2.5vw,17.5px)] leading-[1.6] max-w-[560px] mb-[10px]">
-          SMP IT Bina Cendekia Assalam &amp; SMK IT Attaqwa 9 — mencetak generasi yang benar, pintar, dan terampil, siap kerja, kuliah, maupun berwirausaha.
+          SMP IT Bina Cendekia Assalam (BCA) &amp; SMK IT Attaqwa 9 — mencetak generasi yang benar, pintar, dan terampil, siap kerja, kuliah, maupun berwirausaha.
         </p>
 
         <p class="text-[#FDE68A] font-bold text-[clamp(14px,2.3vw,16.5px)] mb-[28px] tracking-[0.2px]">

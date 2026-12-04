@@ -24,7 +24,7 @@ definePageMeta({ layout: 'smp' })
           Tentang <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Sekolah</span>
         </h1>
         <p class="text-[#C4E4D4] max-w-[700px] text-[16px] leading-relaxed">
-          Mengenal lebih dekat SMP IT Bina Cendekia Assalam — sejarah berdirinya, visi misi pendidikan, serta sarana penunjang kenyamanan belajar santri.
+          Mengenal lebih dekat SMP IT Bina Cendekia Assalam (BCA) — sejarah berdirinya, visi misi pendidikan, serta sarana penunjang kenyamanan belajar santri.
         </p>
       </div>
     </section>
@@ -123,7 +123,7 @@ definePageMeta({ layout: 'smp' })
             </div>
 
             <div class="pt-8 mt-6 border-t border-white/15 text-[13px] text-[#A9D4BC]">
-              SMP IT Bina Cendekia Assalam · Babelan Bekasi
+              SMP IT Bina Cendekia Assalam (BCA) · Babelan Bekasi
             </div>
           </div>
 
@@ -200,7 +200,7 @@ definePageMeta({ layout: 'smp' })
             <div class="bg-white border border-[#D1E7DD] rounded-[20px] p-6 shadow-sm hover:shadow-md transition-all">
               <strong class="text-[17px] font-black text-[#063826] block mb-1">Berdiri Resmi</strong>
               <p class="text-[14px] text-[#55705F] leading-relaxed">
-                SMP IT Bina Cendekia Assalam resmi beroperasi di bawah naungan مؤسسة دار القهار, memelopori konsep sekolah berbasis kelas gender di kawasan Babelan.
+                SMP IT Bina Cendekia Assalam (BCA) resmi beroperasi di bawah naungan مؤسسة دار القهار, memelopori konsep sekolah berbasis kelas gender di kawasan Babelan.
               </p>
             </div>
           </div>
@@ -256,7 +256,7 @@ definePageMeta({ layout: 'smp' })
             
             <blockquote class="text-[16.5px] sm:text-[18px] text-[#D9EDE1] italic leading-relaxed space-y-4 mb-8">
               <p>
-                "Assalamu'alaikum warahmatullahi wabarakatuh. Selamat datang di SMP IT Bina Cendekia Assalam."
+                "Assalamu'alaikum warahmatullahi wabarakatuh. Selamat datang di SMP IT Bina Cendekia Assalam (BCA)."
               </p>
               <p>
                 "Kami percaya masa SMP adalah fondasi terpenting dalam pembentukan karakter dan jati diri anak. Karena itu, selain mengejar prestasi akademik yang teruji, setiap hari anak-anak kami dibiasakan dengan Al-Qur'an, akhlak terpuji, dan keberanian tampil — dalam suasana kelas gender yang nyaman, aman, dan fokus."
@@ -272,7 +272,7 @@ definePageMeta({ layout: 'smp' })
               </div>
               <div>
                 <strong class="text-[16px] font-black text-white block">Kepala Sekolah</strong>
-                <span class="text-[13px] text-[#A9D4BC]">SMP IT Bina Cendekia Assalam</span>
+                <span class="text-[13px] text-[#A9D4BC]">SMP IT Bina Cendekia Assalam (BCA)</span>
               </div>
             </div>
           </div>

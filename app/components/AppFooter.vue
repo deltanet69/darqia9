@@ -86,7 +86,7 @@
 
       <!-- Bottom Bar -->
       <div class="border-t border-white/10 py-[20px] flex flex-col sm:flex-row justify-between items-center gap-[10px] text-[12.5px] text-[#8BA4D0]">
-        <span>© 2026 SMK IT Attaqwa 9 &amp; SMP IT Bina Cendekia Assalam. Seluruh hak cipta dilindungi.</span>
+        <span>© 2026 SMK IT Attaqwa 9 &amp; SMP IT Bina Cendekia Assalam (BCA). Seluruh hak cipta dilindungi.</span>
         <span class="bg-white/10 text-white px-[10px] py-[3px] rounded-full font-semibold">NPSN 69940449 • Akreditasi A</span>
       </div>
     </div>

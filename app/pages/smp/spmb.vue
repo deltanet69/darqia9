@@ -37,7 +37,7 @@ const brosur = computed(() => konten.value?.brosur ?? null)
               SPMB <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">2027/2028</span>
             </h1>
             <p class="text-[#C4E4D4] max-w-[680px] text-[15.5px] md:text-[17px] leading-relaxed">
-              Seleksi Penerimaan Murid Baru SMP IT Bina Cendekia Assalam — kuota terbatas hanya <strong class="text-white">7 rombel</strong>. Sekolah berbasis kelas gender dengan program beasiswa Milad BCA ke-6.
+              Seleksi Penerimaan Murid Baru SMP IT Bina Cendekia Assalam (BCA) <br/> kuota terbatas hanya <strong class="text-white">7 rombel</strong>. Sekolah berbasis kelas gender dengan program beasiswa Milad SMP IT Bina Cendekia Assalam (BCA).
             </p>
           </div>
 
@@ -225,7 +225,7 @@ const brosur = computed(() => konten.value?.brosur ?? null)
           <!-- Beasiswa (7 Cols) -->
           <div class="lg:col-span-7">
             <span class="text-[12px] font-extrabold uppercase tracking-wider text-[#0E7A4E] block mb-2">Apresiasi &amp; Afirmasi</span>
-            <h3 class="text-[22px] sm:text-[26px] font-black text-[#063826] mb-4">Beasiswa Milad BCA ke-6</h3>
+            <h3 class="text-[22px] sm:text-[26px] font-black text-[#063826] mb-4">Beasiswa Milad SMP IT Bina Cendekia Assalam (BCA) ke-6</h3>
             <p class="text-[#55705F] text-[15px] mb-6">
               Yayasan menyediakan 6 skema beasiswa untuk memastikan generasi berakhlak mulia dapat mengenyam pendidikan terbaik.
             </p>

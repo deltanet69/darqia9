@@ -14,7 +14,7 @@ const props = defineProps<{
 }>()
 
 const smk = computed(() => props.jenjang === 'smk')
-const namaSekolah = computed(() => smk.value ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam')
+const namaSekolah = computed(() => smk.value ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam (BCA)')
 const aksen = computed(() => smk.value ? '#1B5FD9' : '#0E7A4E')
 const kelas = computed(() => smk.value
   ? {

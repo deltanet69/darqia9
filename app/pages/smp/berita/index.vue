@@ -166,7 +166,7 @@ onMounted(async () => {
               Berita &amp; <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Artikel</span>
             </h1>
             <p class="text-[#C4E4D4] max-w-[650px] text-[15.5px] md:text-[16.5px] leading-relaxed">
-              Kabar kegiatan sekolah, pembinaan kelas gender, program tahfidz Yanbu'a, dan pengumuman resmi SMP IT BCA.
+              Kabar kegiatan sekolah, pembinaan kelas gender, program tahfidz Yanbu'a, dan pengumuman resmi SMP IT Bina Cendekia Assalam (BCA).
             </p>
           </div>
 
@@ -287,7 +287,7 @@ onMounted(async () => {
             </span>
             <div>
               <span class="text-[12px] text-[#A9D4BC] block mb-1 font-semibold">{{ featuredHeadline.date }}</span>
-              <strong class="text-[20px] sm:text-[22px] font-black block leading-snug">SMP IT Bina Cendekia Assalam</strong>
+              <strong class="text-[20px] sm:text-[22px] font-black block leading-snug">SMP IT Bina Cendekia Assalam (BCA)</strong>
             </div>
           </div>
           <div class="lg:col-span-7 p-7 sm:p-9 flex flex-col justify-between">

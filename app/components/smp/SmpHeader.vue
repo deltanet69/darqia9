@@ -20,7 +20,7 @@
           <div class="flex items-center gap-[16px]">
             <span class="inline-flex items-center gap-[6px] opacity-95">
               <span class="w-[7px] h-[7px] rounded-full bg-[#4ADE80] animate-pulse"></span>
-              <span>SMP IT Bina Cendekia Assalam · Milad ke-6</span>
+              <span>SMP IT Bina Cendekia Assalam (BCA) · Milad ke-6</span>
             </span>
             <span class="opacity-40">|</span>
             <span class="opacity-90">Sekolah Berbasis Kelas Gender — Ujung Harapan, Babelan</span>
@@ -43,7 +43,7 @@
           <NuxtLink to="/smp" class="flex items-center gap-[10px] min-w-0 group" aria-label="Beranda SMP IT BCA">
             <img 
               src="/asset/logosmp.webp" 
-              alt="Logo SMP IT Bina Cendekia Assalam" 
+              alt="Logo SMP IT Bina Cendekia Assalam (BCA)" 
               class="w-[42px] h-[48px] lg:w-[46px] lg:h-[52px] object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,.25)]"
             />
             <div class="flex flex-col">
@@ -53,7 +53,7 @@
                   isScrolled ? 'text-[#063826]' : 'text-white'
                 ]"
               >
-                SMP IT Bina Cendekia Assalam
+                SMP IT Bina Cendekia Assalam (BCA)
               </span>
               <span 
                 :class="[
@@ -174,7 +174,7 @@
           <div class="flex items-center gap-2.5">
             <img src="/asset/logosmp.webp" alt="Logo SMP" class="w-[36px] h-[40px] object-contain" />
             <div>
-              <b class="text-[14px] text-[#063826] block leading-tight">SMP IT Bina Cendekia Assalam</b>
+              <b class="text-[14px] text-[#063826] block leading-tight">SMP IT Bina Cendekia Assalam (BCA)</b>
               <small class="text-[11px] text-[#55705F]">Kelas Gender · Babelan Bekasi</small>
             </div>
           </div>

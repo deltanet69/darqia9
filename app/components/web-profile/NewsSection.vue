@@ -92,7 +92,7 @@ const beritaList = [
     category: 'pengumuman',
     date: 'Sep 2026',
     title: 'SPMB Tahun Pelajaran 2026/2027 Resmi Dibuka',
-    excerpt: 'Penerimaan murid baru SMP IT Bina Cendekia Assalam & SMK IT Attaqwa 9 telah dibuka. Daftar via formulir online atau WhatsApp.',
+    excerpt: 'Penerimaan murid baru SMP IT Bina Cendekia Assalam (BCA) & SMK IT Attaqwa 9 telah dibuka. Daftar via formulir online atau WhatsApp.',
     link: '/spmb',
     bgGradient: 'from-[#1B5FD9] to-[#4C8DFF]'
   },

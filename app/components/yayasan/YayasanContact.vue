@@ -60,7 +60,7 @@
             <div class="space-y-[10px]">
               <!-- SMP Socials -->
               <div class="pb-[10px] border-b border-[#E3EAF7]">
-                <span class="text-[12px] font-bold text-[#1B5FD9] uppercase block mb-[4px]">SMP IT Bina Cendekia Assalam</span>
+                <span class="text-[12px] font-bold text-[#1B5FD9] uppercase block mb-[4px]">SMP IT Bina Cendekia Assalam (BCA)</span>
                 <div class="flex flex-wrap items-center gap-[12px] text-[13px]">
                   <a href="https://instagram.com/smpitbca_official" target="_blank" rel="noopener noreferrer" class="font-semibold text-[#33415C] hover:text-[#1B5FD9]">
                     Instagram: <b>@smpitbca_official</b>

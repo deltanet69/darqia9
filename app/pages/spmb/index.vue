@@ -45,7 +45,7 @@
             Penerimaan Murid Baru <span class="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-sky-300 to-indigo-300">2027/2028</span>
           </h1>
           <p class="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-8">
-            Portal pendaftaran online resmi <strong class="text-white">SMP IT Bina Cendekia Assalam</strong> &amp; <strong class="text-white">SMK IT Attaqwa 9</strong> Babelan, Bekasi. Silakan pilih unit sekolah tujuan pendaftaran Anda di bawah ini.
+            Portal pendaftaran online resmi <strong class="text-white">SMP IT Bina Cendekia Assalam (BCA)</strong> &amp; <strong class="text-white">SMK IT Attaqwa 9</strong> Babelan, Bekasi. Silakan pilih unit sekolah tujuan pendaftaran Anda di bawah ini.
           </p>
 
           <div class="flex flex-wrap items-center justify-center gap-3">
@@ -90,7 +90,7 @@
                 <span class="text-xs font-bold text-blue-700 bg-blue-100/80 px-3 py-1.5 rounded-full">Jenjang SMP</span>
               </div>
               <h3 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mb-3">
-                SMP IT Bina Cendekia Assalam
+                SMP IT Bina Cendekia Assalam (BCA)
               </h3>
               <p class="text-sm text-slate-600 leading-relaxed mb-6">
                 Pendidikan Islam Terpadu tingkat menengah pertama dengan fokus penguatan karakter, tahfidz Qur'an, dan literasi digital sejak dini.
@@ -186,7 +186,7 @@
     <!-- ======= FOOTER ======= -->
     <footer class="bg-white border-t border-slate-200 py-6 text-slate-600 text-xs sm:text-sm">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-        <span>&copy; 2026 Yayasan Darqia Attaqwa • SMP IT Bina Cendekia Assalam &amp; SMK IT Attaqwa 9 — Babelan, Kab. Bekasi</span>
+        <span>&copy; 2026 Yayasan Darqia Attaqwa • SMP IT Bina Cendekia Assalam (BCA) &amp; SMK IT Attaqwa 9 — Babelan, Kab. Bekasi</span>
         <span>Butuh bantuan? <a href="tel:02188886776" class="font-bold text-blue-600 hover:underline">021-88886776</a></span>
       </div>
     </footer>
@@ -262,7 +262,7 @@ definePageMeta({ layout: false })
 useHead({
   title: 'SPMB 2027/2028 — Penerimaan Murid Baru Yayasan Darqia Attaqwa',
   meta: [
-    { name: 'description', content: 'Penerimaan Murid Baru SMP IT Bina Cendekia Assalam dan SMK IT Attaqwa 9 Tahun Ajaran 2027/2028.' }
+    { name: 'description', content: 'Penerimaan Murid Baru SMP IT Bina Cendekia Assalam (BCA) dan SMK IT Attaqwa 9 Tahun Ajaran 2027/2028.' }
   ]
 })
 

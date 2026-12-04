@@ -17,6 +17,11 @@
         ],
         "createdAt": "2026-11-13T12:14:06.689Z",
         "reason": "Claude triage: ternary class, abu-abu hanya di cabang bg-white, putih di cabang bg-blue-600"
+      },
+      {
+        "rule": "overused-font",
+        "value": "arial",
+        "createdAt": "2026-12-03T22:27:49.519Z"
       }
     ]
   }

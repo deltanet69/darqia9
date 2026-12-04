@@ -17,7 +17,7 @@
           Penerimaan Murid Baru<br>Tahun Ajaran 2027/2028 Telah Dibuka
         </h2>
         <p class="text-[#C9D9F5] text-[clamp(15px,2.4vw,17.5px)] max-w-[680px]">
-          Pendaftaran dibuka untuk SMP IT Bina Cendekia Assalam &amp; SMK IT Attaqwa 9 dengan total <b>7 Rombel</b>. Tersedia pula kesempatan pendaftaran <b>Jalur Inden T.A 2028/2029</b>.
+          Pendaftaran dibuka untuk SMP IT Bina Cendekia Assalam (BCA) &amp; SMK IT Attaqwa 9 dengan total <b>7 Rombel</b>. Tersedia pula kesempatan pendaftaran <b>Jalur Inden T.A 2028/2029</b>.
         </p>
       </div>
 
@@ -96,7 +96,7 @@
               to="/spmb/smp"
               class="w-full inline-flex items-center justify-between font-extrabold text-[15px] py-[14px] px-[22px] rounded-[13px] text-white bg-gradient-to-r from-[#1B5FD9] to-[#4C8DFF] shadow-md hover:shadow-lg transition-all"
             >
-              <span>Daftar SPMB SMP IT Bina Cendekia</span>
+              <span>Daftar SPMB SMP IT Bina Cendekia Assalam (BCA) </span>
               <svg class="ai w-[18px] h-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
             </NuxtLink>
 

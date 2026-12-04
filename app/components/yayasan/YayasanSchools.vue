@@ -23,10 +23,10 @@
             <!-- Header Badge -->
             <div class="flex items-center justify-between gap-[12px] mb-[18px] pb-[16px] border-b border-[#E3EAF7]">
               <div class="flex items-center gap-[12px]">
-                <img src="/asset/logo.png" alt="Logo SMPIT BCA" class="w-[44px] h-[50px] object-contain">
+                <img src="/asset/logosmp.webp" alt="Logo SMPIT BCA" class="w-[44px] h-[50px] object-contain">
                 <div>
                   <span class="text-[11px] font-bold uppercase tracking-[1px] text-[#1B5FD9] block">Jenjang Menengah Pertama</span>
-                  <h3 class="text-[20px] font-extrabold text-[#0F1E38] leading-tight">SMP IT Bina Cendekia Assalam</h3>
+                  <h3 class="text-[20px] font-extrabold text-[#0F1E38] leading-tight">SMP IT Bina Cendekia Assalam (BCA)</h3>
                 </div>
               </div>
               <span class="text-[11.5px] font-extrabold px-[10px] py-[4px] rounded-full bg-[#E0EDFF] text-[#1B5FD9] shrink-0">

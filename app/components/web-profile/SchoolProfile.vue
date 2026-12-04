@@ -12,7 +12,7 @@
           Dua Jenjang, <span class="bg-gradient-to-r from-[#1B5FD9] to-[#4C8DFF] bg-clip-text text-transparent">Satu Komitmen</span>
         </h2>
         <p class="text-[#5A6B8C] text-[clamp(15px,2.4vw,17.5px)] leading-[1.6]">
-          SMP IT Bina Cendekia Assalam dan SMK IT Attaqwa 9 berada dalam satu kompleks pendidikan Perguruan Attaqwa di Babelan, Bekasi.
+          SMP IT Bina Cendekia Assalam (BCA) dan SMK IT Attaqwa 9 berada dalam satu kompleks pendidikan Perguruan Attaqwa di Babelan, Bekasi.
         </p>
       </div>
 
@@ -49,7 +49,7 @@
             ]"
           >
             <svg class="ai w-[18px] h-[18px] shrink-0"><use href="#i-bookopen"/></svg>
-            <span>SMPIT Bina Cendekia Assalam</span>
+            <span>SMPIT Bina Cendekia Assalam (BCA)</span>
           </button>
         </div>
       </div>
@@ -215,7 +215,7 @@
               <span class="w-[44px] h-[44px] rounded-[13px] bg-gradient-to-br from-[#1B5FD9] to-[#4C8DFF] text-white grid place-items-center shrink-0"><svg class="ai w-[22px] h-[22px]"><use href="#i-school"/></svg></span>
               <div>
                 <small class="block text-[#5A6B8C] text-[11px] font-bold uppercase tracking-[0.7px]">Nama Sekolah</small>
-                <b class="text-[14px] font-bold">SMP IT Bina Cendekia Assalam</b>
+                <b class="text-[14px] font-bold">SMP IT Bina Cendekia Assalam (BCA)</b>
               </div>
             </div>
 
@@ -286,7 +286,7 @@
             </div>
 
             <div v-if="activeSmpVmTab === 'tentang'" class="text-white/90 text-[14.5px] leading-[1.75]">
-              <p>SMP Islam Terpadu Bina Cendekia Assalam adalah unit SMP dalam satu kompleks pendidikan bersama SMK IT Attaqwa 9. Mengusung semangat yang sama — <b>unggul dalam IMTAQ, terdepan dalam IPTEK</b> — dengan pembinaan tahsin &amp; tahfidz Qur'an, pembiasaan ibadah, dan penguatan literasi-digital sejak dini.</p>
+              <p>SMP Islam Terpadu Bina Cendekia Assalam (BCA) adalah unit SMP dalam satu kompleks pendidikan bersama SMK IT Attaqwa 9. Mengusung semangat yang sama — <b>unggul dalam IMTAQ, terdepan dalam IPTEK</b> — dengan pembinaan tahsin &amp; tahfidz Qur'an, pembiasaan ibadah, dan penguatan literasi-digital sejak dini.</p>
             </div>
 
             <div v-else class="text-white/90 text-[14.5px] leading-[1.75]">

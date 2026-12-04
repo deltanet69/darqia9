@@ -15,7 +15,7 @@
               class="w-[42px] h-[48px] object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,.3)]"
             />
             <div>
-              <h4 class="text-white text-[16px] font-black tracking-tight leading-tight">SMP IT Bina Cendekia Assalam</h4>
+              <h4 class="text-white text-[16px] font-black tracking-tight leading-tight">SMP IT Bina Cendekia Assalam (BCA)</h4>
               <span class="text-[12px] font-bold text-[#FCD34D]">Sekolah Berbasis Kelas Gender</span>
             </div>
           </div>
@@ -89,7 +89,7 @@
       <!-- Bottom Copyright & Credit -->
       <div class="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-[13px] text-[#8FBCA1]">
         <div>
-          © {{ currentYear }} <strong>SMP IT Bina Cendekia Assalam</strong>. Hak Cipta Dilindungi.
+          © {{ currentYear }} <strong>SMP IT Bina Cendekia Assalam (BCA)</strong>. Hak Cipta Dilindungi.
         </div>
         <div class="flex items-center gap-4">
           <NuxtLink to="/smk" class="hover:text-white transition-colors">Portal SMK IT</NuxtLink>

@@ -4,7 +4,7 @@ import { petakanArtikelPublik, type ArtikelPublik } from '~/composables/useBerit
 
 useGsapReveal()
 definePageMeta({ layout: 'smp' })
-useHead({ title: 'SMP IT Bina Cendekia Assalam — Babelan, Bekasi' })
+useHead({ title: 'SMP IT Bina Cendekia Assalam (BCA) — Babelan, Bekasi' })
 
 // Berita & Artikel Terkini: 100% dari endpoint konten (Admin Portal -> DB -> website).
 // Tidak ada artikel cadangan hardcode: bila API kosong, section ini kosong.
@@ -43,7 +43,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
 
             <!-- Subtitle -->
             <p class="text-[17.5px] text-[#C4E4D4] max-w-[62ch] my-[20px] mb-[12px] leading-relaxed">
-              SMP IT Bina Cendekia Assalam — sekolah berbasis kelas gender di bawah مؤسسة دار القهار, memadukan kurikulum nasional dengan pendidikan Islam terpadu.
+              SMP IT Bina Cendekia Assalam (BCA) — sekolah berbasis kelas gender di bawah مؤسسة دار القهار, memadukan kurikulum nasional dengan pendidikan Islam terpadu.
             </p>
 
             <!-- Motto -->
@@ -90,7 +90,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
 
               <div class="bg-white/[0.07] border border-white/[0.14] rounded-[16px] p-[18px_20px] backdrop-blur-[4px]">
                 <b class="block text-[30px] font-black text-white leading-none mb-1">6<small class="text-[18px] text-[#FCD34D] font-bold">th</small></b>
-                <span class="text-[12.5px] text-[#A9D4BC] font-semibold">Milad SMP IT BCA</span>
+                <span class="text-[12.5px] text-[#A9D4BC] font-semibold">Milad SMP IT Bina Cendekia Assalam (BCA)</span>
               </div>
             </div>
 
@@ -171,7 +171,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
             Tujuh Program <span class="bg-gradient-to-r from-[#0E7A4E] to-[#34C77B] bg-clip-text text-transparent">Unggulan Sekolah</span>
           </h2>
           <p class="text-[#55705F] text-[16px] mt-2.5 leading-relaxed">
-            Tujuh pilar yang membuat SMP IT BCA istimewa — dari pembelajaran berbasis kelas gender hingga kemitraan public speaking global.
+            Tujuh pilar yang membuat SMP IT Bina Cendekia Assaam (BCA) istimewa — dari pembelajaran berbasis kelas gender hingga kemitraan public speaking global.
           </p>
         </div>
 
@@ -584,7 +584,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
           <div class="lg:col-span-4 relative z-10 flex justify-center">
             <div class="bg-white/10 border border-white/20 rounded-2xl p-6 backdrop-blur-md text-center text-white w-full max-w-xs">
               <span class="text-[12px] font-bold text-[#FCD34D] block uppercase tracking-wider mb-1">Sekretariat SPMB</span>
-              <strong class="text-[18px] font-black block mb-2">Bina Cendekia Assalam</strong>
+              <strong class="text-[18px] font-black block mb-2">Bina Cendekia Assalam (BCA)</strong>
               <p class="text-[13px] text-[#C4E4D4] leading-snug mb-4">
                 Ujung Harapan, Musholla Assalam, Babelan, Kab. Bekasi
               </p>

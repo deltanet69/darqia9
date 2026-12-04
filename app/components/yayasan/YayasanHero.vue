@@ -27,7 +27,7 @@
 
         <!-- Subtitle -->
         <p class="gsap-rv text-[#DCE7FA] text-[clamp(15px,2.2vw,17.5px)] leading-[1.65] max-w-[580px] mb-[12px]">
-          Yayasan Darqia Attaqwa menaungi <b>SMP IT Bina Cendekia Assalam</b> dan <b>SMK IT Attaqwa 9</b> — memadukan keunggulan teknologi informatika dengan pembinaan karakter pesantren.
+          Yayasan Darqia Attaqwa menaungi <b>SMP IT Bina Cendekia Assalam (BCA)</b> dan <b>SMK IT Attaqwa 9</b> — memadukan keunggulan teknologi informatika dengan pembinaan karakter pesantren.
         </p>
 
         <!-- Tagline quote -->
@@ -99,7 +99,7 @@
           <!-- Mockup Bento Grid -->
           <div class="grid grid-cols-2 gap-[10px] p-[10px]">
             <div class="rounded-[16px] p-[16px_14px] text-white min-h-[118px] flex flex-col justify-end relative overflow-hidden shadow-sm bg-gradient-to-br from-[#1B5FD9] to-[#4C8DFF]">
-              <b class="text-[14.5px] font-bold leading-[1.3] relative">SMP IT Bina Cendekia</b>
+              <b class="text-[14.5px] font-bold leading-[1.3] relative">SMP IT Bina Cendekia Assalam (BCA)</b>
               <small class="text-[11.5px] opacity-90 relative">Kelas Gender &amp; Yanbu'a</small>
             </div>
             <div class="rounded-[16px] p-[16px_14px] text-white min-h-[118px] flex flex-col justify-end relative overflow-hidden shadow-sm bg-gradient-to-br from-[#0EA5E9] to-[#22D3EE]">

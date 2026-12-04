@@ -13,7 +13,7 @@
           Penerimaan Murid Baru<br>Telah Dibuka
         </h2>
         <p class="text-[#C9D9F5] text-[clamp(15px,2.4vw,17.5px)] max-w-[680px]">
-          Bergabunglah dengan keluarga besar SMP IT Bina Cendekia Assalam &amp; SMK IT Attaqwa 9. Kuota terbatas setiap tahun ajaran.
+          Bergabunglah dengan keluarga besar SMP IT Bina Cendekia Assalam (BCA) &amp; SMK IT Attaqwa 9. Kuota terbatas setiap tahun ajaran.
         </p>
       </div>
 
@@ -147,7 +147,7 @@ const faqList = [
   },
   {
     q: 'Apa saja jenjang yang tersedia?',
-    a: 'Tersedia dua jenjang dalam satu kompleks: SMP IT Bina Cendekia Assalam (SMPIT BCA) dan SMK IT Attaqwa 9. Lulusan SMPIT BCA mendapat jalur lanjut prioritas ke SMK IT Attaqwa 9.'
+    a: 'Tersedia dua jenjang dalam satu kompleks: SMP IT Bina Cendekia Assalam (BCA) dan SMK IT Attaqwa 9. Lulusan SMPIT BCA mendapat jalur lanjut prioritas ke SMK IT Attaqwa 9.'
   },
   {
     q: 'Apakah ada program tahfidz?',

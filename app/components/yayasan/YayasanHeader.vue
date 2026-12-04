@@ -104,7 +104,7 @@
                   class="flex flex-col p-[12px] rounded-[12px] hover:bg-[#E8F0FE] transition-colors group mb-[4px]"
                 >
                   <div class="flex items-center justify-between">
-                    <b class="text-[14.5px] text-[#0F1E38] group-hover:text-[#1B5FD9] whitespace-nowrap">SMP IT Bina Cendekia</b>
+                    <b class="text-[14.5px] text-[#0F1E38] group-hover:text-[#1B5FD9] whitespace-nowrap">SMP IT Bina Cendekia Assalam (BCA)</b>
                     <span class="text-[11px] font-extrabold text-[#1B5FD9] bg-[#E8F0FE] px-[7px] py-[2px] rounded-full whitespace-nowrap">NPSN 70008264</span>
                   </div>
                   <small class="text-[#5A6B8C] text-[12px] mt-[2px]">Kelas Gender &amp; Metode Yanbu'a</small>

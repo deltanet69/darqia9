@@ -81,7 +81,7 @@ const faqs = [
           Hubungi <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Kami</span>
         </h1>
         <p class="text-[#C4E4D4] max-w-[650px] text-[15.5px] md:text-[16.5px] leading-relaxed">
-          Ada pertanyaan seputar pendaftaran SPMB, model kelas gender, atau beasiswa? Sekretariat SMP IT BCA siap melayani Anda.
+          Ada pertanyaan seputar pendaftaran SPMB, model kelas gender, atau beasiswa? Sekretariat SMP IT Bina Cendekia Assalam (BCA) siap melayani Anda.
         </p>
       </div>
     </section>
@@ -154,14 +154,14 @@ const faqs = [
                 <a href="mailto:smpitbca@gmail.com" class="text-[13.5px] font-bold text-[#0E7A4E] hover:underline block">
                   smpitbca@gmail.com
                 </a>
-                <span class="text-[12px] text-[#55705F]">IG: @smpit.bca · FB: SMP IT. BCA</span>
+                <span class="text-[12px] text-[#55705F]">IG: @smpit.bca · FB: SMP IT Bina Cendekia Assalam (BCA)</span>
               </div>
             </div>
 
             <!-- Map Box -->
             <div class="rv bg-gradient-to-br from-[#063826] to-[#0A4A30] text-white rounded-[22px] p-6 shadow-md">
               <span class="text-[12px] font-bold text-[#FCD34D] block uppercase tracking-wider mb-1">Petunjuk Arah</span>
-              <strong class="text-[17px] font-black block mb-1">SMP IT BCA</strong>
+              <strong class="text-[17px] font-black block mb-1">SMP IT Bina Cendekia Assalam (BCA)</strong>
               <p class="text-[13px] text-[#C4E4D4] mb-4">Ujung Harapan, Babelan, Kabupaten Bekasi</p>
               <a 
                 href="https://www.google.com/maps/search/?api=1&query=SMP+IT+Bina+Cendekia+Assalam+Babelan+Bekasi" 
@@ -188,7 +188,7 @@ const faqs = [
 
             <div v-if="formSent" class="mb-6 bg-[#ECFDF5] border border-[#6EE7B7] text-[#065F46] p-5 rounded-[18px]">
               <strong class="block text-[15px] font-black mb-1">Pesan Berhasil Terkirim!</strong>
-              <p class="text-[13.5px]">Terima kasih telah menghubungi SMP IT BCA. Kami akan segera menghubungi Anda.</p>
+              <p class="text-[13.5px]">Terima kasih telah menghubungi SMP IT Bina Cendekia Assalam (BCA). Kami akan segera menghubungi Anda.</p>
               <button @click="formSent = false" class="text-[12.5px] font-bold underline mt-2 inline-block">Kirim pesan lain</button>
             </div>
 

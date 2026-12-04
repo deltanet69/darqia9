@@ -26,7 +26,7 @@
         </h2>
         <div class="space-y-[14px] text-[#33415C] text-[15px] leading-[1.7]">
           <p>
-            Selamat datang di website resmi <b>SMP IT Bina Cendekia Assalam</b> dan <b>SMK IT Attaqwa 9</b>, bagian dari Perguruan Attaqwa di Babelan, Kabupaten Bekasi.
+            Selamat datang di website resmi <b>SMP IT Bina Cendekia Assalam (BCA)</b> dan <b>SMK IT Attaqwa 9</b>, bagian dari Perguruan Attaqwa di Babelan, Kabupaten Bekasi.
           </p>
           <p>
             Kami percaya pendidikan terbaik memadukan <b>kekuatan iman (IMTAQ)</b> dan <b>penguasaan teknologi (IPTEK)</b>. Dengan <b>Akreditasi A</b>, kurikulum Merdeka, laboratorium modern, hingga <b>BLK Komunitas</b> yang link &amp; match dengan dunia industri, kami menyiapkan peserta didik yang <b>benar, pintar, dan terampil</b> — siap kerja, siap kuliah, siap berwirausaha.

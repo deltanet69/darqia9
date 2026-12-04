@@ -10,7 +10,7 @@
             
           </div>
           <p class="gsap-rv text-[#C9D9F5] text-[15px] leading-[1.65] max-w-[440px] mb-[18px]">
-            Lembaga pendidikan Islam terpadu yang menaungi <b>SMP IT Bina Cendekia Assalam</b> dan <b>SMK IT Attaqwa 9</b> dengan komitmen keunggulan iman-takwa dan sains-teknologi.
+            Lembaga pendidikan Islam terpadu yang menaungi <b>SMP IT Bina Cendekia Assalam (BCA)</b> dan <b>SMK IT Attaqwa 9</b> dengan komitmen keunggulan iman-takwa dan sains-teknologi.
           </p>
           <div class="inline-block bg-white/10 border border-white/15 rounded-[10px] p-[10px_14px] text-[12px] text-[#C9D9F5]">
             Yayasan Darqia Attaqwa - Ujung Harapan, Bekasi

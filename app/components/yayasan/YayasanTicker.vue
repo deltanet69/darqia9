@@ -5,7 +5,7 @@
       <span>Yayasan Darqia Attaqwa •</span>
       <span>Membina Generasi Qur’ani •</span>
       <span>NIB OSS 0220001672276 •</span>
-      <span>SMP IT Bina Cendekia Assalam •</span>
+      <span>SMP IT Bina Cendekia Assalam (BCA) •</span>
       <span>SMK IT Attaqwa 9 •</span>
       <span>PMB 2027/2028 Dibuka 7 Rombel •</span>
       <span>Diskon Biaya Masuk s.d 70% •</span>
@@ -13,7 +13,7 @@
       <span>Yayasan Darqia Attaqwa •</span>
       <span>Membina Generasi Qur’ani •</span>
       <span>NIB OSS 0220001672276 •</span>
-      <span>SMP IT Bina Cendekia Assalam •</span>
+      <span>SMP IT Bina Cendekia Assalam (BCA) •</span>
       <span>SMK IT Attaqwa 9 •</span>
       <span>PMB 2027/2028 Dibuka 7 Rombel •</span>
       <span>Diskon Biaya Masuk s.d 70% •</span>

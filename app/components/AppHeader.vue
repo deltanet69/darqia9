@@ -93,7 +93,7 @@
                   @click="goToTab('smp')"
                   class="flex flex-col p-[10px_12px] rounded-[10px] hover:bg-[#E8F0FE] transition-colors group"
                 >
-                  <b class="text-[14px] text-[#0F1E38] group-hover:text-[#1B5FD9]">SMP IT Bina Cendekia Assalam</b>
+                  <b class="text-[14px] text-[#0F1E38] group-hover:text-[#1B5FD9]">SMP IT Bina Cendekia Assalam (BCA)</b>
                   <small class="text-[#5A6B8C] text-[12px]">Unit SMP — satu kompleks</small>
                 </a>
                 <a 
@@ -241,7 +241,7 @@
           </button>
           <div v-show="mobileProfileOpen" class="pl-[48px] pr-[12px] py-[6px] flex flex-col gap-[6px]">
             <a href="#profil" @click="goToTab('smp'); closeDrawer()" class="block p-[8px_10px] rounded-[8px] text-[14px] text-[#2A3A58] hover:bg-[#E8F0FE] hover:text-[#1B5FD9]">
-              <b>SMP IT Bina Cendekia Assalam</b>
+              <b>SMP IT Bina Cendekia Assalam (BCA)</b>
               <small class="block text-[#5A6B8C] text-[11.5px]">Unit SMP</small>
             </a>
             <a href="#profil" @click="goToTab('smk'); closeDrawer()" class="block p-[8px_10px] rounded-[8px] text-[14px] text-[#2A3A58] hover:bg-[#E8F0FE] hover:text-[#1B5FD9]">

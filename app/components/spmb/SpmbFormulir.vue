@@ -30,7 +30,7 @@ const T = smp
       total: 'from-[#0A2A5C] to-[#1D4ED8]', totalTeks: 'text-blue-200', cek: 'accent-blue-600', saran: 'hover:bg-blue-50',
       pratinjau: 'bg-blue-50 border-blue-200'
     }
-const sekolahKami = smp ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
+const sekolahKami = smp ? 'SMP IT Bina Cendekia Assalam (BCA)' : 'SMK IT Attaqwa 9'
 const asal = smp ? 'SD / MI' : 'SMP / MTs'
 
 const lbl = 'block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5'
