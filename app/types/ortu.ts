@@ -1,7 +1,7 @@
 // Bentuk data respons /api/ortu/* (dipakai server dan halaman Portal Orang Tua).
 export type JenjangOrtu = 'SMK' | 'SMP'
 
-export interface SesiOrtuKlien { nis: string, nama: string, jenjang: JenjangOrtu, wajibGanti: boolean }
+export interface SesiOrtuKlien { nis: string, nama: string, jenjang: JenjangOrtu, wajibGanti: boolean, wajibLengkapi?: boolean }
 
 export type StatusPresensi = 'tepat' | 'terlambat' | 'alpa' | 'izin' | 'sakit'
 export interface PresensiHarian { tanggal: string, jamMasuk: string | null, status: StatusPresensi }

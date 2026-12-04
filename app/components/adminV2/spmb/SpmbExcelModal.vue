@@ -90,7 +90,7 @@ const jalankan = async () => {
           <button type="button" class="mt-3 cursor-pointer rounded-xl bg-[#1B5FD9] px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#154EBC]" @click="fileInput?.click()">Pilih File .xlsx</button>
         </div>
         <div class="rounded-xl bg-[#E8F0FE] px-3.5 py-3 text-xs font-semibold leading-relaxed text-[#0A2A5C]">
-          Kolom ID SPMB kosong = pendaftar baru (ID dibuat otomatis). ID terisi = data pendaftar itu diperbarui; sel kosong tidak menghapus data lama. Data diisi mulai baris 3, di bawah judul bagian dan nama kolom. Wajib: Nama Lengkap siswa, NISN 10 digit, Jenis Kelamin{{ jenjang === 'SMK' ? ', Jurusan' : '' }}. Impor tidak mengirim WhatsApp ke wali.
+          Kolom ID SPMB kosong = pendaftar baru (ID dibuat otomatis). ID terisi = data pendaftar itu diperbarui; sel kosong tidak menghapus data lama. Data diisi mulai baris 3, di bawah judul bagian dan nama kolom. Wajib: nama siswa, serta nama dan No. HP/WA salah satu orang tua/wali. Data lain boleh menyusul; orang tua wajib melengkapinya di Portal Orang Tua sebelum melihat tagihan. Impor tidak mengirim WhatsApp ke wali.
         </div>
         <p v-if="galat" class="text-xs font-bold text-[#B42318]">{{ galat }}</p>
       </template>

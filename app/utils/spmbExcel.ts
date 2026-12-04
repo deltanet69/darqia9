@@ -4,6 +4,7 @@ import {
   type SpmbAdminRecord, type SpmbJenjangKey
 } from '../composables/useSpmbAdmin.ts'
 import type { BarisImpor } from './keuanganExcel.ts'
+import { ortuDari as ortuDariBaris, peranDariHub } from './spmbLengkap.ts'
 
 // Satu file Excel untuk template, ekspor, dan impor pendaftar SPMB (satu jenjang per file).
 // Baris 1 = judul bagian (Pendaftaran, Data Siswa, Sekolah Asal, Data Ayah/Ibu/Wali, Dokumen, Info Sistem),
@@ -109,23 +110,7 @@ const hpSel = (v: unknown) => {
   return /^8\d/.test(d) ? `0${d}` : d
 }
 const cariDaftar = (daftar: readonly string[], v: string) => daftar.find(x => x.toLowerCase() === v.toLowerCase()) || null
-const peranDariHub = (hub: unknown): Peran => (/ayah/i.test(String(hub)) ? 'ayah' : /ibu/i.test(String(hub)) ? 'ibu' : 'wali')
-const adaIsi = (o: unknown): o is Ortu => !!o && typeof o === 'object' && Object.values(o).some(v => v !== null && v !== '')
-
-/** Data ayah/ibu/wali; pendaftaran lama tanpa kolom ini memakai penerima notifikasi (o_*) / orang tua kandung (ot_*). */
-function ortuDari(r: Rec, p: Peran): Ortu | null {
-  if (adaIsi(r[p])) return r[p] as Ortu
-  if (p === 'wali' && (r.wali_sumber === 'ayah' || r.wali_sumber === 'ibu')) return null
-  for (const x of ['o', 'ot']) {
-    const hub = r[`${x}_hub`]
-    if (!r[`${x}_nama`] || peranDariHub(hub) !== p) continue
-    return {
-      nama: r[`${x}_nama`], hubungan: hub, nik: r[`${x}_nik`], tempat_lahir: r[`${x}_tempat`], tgl_lahir: r[`${x}_tgl`],
-      email: r[`${x}_email`] === '-' ? '' : r[`${x}_email`], wa: r[`${x}_hp`], alamat: r[`${x}_alamat`]
-    }
-  }
-  return null
-}
+const ortuDari = (r: Rec, p: Peran): Ortu | null => ortuDariBaris(r, p)
 
 /** Nilai kanonis satu kolom dari record (untuk ekspor & deteksi perubahan saat impor). */
 function nilai(r: Rec, c: Kolom): string {
@@ -289,20 +274,18 @@ export function parseSpmb(aoa: unknown[][], ctx: KonteksImporSpmb): BarisImpor<S
     }
     if (lama && !berubah) return gagal('Tidak ada perubahan.', 'dilewati')
 
+    // Data TU boleh belum lengkap: cukup nama siswa + nama & No. WA orang tua; sisanya dilengkapi orang tua di Portal Orang Tua.
     if (!r.s_nama) return gagal('Nama lengkap siswa wajib diisi.')
-    if (!/^\d{10}$/.test(r.s_nisn)) return gagal('NISN wajib diisi, tepat 10 digit angka.')
-    const pemilik = nisnDipakai.get(r.s_nisn)
+    const pemilik = r.s_nisn ? nisnDipakai.get(r.s_nisn) : undefined
     if (pemilik !== undefined && pemilik !== r.id) return gagal(`NISN ${r.s_nisn} sudah dipakai pendaftar ${pemilik}.`)
-    if (!r.s_jk) return gagal('Jenis kelamin wajib diisi (L/P).')
-    if (ctx.key === 'SMK' && !r.jurusan) return gagal('Jurusan wajib diisi untuk SMK.')
-
     if (ortuBerubah) aturPenerima(r)
+    if (!r.o_nama || !r.o_hp) return gagal('Isi nama orang tua/wali beserta No. HP/WA-nya (bagian DATA AYAH, DATA IBU, atau DATA WALI).')
     r.s_ttl = gabungTtl(r.s_tempat, r.s_tgl)
     if (!lama) {
       r.id = genSpmbId(ctx.key, idTerpakai)
       idTerpakai.add(r.id)
     }
-    nisnDipakai.set(r.s_nisn, r.id)
+    if (r.s_nisn) nisnDipakai.set(r.s_nisn, r.id)
     hasil.push({ baris, label: `${r.s_nama} (${lama ? r.id : 'baru'})`, status: 'siap', alasan: '', data: r, baru: !lama })
   })
   return hasil
@@ -355,7 +338,7 @@ export async function unduhExcelSpmb(key: SpmbJenjangKey, records: SpmbAdminReco
     ['1. Data diisi mulai baris 3. Baris 1 adalah judul bagian, baris 2 nama kolom. Jangan ubah kedua baris ini.'],
     ['2. Pendaftar baru: kosongkan kolom ID SPMB. ID dibuat otomatis saat impor.'],
     ['3. Memperbarui pendaftar: biarkan ID SPMB terisi, ubah kolom yang perlu. Sel kosong tidak menghapus data lama.'],
-    ['4. Wajib diisi: Nama Lengkap, NISN (10 digit), Jenis Kelamin (L/P)' + (key === 'SMK' ? ', dan Jurusan.' : '.')],
+    ['4. Wajib diisi: Nama Lengkap siswa, serta nama dan No. HP/WA salah satu orang tua/wali. Data lain boleh menyusul: orang tua wajib melengkapinya di Portal Orang Tua.'],
     ['5. Kolom NISN, NIK, No. KK, NPSN, dan No. HP harus berformat Teks agar angka 0 di depan tidak hilang.'],
     ['6. Tanggal ditulis HH/BB/TTTT, misalnya 14/03/2011.'],
     ['7. Notifikasi WA dikirim ke nomor orang tua yang dipilih di kolom "Notifikasi WA ke". Impor sendiri tidak mengirim WhatsApp.'],

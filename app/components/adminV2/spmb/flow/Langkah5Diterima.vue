@@ -126,7 +126,7 @@ async function simpanNis(b: Baris) {
 
       <div class="rounded-xl border border-slate-200 p-4">
         <h3 class="text-sm font-semibold">2. Kirim Akses Portal Orang Tua</h3>
-        <p class="mt-3 text-xs text-slate-500">Orang tua masuk ke Portal Orang Tua dengan NISN anak dan kata sandi acak yang dikirim lewat WA. Kata sandi wajib diganti saat pertama masuk. Orang tua yang sudah mengganti kata sandi tidak direset.</p>
+        <p class="mt-3 text-xs text-slate-500">Orang tua masuk ke Portal Orang Tua dengan NISN anak (atau NIS bila NISN belum ada) dan kata sandi acak yang dikirim lewat WA. Kata sandi wajib diganti saat pertama masuk. Orang tua yang sudah mengganti kata sandi tidak direset.</p>
         <button type="button" :disabled="flow.sedangAkses || !flow.belumDikirimAkses.length" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#128C4B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50 sm:w-auto" @click="flow.kirimAkses(flow.belumDikirimAkses.map(b => b.id))">
           {{ flow.sedangAkses ? 'Mengirim…' : `Kirim Akses via WA ke Semua yang Belum (${flow.belumDikirimAkses.length})` }}
         </button>

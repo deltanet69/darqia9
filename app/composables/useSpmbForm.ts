@@ -96,8 +96,17 @@ export function isiDraf(form: Record<string, unknown>, draf: unknown) {
 
 // `manual`: dipakai admin (Tambah Manual) — isian, aturan, dan data yang disimpan sama persis dengan pendaftaran
 // online; bedanya hanya via = 'Manual', status pembayaran dipilih petugas, dan hasilnya diserahkan ke `onSukses`.
-export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manual?: boolean, onSukses?: (reg: SpmbRegistration) => void } = {}) {
+// `lengkapi`: dipakai Portal Orang Tua untuk melengkapi data pendaftaran (mis. hasil impor TU) — hanya langkah 1-2,
+// dokumen yang sudah ada tidak wajib diunggah ulang, dan hasilnya diserahkan ke `simpan` (tanpa draf sessionStorage).
+export interface SpmbLengkapiOpsi {
+  id: string
+  dokumenAda: string[]
+  simpan: (data: Record<string, unknown>, dokumen: Record<string, string>) => Promise<void>
+}
+export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manual?: boolean, onSukses?: (reg: SpmbRegistration) => void, lengkapi?: SpmbLengkapiOpsi } = {}) {
   const manual = !!opsi.manual
+  const lengkapi = opsi.lengkapi
+  const langkahAkhir = lengkapi ? 2 : 3
   const step = ref(1)
   const wizEl = ref<HTMLElement | null>(null)
   const supabase = useSupabaseClient()
@@ -136,6 +145,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
   const kunciDraf = `spmb_draf_${manual ? 'manual_' : ''}${initialJenjang}`
   const pulih = ref(0)
   onMounted(() => {
+    if (lengkapi) return
     try {
       const d = JSON.parse(sessionStorage.getItem(kunciDraf) || 'null')
       if (d) {
@@ -220,7 +230,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       const peran: SpmbPeran[] = waliLain() ? ['ayah', 'ibu', 'wali'] : ['ayah', 'ibu']
       for (const p of peran) if (!cekOrtu(p)) ok = false
       cek('notif_ke', !form.notif_ke || (form.notif_ke === 'wali' && !waliLain()))
-      for (const d of dokumenAktif()) cek(`dok.${d.kunci}`, d.wajib && !dokumenFiles[d.kunci])
+      for (const d of dokumenAktif()) cek(`dok.${d.kunci}`, d.wajib && !dokumenFiles[d.kunci] && !lengkapi?.dokumenAda.includes(d.kunci))
     } else if (n === 3) {
       cek('metode', !form.metode)
       cek('bukti', !fileObj.value)
@@ -302,11 +312,11 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       setTimeout(() => wizEl.value?.querySelector('[data-galat="1"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
       return
     }
-    if (step.value < 3) {
+    if (step.value < langkahAkhir) {
       step.value++
       scrollToTop()
     } else if (!mengirim.value) {
-      void submitForm()
+      void (lengkapi ? simpanLengkapi(lengkapi) : submitForm())
     }
   }
 
@@ -370,13 +380,9 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     kode_pos: o.kode_pos || null
   })
 
-  const submitForm = async () => {
-    mengirim.value = true
-    galatKirim.value = ''
-    const id = genId()
-    const jenjFull = form.jenjang === 'smp' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
+  const sekolahAsalDb = () => {
     const s = form.sekolah
-    const sekolahAsal = {
+    return {
       manual: s.manual,
       nama: s.nama.trim(),
       npsn: s.npsn || null,
@@ -390,6 +396,74 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       provinsi: s.provinsi || null,
       kode_pos: s.kode_pos || null
     }
+  }
+
+  // Isian langkah 1-2 dalam bentuk kolom spmb_registrations (dipakai kirim pendaftaran & lengkapi data).
+  const barisFormulir = (): Record<string, unknown> => {
+    const sekolahAsal = sekolahAsalDb()
+    const notif = form[form.notif_ke as SpmbPeran]
+    return {
+      jurusan: form.jurusan || null,
+      s_nama: form.s_nama.trim(),
+      s_nisn: form.s_nisn,
+      s_nik: form.s_nik || null,
+      s_jk: form.s_jk,
+      s_tempat: form.s_tempat.trim(),
+      s_tgl: form.s_tgl || null,
+      s_status_anak: form.s_status_anak,
+      s_anak_ke: Number(form.s_anak_ke),
+      s_jml_saudara: Number(form.s_jml_saudara),
+      s_agama: form.s_agama,
+      s_ukuran_baju: form.s_ukuran_baju,
+      s_sekolah: sekolahAsal.nama,
+      s_alsekolah: gabungAlamat(sekolahAsal),
+      sekolah_asal: sekolahAsal,
+      ayah: ortuKeDb(form.ayah),
+      ibu: ortuKeDb(form.ibu),
+      wali: waliLain() ? ortuKeDb(form.wali) : null,
+      wali_sumber: form.wali_sumber,
+      notif_ke: form.notif_ke,
+      o_nama: notif.nama.trim(),
+      o_hub: notif.hubungan,
+      o_nik: notif.nik,
+      o_hp: notif.wa,
+      o_email: notif.email.trim() || '-',
+      o_tempat: notif.tempat_lahir.trim(),
+      o_tgl: notif.tgl_lahir || null,
+      o_alamat: gabungAlamat(notif)
+    }
+  }
+
+  // Lengkapi data (Portal Orang Tua): unggah dokumen baru langsung ke storage, lalu server memeriksa & menyimpan.
+  const simpanLengkapi = async (l: SpmbLengkapiOpsi) => {
+    mengirim.value = true
+    galatKirim.value = ''
+    try {
+      const dokumen: Record<string, string> = {}
+      for (const d of dokumenAktif()) {
+        const mentah = dokumenFiles[d.kunci]
+        if (!mentah) continue
+        const berkas = await kompresGambar(mentah)
+        const path = `${l.id}/dokumen/${d.kunci}-${Date.now()}-${berkas.name.replace(/[^\w.\-]+/g, '_')}`
+        const { error } = await supabase.storage.from('spmb-bukti').upload(path, berkas)
+        if (error) { galatKirim.value = `Berkas ${d.label} gagal diunggah. Periksa koneksi lalu coba lagi.`; return }
+        dokumen[d.kunci] = path
+      }
+      await l.simpan(barisFormulir(), dokumen)
+    } catch (e: any) {
+      galatKirim.value = e?.data?.statusMessage || e?.data?.message || 'Data gagal disimpan. Periksa koneksi lalu coba lagi.'
+      if (e?.statusCode === 409 || e?.response?.status === 409) { errs.s_nisn = true; step.value = 1; scrollToTop() }
+    } finally {
+      mengirim.value = false
+    }
+  }
+
+  const submitForm = async () => {
+    mengirim.value = true
+    galatKirim.value = ''
+    const id = genId()
+    const jenjFull = form.jenjang === 'smp' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
+    const sekolahAsal = sekolahAsalDb()
     // Penerima notifikasi (o_*) = orang tua/wali yang dicentang; bila wali sama
     // dengan ayah/ibu, notifikasi "wali" tidak bisa dipilih (lihat validStep).
     const notif = form[form.notif_ke as SpmbPeran]
@@ -442,34 +516,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       const muatan: Record<string, unknown> = {
         id: reg.id,
         jenjang: reg.jenjang,
-        jurusan: reg.jurusan ?? null,
-        s_nama: reg.s_nama,
-        s_nisn: reg.s_nisn,
-        s_nik: form.s_nik || null,
-        s_jk: form.s_jk,
-        s_tempat: form.s_tempat.trim(),
-        s_tgl: form.s_tgl || null,
-        s_status_anak: form.s_status_anak,
-        s_anak_ke: Number(form.s_anak_ke),
-        s_jml_saudara: Number(form.s_jml_saudara),
-        s_agama: form.s_agama,
-        s_ukuran_baju: form.s_ukuran_baju,
-        s_sekolah: sekolahAsal.nama,
-        s_alsekolah: gabungAlamat(sekolahAsal),
-        sekolah_asal: sekolahAsal,
-        ayah: ortuKeDb(form.ayah),
-        ibu: ortuKeDb(form.ibu),
-        wali: waliLain() ? ortuKeDb(form.wali) : null,
-        wali_sumber: form.wali_sumber,
-        notif_ke: form.notif_ke,
-        o_nama: reg.o_nama,
-        o_hub: reg.o_hub,
-        o_nik: notif.nik,
-        o_hp: reg.o_hp,
-        o_email: notif.email.trim() || '-',
-        o_tempat: notif.tempat_lahir.trim(),
-        o_tgl: notif.tgl_lahir || null,
-        o_alamat: gabungAlamat(notif),
+        ...barisFormulir(),
         via: manual ? 'Manual' : 'Online',
         ...(manual && { oleh: 'Admin TU' }),
         metode: SPMB_METODE[form.metode as 'transfer' | 'tu'],
@@ -626,6 +673,8 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
 
   return {
     manual,
+    langkahAkhir,
+    dokumenAda: lengkapi?.dokumenAda ?? [],
     step,
     pulih,
     wizEl,

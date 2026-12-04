@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { KOLOM, aoaSpmb, parseSpmb, rowImporSpmb, tanggalSel } from '../app/utils/spmbExcel.ts'
 import { normalizeRecord } from '../app/composables/useSpmbAdmin.ts'
+import { kekuranganSpmb } from '../app/utils/spmbLengkap.ts'
 
 let lulus = 0
 const cek = (nama, fn) => { fn(); lulus++; console.log('ok -', nama) }
@@ -14,7 +15,7 @@ const [BAGIAN, JUDUL] = aoaSpmb([])
 const kol = (bagian, judul) => { const i = KOLOM.findIndex(c => c.bagian === bagian && c.judul === judul); assert.ok(i >= 0, `${bagian}/${judul}`); return i }
 const baris = (isi) => { const r = JUDUL.map(() => ''); for (const [k, v] of Object.entries(isi)) { const [b, j] = k.split('|'); r[kol(b, j)] = v } return r }
 const file = (...rows) => [BAGIAN, JUDUL, ...rows]
-const siswaBaru = { 'DATA SISWA|Nama Lengkap': 'Ani', 'DATA SISWA|NISN': '0098765432', 'DATA SISWA|Jenis Kelamin (L/P)': 'P', 'PENDAFTARAN|Jurusan / Minat': 'Desain Komunikasi Visual' }
+const siswaBaru = { 'DATA SISWA|Nama Lengkap': 'Ani', 'DATA SISWA|NISN': '0098765432', 'DATA SISWA|Jenis Kelamin (L/P)': 'P', 'PENDAFTARAN|Jurusan / Minat': 'Desain Komunikasi Visual', 'DATA IBU|Nama Lengkap': 'Rina', 'DATA IBU|No. HP/WA': '081300000000' }
 
 cek('tanggalSel menerima serial Excel, HH/BB/TTTT, ISO, dan nama bulan', () => {
   assert.equal(tanggalSel(40616), '2011-03-14')
@@ -77,7 +78,33 @@ cek('perbarui: hanya kolom yang berubah; data lain & penerima tetap', () => {
   assert.equal(r.data.o_nama, 'Ahmad')
 })
 
-cek('ditolak: NISN ganda, ID jenjang lain, ID tak dikenal, jurusan kosong, NIK ayah salah, NISN pendek', () => {
+cek('data TU minimal (nama siswa + nama & WA ortu) masuk; tanpa WA/nama ortu ditolak', () => {
+  const h = parseSpmb(file(
+    baris({ 'DATA SISWA|Nama Lengkap': 'Dodi', 'DATA AYAH|Nama Lengkap': 'Pak Dodi', 'DATA AYAH|No. HP/WA': '081211110000' }),
+    baris({ 'DATA SISWA|Nama Lengkap': 'Eka', 'DATA AYAH|Nama Lengkap': 'Pak Eka' }),
+    baris({ 'DATA SISWA|Nama Lengkap': 'Fani', 'DATA IBU|No. HP/WA': '081211110001' }),
+    baris({ 'DATA AYAH|Nama Lengkap': 'Tanpa Anak', 'DATA AYAH|No. HP/WA': '081211110002' })
+  ), ctx)
+  assert.deepEqual(h.map(x => x.status), ['siap', 'gagal', 'gagal', 'gagal'])
+  assert.equal(h[0].data.s_nisn, '')
+  assert.equal(h[0].data.o_hp, '081211110000')
+  assert.equal(h[0].data.notif_ke, 'ayah')
+  assert.match(h[1].alasan, /No\. HP\/WA/)
+  assert.match(h[3].alasan, /Nama lengkap siswa/)
+})
+
+cek('kekuranganSpmb: data impor minimal belum lengkap; formulir online lengkap = kosong', () => {
+  const [r] = parseSpmb(file(baris({ 'DATA SISWA|Nama Lengkap': 'Dodi', 'DATA AYAH|Nama Lengkap': 'Pak', 'DATA AYAH|No. HP/WA': '081211110000' })), ctx)
+  const kurang = kekuranganSpmb(r.data)
+  assert.ok(kurang.includes('NISN') && kurang.includes('Data ibu') && kurang.includes('Kartu Keluarga (KK)'))
+  const o = { nama: 'A', hubungan: 'Ayah Kandung', nik: '3216000000000001', no_kk: '3216000000000009', tempat_lahir: 'Bekasi', tgl_lahir: '1980-01-01', wa: '081200000000', pendidikan: 'S1', pekerjaan: 'Wiraswasta', penghasilan: '< 1 juta', alamat: 'Jl. A', desa_kelurahan: 'Babelan Kota' }
+  const lengkap = { jenjang: 'SMK IT Attaqwa 9', jurusan: 'Desain Komunikasi Visual', s_nama: 'X', s_nisn: '0012345678', s_jk: 'Laki-laki', s_tempat: 'Bekasi', s_tgl: '2011-01-01', s_status_anak: 'Anak Kandung', s_anak_ke: 1, s_jml_saudara: 2, s_agama: 'Islam', s_ukuran_baju: 'M', s_sekolah: 'SMPN 1', ayah: o, ibu: { ...o, hubungan: 'Ibu Kandung' }, wali_sumber: 'ayah', notif_ke: 'ayah', dokumen: { kk: 'a', akta: 'a', ktp_ayah: 'a', ktp_ibu: 'a', foto: 'a' } }
+  assert.deepEqual(kekuranganSpmb(lengkap), [])
+  assert.deepEqual(kekuranganSpmb({ ...lengkap, wali_sumber: 'lain' }), ['Data wali', 'KTP Wali'])
+  assert.deepEqual(kekuranganSpmb({ ...lengkap, notif_ke: 'wali' }), ['Penerima notifikasi WhatsApp'])
+})
+
+cek('ditolak: NISN ganda, ID jenjang lain, ID tak dikenal, NIK ayah salah, NISN pendek; jurusan kosong boleh', () => {
   const h = parseSpmb(file(
     baris({ ...siswaBaru, 'DATA SISWA|NISN': '0012345678' }),
     baris({ ...siswaBaru, 'DATA SISWA|NISN': '2222222222' }),
@@ -89,10 +116,9 @@ cek('ditolak: NISN ganda, ID jenjang lain, ID tak dikenal, jurusan kosong, NIK a
     baris({ ...siswaBaru, 'DATA SISWA|NISN': '123' }),
     baris({})
   ), ctx)
-  assert.deepEqual(h.map(x => x.status), ['gagal', 'siap', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal', 'gagal'])
+  assert.deepEqual(h.map(x => x.status), ['gagal', 'siap', 'gagal', 'gagal', 'gagal', 'siap', 'gagal', 'gagal'])
   assert.match(h[0].alasan, /SPMB27-SMK-AAAAAA/)
   assert.match(h[3].alasan, /jenjang SMP/)
-  assert.match(h[5].alasan, /Jurusan wajib/)
   assert.match(h[6].alasan, /DATA AYAH · NIK/)
   assert.match(h[7].alasan, /10 digit/)
 })

@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
 
   const admin = db
   const { data: regs } = await admin.from('spmb_registrations')
-    .select('id, jenjang, jurusan, s_nama, s_nisn, o_nama, o_hp, status, student_id').in('id', regIds)
+    .select('id, jenjang, jurusan, s_nama, s_nisn, nis, o_nama, o_hp, status, student_id').in('id', regIds)
   const idSiswa = (regs || []).map((r: any) => r.student_id).filter(Boolean)
   const { data: akunAda, error: eAkun } = idSiswa.length
     ? await admin.from('parent_accounts').select('student_id, must_change_password').in('student_id', idSiswa)
@@ -49,8 +49,10 @@ export default defineEventHandler(async (event) => {
     if (akun && !akun.must_change_password) { hasil.sudahAktif++; continue }
     // Nomor diperiksa dulu: tanpa nomor WA yang valid, kata sandi tidak boleh diganti sia-sia.
     if (!nomorWa62(r.o_hp || '')) { hasil.tanpaNomor++; continue }
+    // Login memakai NISN; data impor TU tanpa NISN memakai NIS sementara sampai orang tua melengkapi NISN.
     const nisn = String((r as any).s_nisn || '').trim()
-    if (!nisn) { hasil.gagal++; continue }
+    const nis = String((r as any).nis || '').trim()
+    if (!nisn && !nis) { hasil.gagal++; continue }
 
     const sandi = sandiAcakOrtu()
     const { error } = await admin.from('parent_accounts').upsert({
@@ -62,8 +64,9 @@ export default defineEventHandler(async (event) => {
 
     const key = jenjangKeyDariJenjang(r.jenjang)
     const alamat = `https://parent.${DOMAIN_SPMB[key].replace(/^spmb\./, '')}`
-    const isi = [['{nisn}', nisn], ['{kata_sandi}', sandi], ['{link_portal}', alamat]]
-      .reduce((t, [tag, nilai]) => t.split(tag).join(nilai), renderTemplateFlow(isiTemplate, r, null))
+    const pesan = nisn ? renderTemplateFlow(isiTemplate, r, null) : renderTemplateFlow(isiTemplate, r, null).split('NISN: {nisn}').join(`NIS: ${nis}`)
+    const isi = [['{nisn}', nisn || nis], ['{kata_sandi}', sandi], ['{link_portal}', alamat]]
+      .reduce((t, [tag, nilai]) => t.split(tag).join(nilai), pesan)
     const keadaan = await antrikanWaFlow(admin, r, LABEL_WA_AKSES, isi, `${r.id}:akses:${Date.now()}`)
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++

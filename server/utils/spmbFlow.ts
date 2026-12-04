@@ -241,3 +241,24 @@ export async function ambilGelombang(admin: any, nomor: number): Promise<BarisGe
   const { data } = await admin.from('spmb_gelombang').select('*').eq('gelombang', nomor).maybeSingle()
   return (data as BarisGelombang) || null
 }
+
+/** Baris student_parents dari data pendaftaran: blok ayah/ibu/wali (formulir 0109), atau penerima notifikasi untuk data lama. */
+export function ortuSiswaDariReg(r: any, studentId: string): Array<Record<string, unknown>> {
+  const ortu: Array<Record<string, unknown>> = []
+  for (const rel of ['ayah', 'ibu', 'wali'] as const) {
+    const blok = r[rel]
+    if (blok && typeof blok === 'object' && blok.nama) {
+      ortu.push({
+        student_id: studentId, relationship: rel, name: String(blok.nama),
+        nik: blok.nik || null, phone: blok.wa || null,
+        education: blok.pendidikan || null, occupation: blok.pekerjaan || null, income: blok.penghasilan || null
+      })
+    }
+  }
+  if (!ortu.length && r.o_nama) {
+    const hub = String(r.o_hub || '').toLowerCase()
+    const rel = hub.startsWith('ayah') ? 'ayah' : hub.startsWith('ibu') ? 'ibu' : 'wali'
+    ortu.push({ student_id: studentId, relationship: rel, name: String(r.o_nama), nik: r.o_nik || null, phone: r.o_hp || null })
+  }
+  return ortu
+}

@@ -5,10 +5,12 @@ const props = defineProps<{
   step: number
   stepMaks: number
   jenjang: 'smp' | 'smk'
+  jumlah?: number
 }>()
 const emit = defineEmits<{ pilih: [n: number] }>()
 
-const LANGKAH = ['Data Siswa', 'Data Orang Tua', 'Pembayaran']
+// `jumlah` 2 = Lengkapi Data di Portal Orang Tua (tanpa langkah Pembayaran).
+const LANGKAH = ['Data Siswa', 'Data Orang Tua', 'Pembayaran'].slice(0, props.jumlah ?? 3)
 const aktif = props.jenjang === 'smp'
   ? { bulat: 'bg-emerald-600 text-white ring-4 ring-emerald-100 shadow-md shadow-emerald-500/30', teks: 'text-emerald-700' }
   : { bulat: 'bg-blue-600 text-white ring-4 ring-blue-100 shadow-md shadow-blue-500/30', teks: 'text-blue-700' }

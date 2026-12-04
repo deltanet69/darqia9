@@ -18,7 +18,8 @@ export const useOrtu = () => {
 
   const reset = () => { sesi.value = null; ringkasan.value = null }
 
-  // Semua panggilan /api/ortu/* lewat sini: 401 -> halaman masuk; 403 GANTI_PASSWORD -> layar ganti kata sandi.
+  // Semua panggilan /api/ortu/* lewat sini: 401 -> halaman masuk; 403 GANTI_PASSWORD -> layar ganti kata sandi;
+  // 403 LENGKAPI_DATA -> halaman Lengkapi Data.
   async function api<T>(url: string, opsi: Parameters<typeof $fetch>[1] = {}): Promise<T> {
     try {
       return await $fetch<T>(url, opsi as any)
@@ -28,6 +29,10 @@ export const useOrtu = () => {
       else if (status === 403 && e?.data?.data?.kode === 'GANTI_PASSWORD') {
         if (sesi.value) sesi.value.wajibGanti = true
         await navigateTo('/ortu/login?ganti=1', { replace: true })
+      }
+      else if (status === 403 && e?.data?.data?.kode === 'LENGKAPI_DATA') {
+        if (sesi.value) sesi.value.wajibLengkapi = true
+        await navigateTo('/ortu/lengkapi-data', { replace: true })
       }
       throw e
     }

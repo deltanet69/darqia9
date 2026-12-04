@@ -1,6 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
-import { jenjangKeyDariJenjang, nisSementaraDariId } from '../../../../utils/spmbFlow'
+import { jenjangKeyDariJenjang, nisSementaraDariId, ortuSiswaDariReg } from '../../../../utils/spmbFlow'
 
 // POST /api/admin/spmb/flow/penempatan
 // Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data di tabel
@@ -9,7 +9,8 @@ import { jenjangKeyDariJenjang, nisSementaraDariId } from '../../../../utils/spm
 // terhubung. NIS = NIS sementara dari ID pendaftaran (diganti NIS resmi saat
 // tahun ajaran dimulai); jurusan tetap dibaca dari data pendaftaran.
 // NIS & student_id ditulis juga ke pendaftaran agar semua panel tetap sinkron.
-// Idempoten: menjalankan ulang tidak membuat siswa ganda (kunci NISN).
+// Idempoten: menjalankan ulang tidak membuat siswa ganda (kunci student_id pendaftaran, lalu NISN bila ada).
+// NISN boleh kosong (data impor TU): orang tua melengkapinya di Portal Orang Tua, login sementara memakai NIS.
 // Body `kode` (opsional): Kode Keuangan aktif sejenjang. Dipasang ke keuangan_siswa tanpa menimpa kode
 // yang sudah ada, lalu tagihan Tingkat 1 (= administrasi Tahap 1) dirilis. Hanya untuk siswa Calon Siswa;
 // gagal memasang kode tidak menggagalkan penempatan (kode bisa dipasang belakangan di menu Keuangan).
@@ -49,11 +50,10 @@ export default defineEventHandler(async (event) => {
     }
     if (r.keputusan_tes !== 'Lulus') { hasil.push({ id, keadaan: 'belum_lulus' }); continue }
     const nisn = String(r.s_nisn || '').trim()
-    if (!nisn) { hasil.push({ id, keadaan: 'nisn_kosong' }); continue }
     const jenjang = jenjangKeyDariJenjang(String(r.jenjang || ''))
 
     // Siswa dengan NISN yang sama sudah ada -> tautkan, jangan buat ganda.
-    const { data: lama } = await admin.from('students').select('id, nis, student_status').eq('nisn', nisn).maybeSingle()
+    const { data: lama } = nisn ? await admin.from('students').select('id, nis, student_status').eq('nisn', nisn).maybeSingle() : { data: null }
     let studentId = lama?.id as string | undefined
     let nis = (lama?.nis as string) || String(r.nis || '')
     if (!studentId) {
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
       const noKk = (r.ayah as any)?.no_kk || (r.ibu as any)?.no_kk || (r.wali as any)?.no_kk || null
       const { data: baru, error } = await admin.from('students').insert({
         nis,
-        nisn,
+        nisn: nisn || null,
         nik: r.s_nik || null,
         family_card_number: noKk,
         name: r.s_nama,
@@ -82,29 +82,8 @@ export default defineEventHandler(async (event) => {
       if (error || !baru) { hasil.push({ id, keadaan: 'gagal_buat_siswa' }); continue }
       studentId = baru.id
 
-      // Data orang tua/wali ke student_parents (dari blok formulir 0109 bila ada,
-      // jika tidak dari kolom penerima notifikasi).
-      const ortu: Array<Record<string, unknown>> = []
-      const dariBlok = (blok: any, rel: string) => {
-        if (blok && typeof blok === 'object' && blok.nama) {
-          ortu.push({
-            student_id: studentId, relationship: rel, name: String(blok.nama),
-            nik: blok.nik || null, phone: blok.wa || null,
-            education: blok.pendidikan || null, occupation: blok.pekerjaan || null, income: blok.penghasilan || null
-          })
-        }
-      }
-      dariBlok(r.ayah, 'ayah')
-      dariBlok(r.ibu, 'ibu')
-      dariBlok(r.wali, 'wali')
-      if (!ortu.length && r.o_nama) {
-        const rel = String(r.o_hub || '').toLowerCase().startsWith('ayah') ? 'ayah'
-          : String(r.o_hub || '').toLowerCase().startsWith('ibu') ? 'ibu' : 'wali'
-        ortu.push({
-          student_id: studentId, relationship: rel, name: String(r.o_nama),
-          nik: r.o_nik || null, phone: r.o_hp || null
-        })
-      }
+      // Data orang tua/wali ke student_parents (dari blok formulir 0109 bila ada, jika tidak dari kolom penerima notifikasi).
+      const ortu = ortuSiswaDariReg(r, studentId!)
       if (ortu.length) await admin.from('student_parents').upsert(ortu, { onConflict: 'student_id,relationship' })
     }
 

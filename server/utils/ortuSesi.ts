@@ -7,6 +7,7 @@ import { jenjangHost } from '../../app/composables/domainCore'
 import { catatLogServer } from './catatLogServer'
 import { muatTagihanOrtu } from './ortuData'
 import { statusTahap1 } from '../../app/composables/keuanganCore'
+import { KOLOM_LENGKAP, kekuranganSpmb } from '../../app/utils/spmbLengkap'
 
 export const COOKIE_ORTU = 'ortu_sesi'
 const UMUR_DETIK = 12 * 3600
@@ -49,12 +50,14 @@ export interface SesiOrtu {
   grade: 'SMP' | 'SMK'
   tokenHash: string
   wajibGanti: boolean
+  wajibLengkapi: boolean
 }
 
 // Penjaga semua endpoint /api/ortu/* (kecuali login/logout). 401 tanpa sesi; 403 GANTI_PASSWORD selama kata sandi awal belum diganti.
-// 403 DAFTAR_ULANG: Siswa SPMB (Calon Siswa) yang administrasi Tahap 1-nya belum lunas hanya boleh membuka endpoint
+// 403 LENGKAPI_DATA: Calon Siswa yang data SPMB-nya belum lengkap (mis. hasil impor TU) wajib melengkapinya dulu
+// (endpoint ber-opsi bolehLengkapi saja). 403 DAFTAR_ULANG: Siswa SPMB (Calon Siswa) yang administrasi Tahap 1-nya belum lunas hanya boleh membuka endpoint
 // ber-opsi bolehDaftarUlang (administrasi, profil, ganti kata sandi, sesi). Dihitung tiap permintaan, jadi terbuka begitu lunas.
-export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean, bolehDaftarUlang?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
+export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean, bolehDaftarUlang?: boolean, bolehLengkapi?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const token = getCookie(event, COOKIE_ORTU)
   const tolak = () => createError({ statusCode: 401, statusMessage: 'Sesi berakhir. Silakan masuk lagi.' })
@@ -76,9 +79,16 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     deleteCookie(event, COOKIE_ORTU, { path: '/' })
     throw tolak()
   }
-  const sesi: SesiOrtu = { studentId: siswa.id, nis: siswa.nis || '', nama: siswa.name, grade: siswa.grade, tokenHash, wajibGanti: !!akun.must_change_password }
+  const sesi: SesiOrtu = { studentId: siswa.id, nis: siswa.nis || '', nama: siswa.name, grade: siswa.grade, tokenHash, wajibGanti: !!akun.must_change_password, wajibLengkapi: false }
   if (sesi.wajibGanti && !opsi.bolehWajibGanti) {
     throw createError({ statusCode: 403, statusMessage: 'Ganti kata sandi awal terlebih dahulu.', data: { kode: 'GANTI_PASSWORD' } })
+  }
+  if (siswa.student_status === 'Calon Siswa') {
+    const { data: reg } = await db.from('spmb_registrations').select(KOLOM_LENGKAP).eq('student_id', siswa.id).is('deleted_at', null).limit(1).maybeSingle()
+    sesi.wajibLengkapi = !!reg && kekuranganSpmb(reg).length > 0
+    if (sesi.wajibLengkapi && !opsi.bolehLengkapi) {
+      throw createError({ statusCode: 403, statusMessage: 'Lengkapi data pendaftaran terlebih dahulu.', data: { kode: 'LENGKAPI_DATA' } })
+    }
   }
   if (siswa.student_status === 'Calon Siswa' && !opsi.bolehDaftarUlang) {
     const { tingkat } = await muatTagihanOrtu(db, sesi.grade, sesi.nis, false)

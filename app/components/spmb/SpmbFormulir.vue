@@ -473,6 +473,7 @@ watch(() => w.form.wali_sumber, (v) => {
               <input type="file" accept="image/*,.pdf" class="sr-only" @change="w.onDokumenChange(d.kunci, $event)">
             </label>
             <p v-if="w.dokumenNama[d.kunci]" class="mt-1.5 text-[11px] text-emerald-600 font-medium truncate">{{ w.dokumenNama[d.kunci] }}</p>
+            <p v-else-if="w.dokumenAda.includes(d.kunci)" class="mt-1.5 text-[11px] text-emerald-600 font-medium">Sudah diunggah. Pilih berkas hanya bila ingin mengganti.</p>
             <p v-if="w.errs[`dok.${d.kunci}`]" data-galat="1" class="mt-1.5 text-[11px] text-red-600 font-semibold">Berkas ini wajib diunggah (gambar/PDF, maks 5 MB).</p>
           </div>
         </div>
@@ -611,7 +612,7 @@ watch(() => w.form.wali_sumber, (v) => {
         :disabled="w.mengirim"
         @click="w.nextStep"
       >
-        {{ w.step < 3 ? 'Lanjut' : w.mengirim ? 'Mengirim…' : `Kirim Pendaftaran ${smp ? 'SMP' : 'SMK'}` }}
+        {{ w.step < w.langkahAkhir ? 'Lanjut' : w.langkahAkhir === 2 ? (w.mengirim ? 'Menyimpan…' : 'Simpan Data') : w.mengirim ? 'Mengirim…' : `Kirim Pendaftaran ${smp ? 'SMP' : 'SMK'}` }}
       </button>
     </div>
   </form>

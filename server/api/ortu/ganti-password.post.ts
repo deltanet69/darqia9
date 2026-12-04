@@ -6,7 +6,7 @@ const batas = buatPembatas(8, 5 * 60_000)
 
 // POST /api/ortu/ganti-password — { lama, baru }. Sesi lain milik akun ini dihapus setelah berhasil.
 export default defineEventHandler(async (event) => {
-  const { db, sesi } = await wajibSesiOrtu(event, { bolehWajibGanti: true, bolehDaftarUlang: true })
+  const { db, sesi } = await wajibSesiOrtu(event, { bolehWajibGanti: true, bolehDaftarUlang: true, bolehLengkapi: true })
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
   const lama = typeof b?.lama === 'string' ? b.lama : ''
   const baru = typeof b?.baru === 'string' ? b.baru : ''
