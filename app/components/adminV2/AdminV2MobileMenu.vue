@@ -158,22 +158,17 @@ const handleLogout = async () => {
     >
       <!-- Menu Header -->
       <div class="flex items-center justify-between px-4 py-3 bg-white border-b border-[#E7EBF2]">
-        <div class="flex items-center gap-2.5">
-          <span
-            class="w-[38px] h-[38px] rounded-[11px] flex items-center justify-center text-white shrink-0"
-            :class="jenjang === 'smp' ? 'bg-gradient-to-br from-[#22C55E] to-[#14532D]' : 'bg-gradient-to-br from-[#1B5FD9] to-[#0A2A5C]'"
-          >
-            <AdminV2Icon name="shield" :size="22" />
-          </span>
-          <span class="flex flex-col leading-tight">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <img src="/Yayasan.png" alt="Logo Yayasan Darqia Attaqwa" class="w-[40px] h-[40px] object-contain shrink-0">
+          <span class="flex flex-col leading-tight min-w-0">
             <span
-              class="font-extrabold text-[15px] tracking-tight"
+              class="font-extrabold text-[15px] tracking-tight truncate"
               :class="jenjang === 'smp' ? 'text-[#14532D]' : 'text-[#0A2A5C]'"
             >
-              Darqia
+              Yayasan Darqia Attaqwa
             </span>
-            <span class="text-[10px] text-[#667085] font-semibold tracking-wider uppercase">
-              Attaqwa 9
+            <span class="text-[10px] text-[#667085] font-semibold tracking-wider uppercase truncate">
+              Ujung Harapan, Bekasi
             </span>
           </span>
         </div>

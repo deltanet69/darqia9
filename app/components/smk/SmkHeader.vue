@@ -160,81 +160,23 @@
       </header>
     </div>
 
-    <!-- Mobile Drawer Navigation -->
-    <div 
-      v-show="isMobileMenuOpen" 
-      class="fixed inset-0 z-40 bg-[#0A2A5C]/60 backdrop-blur-sm xl:hidden pt-[72px]"
-      @click="isMobileMenuOpen = false"
-    >
-      <div 
-        class="bg-white border-b border-[#E3EAF7] px-[20px] py-[20px] space-y-[8px] shadow-2xl animate-fadeIn max-h-[calc(100vh-72px)] overflow-y-auto"
-        @click.stop
-      >
-        <div class="pb-[12px] border-b border-[#E3EAF7] flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <img src="/asset/logo.png" alt="Logo SMK" class="w-[36px] h-[42px] object-contain">
-            <div>
-              <b class="text-[14px] text-[#0A2A5C] block leading-tight">SMK IT Attaqwa 9</b>
-              <small class="text-[11px] text-[#5A6B8C]">Babelan, Kab. Bekasi</small>
-            </div>
-          </div>
-          <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-            Akreditasi A
-          </span>
-        </div>
-
-        <NuxtLink 
-          to="/smk" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman === '/smk' ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
-        >
-          Beranda
-        </NuxtLink>
-        <NuxtLink 
-          to="/smk/tentang" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman === '/smk/tentang' ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
-        >
-          Tentang Kami
-        </NuxtLink>
-        <NuxtLink 
-          to="/smk/akademik" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman === '/smk/akademik' ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
-        >
-          Akademik &amp; Ekstrakurikuler
-        </NuxtLink>
-        <NuxtLink 
-          to="/smk/berita" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman.startsWith('/smk/berita') ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
-        >
-          Berita &amp; Artikel
-        </NuxtLink>
-        <NuxtLink 
-          to="/smk/spmb" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-          :class="halaman === '/smk/spmb' ? 'bg-[#E8F0FE] text-[#1B5FD9] font-bold' : ''"
-        >
-          SPMB 2027/2028
-        </NuxtLink>
-
-        <div class="pt-[12px] border-t border-[#E3EAF7]">
-          <NuxtLink 
-            to="/smk/kontak" 
-            @click="isMobileMenuOpen = false" 
-            class="w-full text-center block text-[15px] font-extrabold text-[#3D2C00] bg-gradient-to-r from-[#E9A319] to-[#F0B429] py-[12px] px-[18px] rounded-[12px] shadow-md"
-          >
-            Kontak Kami
-          </NuxtLink>
-        </div>
-      </div>
-    </div>
+    <!-- Menu Mobile Layar Penuh -->
+    <SiteMobileMenu
+      :open="isMobileMenuOpen"
+      :logos="[{ src: '/asset/logo.png', alt: 'Logo SMK IT Attaqwa 9' }]"
+      nama="SMK IT Attaqwa 9"
+      subjudul="Vokasi Unggulan & Berakhlak"
+      :links="[
+        { label: 'Beranda', to: '/smk', aktif: halaman === '/smk' },
+        { label: 'Tentang Kami', to: '/smk/tentang', aktif: halaman === '/smk/tentang' },
+        { label: 'Akademik & Ekstrakurikuler', to: '/smk/akademik', aktif: halaman === '/smk/akademik' },
+        { label: 'Berita & Artikel', to: '/smk/berita', aktif: halaman.startsWith('/smk/berita') },
+        { label: 'SPMB 2027/2028', to: '/smk/spmb', aktif: halaman === '/smk/spmb' }
+      ]"
+      kontak-to="/smk/kontak"
+      tema="biru"
+      @close="isMobileMenuOpen = false"
+    />
   </div>
 </template>
 

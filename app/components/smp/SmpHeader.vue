@@ -160,81 +160,23 @@
       </header>
     </div>
 
-    <!-- Mobile Drawer Navigation -->
-    <div 
-      v-show="isMobileMenuOpen" 
-      class="fixed inset-0 z-40 bg-[#052E22]/60 backdrop-blur-sm xl:hidden pt-[72px]"
-      @click="isMobileMenuOpen = false"
-    >
-      <div 
-        class="bg-white border-b border-[#D1E7DD] px-[20px] py-[20px] space-y-[8px] shadow-2xl max-h-[calc(100vh-72px)] overflow-y-auto"
-        @click.stop
-      >
-        <div class="pb-[12px] border-b border-[#D1E7DD] flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <img src="/asset/logosmp.webp" alt="Logo SMP" class="w-[36px] h-[40px] object-contain" />
-            <div>
-              <b class="text-[14px] text-[#063826] block leading-tight">SMP IT Bina Cendekia Assalam (BCA)</b>
-              <small class="text-[11px] text-[#55705F]">Kelas Gender · Babelan Bekasi</small>
-            </div>
-          </div>
-          <span class="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-            Milad ke-6
-          </span>
-        </div>
-
-        <NuxtLink 
-          to="/smp" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0E241B] rounded-[10px] hover:bg-[#F2F9F5]"
-          :class="halaman === '/smp' ? 'bg-[#E4F4EC] text-[#0E7A4E] font-bold' : ''"
-        >
-          Beranda
-        </NuxtLink>
-        <NuxtLink 
-          to="/smp/tentang" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0E241B] rounded-[10px] hover:bg-[#F2F9F5]"
-          :class="halaman === '/smp/tentang' ? 'bg-[#E4F4EC] text-[#0E7A4E] font-bold' : ''"
-        >
-          Tentang Kami
-        </NuxtLink>
-        <NuxtLink 
-          to="/smp/akademik" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0E241B] rounded-[10px] hover:bg-[#F2F9F5]"
-          :class="halaman === '/smp/akademik' ? 'bg-[#E4F4EC] text-[#0E7A4E] font-bold' : ''"
-        >
-          Akademik &amp; Ekstrakurikuler
-        </NuxtLink>
-        <NuxtLink 
-          to="/smp/berita" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0E241B] rounded-[10px] hover:bg-[#F2F9F5]"
-          :class="halaman.startsWith('/smp/berita') ? 'bg-[#E4F4EC] text-[#0E7A4E] font-bold' : ''"
-        >
-          Berita &amp; Artikel
-        </NuxtLink>
-        <NuxtLink 
-          to="/smp/spmb" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0E241B] rounded-[10px] hover:bg-[#F2F9F5]"
-          :class="halaman === '/smp/spmb' ? 'bg-[#E4F4EC] text-[#0E7A4E] font-bold' : ''"
-        >
-          SPMB 2027/2028
-        </NuxtLink>
-
-        <div class="pt-[12px] border-t border-[#D1E7DD]">
-          <NuxtLink 
-            to="/smp/kontak" 
-            @click="isMobileMenuOpen = false" 
-            class="w-full text-center block text-[15px] font-extrabold text-[#3D2C00] bg-gradient-to-r from-[#E9A319] to-[#F0B429] py-[12px] px-[18px] rounded-[12px] shadow-md"
-          >
-            Kontak Kami
-          </NuxtLink>
-        </div>
-      </div>
-    </div>
+    <!-- Menu Mobile Layar Penuh -->
+    <SiteMobileMenu
+      :open="isMobileMenuOpen"
+      :logos="[{ src: '/asset/logosmp.webp', alt: 'Logo SMP IT Bina Cendekia Assalam (BCA)' }]"
+      nama="SMP IT Bina Cendekia Assalam (BCA)"
+      subjudul="Kelas Gender & Berkarakter Qur'ani"
+      :links="[
+        { label: 'Beranda', to: '/smp', aktif: halaman === '/smp' },
+        { label: 'Tentang Kami', to: '/smp/tentang', aktif: halaman === '/smp/tentang' },
+        { label: 'Akademik & Ekstrakurikuler', to: '/smp/akademik', aktif: halaman === '/smp/akademik' },
+        { label: 'Berita & Artikel', to: '/smp/berita', aktif: halaman.startsWith('/smp/berita') },
+        { label: 'SPMB 2027/2028', to: '/smp/spmb', aktif: halaman === '/smp/spmb' }
+      ]"
+      kontak-to="/smp/kontak"
+      tema="hijau"
+      @close="isMobileMenuOpen = false"
+    />
   </div>
 </template>
 

@@ -179,69 +179,22 @@
       </header>
     </div>
 
-    <!-- Mobile Drawer Navigation -->
-    <div 
-      v-show="isMobileMenuOpen" 
-      class="fixed inset-0 z-40 bg-[#0A2A5C]/60 backdrop-blur-sm xl:hidden pt-[72px]"
-      @click="isMobileMenuOpen = false"
-    >
-      <div 
-        class="bg-white border-b border-[#E3EAF7] px-[20px] py-[20px] space-y-[12px] shadow-2xl animate-fadeIn max-h-[calc(100vh-72px)] overflow-y-auto"
-        @click.stop
-      >
-        <div class="pb-[12px] border-b border-[#E3EAF7] flex items-center justify-center gap-[14px]">
-          <img src="/asset/logosmp.webp" alt="Logo SMP" class="w-[44px] h-[50px] object-contain">
-          <img src="/asset/logo.png" alt="Logo SMK" class="w-[44px] h-[50px] object-contain">
-        </div>
-
-        <a 
-          href="#beranda" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-        >
-          Beranda
-        </a>
-        <a 
-          href="#tentang" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-        >
-          Tentang Yayasan
-        </a>
-        <a 
-          href="#sekolah" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-        >
-          Sekolah Kami (SMP &amp; SMK)
-        </a>
-        <a 
-          href="#pembinaan" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-        >
-          Kultur Pembinaan
-        </a>
-        <a 
-          href="#pmb" 
-          @click="isMobileMenuOpen = false" 
-          class="block py-[10px] px-[12px] text-[15px] font-semibold text-[#0F1E38] rounded-[10px] hover:bg-[#F5F8FF]"
-        >
-          PMB 2027/2028 (7 Rombel)
-        </a>
-
-
-        <div class="pt-[12px] border-t border-[#E3EAF7]">
-          <a 
-            href="#kontak" 
-            @click="isMobileMenuOpen = false" 
-            class="w-full text-center block text-[15px] font-extrabold text-[#3D2C00] bg-gradient-to-r from-[#E9A319] to-[#F0B429] py-[13px] px-[18px] rounded-[12px] shadow-md"
-          >
-            Kontak Kami
-          </a>
-        </div>
-      </div>
-    </div>
+    <!-- Menu Mobile Layar Penuh -->
+    <SiteMobileMenu
+      :open="isMobileMenuOpen"
+      :logos="[{ src: '/asset/logosmp.webp', alt: 'Logo SMP IT BCA' }, { src: '/asset/logo.png', alt: 'Logo SMK IT Attaqwa 9' }]"
+      nama="Yayasan Darqia Attaqwa"
+      subjudul="SMP IT BCA · SMK IT Attaqwa 9"
+      :links="[
+        { label: 'Beranda', to: '#beranda' },
+        { label: 'Tentang Yayasan', to: '#tentang' },
+        { label: 'Sekolah Kami (SMP & SMK)', to: '#sekolah' },
+        { label: 'Kultur Pembinaan', to: '#pembinaan' },
+        { label: 'PMB 2027/2028 (7 Rombel)', to: '#pmb' }
+      ]"
+      kontak-to="#kontak"
+      @close="isMobileMenuOpen = false"
+    />
   </div>
 </template>
 
