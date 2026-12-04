@@ -25,11 +25,11 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
       <!-- Background Grid Texture -->
       <div class="absolute inset-0 bg-[radial-gradient(rgba(255,255,255,0.09)_1.5px,transparent_1.5px)] [background-size:26px_26px] pointer-events-none"></div>
 
-      <div class="max-w-[1180px] mx-auto px-[22px] pt-[190px] sm:pt-[200px] lg:pt-[220px] pb-[80px] lg:pb-[96px] relative">
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+      <div class="max-w-[1180px] mx-auto px-[22px] pt-[190px] sm:pt-[200px] lg:pt-[220px] relative">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-end">
           
-          <!-- Teks Kiri (7 Cols) -->
-          <div class="lg:col-span-7">
+          <!-- Teks Kiri (7 Cols): padding bawah di sini agar foto kanan menempel ke tepi bawah hero (sama seperti SMK) -->
+          <div class="lg:col-span-7 pb-[60px] sm:pb-[80px] lg:pb-[170px]">
             <!-- Badge -->
             <div class="inline-flex items-center gap-[9px] bg-[#F59E0B]/[0.16] border border-[#F59E0B]/50 text-[#FCD34D] text-[13px] font-bold py-[9px] px-[18px] rounded-full mb-[22px]">
               <span class="w-2 h-2 rounded-full bg-[#F59E0B] animate-pulse"></span>
@@ -96,38 +96,29 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
 
           </div>
 
-          <!-- Visual Kanan (5 Cols): foto siswa (PNG transparan) menempel ke tepi bawah hero -->
-          <div class="lg:col-span-5 relative mt-6 lg:mt-0 self-end -mb-[80px] lg:-mb-[96px]">
-            <div class="relative max-w-[460px] mx-auto">
+          <!-- Visual Kanan (5 Cols): foto siswa cutout menempel ke tepi bawah hero, proporsi mengikuti hero SMK -->
+          <div class="lg:col-span-5 flex justify-center lg:justify-end items-end relative self-end">
+            <div class="relative w-full sm:w-[500px] lg:w-[650px] xl:w-[720px] max-w-none flex justify-center items-end lg:-mr-16 xl:-mr-24">
+              <!-- Chip 1: Kelas Gender -->
+              <div class="absolute -top-4 lg:top-12 -left-4 sm:left-4 lg:left-0 bg-white/95 backdrop-blur-md text-[#052E22] font-extrabold text-[12.5px] sm:text-[13px] py-2 px-3.5 rounded-full shadow-[0_12px_28px_rgba(0,0,0,0.35)] border border-[#D1E7DD] flex items-center gap-2 z-10 hover:scale-105 transition-transform">
+                <svg class="w-4 h-4 text-[#0E7A4E] stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M12 2.5l7.5 2.8v5.7c0 4.8-3.3 8.2-7.5 10.5-4.2-2.3-7.5-5.7-7.5-10.5V5.3L12 2.5z"/><path d="M9 11.8l2.2 2.2 4-4.2"/></svg>
+                Kelas Gender
+              </div>
+
+              <!-- Chip 2: 1000+ Siswa -->
+              <div class="absolute bottom-32 -right-2 sm:right-4 lg:right-6 bg-white/95 backdrop-blur-md text-[#052E22] font-extrabold text-[12.5px] sm:text-[13px] py-2 px-3.5 rounded-full shadow-[0_12px_28px_rgba(0,0,0,0.35)] border border-[#D1E7DD] flex items-center gap-2 z-10 hover:scale-105 transition-transform">
+                <svg class="w-4 h-4 text-[#0E7A4E] stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c.8-3.3 3.3-5.2 6.2-5.2s5.4 1.9 6.2 5.2"/><circle cx="16.8" cy="9" r="2.6"/><path d="M16.2 14.3c2.5.4 4.3 2.1 5 5.2"/></svg>
+                1000+ Siswa
+              </div>
+
               <img
                 src="/herosmp.png"
                 alt="Siswa dan siswi SMP IT Bina Cendekia Assalam (BCA)"
                 width="1080"
                 height="1350"
                 fetchpriority="high"
-                class="block w-full h-auto drop-shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+                class="relative z-0 w-full h-auto max-h-[500px] sm:max-h-[600px] lg:max-h-[750px] object-contain object-bottom block drop-shadow-[0_25px_40px_rgba(0,0,0,0.5)] select-none pointer-events-none"
               />
-
-              <!-- Floating Chip 1 (Top Left) -->
-              <div class="absolute -top-[22px] -left-[10px] sm:left-[6px] bg-white text-[#052E22] rounded-[14px] shadow-[0_18px_44px_rgba(3,15,40,0.35)] px-[17px] py-[12px] flex items-center gap-[10px] font-extrabold text-[13.5px] whitespace-nowrap z-10 animate-bounce">
-                <svg class="w-[22px] h-[22px] text-[#0E7A4E] stroke-current stroke-[1.8] fill-none" viewBox="0 0 24 24">
-                  <path d="M12 2.5l7.5 2.8v5.7c0 4.8-3.3 8.2-7.5 10.5-4.2-2.3-7.5-5.7-7.5-10.5V5.3L12 2.5z"/>
-                  <path d="M9 11.8l2.2 2.2 4-4.2"/>
-                </svg>
-                <span>Kelas Gender</span>
-              </div>
-
-              <!-- Floating Chip 2 (Bottom Right) -->
-              <div class="absolute bottom-[14px] -right-[10px] sm:right-[6px] bg-white text-[#052E22] rounded-[14px] shadow-[0_18px_44px_rgba(3,15,40,0.35)] px-[17px] py-[12px] flex items-center gap-[10px] font-extrabold text-[13.5px] whitespace-nowrap z-10">
-                <svg class="w-[22px] h-[22px] text-[#0E7A4E] stroke-current stroke-[1.8] fill-none" viewBox="0 0 24 24">
-                  <circle cx="9" cy="8" r="3.4"/>
-                  <path d="M2.8 19.5c.8-3.3 3.3-5.2 6.2-5.2s5.4 1.9 6.2 5.2"/>
-                  <circle cx="16.8" cy="9" r="2.6"/>
-                  <path d="M16.2 14.3c2.5.4 4.3 2.1 5 5.2"/>
-                </svg>
-                <span>1000+ Siswa</span>
-              </div>
-
             </div>
           </div>
 
