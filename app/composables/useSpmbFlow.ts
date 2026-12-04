@@ -2,7 +2,7 @@ import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
 import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import {
   batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
-  jadwalKartu, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
+  jadwalKartu, kelompokMapel, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
 import { cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
@@ -13,7 +13,7 @@ import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmb
 
 export interface Gelombang { gelombang: number, label: string, tes_at: string | null, durasi_menit: number, kkm: number, wawancara_tgl: string | null, set_smp_id: string | null, set_smk_id: string | null, ruang_tes?: string | null, acak_soal?: boolean, jumlah_soal?: number, publikasi: boolean }
 export interface Tpl { id: string, kunci: string | null, nama: string, jenis: string, isi: string }
-export interface Soal { id: string, pertanyaan: string, opsi: string[], kunci: number }
+export interface Soal { id: string, pertanyaan: string, opsi: string[], kunci: number, mapel?: string | null }
 export interface SetSoal { id: string, nama: string, jenjang: string, soal: Soal[] }
 export interface TesRow { skor: number, benar: number, total: number, submitted_at: string }
 export interface WawRow { status: string, skor: number | null, skor_quran: number | null, skor_siswa: number | null, catatan: string | null }
@@ -374,13 +374,15 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   /* ---------- Langkah 3: bank soal ---------- */
   // Satu bank per jenjang, dipakai semua gelombang (set di database hanya wadah internal).
   const soalBank = computed(() => sets.value.filter(x => x.jenjang === jenjang.value).flatMap(x => x.soal))
-  const formSoal = ref({ pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 })
+  const soalPerMapel = computed(() => kelompokMapel(soalBank.value))
+  const formSoal = ref({ mapel: '', pertanyaan: '', a: '', b: '', c: '', d: '', kunci: 0 })
+  const imporMapel = ref('')
   async function tambahSoal() {
     try {
       await $fetch('/api/admin/spmb/flow/soal', {
         method: 'POST',
         body: {
-          jenjang: jenjang.value, pertanyaan: formSoal.value.pertanyaan,
+          jenjang: jenjang.value, mapel: formSoal.value.mapel, pertanyaan: formSoal.value.pertanyaan,
           opsi: [formSoal.value.a, formSoal.value.b, formSoal.value.c, formSoal.value.d],
           kunci: formSoal.value.kunci
         }
@@ -398,23 +400,35 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       await muat()
     } catch (e: any) { gagal(galat(e, 'Soal gagal dihapus.')) }
   }
+  // Hapus massal: semua soal bank jenjang ini, atau satu mapel saja.
+  async function hapusSemuaSoal(mapel?: string) {
+    const jml = mapel ? soalPerMapel.value.find(([m]) => m === mapel)?.[1].length || 0 : soalBank.value.length
+    const sasaran = mapel ? `${jml} soal ${mapel}` : `seluruh ${jml} soal Bank Soal ${jenjang.value}`
+    if (typeof window !== 'undefined' && !window.confirm(`Hapus ${sasaran}? Soal yang dihapus tidak bisa dikembalikan. Hasil tes yang sudah masuk tidak berubah.`)) return
+    try {
+      const r = await $fetch<{ jumlah: number }>('/api/admin/spmb/flow/soal', { method: 'DELETE', body: { jenjang: jenjang.value, mapel } })
+      ok(`${r.jumlah} soal dihapus.`)
+      await muat()
+    } catch (e: any) { gagal(galat(e, 'Soal gagal dihapus.')) }
+  }
 
-  // Impor/ekspor .docx (maks. 100 soal): satu klik pilih berkas langsung diimpor.
-  const unduhDocx = (nama: string, soal: Array<{ pertanyaan: string, opsi: string[], kunci: number }>) => {
+  // Impor/ekspor .docx (maks. 300 soal): satu klik pilih berkas langsung diimpor.
+  const unduhDocx = (nama: string, soal: Array<{ pertanyaan: string, opsi: string[], kunci: number, mapel?: string | null }>) => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(buatDocx(barisDocxSoal(soal)))
     a.download = nama
     a.click()
     URL.revokeObjectURL(a.href)
   }
-  const eksporSoal = () => soalBank.value.length ? unduhDocx(`Bank_Soal_SPMB_${jenjang.value}.docx`, soalBank.value) : gagal('Bank soal masih kosong.')
+  const eksporSoal = () => soalBank.value.length ? unduhDocx(`Bank_Soal_SPMB_${jenjang.value}.docx`, soalPerMapel.value.flatMap(([, s]) => s)) : gagal('Bank soal masih kosong.')
   const unduhTemplateSoal = () => unduhDocx('Template_Bank_Soal_SPMB.docx', CONTOH_SOAL)
   async function imporSoal(file: File | undefined) {
     if (!file) return
     try {
       const { soal, galat: masalah } = await bacaSoalSpmb(file)
       if (masalah.length) return gagal(`${masalah.length} soal bermasalah, tidak ada yang diimpor. ${masalah[0]}`)
-      await $fetch('/api/admin/spmb/flow/soal-impor', { method: 'POST', body: { jenjang: jenjang.value, soal } })
+      if (!imporMapel.value && soal.some(q => !q.mapel)) return gagal('Pilih mata pelajaran untuk soal yang diimpor (atau isi MATA_PELAJARAN di tiap soal pada berkas Word).')
+      await $fetch('/api/admin/spmb/flow/soal-impor', { method: 'POST', body: { jenjang: jenjang.value, mapel: imporMapel.value, soal } })
       ok(`${soal.length} soal diimpor ke Bank Soal SPMB.`)
       await muat()
     } catch (e: any) { gagal(galat(e, 'Berkas Word gagal diimpor.')) }
@@ -629,7 +643,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // gelombang
     formGel, simpanGelombang, tayangkanGelombang, tambahGelombang,
     // bank soal
-    soalBank, formSoal, tambahSoal, hapusSoal, eksporSoal, unduhTemplateSoal, imporSoal, rincian, bukaRincian,
+    soalBank, soalPerMapel, formSoal, imporMapel, tambahSoal, hapusSoal, hapusSemuaSoal, eksporSoal, unduhTemplateSoal, imporSoal, rincian, bukaRincian,
     // wawancara
     wawForm, simpanWawancara,
     // keputusan

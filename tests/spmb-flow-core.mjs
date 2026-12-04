@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
-  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean,
+  SPMB_MAPEL, kelompokMapel, soalPerMapel
 } from '../app/utils/spmbFlowCore.ts'
 
 let lolos = 0

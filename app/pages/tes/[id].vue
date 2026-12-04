@@ -11,7 +11,7 @@ useHead({
 const route = useRoute()
 const id = computed(() => String(route.params.id || ''))
 
-interface SoalPublik { id: string, pertanyaan: string, opsi: string[], urut: number[] }
+interface SoalPublik { id: string, mapel?: string, pertanyaan: string, opsi: string[], urut: number[] }
 interface KeadaanTes {
   keadaan: 'butuh_token' | 'belum_diatur' | 'belum_dibuka' | 'menunggu' | 'berakhir' | 'sudah' | 'bisa'
   nama?: string
@@ -49,6 +49,18 @@ const sisaTeks = computed(() => {
   return `${String(m).padStart(2, '0')}:${String(d).padStart(2, '0')}`
 })
 const terjawab = computed(() => Object.keys(jawaban.value).length)
+// Judul section mapel di soal pertama tiap mapel: "Matematika · Soal 1–25".
+const judulSection = computed(() => {
+  const soal = data.value?.soal || []
+  const judul: Record<number, string> = {}
+  soal.forEach((q, i) => {
+    if (!q.mapel || q.mapel === soal[i - 1]?.mapel) return
+    let akhir = i
+    while (soal[akhir + 1]?.mapel === q.mapel) akhir++
+    judul[i] = `${q.mapel} · Soal ${i + 1}–${akhir + 1}`
+  })
+  return judul
+})
 
 async function muat() {
   memuat.value = true
@@ -225,19 +237,22 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu); if (detak) clearInt
           <p v-if="sesiHilang" class="mt-3 rounded-xl bg-amber-50 px-4 py-2 text-xs text-amber-800">Sesi ananda sempat terputus dan perangkat lain mencoba masuk. Tetap kerjakan; bila kirim jawaban ditolak, hubungi pengawas.</p>
           <p class="mt-3 text-sm text-slate-500">Terjawab {{ terjawab }} dari {{ data.soal?.length }} soal. Jawaban terkirim otomatis saat waktu habis.</p>
 
-          <div v-for="(q, qi) in data.soal" :key="q.id" class="mt-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
-            <p class="font-semibold"><span class="text-[#1B5FD9]">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
-            <div class="mt-3 grid gap-2">
-              <button
-                v-for="(opsi, oi) in q.opsi" :key="oi" type="button"
-                class="rounded-xl border px-4 py-2.5 text-left text-sm transition"
-                :class="jawaban[q.id] === q.urut[oi] ? 'border-[#1B5FD9] bg-blue-50 font-semibold text-[#0B2A5B]' : 'border-slate-200 hover:border-slate-300'"
-                @click="pilih(q.id, q.urut[oi]!)"
-              >
-                <span class="mr-2 font-bold">{{ 'ABCD'[oi] }}.</span>{{ opsi }}
-              </button>
+          <template v-for="(q, qi) in data.soal" :key="q.id">
+            <h2 v-if="judulSection[qi]" class="mt-8 rounded-2xl bg-[#E8F0FE] px-5 py-3 text-base font-bold text-[#0B2A5B]">{{ judulSection[qi] }}</h2>
+            <div class="mt-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
+              <p class="font-semibold"><span class="text-[#1B5FD9]">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
+              <div class="mt-3 grid gap-2">
+                <button
+                  v-for="(opsi, oi) in q.opsi" :key="oi" type="button"
+                  class="rounded-xl border px-4 py-2.5 text-left text-sm transition"
+                  :class="jawaban[q.id] === q.urut[oi] ? 'border-[#1B5FD9] bg-blue-50 font-semibold text-[#0B2A5B]' : 'border-slate-200 hover:border-slate-300'"
+                  @click="pilih(q.id, q.urut[oi]!)"
+                >
+                  <span class="mr-2 font-bold">{{ 'ABCD'[oi] }}.</span>{{ opsi }}
+                </button>
+              </div>
             </div>
-          </div>
+          </template>
 
           <button
             type="button" :disabled="mengirim"

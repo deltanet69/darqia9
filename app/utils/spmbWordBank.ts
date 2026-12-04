@@ -1,9 +1,11 @@
 import { bagiBlokSoal, documentXml, fields, linesFromXml } from './cbtWordBank.ts'
+import { mapelSpmb } from './spmbFlowCore.ts'
 
 // Impor/ekspor Bank Soal SPMB lewat .docx (PG 4 pilihan, kunci A-D), memakai penulisan
-// kolom yang sama dengan template Bank Soal CBT: NO / PERTANYAAN / PILIHAN_A..D / KUNCI.
-export const MAKS_SOAL_DOCX = 100
-export interface SoalSpmb { pertanyaan: string, opsi: string[], kunci: number }
+// kolom yang sama dengan template Bank Soal CBT: NO / PERTANYAAN / PILIHAN_A..D / KUNCI, ditambah MATA_PELAJARAN
+// (opsional; kosong = mapel yang dipilih saat impor).
+export const MAKS_SOAL_DOCX = 300
+export interface SoalSpmb { pertanyaan: string, opsi: string[], kunci: number, mapel?: string | null }
 
 export async function bacaSoalSpmb(file: File): Promise<{ soal: SoalSpmb[], galat: string[] }> {
   if (!file.name.toLowerCase().endsWith('.docx')) throw new Error('Gunakan berkas Word berformat .docx.')
@@ -17,10 +19,12 @@ export async function bacaSoalSpmb(file: File): Promise<{ soal: SoalSpmb[], gala
     const no = f.NO || String(i + 1)
     const opsi = ['A', 'B', 'C', 'D'].map(h => f[`PILIHAN${h}`] || '')
     const kunci = 'ABCD'.indexOf((f.KUNCI || '').trim().toUpperCase())
-    if (!f.PERTANYAAN) galat.push(`Soal ${no}: PERTANYAAN kosong.`)
+    const mapel = mapelSpmb(f.MATAPELAJARAN)
+    if (f.MATAPELAJARAN && !mapel) galat.push(`Soal ${no}: MATA_PELAJARAN "${f.MATAPELAJARAN}" tidak dikenal (Matematika, Bahasa Indonesia, Bahasa Inggris, atau TPA).`)
+    else if (!f.PERTANYAAN) galat.push(`Soal ${no}: PERTANYAAN kosong.`)
     else if (opsi.some(o => !o)) galat.push(`Soal ${no}: PILIHAN_A sampai PILIHAN_D wajib diisi.`)
     else if (kunci < 0 || (f.KUNCI || '').trim().length !== 1) galat.push(`Soal ${no}: KUNCI harus satu huruf A, B, C, atau D.`)
-    else soal.push({ pertanyaan: f.PERTANYAAN, opsi, kunci })
+    else soal.push({ pertanyaan: f.PERTANYAAN, opsi, kunci, ...(mapel && { mapel }) })
   })
   return { soal, galat }
 }
@@ -66,11 +70,11 @@ export function buatDocx(baris: string[]): Blob {
 }
 
 export const barisDocxSoal = (soal: SoalSpmb[]) => soal.flatMap((q, i) => [
-  `NO: ${i + 1}`, 'TIPE: PG', `PERTANYAAN: ${q.pertanyaan}`,
+  `NO: ${i + 1}`, 'TIPE: PG', ...(q.mapel ? [`MATA_PELAJARAN: ${q.mapel}`] : []), `PERTANYAAN: ${q.pertanyaan}`,
   ...q.opsi.map((o, k) => `PILIHAN_${'ABCD'[k]}: ${o}`), `KUNCI: ${'ABCD'[q.kunci]}`, '---'
 ])
 
 export const CONTOH_SOAL: SoalSpmb[] = [
-  { pertanyaan: 'Hasil dari 7 × 8 adalah …', opsi: ['54', '56', '64', '48'], kunci: 1 },
-  { pertanyaan: 'Ibu kota Provinsi Jawa Barat adalah …', opsi: ['Bekasi', 'Bogor', 'Bandung', 'Depok'], kunci: 2 }
+  { mapel: 'Matematika', pertanyaan: 'Hasil dari 7 × 8 adalah …', opsi: ['54', '56', '64', '48'], kunci: 1 },
+  { mapel: 'Bahasa Indonesia', pertanyaan: 'Kata baku yang tepat adalah …', opsi: ['Apotik', 'Apotek', 'Apoteik', 'Apotiek'], kunci: 1 }
 ]

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
+import { SPMB_MAPEL } from '~/utils/spmbFlowCore'
 
 // Langkah 3 — Tes & Wawancara: jadwal tes, Bank Soal SPMB, hasil tes, wawancara orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -118,21 +119,31 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 class="text-sm font-semibold">Bank Soal {{ jenjang }} <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.blue">{{ flow.soalBank.length }} soal</span></h3>
-          <p class="mt-1 text-xs text-slate-500">Satu bank untuk semua gelombang. Tiap siswa mendapat urutan soal &amp; pilihan yang diacak.</p>
+          <p class="mt-1 text-xs text-slate-500">Satu bank untuk semua gelombang. Soal dikelompokkan per mata pelajaran; jumlah soal tampil dibagi rata ke tiap mapel, dan urutan soal &amp; pilihan diacak di dalam mapelnya saja.</p>
         </div>
         <div class="flex flex-wrap gap-2">
+          <select v-model="flow.imporMapel" aria-label="Mata pelajaran soal yang diimpor" class="rounded-lg border border-slate-300 px-2.5 py-2 text-xs">
+            <option value="">Mapel impor (ikuti berkas)</option>
+            <option v-for="m in SPMB_MAPEL" :key="m" :value="m">{{ m }}</option>
+          </select>
           <label class="cursor-pointer rounded-lg bg-[#2563EB] px-3.5 py-2 text-xs font-medium text-white transition hover:bg-[#1D4FD0]">
             Impor Word
             <input type="file" accept=".docx" class="sr-only" aria-label="Impor soal dari Word" @change="onImpor">
           </label>
           <button type="button" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.eksporSoal()">Ekspor Word</button>
           <button type="button" class="rounded-lg border border-slate-300 px-3.5 py-2 text-xs font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.unduhTemplateSoal()">Template</button>
+          <button v-if="flow.soalBank.length" type="button" class="rounded-lg border border-rose-200 px-3.5 py-2 text-xs font-medium text-rose-600 transition hover:bg-rose-50" @click="flow.hapusSemuaSoal()">Hapus Semua Soal</button>
         </div>
       </div>
-      <p class="mt-2 text-xs text-slate-400">Impor langsung masuk begitu berkas dipilih (maks. 100 soal, pilihan ganda A–D; bila ada satu soal bermasalah, tidak ada yang masuk).</p>
+      <p class="mt-2 text-xs text-slate-400">Impor langsung masuk begitu berkas dipilih (maks. 300 soal per berkas, pilihan ganda A–D; bila ada satu soal bermasalah, tidak ada yang masuk). Mapel diambil dari baris MATA_PELAJARAN tiap soal di berkas; soal tanpanya masuk ke mapel yang dipilih.</p>
 
       <details class="mt-4 rounded-xl border border-slate-200 p-4">
         <summary class="cursor-pointer text-sm font-semibold">Tambah satu soal</summary>
+        <label class="mt-3 block text-sm" for="soal-mapel">Mata Pelajaran</label>
+        <select id="soal-mapel" v-model="flow.formSoal.mapel" :class="input">
+          <option value="">Pilih mata pelajaran</option>
+          <option v-for="m in SPMB_MAPEL" :key="m" :value="m">{{ m }}</option>
+        </select>
         <label class="mt-3 block text-sm" for="soal-tanya">Pertanyaan</label>
         <textarea id="soal-tanya" v-model="flow.formSoal.pertanyaan" rows="2" :class="input" />
         <div class="mt-3 grid gap-2 sm:grid-cols-2">
@@ -148,22 +159,28 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
         <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.tambahSoal()">Simpan Soal</button>
       </details>
 
-      <ol v-if="flow.soalBank.length" class="mt-4 divide-y divide-slate-100 rounded-xl border border-slate-200 px-4">
-        <li v-for="(q, qi) in flow.soalBank" :key="q.id" class="py-2.5 text-sm">
-          <div class="flex items-start justify-between gap-2">
-            <p><span class="text-slate-400">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
-            <button type="button" class="flex-none rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50" :aria-label="`Hapus soal ${qi + 1}`" @click="flow.hapusSoal(q)">Hapus</button>
-          </div>
-          <ul class="mt-1.5 grid gap-1 sm:grid-cols-2">
-            <li
-              v-for="(o, oi) in q.opsi" :key="oi"
-              class="rounded-lg px-2.5 py-1 text-[13px]"
-              :class="oi === q.kunci ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-600'"
-            >{{ HURUF[oi] }}. {{ o }}<span v-if="oi === q.kunci" class="ml-1 font-medium">✓</span></li>
-          </ul>
-        </li>
-      </ol>
-      <p v-else class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Bank soal masih kosong. Impor file Word atau tambah soal.</p>
+      <div v-for="[mapel, daftar] in flow.soalPerMapel" :key="mapel" class="mt-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h4 class="text-sm font-semibold">{{ mapel }} <span class="ml-1 rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.blue">{{ daftar.length }} soal</span></h4>
+          <button type="button" class="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50" @click="flow.hapusSemuaSoal(mapel)">Hapus Soal {{ mapel }}</button>
+        </div>
+        <ol class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 px-4">
+          <li v-for="(q, qi) in daftar" :key="q.id" class="py-2.5 text-sm">
+            <div class="flex items-start justify-between gap-2">
+              <p><span class="text-slate-400">{{ qi + 1 }}.</span> {{ q.pertanyaan }}</p>
+              <button type="button" class="flex-none rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 transition hover:bg-rose-50" :aria-label="`Hapus soal ${mapel} nomor ${qi + 1}`" @click="flow.hapusSoal(q)">Hapus</button>
+            </div>
+            <ul class="mt-1.5 grid gap-1 sm:grid-cols-2">
+              <li
+                v-for="(o, oi) in q.opsi" :key="oi"
+                class="rounded-lg px-2.5 py-1 text-[13px]"
+                :class="oi === q.kunci ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-50 text-slate-600'"
+              >{{ HURUF[oi] }}. {{ o }}<span v-if="oi === q.kunci" class="ml-1 font-medium">✓</span></li>
+            </ul>
+          </li>
+        </ol>
+      </div>
+      <p v-if="!flow.soalBank.length" class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Bank soal masih kosong. Impor file Word atau tambah soal.</p>
     </div>
 
     <!-- Hasil Tes -->

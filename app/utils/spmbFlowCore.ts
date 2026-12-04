@@ -1,5 +1,6 @@
 // Logika murni panel "Tes & Kelulusan" SPMB (tanpa Vue/Nuxt) supaya bisa dites
 // dengan node dan dipakai server maupun komponen admin.
+import { acakan, kocok, sidik } from './cbtAcak.ts'
 
 export const BERKAS_WAJIB = [
   { kunci: 'kk', label: 'Kartu Keluarga' },
@@ -171,4 +172,48 @@ export function pesanAntrean(
     ? 'Sistem mengirimnya otomatis satu per satu di latar belakang (jeda acak 15–30 detik), halaman ini boleh ditutup.'
     : 'Sekarang di luar jam kirim, pesan menunggu jam kirim 06.00–21.00 WIB lalu terkirim otomatis satu per satu.'
   return `${masuk} pesan masuk antrean. ${jadwal}${catatan ? ` Catatan: ${catatan}.` : ''}`
+}
+
+/* ---------- Bank Soal SPMB per mata pelajaran ---------- */
+// Urutan section tes masuk. Soal lama tanpa mapel masuk section "Umum" di akhir.
+export const SPMB_MAPEL = ['Matematika', 'Bahasa Indonesia', 'Bahasa Inggris', 'Tes Potensi Akademik (TPA)'] as const
+export const MAPEL_UMUM = 'Umum'
+
+/** Nama mapel baku dari teks bebas (impor Word); '' bila tidak dikenali. */
+export function mapelSpmb(teks: unknown): string {
+  const t = String(teks ?? '').trim().toLowerCase()
+  if (!t) return ''
+  if (t === 'tpa' || t.includes('potensi akademik')) return SPMB_MAPEL[3]
+  return SPMB_MAPEL.find(m => m.toLowerCase() === t) || ''
+}
+
+/** Kelompokkan soal per mapel sesuai urutan SPMB_MAPEL (urutan soal dalam kelompok tetap). */
+export function kelompokMapel<T extends { mapel?: string | null }>(soal: T[]): Array<[string, T[]]> {
+  const urut = [...SPMB_MAPEL, MAPEL_UMUM] as string[]
+  const peta = new Map<string, T[]>()
+  for (const q of soal) {
+    const m = urut.includes(q.mapel || '') ? q.mapel! : MAPEL_UMUM
+    if (!peta.has(m)) peta.set(m, [])
+    peta.get(m)!.push(q)
+  }
+  return urut.filter(m => peta.has(m)).map(m => [m, peta.get(m)!])
+}
+
+/**
+ * Soal satu calon siswa: `n` soal dibagi rata ke tiap mapel (sisa ke mapel awal; mapel yang soalnya kurang
+ * diberikan semua, kekurangannya diambil mapel lain). Acak: tiap mapel dikocok sekali per jenjang, lalu
+ * pendaftar mengambil jendela bergeser `geser`, jadi himpunan soal antar calon siswa berbeda. Hasil urut per mapel.
+ */
+export function soalPerMapel<T extends { mapel?: string | null }>(bank: T[], n: number, acak: { benih: string, geser: number } | null): T[] {
+  const grup = kelompokMapel(bank)
+  const kuota = grup.map(() => 0)
+  let sisa = Math.min(n, bank.length)
+  while (sisa > 0) {
+    for (let i = 0; i < grup.length && sisa > 0; i++) if (kuota[i]! < grup[i]![1].length) { kuota[i]!++; sisa-- }
+  }
+  return grup.flatMap(([m, soal], i) => {
+    if (!acak) return soal.slice(0, kuota[i])
+    const dasar = kocok(soal, acakan(sidik(`${acak.benih}|${m}`)))
+    return Array.from({ length: kuota[i]! }, (_, j) => dasar[(acak.geser + j) % dasar.length]!)
+  })
 }
