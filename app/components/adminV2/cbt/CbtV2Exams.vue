@@ -205,6 +205,16 @@ const mulaiTeks = (e: ExamItem) => e.startsAt ? jamTitik(new Date(e.startsAt)) :
 const selesaiTeks = (e: ExamItem) => e.startsAt ? jamTitik(new Date(new Date(e.startsAt).getTime() + e.duration * 60_000)) : '-'
 const jedaMenit = (prev: ExamItem, e: ExamItem) => Math.max(0, Math.round((new Date(e.startsAt ?? 0).getTime() - (new Date(prev.startsAt ?? 0).getTime() + prev.duration * 60_000)) / 60_000))
 const inisialNama = (nama?: string) => (nama ?? '').trim().split(/\s+/).slice(0, 2).map(k => k[0]).join('').toUpperCase() || '?'
+// Kartu ujian CBT cukup menampilkan ringkasan ruang/pengawas/siswa; nama pengawas per ruang ada di popup.
+const ruangPengawasExam = ref<ExamItem | null>(null)
+const ruangPengawasDialog = ref<HTMLElement | null>(null)
+watch(ruangPengawasExam, async exam => {
+  if (exam) { await nextTick(); ruangPengawasDialog.value?.focus() }
+})
+const jumlahRuang = (e: ExamItem) => e.roomSupervisors?.length ?? 0
+const jumlahPengawas = (e: ExamItem) => new Set((e.roomSupervisors ?? []).map(item => item.supervisorId || item.supervisor).filter(Boolean)).size
+const ringkasRuang = (e: ExamItem) => `${jumlahRuang(e)} ruang · ${jumlahPengawas(e)} pengawas · ${e.participants} siswa`
+const tampilRingkasRuang = (e: ExamItem) => !lms.value && (jumlahRuang(e) > 0 || !e.supervisor)
 const hariTampil = computed(() => jadwalPerHari.value.map(h => {
   const d = new Date(h.exams[0]?.startsAt ?? Date.now())
   return {
@@ -797,7 +807,17 @@ const removeSchedule = async (exam: ExamItem) => {
                           <b class="block break-words text-sm font-bold text-slate-900">{{ e.subject }}</b>
                           <p class="mt-0.5 break-words text-[11px] font-medium text-slate-500">{{ e.name }} &middot; {{ soalLabel(e) }} &middot; {{ e.duration }} menit<template v-if="e.tugasKe"> &middot; Nilai Tugas ke-{{ e.tugasKe }}</template><template v-if="!rombelDetail"> &middot; Rombel {{ e.classroom }}</template></p>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <button
+                          v-if="tampilRingkasRuang(e)"
+                          type="button"
+                          class="flex items-center gap-2 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-[#F5F9FF] cursor-pointer"
+                          :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
+                          @click="ruangPengawasExam = e"
+                        >
+                          <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#EEF3FB] text-[#5B84C4]"><AdminV2Icon name="bldg" :size="15" /></span>
+                          <span class="text-xs"><b class="block font-semibold text-slate-800">{{ ringkasRuang(e) }}</b><span class="text-[11px] font-medium text-[#1B5FD9]">Rincian ruang</span></span>
+                        </button>
+                        <div v-else class="flex items-center gap-2">
                           <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#EEF3FB] text-[10px] font-bold text-[#5B84C4]">{{ inisialNama(e.supervisor) }}</span>
                           <span class="text-xs"><b class="block font-semibold text-slate-800">{{ e.supervisor || 'Belum ditentukan' }}</b><span class="text-[11px] text-slate-400">Pengawas &middot; {{ e.participants }} siswa</span></span>
                         </div>
@@ -842,6 +862,47 @@ const removeSchedule = async (exam: ExamItem) => {
         </div>
       </div>
     </div>
+
+    <!-- POPUP RINCIAN RUANG & PENGAWAS -->
+    <Teleport to="body">
+      <div
+        v-if="ruangPengawasExam"
+        ref="ruangPengawasDialog"
+        tabindex="-1"
+        class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Rincian ruang dan pengawas ujian"
+        @click.self="ruangPengawasExam = null"
+        @keydown.esc="ruangPengawasExam = null"
+      >
+        <div class="max-h-[90dvh] w-full max-w-md overflow-hidden rounded-2xl border border-[#E7EBF2] bg-white shadow-2xl">
+          <div class="flex items-start justify-between gap-3 border-b border-[#E7EBF2] px-5 py-4">
+            <div class="min-w-0">
+              <h3 class="truncate text-sm font-extrabold text-[#101828]">{{ ruangPengawasExam.subject }} · {{ ruangPengawasExam.classroom }}</h3>
+              <p class="mt-0.5 text-xs text-[#98A2B3]">{{ ruangPengawasExam.date }}, {{ ruangPengawasExam.time }} · {{ ringkasRuang(ruangPengawasExam) }}</p>
+            </div>
+            <button
+              type="button"
+              class="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-[#667085] hover:bg-[#EFF2F7]"
+              aria-label="Tutup rincian ruang"
+              @click="ruangPengawasExam = null"
+            >
+              <AdminV2Icon name="x" :size="16" />
+            </button>
+          </div>
+          <div class="max-h-[65dvh] overflow-y-auto px-5 py-2">
+            <div v-if="ruangPengawasExam.roomSupervisors?.length" class="divide-y divide-[#EFF2F7]">
+              <div v-for="(item, idx) in ruangPengawasExam.roomSupervisors" :key="`${item.room}-${idx}`" class="flex items-center justify-between gap-4 py-2.5">
+                <span class="text-[13px] font-semibold text-slate-800">{{ item.room }}</span>
+                <span class="text-right text-[13px]" :class="item.supervisor ? 'text-slate-600' : 'text-[#98A2B3]'">{{ item.supervisor || 'Belum ditentukan' }}</span>
+              </div>
+            </div>
+            <p v-else class="py-6 text-center text-xs text-[#98A2B3]">Ujian ini belum terhubung ke ruang ujian.</p>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- CREATE SCHEDULE MODAL -->
     <Teleport to="body">

@@ -216,8 +216,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
         client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
         ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
-        // CBT: pengawas ditugaskan per ruang & jadwal (0088). Galat (migrasi belum jalan) diabaikan.
-        source === 'cbt' ? client.from('exam_room_exams').select('exam_id, supervisor_id').not('supervisor_id', 'is', null) : lewati
+        // CBT: pengawas ditugaskan per ruang & jadwal (0088). Semua tautan ruang diambil (termasuk yang
+        // pengawasnya belum ditentukan) agar jumlah ruang di Daftar Ujian benar; paging anti cap 1000 baris.
+        // Galat (migrasi belum jalan) diabaikan.
+        source === 'cbt' ? ambilSemua('exam_room_exams', 'exam_id, room_id, supervisor_id, exam_rooms(name)', ['exam_id', 'room_id']) : lewati
       ])
 
       const examResult = examAwal.error && /jenis|tipe|acak_|tugas_ke/i.test(String(examAwal.error.message || '')) ? await ambilUjian(kolomUjianDasar) : examAwal
@@ -235,12 +237,24 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const teacherRows = teacherResult.data ?? []
       const teacherById = new Map((ringan ? teachers.value : teacherRows).map((row: any) => [row.id, row]))
       const pengawasRuang = new Map<string, Set<string>>()
+      const ruangPengawas = new Map<string, Map<string, { room: string, supervisor: string, supervisorId?: string }>>()
       for (const row of pengawasResult.error ? [] : pengawasResult.data ?? []) {
-        pengawasRuang.set(row.exam_id, (pengawasRuang.get(row.exam_id) ?? new Set()).add(row.supervisor_id))
+        if (row.supervisor_id) {
+          pengawasRuang.set(row.exam_id, (pengawasRuang.get(row.exam_id) ?? new Set()).add(row.supervisor_id))
+        }
+        const perRuang = ruangPengawas.get(row.exam_id) ?? new Map()
+        perRuang.set(row.room_id, {
+          room: row.exam_rooms?.name ?? 'Ruang ujian',
+          supervisor: row.supervisor_id ? teacherById.get(row.supervisor_id)?.name ?? '' : '',
+          supervisorId: row.supervisor_id ?? undefined
+        })
+        ruangPengawas.set(row.exam_id, perRuang)
       }
       const namaPengawas = (row: any) => pengawasRuang.has(row.id)
         ? [...pengawasRuang.get(row.id)!].map(id => teacherById.get(id)?.name).filter(Boolean).join(', ')
         : teacherById.get(row.supervisor_id)?.name ?? ''
+      const daftarRuangPengawas = (row: any) => [...(ruangPengawas.get(row.id)?.values() ?? [])]
+        .sort((a, b) => a.room.localeCompare(b.room, 'id-ID', { numeric: true }))
       const studentCounts = new Map<string, number>()
       const boysCounts = new Map<string, number>()
       for (const student of studentResult.data ?? []) {
@@ -344,6 +358,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
             violatorIds: [...(violatorsByExam.get(row.id) ?? [])],
             supervisor: namaPengawas(row),
             supervisorId: row.supervisor_id ?? '',
+            roomSupervisors: daftarRuangPengawas(row),
             bankCode: bankById.get(row.question_bank_id)?.code ?? '',
             acakPg: row.acak_pg !== false,
             acakSingkat: row.acak_singkat !== false,

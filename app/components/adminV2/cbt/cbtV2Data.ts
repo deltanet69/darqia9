@@ -22,6 +22,12 @@ export const CBT_TABS: CbtTabDef[] = [
   { id: 'management', label: 'Manajemen Ujian', icon: 'gear' }
 ]
 
+export interface ExamRoomSupervisor {
+  room: string
+  supervisor: string
+  supervisorId?: string
+}
+
 export interface ExamItem {
   id: string
   classId?: string
@@ -48,6 +54,8 @@ export interface ExamItem {
   violatorIds?: string[] // siswa unik yang pernah melanggar di ujian ini
   supervisor: string
   supervisorId?: string
+  // CBT: rincian ruang yang memuat siswa ujian ini + pengawas tiap ruang (popup Daftar Ujian).
+  roomSupervisors?: ExamRoomSupervisor[]
   acakPg?: boolean
   acakSingkat?: boolean
   acakEsai?: boolean
