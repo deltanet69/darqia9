@@ -6,28 +6,30 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DOMAIN_CBT: Record<string, string> = { SMK: 'cbt.smkitattaqwa9.sch.id', SMP: 'cbt.smpitbca.sch.id' }
 // Domain config (portal) dan kedua domain CBT ikut diizinkan agar unduhan config ulang
 // dari QR tidak terhalang filter URL sesi SEB yang sedang aktif.
-const DOMAIN_IZIN = ['portal.darqiaattaqwa.sch.id', 'cbt.smkitattaqwa9.sch.id', 'cbt.smpitbca.sch.id', '*.supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.youtube.com', 'drive.google.com']
+// Subdomain di SEB URLFilterRules ditulis tanpa "*." (supabase.co otomatis mencakup *.supabase.co).
+const DOMAIN_IZIN = ['portal.darqiaattaqwa.sch.id', 'cbt.smkitattaqwa9.sch.id', 'cbt.smpitbca.sch.id', 'supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.youtube.com', 'drive.google.com']
 
 const aturanIzin = (domain: string) =>
   `<dict><key>action</key><integer>1</integer><key>active</key><true/><key>expression</key><string>${domain}</string><key>regex</key><false/></dict>`
 
 const buatConfigSeb = (grade: string, hash: string) => {
   const domain = DOMAIN_CBT[grade]
-  if (!domain || !/^[0-9a-f]{64}$/.test(hash)) throw new Error('Data config SEB tidak valid.')
+  if (!domain || !/^[0-9a-f]{64}$/i.test(hash)) throw new Error('Data config SEB tidak valid.')
+  const aturan = [...new Set([domain, ...DOMAIN_IZIN])].map(aturanIzin).join('')
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
 <key>sebConfigPurpose</key><integer>0</integer>
 <key>startURL</key><string>https://${domain}/</string>
-<key>hashedQuitPassword</key><string>${hash}</string>
+<key>hashedQuitPassword</key><string>${hash.toUpperCase()}</string>
 <key>allowQuit</key><true/>
 <key>mobileEnableASAM</key><true/>
-<key>mobileEnableModernAAC</key><true/>
+<key>mobileEnableModernAAC</key><false/>
 <key>URLFilterEnable</key><true/>
 <key>URLFilterEnableContentFilter</key><false/>
 <key>URLFilterRules</key>
-<array>${[domain, ...DOMAIN_IZIN].map(aturanIzin).join('')}</array>
+<array>${aturan}</array>
 <key>allowBrowsingBackForward</key><false/>
 <key>newBrowserWindowNavigation</key><false/>
 <key>browserWindowAllowReload</key><true/>
@@ -49,10 +51,10 @@ export const sajikanConfigSeb = async (event: any, kelas: boolean, id: string) =
   if (error) throw createError({ statusCode: 500, statusMessage: `Config SEB gagal dibuat. Pastikan migrasi ${kelas ? '0062' : '0061'} sudah dijalankan.` })
   if (!data) throw createError({ statusCode: 404, statusMessage: kelas ? 'Kelas tidak ditemukan.' : 'Ruang ujian tidak ditemukan.' })
   const d = data as { grade: string, hash: string }
-  // Tanpa Content-Disposition attachment: SEB harus membaca respons ini sebagai settings,
-  // bukan sebagai berkas unduhan biasa.
+  // SEB (sebs://) membaca byte XML langsung lewat NSURLSession; Content-Disposition attachment membantu Safari mengunduh berkas .seb bila dibuka lewat https://.
   setResponseHeaders(event, {
     'Content-Type': 'application/seb',
+    'Content-Disposition': `attachment; filename="darqia-cbt-${d.grade.toLowerCase()}.seb"`,
     'Cache-Control': 'no-store'
   })
   return buatConfigSeb(d.grade, d.hash)
