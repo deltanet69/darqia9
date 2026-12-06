@@ -187,15 +187,33 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       // Kolom jenis (0047) / tipe (0049) belum ada sebelum migrasi dijalankan; ulangi tanpa kolom itu.
       const kolomUjianDasar = 'id, name, class_id, subject_id, question_bank_id, grade, starts_at, duration_minutes, status, code, supervisor_id'
       const ambilUjian = (kolom: string) => client.from(tables.exams).select(kolom).order('starts_at', { ascending: false })
+      // Tabel ikatan (soal per ujian & penugasan siswa) WAJIB diambil per halaman 1000 baris: satu query
+      // tanpa paging terpotong diam-diam di batas 1000 baris PostgREST, sehingga jumlah soal dan peserta
+      // per ujian tampil kurang dan berubah-ubah antar muatan — seolah soal ujian yang sudah dibuat berubah.
+      const ambilSemua = async (tabel: string, kolom: string, urutan: string[]) => {
+        const halaman = (from: number, withCount = false) => {
+          let q = client.from(tabel).select(kolom, withCount ? { count: 'exact' } : undefined) as any
+          for (const kolomUrut of urutan) q = q.order(kolomUrut)
+          return q.range(from, from + 999) as Promise<any>
+        }
+        const pertama = await halaman(0, true)
+        if (pertama.error) return pertama
+        const offsets: number[] = []
+        for (let from = 1000; from < (pertama.count ?? 0); from += 1000) offsets.push(from)
+        const sisa = await Promise.all(offsets.map(from => halaman(from)))
+        const gagal = sisa.find((page: any) => page.error)
+        if (gagal?.error) return gagal
+        return { data: [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])], error: null }
+      }
       const [classResult, subjectResult, bankResult, examAwal, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult, pengawasResult] = await Promise.all([
         ringan ? lewati : client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
         ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
         ringan ? lewati : client.from(tables.banks).select(BANK_KOLOM).order('updated_at', { ascending: false }),
         ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
-        client.from(tables.assignments).select('id, exam_id, student_id, status'),
+        ambilSemua(tables.assignments, 'id, exam_id, student_id, status', ['id']),
         ringan ? lewati : fetchSiswaAktif(),
         ringan ? lewati : client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-        ringan ? lewati : client.from(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions').select('exam_id, question_id, position').order('position'),
+        ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
         client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
         ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
         // CBT: pengawas ditugaskan per ruang & jadwal (0088). Galat (migrasi belum jalan) diabaikan.
@@ -583,8 +601,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     indeksRequests.set(source, request)
     return request
   }
-  // Soal bank untuk Buat Ujian: isi lengkap bila sudah dimuat (paling baru), selain itu indeks ringan.
-  const soalBank = (bank: BankPackage): IndeksSoal[] => questionsLoaded.value ? bank.questions : indeksSoal.value[bank.id] ?? []
+  // Soal bank untuk Buat Ujian: isi lengkap bank dipakai bila sudah ada isinya (muatan penuh atau bank
+  // yang baru disimpan dari editor — keduanya membawa soal walau questionsLoaded belum terpasang),
+  // selama kosong pakai indeks ringan.
+  const soalBank = (bank: BankPackage): IndeksSoal[] => bank.questions.length ? bank.questions : indeksSoal.value[bank.id] ?? []
 
   const loadQuestions = (force = false): Promise<void> => {
     const pending = questionRequests.get(source)
@@ -908,8 +928,12 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (classItem.grade !== subjectItem.grade || bank.classId !== classItem.id || bank.subjectId !== subjectItem.id) {
       throw new Error('Bank soal harus sesuai dengan kelas dan mata pelajaran ujian.')
     }
+    // Validasi terhadap sumber yang sama dengan yang dipakai penyusun daftar soal (soalBank):
+    // isi lengkap bank bila sudah termuat, selain itu indeks ringan. Memvalidasi hanya ke bank.questions
+    // menolak semua soal dari indeks selama isi lengkap belum termuat, walau banknya berisi soal.
+    const soalTersedia = soalBank(bank)
     if (!input.questionIds.length || new Set(input.questionIds).size !== input.questionIds.length
-      || input.questionIds.some(id => !bank.questions.some(question => question.id === id))) {
+      || input.questionIds.some(id => !soalTersedia.some(question => question.id === id))) {
       throw new Error('Pilih minimal satu soal yang tersedia di bank ujian, tanpa duplikasi.')
     }
     if (!Number.isFinite(Number(input.duration)) || Number(input.duration) <= 0 || !Number.isFinite(new Date(input.startsAt).getTime())) {
