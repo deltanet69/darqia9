@@ -19,9 +19,9 @@ const galat = ref('')
 
 // QR/tautan harus berupa sebs:// ke berkas .seb tanpa query: tautan https biasa hanya mengunduh berkas,
 // dan query pada tautan seb(s):// dibaca SEB sebagai parameter Start URL, bukan bagian URL config.
-const tautan = computed(() => import.meta.client
-  ? `${location.protocol === 'https:' ? 'sebs' : 'seb'}://${location.host}/api/cbt/seb-config/${props.jenis}/${props.targetId}.seb`
-  : '')
+// Host SELALU domain publik portal, bukan location.host: admin yang dibuka dari localhost/dev server
+// akan menghasilkan QR yang tidak bisa dijangkau HP siswa ("server tidak bisa diakses").
+const tautan = computed(() => `sebs://portal.darqiaattaqwa.sch.id/api/cbt/seb-config/${props.jenis}/${props.targetId}.seb`)
 const pemegang = computed(() => props.jenis === 'kelas'
   ? ['Wali kelas', 'Guru pengajar kelas ini']
   : ['Pengawas yang ditugaskan di ruang ini'])

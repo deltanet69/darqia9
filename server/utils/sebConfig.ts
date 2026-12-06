@@ -4,7 +4,9 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const DOMAIN_CBT: Record<string, string> = { SMK: 'cbt.smkitattaqwa9.sch.id', SMP: 'cbt.smpitbca.sch.id' }
-const DOMAIN_IZIN = ['*.supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.youtube.com', 'drive.google.com']
+// Domain config (portal) dan kedua domain CBT ikut diizinkan agar unduhan config ulang
+// dari QR tidak terhalang filter URL sesi SEB yang sedang aktif.
+const DOMAIN_IZIN = ['portal.darqiaattaqwa.sch.id', 'cbt.smkitattaqwa9.sch.id', 'cbt.smpitbca.sch.id', '*.supabase.co', 'fonts.googleapis.com', 'fonts.gstatic.com', 'www.youtube.com', 'drive.google.com']
 
 const aturanIzin = (domain: string) =>
   `<dict><key>action</key><integer>1</integer><key>active</key><true/><key>expression</key><string>${domain}</string><key>regex</key><false/></dict>`
@@ -47,9 +49,10 @@ export const sajikanConfigSeb = async (event: any, kelas: boolean, id: string) =
   if (error) throw createError({ statusCode: 500, statusMessage: `Config SEB gagal dibuat. Pastikan migrasi ${kelas ? '0062' : '0061'} sudah dijalankan.` })
   if (!data) throw createError({ statusCode: 404, statusMessage: kelas ? 'Kelas tidak ditemukan.' : 'Ruang ujian tidak ditemukan.' })
   const d = data as { grade: string, hash: string }
+  // Tanpa Content-Disposition attachment: SEB harus membaca respons ini sebagai settings,
+  // bukan sebagai berkas unduhan biasa.
   setResponseHeaders(event, {
     'Content-Type': 'application/seb',
-    'Content-Disposition': `attachment; filename="darqia-cbt-${d.grade.toLowerCase()}.seb"`,
     'Cache-Control': 'no-store'
   })
   return buatConfigSeb(d.grade, d.hash)
