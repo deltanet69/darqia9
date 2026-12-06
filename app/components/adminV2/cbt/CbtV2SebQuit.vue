@@ -17,7 +17,11 @@ const diubahOleh = ref('')
 const proses = ref(false)
 const galat = ref('')
 
-const tautan = computed(() => import.meta.client ? `${location.origin}/api/cbt/seb-config?${props.jenis}=${props.targetId}` : '')
+// QR/tautan harus berupa sebs:// ke berkas .seb tanpa query: tautan https biasa hanya mengunduh berkas,
+// dan query pada tautan seb(s):// dibaca SEB sebagai parameter Start URL, bukan bagian URL config.
+const tautan = computed(() => import.meta.client
+  ? `${location.protocol === 'https:' ? 'sebs' : 'seb'}://${location.host}/api/cbt/seb-config/${props.jenis}/${props.targetId}.seb`
+  : '')
 const pemegang = computed(() => props.jenis === 'kelas'
   ? ['Wali kelas', 'Guru pengajar kelas ini']
   : ['Pengawas yang ditugaskan di ruang ini'])
