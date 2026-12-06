@@ -58,10 +58,24 @@ const toggleTampil = () => {
   void jalankan(async () => terapkan(await api.kodeQuitSeb(props.jenis, props.targetId, true)))
 }
 const generateUlang = async () => {
-  // Tombol nonaktif (aria-disabled) tetap bisa diketuk agar alasannya muncul sebagai peringatan.
-  if (sesiAktif.value > 0) { alert(alasanKunci.value); return }
-  if (!confirm('Generate ulang kode quit SEB? Siswa yang sudah membuka SEB tetap memakai kode lama (tetap tampil di bawah kode baru).')) return
+  if (proses.value) return
   proses.value = true
+  // Periksa sesi aktif terbaru tepat sebelum generate: kartu bisa saja dibuka sebelum ujian mulai,
+  // sehingga angka sesi aktif di layar sudah basi. Gagal memeriksa = jangan generate (fail-closed).
+  // Penolakan terakhir tetap di server (migrasi 0087) bila sesi aktif muncul setelah pemeriksaan ini.
+  try {
+    const terbaru = await api.kodeQuitSeb(props.jenis, props.targetId)
+    sesiAktif.value = Number(terbaru.sesiAktif) || 0
+    diubahPada.value = terbaru.diubahPada
+    diubahOleh.value = terbaru.diubahOleh || '-'
+  } catch {
+    alert('Sesi aktif belum bisa diperiksa. Kode tidak digenerate ulang demi keamanan siswa yang sedang ujian.')
+    proses.value = false
+    return
+  }
+  // Tombol nonaktif (aria-disabled) tetap bisa diketuk agar alasannya muncul sebagai peringatan.
+  if (sesiAktif.value > 0) { alert(alasanKunci.value); proses.value = false; return }
+  if (!confirm('Generate ulang kode quit SEB? Siswa yang sudah membuka SEB tetap memakai kode lama (tetap tampil di bawah kode baru).')) { proses.value = false; return }
   try {
     terapkan(await api.generateKodeQuitSeb(props.jenis, props.targetId))
     emit('toast', 'Kode baru dibuat. Kode lama tetap tampil untuk siswa yang sudah di dalam SEB.')
