@@ -105,31 +105,33 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
 
       <!-- Panel Jadwal Hari Aktif -->
       <section class="overflow-hidden rounded-2xl border border-[#E7EBF2] bg-white shadow-xs">
-        <div class="flex flex-wrap items-center gap-3 border-b border-[#EFF2F7] px-4 py-3.5 sm:px-5">
-          <div class="flex h-11 w-11 flex-none flex-col items-center justify-center rounded-xl bg-[#0A2A5C] leading-none text-white">
-            <b class="text-base tabular-nums">{{ hariAktif.chip.tgl }}</b>
-            <span class="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#BCD3F5]">{{ hariAktif.chip.bln }}</span>
+        <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFF2F7] px-4 py-3.5 sm:items-center sm:px-5">
+          <div class="flex min-w-0 flex-1 basis-[220px] items-center gap-3">
+            <div class="flex h-11 w-11 flex-none flex-col items-center justify-center rounded-xl bg-[#0A2A5C] leading-none text-white">
+              <b class="text-base tabular-nums">{{ hariAktif.chip.tgl }}</b>
+              <span class="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#BCD3F5]">{{ hariAktif.chip.bln }}</span>
+            </div>
+            <div class="min-w-0">
+              <h3 class="text-sm font-bold text-slate-900">{{ hariAktif.label }}</h3>
+              <p class="mt-0.5 text-xs text-slate-500 tabular-nums">
+                Ujian pertama {{ hariAktif.slots[0]?.mulai ?? '-' }} &middot; ujian terakhir selesai {{ lastEndText(hariAktif) }}
+              </p>
+            </div>
           </div>
-          <div class="min-w-0 flex-1">
-            <h3 class="text-sm font-bold text-slate-900">{{ hariAktif.label }}</h3>
-            <p class="text-xs text-slate-500 tabular-nums">
-              Ujian pertama {{ hariAktif.slots[0]?.mulai ?? '-' }} &middot; ujian terakhir selesai {{ lastEndText(hariAktif) }}
-            </p>
-          </div>
-          <span class="rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+          <span class="shrink-0 rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
             {{ rombelMode ? `${hariAktif.totalSesi} sesi terjadwal` : `${hariAktif.uniqueSubjects} mapel · ${hariAktif.totalSesi} rombel` }}
           </span>
         </div>
 
-        <div class="space-y-4 px-3.5 py-4 sm:space-y-2 sm:px-5 sm:pb-4 sm:pt-3">
+        <div class="space-y-4 px-3.5 py-4 sm:space-y-0 sm:px-5 sm:pb-4 sm:pt-3">
           <template v-for="(slot, slotIdx) in hariAktif.slots" :key="slot.key">
             <!-- Pemisah Jeda hanya antar slot jam yang berbeda -->
-            <div v-if="gapText(hariAktif.slots, slotIdx)" class="flex items-center gap-3.5" aria-hidden="true">
+            <div v-if="gapText(hariAktif.slots, slotIdx)" class="flex items-stretch gap-3.5" aria-hidden="true">
               <div class="hidden w-[66px] flex-none sm:block" />
               <div class="hidden w-3.5 flex-none justify-center sm:flex">
-                <span class="h-5 w-0.5 bg-[#E2E8F0]" />
+                <span class="w-0.5 bg-[#E2E8F0]" />
               </div>
-              <div class="flex flex-1 items-center gap-2 py-0.5 text-[11px] font-semibold text-slate-400">
+              <div class="flex flex-1 items-center gap-2 py-0.5 text-[11px] font-semibold text-slate-400 sm:pb-1 sm:pt-2">
                 <span class="h-px flex-1 bg-slate-200 sm:hidden" />
                 <span>{{ gapText(hariAktif.slots, slotIdx) }}</span>
                 <span class="h-px flex-1 bg-slate-200 sm:hidden" />
@@ -155,8 +157,9 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                 <span class="text-[11px] text-slate-400 tabular-nums">&ndash; {{ slot.selesai }}</span>
               </div>
               <div class="hidden w-3.5 flex-none flex-col items-center sm:flex">
-                <span class="mt-[17px] h-2.5 w-2.5 flex-none rounded-full bg-[#1B5FD9] ring-4 ring-[#E8F0FE]" />
-                <span v-if="slotIdx < hariAktif.slots.length - 1" class="mt-1.5 w-0.5 flex-1 bg-[#E2E8F0]" />
+                <span v-if="slotIdx > 0" class="h-[17px] w-0.5 flex-none bg-[#E2E8F0]" />
+                <span :class="slotIdx > 0 ? '' : 'mt-[17px]'" class="h-2.5 w-2.5 flex-none rounded-full bg-[#1B5FD9] ring-4 ring-[#E8F0FE]" />
+                <span v-if="slotIdx < hariAktif.slots.length - 1" class="w-0.5 flex-1 bg-[#E2E8F0]" />
               </div>
 
               <!-- Konten Slot Jam -->
@@ -201,12 +204,12 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                   </article>
                 </template>
 
-                <!-- MODE TIME TABLE MULTI-ROMBEL: dikelompokkan per Mata Pelajaran -> Grid Kelas -->
+                <!-- MODE TIME TABLE MULTI-ROMBEL: dikelompokkan per Mata Pelajaran -> Grid Kelas (tanpa kotak bersarang berlebih) -->
                 <template v-else>
                   <div
-                    v-for="mapel in slot.mapels"
+                    v-for="(mapel, mapelIdx) in slot.mapels"
                     :key="mapel.key"
-                    class="rounded-2xl border border-[#E7EBF2] bg-[#F8FAFD] p-3.5 sm:p-4"
+                    :class="mapelIdx > 0 ? 'border-t border-slate-100 pt-4' : ''"
                   >
                     <!-- Header Mata Pelajaran -->
                     <div class="flex flex-wrap items-start justify-between gap-2">
@@ -216,7 +219,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                           {{ mapel.duration }} menit<template v-if="mapel.sameSoalLabel"> &middot; {{ mapel.sameSoalLabel }}</template><template v-if="mapel.sameExamName"> &middot; {{ mapel.sameExamName }}</template>
                         </p>
                       </div>
-                      <span class="shrink-0 rounded-full border border-[#E7EBF2] bg-white px-2.5 py-1 text-[11px] font-bold text-[#0A2A5C] tabular-nums">
+                      <span class="shrink-0 rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-2.5 py-1 text-[11px] font-bold text-[#0A2A5C] tabular-nums">
                         {{ mapel.exams.length }} rombel
                       </span>
                     </div>
@@ -226,7 +229,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       <article
                         v-for="e in mapel.exams"
                         :key="e.id"
-                        class="flex flex-col justify-between gap-3 rounded-xl border border-[#E7EBF2] bg-white p-3.5 transition-colors hover:border-[#C9DCFB]"
+                        class="flex flex-col justify-between gap-3 rounded-xl border border-[#E7EBF2] bg-[#F8FAFD] p-3.5 transition-colors hover:border-[#C9DCFB]"
                       >
                         <div class="space-y-2.5">
                           <!-- Baris 1: Nama Kelas + Status -->
