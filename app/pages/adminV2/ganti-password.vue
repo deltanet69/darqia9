@@ -28,7 +28,16 @@ const namaSaya = computed(() => {
 onMounted(async () => {
   const { data } = await supabase.auth.getUser()
   if (!data.user) return navigateTo('/adminV2/login')
-  if (!data.user.user_metadata?.must_change_password) return navigateTo('/adminV2')
+  if (!data.user.user_metadata?.must_change_password) {
+    // Klaim JWT bisa masih membawa must_change_password lama: middleware membacanya dan
+    // mengembalikan ke halaman ini, halaman ini membalas ke /adminV2 — loop redirect yang
+    // menembak GET /user ~9x/detik (60 rb/jam pada 7 Des). Segarkan sesi dulu agar klaim
+    // ikut baru, dan jangan memantul lebih dari sekali per tab bila segarkan gagal.
+    if (sessionStorage.getItem('gp-sudah-balik')) return
+    sessionStorage.setItem('gp-sudah-balik', '1')
+    await supabase.auth.refreshSession().catch(() => {})
+    return navigateTo('/adminV2')
+  }
 })
 
 const keluar = async () => {
