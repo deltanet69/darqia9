@@ -732,7 +732,19 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // Bank Produktif 1/2: sub mapel kelas itu + apakah akun ini boleh mengisi soal berlabel sub mapel tersebut.
   // Kosong = bukan bank Produktif (atau pembagian sub mapel belum diatur).
   const subMapelBank = (classId?: string | null, subjectId?: string | null, bank?: BankPackage) => {
-    const paket = source === 'cbt' ? paketDariMapel(produktif.value, subjectId) : null
+    let paket = source === 'cbt' ? paketDariMapel(produktif.value, subjectId) : null
+    // Bank lama Produktif masih memakai mapel induk (mis. "Produktif AK"), bukan mapel paket
+    // "Produktif 1/2". Saat bank itu diedit, paketnya dikenali dari label soal yang sudah ada,
+    // lalu dari nama bank ("... Produktif 1 ..."), agar label sub mapel tetap bisa diatur.
+    if (!paket && source === 'cbt' && bank && classId) {
+      const barisKelas = produktif.value.baris.filter(b => b.kelas_id === classId && (!subjectId || b.induk_mapel_id === subjectId))
+      const dariLabel = bank.questions
+        .map(q => barisKelas.find(b => b.mapel_id === q.subMapelId)?.paket)
+        .find((p): p is 1 | 2 => p === 1 || p === 2)
+      const dariNama = /produktif\s*([12])/i.exec(bank.name)?.[1]
+      const tebakan = dariLabel ?? (dariNama ? Number(dariNama) as 1 | 2 : null)
+      if (tebakan && barisKelas.some(b => b.paket === tebakan)) paket = tebakan
+    }
     if (!paket || !classId) return []
     const penuh = adalahSuperadmin.value || (bank ? bolehAksesBank(aksesBankSaya.value, bank) : false)
     const saya = aksesBankSaya.value.guruId
