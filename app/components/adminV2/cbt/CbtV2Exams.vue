@@ -362,7 +362,18 @@ const openEditSchedule = (exam: ExamItem) => {
   soalMode.value = 'manual'
   acakRolled.value = true
   isCreateModalOpen.value = true
-  void loadSelection(exam.questionIds)
+  // questionIds null (dari RPC ringkasan): muat ID soal ujian ini saja. loadSelection(null) berarti
+  // semua soal bank, jadi tidak boleh dipakai untuk edit agar soal terpasang tidak berubah diam-diam.
+  if (exam.questionIds) void loadSelection(exam.questionIds)
+  else {
+    loadingSelection.value = true
+    void cbtData.muatIdSoalUjian(exam.id)
+      .then(ids => loadSelection(ids))
+      .catch((error: any) => {
+        loadingSelection.value = false
+        selectionError.value = error instanceof Error ? error.message : 'Soal ujian gagal dimuat.'
+      })
+  }
 }
 
 const draftKey = () => `cbt-ujian-draf:${props.source ?? 'cbt'}:${props.grade}`

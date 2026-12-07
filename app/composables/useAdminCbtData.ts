@@ -206,22 +206,35 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         if (gagal?.error) return gagal
         return { data: [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])], error: null }
       }
-      const [classResult, subjectResult, bankResult, examAwal, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult, pengawasResult] = await Promise.all([
+      // Ringkasan per ujian (peserta, soal, pelanggaran, ruang/pengawas) cukup satu RPC agregat (0138).
+      // Menarik seluruh tabel ikatan ke klien menjenuhkan database saat ujian berjalan.
+      const ringkasanResult: any = await client.rpc('cbt_admin_ringkasan', { p_source: source })
+      const ringkasanAda = !ringkasanResult.error
+      const [classResult, subjectResult, bankResult, examAwal, studentResult, teacherResult, scheduleResult] = await Promise.all([
         ringan ? lewati : client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
         ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
         ringan ? lewati : client.from(tables.banks).select(BANK_KOLOM).order('updated_at', { ascending: false }),
         ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
-        ambilSemua(tables.assignments, 'id, exam_id, student_id, status', ['id']),
         ringan ? lewati : fetchSiswaAktif(),
         ringan ? lewati : client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-        ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
-        client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
-        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
-        // CBT: pengawas ditugaskan per ruang & jadwal (0088). Semua tautan ruang diambil (termasuk yang
-        // pengawasnya belum ditentukan) agar jumlah ruang di Daftar Ujian benar; paging anti cap 1000 baris.
-        // Galat (migrasi belum jalan) diabaikan.
-        source === 'cbt' ? ambilSemua('exam_room_exams', 'exam_id, room_id, supervisor_id, exam_rooms(name)', ['exam_id', 'room_id']) : lewati
+        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true)
       ])
+      // Fallback deploy sebelum migrasi 0138 dijalankan: RPC belum ada -> jalur lama ambilSemua.
+      let assignmentResult: any = { data: [], error: null }
+      let selectionResult: any = { data: null, error: null }
+      let violationResult: any = { data: [], error: null }
+      let pengawasResult: any = { data: [], error: null }
+      if (!ringkasanAda) {
+        if (!/cbt_admin_ringkasan|PGRST202|does not exist|not find the function/i.test(String(ringkasanResult.error?.message || ringkasanResult.error?.code || ''))) {
+          throw ringkasanResult.error
+        }
+        ;[assignmentResult, selectionResult, violationResult, pengawasResult] = await Promise.all([
+          ambilSemua(tables.assignments, 'id, exam_id, student_id, status', ['id']),
+          ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
+          client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
+          source === 'cbt' ? ambilSemua('exam_room_exams', 'exam_id, room_id, supervisor_id, exam_rooms(name)', ['exam_id', 'room_id']) : lewati
+        ])
+      }
 
       const examResult = examAwal.error && /jenis|tipe|acak_|tugas_ke/i.test(String(examAwal.error.message || '')) ? await ambilUjian(kolomUjianDasar) : examAwal
       const firstError = [classResult, subjectResult, bankResult, examResult, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult]
@@ -239,6 +252,23 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const teacherById = new Map((ringan ? teachers.value : teacherRows).map((row: any) => [row.id, row]))
       const pengawasRuang = new Map<string, Set<string>>()
       const ruangPengawas = new Map<string, Map<string, { room: string, supervisor: string, supervisorId?: string }>>()
+      const ringkasanByExam = new Map<string, any>((ringkasanAda ? ringkasanResult.data ?? [] : []).map((row: any) => [row.exam_id, row]))
+      if (ringkasanAda) {
+        for (const row of ringkasanResult.data ?? []) {
+          const perRuang = new Map<string, { room: string, supervisor: string, supervisorId?: string }>()
+          for (const item of row.room_supervisors ?? []) {
+            if (item.supervisorId) {
+              pengawasRuang.set(row.exam_id, (pengawasRuang.get(row.exam_id) ?? new Set()).add(item.supervisorId))
+            }
+            perRuang.set(item.room, {
+              room: item.room ?? 'Ruang ujian',
+              supervisor: item.supervisor ?? '',
+              supervisorId: item.supervisorId ?? undefined
+            })
+          }
+          ruangPengawas.set(row.exam_id, perRuang)
+        }
+      }
       for (const row of pengawasResult.error ? [] : pengawasResult.data ?? []) {
         if (row.supervisor_id) {
           pengawasRuang.set(row.exam_id, (pengawasRuang.get(row.exam_id) ?? new Set()).add(row.supervisor_id))
@@ -305,6 +335,11 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const pilihanLama = new Map(exams.value.map(item => [item.id, item.questionIds]))
 
       const assignments = new Map<string, { total: number; doing: number; collected: number }>()
+      if (ringkasanAda) {
+        for (const row of ringkasanResult.data ?? []) {
+          assignments.set(row.exam_id, { total: row.participants ?? 0, doing: row.doing ?? 0, collected: row.collected ?? 0 })
+        }
+      }
       for (const row of assignmentResult.data ?? []) {
         const count = assignments.get(row.exam_id) ?? { total: 0, doing: 0, collected: 0 }
         count.total += 1
@@ -316,6 +351,12 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const assignmentById = new Map((assignmentResult.data ?? []).map((row: any) => [row.id, row]))
       const violationCounts = new Map<string, number>()
       const violatorsByExam = new Map<string, Set<string>>()
+      if (ringkasanAda) {
+        for (const row of ringkasanResult.data ?? []) {
+          violationCounts.set(row.exam_id, row.violations ?? 0)
+          violatorsByExam.set(row.exam_id, new Set(row.violator_ids ?? []))
+        }
+      }
       for (const row of violationResult.data ?? []) {
         const a: any = assignmentById.get(row.assignment_id)
         if (!a) continue
@@ -336,11 +377,19 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
             classId: row.class_id,
             subjectId: row.subject_id,
             questionBankId: row.question_bank_id,
+            // Dari RPC ringkasan ID soal tidak dimuat; edit ujian memuat ID ujian itu saja (muatIdSoalUjian).
             questionIds: ringan
               ? pilihanLama.get(row.id) ?? null
-              : selectionResult.data?.some((item: any) => item.exam_id === row.id)
-                ? selectionResult.data.filter((item: any) => item.exam_id === row.id).map((item: any) => item.question_id)
-                : null,
+              : ringkasanAda
+                ? null
+                : selectionResult.data?.some((item: any) => item.exam_id === row.id)
+                  ? selectionResult.data.filter((item: any) => item.exam_id === row.id).map((item: any) => item.question_id)
+                  : null,
+            questionCount: ringkasanAda
+              ? ringkasanByExam.get(row.id)?.question_count ?? 0
+              : ringan
+                ? pilihanLama.get(row.id)?.length
+                : selectionResult.data?.filter((item: any) => item.exam_id === row.id).length ?? 0,
             subject: subjectItem?.name ?? '',
             classroom: classItem?.name ?? '',
             grade: row.grade,
@@ -401,6 +450,13 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }
 
   // umurMaksMs > 0: pakai hasil cache bila belum lewat umur itu (detail mapel). 0 = selalu ambil baru (tab Monitoring).
+  // ID soal terpasang satu ujian saja, untuk form edit (load() tidak lagi memuat semua ID soal).
+  const muatIdSoalUjian = async (examId: string): Promise<string[]> => {
+    const { data, error } = await client.rpc('cbt_soal_id_ujian', { p_source: source, p_exam_id: examId }) as { data: any[] | null, error: any }
+    if (error) throw new Error(error.message)
+    return (data ?? []).map((row: any) => typeof row === 'string' ? row : row.cbt_soal_id_ujian ?? row.id).filter(Boolean)
+  }
+
   const loadMonitoring = async (exam: ExamItem, umurMaksMs = 0): Promise<LiveStudent[]> => {
     const kunci = `${source}:${exam.id}`
     const ada = cacheMonitoring.get(kunci)
@@ -1127,6 +1183,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     indeksLoaded,
     questionsLoaded,
     loadMonitoring,
+    muatIdSoalUjian,
     loadPelanggaranRombel,
     loadNilai,
     loadEsai,

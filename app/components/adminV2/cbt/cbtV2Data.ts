@@ -34,6 +34,7 @@ export interface ExamItem {
   subjectId?: string
   questionBankId?: string
   questionIds?: string[] | null
+  questionCount?: number // jumlah soal terpasang dari RPC ringkasan; questionIds dimuat malas saat edit
   startsAt?: string
   bankCode?: string
   name: string

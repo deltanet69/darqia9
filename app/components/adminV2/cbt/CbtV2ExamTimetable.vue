@@ -80,7 +80,7 @@ const inisialNama = (nama?: string) =>
 const jumlahRuang = (e: ExamItem) => e.roomSupervisors?.length ?? 0
 const jumlahPengawas = (e: ExamItem) =>
   new Set((e.roomSupervisors ?? []).map(item => item.supervisorId || item.supervisor).filter(Boolean)).size
-const ringkasRuang = (e: ExamItem) => `${jumlahRuang(e)} ruang · ${jumlahPengawas(e)} pengawas · ${e.participants} siswa`
+const ringkasRuang = (e: ExamItem) => `${e.questionCount ?? e.questionIds?.length ?? 0} soal · ${jumlahRuang(e)} ruang · ${jumlahPengawas(e)} pengawas · ${e.participants} siswa`
 const tampilRingkasRuang = (e: ExamItem) => !props.lms && (jumlahRuang(e) > 0 || !e.supervisor)
 
 const gapText = (slots: ExamTimeSlotGroup[], idx: number): string | null => {

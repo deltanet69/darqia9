@@ -50,7 +50,8 @@ export const formatJamTitik = (d: Date) =>
   `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`
 
 export const formatSoalLabel = (e: ExamItem) =>
-  e.questionIds ? `${e.questionIds.length} soal terpasang` : 'Seluruh bank soal'
+  e.questionCount != null ? `${e.questionCount} soal terpasang`
+    : e.questionIds ? `${e.questionIds.length} soal terpasang` : 'Seluruh bank soal'
 
 export const classNaturalCompare = (a: string, b: string): number => {
   const ka = kunciKelas(a) || a
