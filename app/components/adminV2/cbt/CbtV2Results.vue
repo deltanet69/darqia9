@@ -62,7 +62,7 @@ onMounted(() => {
     if (document.hidden || resultMode.value === 'essay') return
     await cbtData.load(true, true)
     await muat()
-  }, 15_000)
+  }, 45_000)
 })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 

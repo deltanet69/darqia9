@@ -497,7 +497,7 @@ onMounted(async () => {
   // Pelanggaran baru muncul sendiri selama tab Pelanggaran terbuka (query ringan tiap 15 detik).
   timerV = setInterval(() => {
     if (activeSubNav.value === 'violations' && document.visibilityState === 'visible') void muatPelanggaran()
-  }, 15_000)
+  }, 45_000)
 })
 onUnmounted(() => { if (timerV) clearInterval(timerV) })
 watch(activeSubNav, tab => { void muatSubNav(tab) })

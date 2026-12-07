@@ -153,7 +153,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     }
     return { data: rows, error: null }
   }
-  const BANK_KOLOM = 'id, code, name, description, kisi_kisi, owner_teacher_id, classroom, subject, grade, difficulty, teacher_name, has_interactive, updated_at, class_id, subject_id'
+  const BANK_KOLOM = 'id, code, name, owner_teacher_id, classroom, subject, grade, difficulty, teacher_name, has_interactive, updated_at, class_id, subject_id'
+  const BANK_KOLOM_DETAIL = 'id, code, name, description, kisi_kisi, owner_teacher_id, classroom, subject, grade, difficulty, teacher_name, has_interactive, updated_at, class_id, subject_id'
   const petaBank = (row: any, classById: Map<string, CbtClass>, subjectById: Map<string, CbtSubject>, questions: BankQuestionItem[]): BankPackage => ({
     id: row.id,
     code: row.code,
@@ -369,8 +370,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         })
 
       loaded.value = true
-      // Indeks soal ikut disegarkan di latar agar form Buat Ujian langsung siap.
-      if (!ringan) void muatIndeksSoal(true).catch(() => {})
+      // Indeks soal TIDAK dimuat otomatis: ±9.700 baris di latar menjenuhkan database saat ujian.
+      // Form Buat Ujian/Bank memuatnya sendiri saat dibuka.
     } catch (loadError: any) {
       // Segarkan ringan yang gagal (sinyal putus sesaat) tidak boleh mengosongkan data yang sudah tampil.
       if (!ringan) {
@@ -420,8 +421,21 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (roster.error || questions.error) throw new Error((roster.error || questions.error)!.message)
     const questionIds = new Set<string>(exam.questionIds ?? (questions.data ?? []).map((row: any) => typeof row === 'string' ? row : row.cbt_soal_id_ujian ?? row.id))
     const assignmentIds = sessions.map((row: any) => row.id)
+    const ambilJawaban = async () => {
+      const rows: any[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await client.from(tables.answers)
+          .select('assignment_id, question_id, saved_at')
+          .in('assignment_id', assignmentIds).not('answer', 'is', null)
+          .order('assignment_id').order('question_id').range(from, from + 999)
+        if (error) return { data: null, error }
+        rows.push(...(data ?? []))
+        if (!data || data.length < 1000) break
+      }
+      return { data: rows, error: null }
+    }
     const [answers, violations] = assignmentIds.length ? await Promise.all([
-      client.from(tables.answers).select('assignment_id, question_id, answer, saved_at').in('assignment_id', assignmentIds),
+      ambilJawaban(),
       client.from(tables.violations).select(`id, assignment_id, violation_type, occurred_at, occurrence, locked${kolomKode}`).in('assignment_id', assignmentIds).eq('dipulihkan', false)
     ]) : [{ data: [], error: null }, { data: [], error: null }]
     if (answers.error || violations.error) throw new Error((answers.error || violations.error)!.message)
@@ -434,9 +448,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const times = [session?.started_at, session?.submitted_at, ...saved.map((row: any) => row.saved_at), ...incidents.map((row: any) => row.occurred_at)]
         .filter(Boolean).sort()
       const lastTime = times.at(-1)
-      const answered = saved.filter((row: any) => typeof row.answer === 'string' ? row.answer.trim().length > 0
-        : Array.isArray(row.answer) ? row.answer.length > 0
-        : row.answer !== null && (typeof row.answer !== 'object' || Object.keys(row.answer).length > 0))
+      const answered = saved
       return {
         id: student.id, name: student.name, nis: student.nis, nisn: student.nisn,
         progress: new Set(answered.map((row: any) => row.question_id)).size,
@@ -893,7 +905,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     // Bank soal sudah tersimpan; gagal memuat ulang daftar tidak boleh membuatnya tampak gagal.
     // Cukup ambil satu baris bank ini; soalnya sudah ada di pkg (tidak perlu memuat ulang seluruh bank & soal).
     try {
-      const { data: row, error: bankError } = await client.from(tables.banks).select(BANK_KOLOM).eq('id', bankId).single()
+      const { data: row, error: bankError } = await client.from(tables.banks).select(BANK_KOLOM_DETAIL).eq('id', bankId).single()
       if (bankError) throw bankError
       const tersimpan = petaBank(row, new Map(classes.value.map(item => [item.id, item])), new Map(subjects.value.map(item => [item.id, item])),
         pkg.questions.map((question, index) => ({ ...question, number: index + 1 })))

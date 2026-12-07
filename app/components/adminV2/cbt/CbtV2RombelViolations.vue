@@ -29,7 +29,7 @@ let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   void muat()
   // Satu query ringan tiap 10 detik, hanya selama panel terbuka dan tab peramban terlihat.
-  timer = setInterval(() => { if (document.visibilityState === 'visible') void muat() }, 10_000)
+  timer = setInterval(() => { if (document.visibilityState === 'visible') void muat() }, 30_000)
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 

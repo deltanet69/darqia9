@@ -325,7 +325,7 @@ onMounted(() => {
   void cbtData.load()
   monitoringRefresh = setInterval(() => {
     if (activeTab.value === 'monitoring' && !document.hidden) void cbtData.load(true, true)
-  }, 15_000)
+  }, 45_000)
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('click', handleDocumentClick)
 })

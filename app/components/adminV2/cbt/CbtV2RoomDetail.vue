@@ -70,7 +70,7 @@ onMounted(async () => {
     void router.replace({ query: { ...route.query, jadwal: undefined } })
   }
   // Progres diperbarui tiap 15 detik selama halaman terbuka dan tab browser terlihat.
-  timer = setInterval(() => { if (!document.hidden && !props.arsip) void muatRingan().catch(() => {}) }, 15_000)
+  timer = setInterval(() => { if (!document.hidden && !props.arsip) void muatRingan().catch(() => {}) }, 45_000)
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 
