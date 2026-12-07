@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createSSRApp, h, ref, nextTick, reactive } from 'vue'
+import { createSSRApp, createRenderer, h, ref, nextTick, reactive } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { parse, compileScript } from '@vue/compiler-sfc'
 
@@ -14,6 +14,7 @@ registerHooks({
     if ((specifier.startsWith('.') || specifier.startsWith('file:')) && !path.extname(specifier)) specifier += '.ts'
     const result = next(specifier, context)
     if (context.parentURL?.endsWith('?ssr') && result.url.endsWith('.vue')) result.url += '?ssr'
+    if (context.parentURL?.endsWith('?client') && result.url.endsWith('.vue')) result.url += '?client'
     return result
   },
   load(url, context, next) {
@@ -21,7 +22,8 @@ registerHooks({
     if (filename.endsWith('.vue')) {
       const { descriptor } = parse(fs.readFileSync(filename, 'utf8'), { filename })
       const ssr = url.endsWith('?ssr')
-      const compiled = compileScript(descriptor, { id: 'cbt-timetable-test', inlineTemplate: ssr, templateOptions: { ssr } })
+      const inline = ssr || url.endsWith('?client')
+      const compiled = compileScript(descriptor, { id: 'cbt-timetable-test', inlineTemplate: inline, templateOptions: { ssr } })
       return { format: 'module', shortCircuit: true, source: stripTypeScriptTypes(compiled.content, { mode: 'strip' }) }
     }
     return next(url, context)
@@ -154,11 +156,13 @@ const multiHtml = await renderToString(createSSRApp({
 assert.doesNotMatch(multiHtml, /Jeda 0 menit/, 'Tidak ada Jeda 0 menit palsu antar kelas di jam yang sama')
 assert.ok(multiHtml.includes('Jeda 25 menit'), 'Jeda 25 menit tampil di antara 07.35-08.35 dan 09.00-10.00')
 assert.ok(multiHtml.includes('3 rombel'), 'Badge jumlah rombel per mapel tampil')
-assert.ok(multiHtml.includes('X TKJ 2') && multiHtml.includes('X TKJ 3') && multiHtml.includes('X TSM 2'), 'Semua kelas tampil jelas')
+assert.ok(multiHtml.includes('aria-expanded="false"'), 'Daftar kelas ter-collapse secara bawaan agar ringkas')
+assert.ok(multiHtml.includes('Buka semua'), 'Tombol Buka semua tampil saat daftar kelas ter-collapse')
+assert.ok(!multiHtml.includes('X TKJ 2'), 'Kartu kelas tidak memenuhi layar sebelum mapel dibuka')
 assert.ok(multiHtml.includes('2 mapel'), 'Ringkasan hari menghitung mapel unik secara jujur')
 assert.ok(multiHtml.includes('4 rombel') || multiHtml.includes('4 sesi'), 'Ringkasan total sesi/rombel tampil')
 
-// 6c. Mode rombel tunggal (rombelMode: true) tidak merender badge "1 rombel"
+// 6c. Mode rombel tunggal (rombelMode: true) tetap menampilkan kartu sesi langsung tanpa collapse
 const singleRombelHtml = await renderToString(createSSRApp({
   render: () => h(ExamTimetable, {
     exams: [ssrExams[0], ssrExams[3]],
@@ -171,10 +175,100 @@ const singleRombelHtml = await renderToString(createSSRApp({
 }))
 assert.ok(singleRombelHtml.includes('Bahasa Inggris') && singleRombelHtml.includes('Matematika'))
 assert.ok(!singleRombelHtml.includes('1 rombel'), 'Mode 1 rombel tidak membungkus ulang dengan badge 1 rombel')
+assert.ok(!singleRombelHtml.includes('Buka semua'), 'Mode 1 rombel tidak menampilkan tombol Buka semua')
 
-// 6d. Mode LMS (lms: true) menampilkan pengawas + Nilai Tugas ke-N saat ada perbedaan
-const lmsHtml = await renderToString(createSSRApp({
-  render: () => h(ExamTimetable, {
+// 6d. Interaksi buka/tutup satu mapel & Buka semua / Tutup semua (DOM renderer) + mode LMS
+const { default: ExamTimetableClient } = await import('../app/components/adminV2/cbt/CbtV2ExamTimetable.vue?client')
+const domRenderer = createRenderer({
+  createElement: tag => ({ tag, attrs: {}, children: [], text: '', parent: null }),
+  createText: text => ({ text, parent: null }),
+  createComment: text => ({ comment: text, parent: null }),
+  setText: (node, text) => { node.text = text },
+  setElementText: (node, text) => { node.text = text },
+  insert: (child, parent, anchor) => {
+    child.parent = parent
+    const idx = anchor ? parent.children.indexOf(anchor) : -1
+    if (idx >= 0) parent.children.splice(idx, 0, child)
+    else parent.children.push(child)
+  },
+  insertStaticContent: (content, parent, anchor) => {
+    const node = { tag: 'static', attrs: {}, children: [], text: content, parent }
+    const idx = anchor ? parent.children.indexOf(anchor) : -1
+    if (idx >= 0) parent.children.splice(idx, 0, node)
+    else parent.children.push(node)
+    return [node, node]
+  },
+  remove: child => {
+    if (child?.parent) {
+      const idx = child.parent.children.indexOf(child)
+      if (idx >= 0) child.parent.children.splice(idx, 1)
+    }
+  },
+  parentNode: node => node?.parent ?? null,
+  nextSibling: node => {
+    if (!node?.parent) return null
+    const siblings = node.parent.children
+    const idx = siblings.indexOf(node)
+    return idx >= 0 && idx + 1 < siblings.length ? siblings[idx + 1] : null
+  },
+  patchProp: (el, key, _prev, next) => {
+    if (key.startsWith('on')) el[key] = next
+    else el.attrs[key] = next
+  }
+})
+const collectText = (node) => {
+  if (!node) return ''
+  if (typeof node.text === 'string' && !node.tag) return node.text
+  return (node.text ?? '') + (node.children ?? []).map(collectText).join(' ')
+}
+const findButtons = (node, list = []) => {
+  if (!node) return list
+  if (node.tag === 'button') list.push(node)
+  for (const c of node.children ?? []) findButtons(c, list)
+  return list
+}
+
+const interactiveRoot = { tag: 'div', attrs: {}, children: [] }
+const interactiveApp = domRenderer.createApp({
+  render: () => h(ExamTimetableClient, {
+    exams: ssrExams,
+    lms: false,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+})
+interactiveApp.mount(interactiveRoot)
+assert.ok(!collectText(interactiveRoot).includes('X TKJ 2'), 'Awal mount semua grup kelas ter-collapse')
+
+const buttonsInitial = findButtons(interactiveRoot)
+const inggrisBtn = buttonsInitial.find(b => collectText(b).includes('Bahasa Inggris'))
+assert.ok(inggrisBtn, 'Header Bahasa Inggris menjadi tombol collapse')
+assert.equal(inggrisBtn.attrs['aria-expanded'], false)
+inggrisBtn.onClick()
+await nextTick()
+const textAfterOne = collectText(interactiveRoot)
+assert.ok(textAfterOne.includes('X TKJ 2') && textAfterOne.includes('X TKJ 3') && textAfterOne.includes('X TSM 2'), 'Klik header mapel menampilkan seluruh rombel mapel itu')
+assert.ok(!textAfterOne.includes('Matematika') || !findButtons(interactiveRoot).find(b => collectText(b).includes('Matematika')).attrs['aria-expanded'], 'Mapel lain tetap tertutup')
+
+const bukaSemuaBtn = findButtons(interactiveRoot).find(b => collectText(b).includes('Buka semua'))
+assert.ok(bukaSemuaBtn, 'Tombol Buka semua tersedia')
+bukaSemuaBtn.onClick()
+await nextTick()
+assert.ok(findButtons(interactiveRoot).some(b => collectText(b).includes('Tutup semua')), 'Setelah Buka semua, label berubah jadi Tutup semua')
+assert.ok(findButtons(interactiveRoot).find(b => collectText(b).includes('Matematika')).attrs['aria-expanded'] === true, 'Semua mapel terbuka')
+
+const tutupSemuaBtn = findButtons(interactiveRoot).find(b => collectText(b).includes('Tutup semua'))
+tutupSemuaBtn.onClick()
+await nextTick()
+assert.ok(!collectText(interactiveRoot).includes('X TKJ 2'), 'Tutup semua menutup kembali seluruh grup kelas')
+interactiveApp.unmount()
+
+// 6e. Mode LMS (lms: true) setelah dibuka menampilkan pengawas + Nilai Tugas ke-N
+const lmsRoot = { tag: 'div', attrs: {}, children: [] }
+const lmsApp = domRenderer.createApp({
+  render: () => h(ExamTimetableClient, {
     exams: [
       mkExam({ id: 'l1', classroom: 'X TKJ 1', name: 'UH 1', supervisor: 'Bpk. Budi Santoso', tugasKe: 1 }),
       mkExam({ id: 'l2', classroom: 'X TKJ 2', name: 'UH 2', supervisor: '', questionIds: null, tugasKe: 2 })
@@ -185,9 +279,14 @@ const lmsHtml = await renderToString(createSSRApp({
     bolehHapus: true,
     bolehUjianIni: () => true
   })
-}))
-assert.ok(lmsHtml.includes('Bpk. Budi Santoso') && lmsHtml.includes('Belum ditentukan'))
-assert.ok(lmsHtml.includes('Nilai Tugas ke-1') && lmsHtml.includes('Seluruh bank soal'))
+})
+lmsApp.mount(lmsRoot)
+findButtons(lmsRoot).find(b => collectText(b).includes('Bahasa Inggris')).onClick()
+await nextTick()
+const lmsText = collectText(lmsRoot)
+assert.ok(lmsText.includes('Bpk. Budi Santoso') && lmsText.includes('Belum ditentukan'))
+assert.ok(lmsText.includes('Nilai Tugas ke-1') && lmsText.includes('Seluruh bank soal'))
+lmsApp.unmount()
 
 // 7. Uji integrasi SSR CbtV2Exams.vue (tab Jadwal Ujian & filter kategori + penjaga regresi Token Peserta/empty state)
 const states = new Map()
@@ -228,7 +327,7 @@ const examsPopulatedHtml = await renderToString(createSSRApp({
   render: () => h(CbtV2Exams, { grade: 'SMK', source: 'cbt', exams: ssrExams })
 }))
 assert.doesNotMatch(examsPopulatedHtml, /Jeda 0 menit/)
-assert.ok(examsPopulatedHtml.includes('3 rombel') && examsPopulatedHtml.includes('X TKJ 2'))
+assert.ok(examsPopulatedHtml.includes('3 rombel') && examsPopulatedHtml.includes('Bahasa Inggris'))
 
 const examsSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2Exams.vue'), 'utf8')
 assert.ok(examsSource.includes('Token Peserta') && examsSource.includes("tab: 'cards'") && !examsSource.includes('CbtV2ExamTokens'))

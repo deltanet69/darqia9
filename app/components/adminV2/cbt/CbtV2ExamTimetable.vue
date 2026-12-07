@@ -32,6 +32,28 @@ const hariPilihan = ref('')
 const hariList = computed(() => buildTimetableDays(props.exams))
 const hariAktif = computed(() => hariList.value.find(h => h.key === hariPilihan.value) ?? hariList.value[0] ?? null)
 
+const expandedGroups = ref<Record<string, boolean>>({})
+const groupKey = (dayKey: string, slotKey: string, mapelKey: string) => `${dayKey}::${slotKey}::${mapelKey}`
+const isExpanded = (key: string) => !!expandedGroups.value[key]
+const toggleGroup = (key: string) => {
+  expandedGroups.value[key] = !expandedGroups.value[key]
+}
+const activeGroupKeys = computed(() =>
+  hariAktif.value
+    ? hariAktif.value.slots.flatMap(slot => slot.mapels.map(m => groupKey(hariAktif.value!.key, slot.key, m.key)))
+    : []
+)
+const allExpanded = computed(() =>
+  activeGroupKeys.value.length > 0 && activeGroupKeys.value.every(k => !!expandedGroups.value[k])
+)
+const toggleAll = () => {
+  const next = !allExpanded.value
+  const map = { ...expandedGroups.value }
+  for (const k of activeGroupKeys.value) map[k] = next
+  expandedGroups.value = map
+}
+const liveCount = (exams: ExamItem[]) => exams.filter(e => e.status === 'Berlangsung').length
+
 const statusKey = (status: ExamItem['status']) =>
   status === 'Berlangsung' ? 'berlangsung' : status === 'Selesai' ? 'selesai' : 'siap'
 
@@ -120,9 +142,19 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
               </p>
             </div>
           </div>
-          <span class="shrink-0 rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
-            {{ rombelMode ? `${hariAktif.totalSesi} sesi terjadwal` : `${hariAktif.uniqueSubjects} mapel · ${hariAktif.totalSesi} rombel` }}
-          </span>
+          <div class="flex shrink-0 flex-wrap items-center gap-2">
+            <span class="rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-3 py-1 text-xs font-semibold text-slate-700 tabular-nums">
+              {{ rombelMode ? `${hariAktif.totalSesi} sesi terjadwal` : `${hariAktif.uniqueSubjects} mapel · ${hariAktif.totalSesi} rombel` }}
+            </span>
+            <button
+              v-if="!rombelMode && activeGroupKeys.length"
+              type="button"
+              class="min-h-8 rounded-full border border-[#E7EBF2] bg-white px-3 py-1 text-xs font-bold text-[#1B5FD9] transition-colors hover:border-[#B9D1F9] hover:bg-[#E8F0FE] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
+              @click="toggleAll"
+            >
+              {{ allExpanded ? 'Tutup semua' : 'Buka semua' }}
+            </button>
+          </div>
         </div>
 
         <div class="space-y-4 px-3.5 py-4 sm:space-y-0 sm:px-5 sm:pb-4 sm:pt-3">
@@ -198,36 +230,64 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                         <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(e.status)" />{{ statusLabel(e.status) }}
                       </span>
                       <div class="flex items-center gap-2">
-                        <button type="button" class="rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
-                        <button v-if="bolehKelola && bolehUjianIni(e)" type="button" class="px-1.5 py-1 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
-                        <button v-if="bolehHapus && bolehUjianIni(e)" type="button" class="rounded-md px-1.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
+                        <button type="button" class="min-h-8 rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
+                        <button v-if="bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
+                        <button v-if="bolehHapus && bolehUjianIni(e)" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
                       </div>
                     </div>
                   </article>
                 </template>
 
-                <!-- MODE TIME TABLE MULTI-ROMBEL: dikelompokkan per Mata Pelajaran -> Grid Kelas (tanpa kotak bersarang berlebih) -->
+                <!-- MODE TIME TABLE MULTI-ROMBEL: dikelompokkan per Mata Pelajaran (collapsable) -> Grid Kelas -->
                 <template v-else>
                   <div
                     v-for="(mapel, mapelIdx) in slot.mapels"
                     :key="mapel.key"
-                    :class="mapelIdx > 0 ? 'border-t border-slate-100 pt-4' : ''"
+                    :class="mapelIdx > 0 ? 'border-t border-slate-100 pt-3' : ''"
                   >
-                    <!-- Header Mata Pelajaran -->
-                    <div class="flex flex-wrap items-start justify-between gap-2">
+                    <!-- Header Mata Pelajaran (Tombol Collapse/Expand) -->
+                    <button
+                      type="button"
+                      :aria-expanded="isExpanded(groupKey(hariAktif.key, slot.key, mapel.key))"
+                      class="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[#EFF2F7] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
+                      @click="toggleGroup(groupKey(hariAktif.key, slot.key, mapel.key))"
+                    >
                       <div class="min-w-0 flex-1">
-                        <h4 class="break-words text-sm font-extrabold text-slate-900 sm:text-[15px]">{{ mapel.subject }}</h4>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <h4 class="break-words text-sm font-extrabold text-slate-900 sm:text-[15px]">{{ mapel.subject }}</h4>
+                          <span
+                            v-if="liveCount(mapel.exams) > 0"
+                            class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700"
+                          >
+                            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                            <span>{{ liveCount(mapel.exams) }} berlangsung</span>
+                          </span>
+                        </div>
                         <p class="mt-0.5 break-words text-[11.5px] font-medium text-slate-500">
                           {{ mapel.duration }} menit<template v-if="mapel.sameSoalLabel"> &middot; {{ mapel.sameSoalLabel }}</template><template v-if="mapel.sameExamName"> &middot; {{ mapel.sameExamName }}</template>
                         </p>
                       </div>
-                      <span class="shrink-0 rounded-full border border-[#E7EBF2] bg-[#F7F9FC] px-2.5 py-1 text-[11px] font-bold text-[#0A2A5C] tabular-nums">
-                        {{ mapel.exams.length }} rombel
+                      <span
+                        class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold tabular-nums transition-colors"
+                        :class="isExpanded(groupKey(hariAktif.key, slot.key, mapel.key))
+                          ? 'border-[#1B5FD9] bg-[#E8F0FE] text-[#12459B]'
+                          : 'border-[#E7EBF2] bg-[#F7F9FC] text-[#0A2A5C]'"
+                      >
+                        <span>{{ mapel.exams.length }} rombel</span>
+                        <AdminV2Icon
+                          name="chev"
+                          :size="13"
+                          class="transition-transform duration-200"
+                          :class="isExpanded(groupKey(hariAktif.key, slot.key, mapel.key)) ? 'rotate-180 text-[#1B5FD9]' : 'text-slate-500'"
+                        />
                       </span>
-                    </div>
+                    </button>
 
-                    <!-- Grid Kartu Rombel -->
-                    <div class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+                    <!-- Grid Kartu Rombel (tampil saat dibuka) -->
+                    <div
+                      v-if="isExpanded(groupKey(hariAktif.key, slot.key, mapel.key))"
+                      class="mt-2.5 grid grid-cols-1 gap-2.5 md:grid-cols-2 xl:grid-cols-3"
+                    >
                       <article
                         v-for="e in mapel.exams"
                         :key="e.id"
@@ -236,7 +296,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                         <div class="space-y-2.5">
                           <!-- Baris 1: Nama Kelas + Status -->
                           <div class="flex items-start justify-between gap-2">
-                            <b class="text-[15px] font-extrabold tracking-tight text-slate-900">{{ e.classroom }}</b>
+                            <b class="min-w-0 break-words text-[15px] font-extrabold tracking-tight text-slate-900">{{ e.classroom }}</b>
                             <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-bold" :class="statusPillClass(e.status)">
                               <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(e.status)" />{{ statusLabel(e.status) }}
                             </span>
