@@ -3,6 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { createSSRApp, h, ref } from 'vue'
+import { renderToString } from '@vue/server-renderer'
 import { parse, compileScript } from '@vue/compiler-sfc'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -106,5 +108,129 @@ const backToBack = buildTimetableDays([
   mkExam({ id: 's2', subject: 'Matematika', subjectId: 's2', startsAt: '2026-12-09T08:35:00+07:00', duration: 60 })
 ])
 assert.equal(slotGapMinutes(backToBack[0].slots[0], backToBack[0].slots[1]), 0)
+
+// 6. Uji SSR komponen CbtV2ExamTimetable.vue
+const { default: ExamTimetable } = await import('../app/components/adminV2/cbt/CbtV2ExamTimetable.vue?ssr')
+
+// 6a. Keadaan kosong
+const emptyHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: [],
+    lms: false,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+}))
+assert.ok(emptyHtml.includes('Tidak ada jadwal yang cocok'), 'Empty state tampil saat tidak ada jadwal')
+assert.doesNotMatch(emptyHtml, />\s*Selesai\s*</)
+
+// 6b. Multi-rombel di slot jam sama (07.35-08.35) + slot kedua (09.00-10.00)
+const ssrExams = [
+  mkExam({ id: 't1', classroom: 'X TKJ 2', participants: 30 }),
+  mkExam({ id: 't2', classroom: 'X TKJ 3', participants: 29 }),
+  mkExam({ id: 't3', classroom: 'X TSM 2', participants: 22 }),
+  mkExam({
+    id: 't4',
+    subject: 'Matematika',
+    subjectId: 's2',
+    classroom: 'X TKJ 2',
+    name: 'HARI KEDUA - ASA GANJIL - MATEMATIKA',
+    startsAt: '2026-12-08T09:00:00+07:00',
+    duration: 60
+  })
+]
+const multiHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: ssrExams,
+    lms: false,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+}))
+assert.doesNotMatch(multiHtml, /Jeda 0 menit/, 'Tidak ada Jeda 0 menit palsu antar kelas di jam yang sama')
+assert.ok(multiHtml.includes('Jeda 25 menit'), 'Jeda 25 menit tampil di antara 07.35-08.35 dan 09.00-10.00')
+assert.ok(multiHtml.includes('3 rombel'), 'Badge jumlah rombel per mapel tampil')
+assert.ok(multiHtml.includes('X TKJ 2') && multiHtml.includes('X TKJ 3') && multiHtml.includes('X TSM 2'), 'Semua kelas tampil jelas')
+assert.ok(multiHtml.includes('2 mapel'), 'Ringkasan hari menghitung mapel unik secara jujur')
+assert.ok(multiHtml.includes('4 rombel') || multiHtml.includes('4 sesi'), 'Ringkasan total sesi/rombel tampil')
+
+// 6c. Mode rombel tunggal (rombelMode: true) tidak merender badge "1 rombel"
+const singleRombelHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: [ssrExams[0], ssrExams[3]],
+    lms: false,
+    rombelMode: true,
+    bolehKelola: false,
+    bolehHapus: false,
+    bolehUjianIni: () => false
+  })
+}))
+assert.ok(singleRombelHtml.includes('Bahasa Inggris') && singleRombelHtml.includes('Matematika'))
+assert.ok(!singleRombelHtml.includes('1 rombel'), 'Mode 1 rombel tidak membungkus ulang dengan badge 1 rombel')
+
+// 6d. Mode LMS (lms: true) menampilkan pengawas + Nilai Tugas ke-N saat ada perbedaan
+const lmsHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: [
+      mkExam({ id: 'l1', classroom: 'X TKJ 1', name: 'UH 1', supervisor: 'Bpk. Budi Santoso', tugasKe: 1 }),
+      mkExam({ id: 'l2', classroom: 'X TKJ 2', name: 'UH 2', supervisor: '', questionIds: null, tugasKe: 2 })
+    ],
+    lms: true,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+}))
+assert.ok(lmsHtml.includes('Bpk. Budi Santoso') && lmsHtml.includes('Belum ditentukan'))
+assert.ok(lmsHtml.includes('Nilai Tugas ke-1') && lmsHtml.includes('Seluruh bank soal'))
+
+// 7. Uji integrasi SSR CbtV2Exams.vue (tab Jadwal Ujian & filter kategori + penjaga regresi Token Peserta/empty state)
+const states = new Map()
+globalThis.useRoute = () => ({ query: { ujianTab: 'jadwal' }, path: '/adminV2/cbt' })
+globalThis.useRouter = () => ({ push() {}, replace() {} })
+globalThis.useState = (key, initial) => {
+  if (!states.has(key)) states.set(key, ref(initial()))
+  return states.get(key)
+}
+globalThis.useSupabaseUser = () => ref(null)
+globalThis.useSupabaseClient = () => ({
+  from() {
+    const res = { data: [], error: null }
+    const chain = { select: () => chain, eq: () => chain, order: () => chain, range: () => chain, update: () => chain, in: () => chain, is: () => chain, single: () => chain, maybeSingle: () => chain, then: r => Promise.resolve(res).then(r) }
+    return chain
+  },
+  async rpc() { return { data: null, error: null } }
+})
+globalThis.useRbac = () => ({
+  adalahSuperadmin: ref(true),
+  state: ref({ subjekSaya: null, namaSaya: 'Admin' }),
+  namaAkun: ref('Admin'),
+  bolehAksi: () => true,
+  cakupanSaya: () => 'semua',
+  tertautGuru: ref(false),
+  peranSaya: ref(null),
+  penugasanSaya: ref(null)
+})
+
+const { default: CbtV2Exams } = await import('../app/components/adminV2/cbt/CbtV2Exams.vue?ssr')
+const examsEmptyHtml = await renderToString(createSSRApp({
+  render: () => h(CbtV2Exams, { grade: 'SMK', source: 'cbt', exams: [] })
+}))
+assert.doesNotMatch(examsEmptyHtml, />\s*Selesai\s*</, 'Daftar kosong tidak menampilkan status Selesai palsu')
+assert.ok(examsEmptyHtml.includes('Jadwal Ujian (Time Table)'))
+
+const examsPopulatedHtml = await renderToString(createSSRApp({
+  render: () => h(CbtV2Exams, { grade: 'SMK', source: 'cbt', exams: ssrExams })
+}))
+assert.doesNotMatch(examsPopulatedHtml, /Jeda 0 menit/)
+assert.ok(examsPopulatedHtml.includes('3 rombel') && examsPopulatedHtml.includes('X TKJ 2'))
+
+const examsSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2Exams.vue'), 'utf8')
+assert.ok(examsSource.includes('Token Peserta') && examsSource.includes("tab: 'cards'") && !examsSource.includes('CbtV2ExamTokens'))
 
 console.log('ok cbt timetable unit tests')
