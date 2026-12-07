@@ -115,6 +115,9 @@ export interface BankPackage {
   teacherName: string
   updatedAt: string
   hasInteractive: boolean
+  // Hitungan agregat dari RPC cbt_admin_bank_soal (0139); questions bisa kosong sebelum isi bank dimuat.
+  questionCount?: number
+  formatCounts?: Record<string, number>
   questions: BankQuestionItem[]
 }
 

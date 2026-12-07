@@ -186,7 +186,9 @@ const questionMeta = (q: BankQuestionItem) => q.type === 'Esai' ? (q.jawabanPast
 const currentGradePackages = computed(() => {
   return packages.value.filter(p => p.grade === props.grade && cbtData.bolehKelolaBank(p.classId, p.subjectId, p))
 })
-const storedFormatCount = computed(() => new Set(currentGradePackages.value.flatMap(pkg => pkg.questions.map(q => q.type))).size)
+const totalSoalBank = (pkg: BankPackage) => pkg.questions.length || pkg.questionCount || 0
+const jumlahFormatBank = (pkg: BankPackage, fmt: string) => pkg.questions.length ? pkg.questions.filter(q => q.type === fmt).length : pkg.formatCounts?.[fmt] ?? 0
+const storedFormatCount = computed(() => new Set(currentGradePackages.value.flatMap(pkg => pkg.questions.length ? pkg.questions.map(q => q.type) : Object.keys(pkg.formatCounts ?? {}).filter(fmt => (pkg.formatCounts?.[fmt] ?? 0) > 0))).size)
 
 // Pilihan guru penyusun untuk Superadmin: seluruh master guru aktif; guru jenjang ini dan Yayasan di urutan atas.
 const guruPenyusunOpsi = computed(() => [...cbtData.teachers.value]
@@ -580,7 +582,7 @@ const confirmImport = async () => {
             {{ bankLabel }}
           </h2>
           <p class="text-xs text-[#667085] mt-0.5">
-            {{ currentGradePackages.length }} bank soal · {{ currentGradePackages.reduce((total, pkg) => total + pkg.questions.length, 0) }} soal tersimpan · {{ storedFormatCount || '-' }} format · {{ grade }}
+            {{ currentGradePackages.length }} bank soal · {{ currentGradePackages.reduce((total, pkg) => total + totalSoalBank(pkg), 0) }} soal tersimpan · {{ storedFormatCount || '-' }} format · {{ grade }}
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
@@ -637,19 +639,19 @@ const confirmImport = async () => {
               <p v-if="p.description" class="mt-0.5 text-xs text-[#344054] break-words">{{ p.description }}</p>
               <span v-if="teksStatusUji(p.id)" class="mt-1.5 inline-block rounded-lg px-2 py-0.5 text-[11px] font-bold" :class="kelasStatusUji(p.id)">{{ teksStatusUji(p.id) }}</span>
             </div>
-            <span class="shrink-0 rounded-lg bg-[#EFF2F7] px-2 py-1 text-[11px] font-bold text-[#344054]">{{ p.questions.length }} soal</span>
+            <span class="shrink-0 rounded-lg bg-[#EFF2F7] px-2 py-1 text-[11px] font-bold text-[#344054]">{{ totalSoalBank(p) }} soal</span>
           </div>
 
           <p class="text-xs text-[#667085]">Guru penyusun: <strong class="text-[#344054]">{{ p.teacherName }}</strong></p>
 
           <div class="flex flex-wrap gap-x-3 gap-y-1.5">
             <span
-              v-for="t in ['PG', 'Isian', 'Esai', 'Interaktif'].filter(fmt => p.questions.some(q => q.type === fmt))"
+              v-for="t in ['PG', 'Isian', 'Esai', 'Interaktif'].filter(fmt => jumlahFormatBank(p, fmt) > 0)"
               :key="t"
               class="inline-flex items-center gap-1.5 text-[11px] text-[#344054]"
             >
               <span class="h-1.5 w-1.5 rounded-full" :style="{ background: formatColorHex(t) }" />
-              {{ p.questions.filter(q => q.type === t).length }} {{ t }}
+              {{ jumlahFormatBank(p, t) }} {{ t }}
             </span>
           </div>
 
@@ -702,19 +704,19 @@ const confirmImport = async () => {
                 <td class="py-3 px-4">
                   <div class="flex items-center gap-x-3 gap-y-1 flex-wrap">
                     <span
-                      v-for="t in ['PG', 'Isian', 'Esai', 'Interaktif'].filter(fmt => p.questions.some(q => q.type === fmt))"
+                      v-for="t in ['PG', 'Isian', 'Esai', 'Interaktif'].filter(fmt => jumlahFormatBank(p, fmt) > 0)"
                       :key="t"
                       class="inline-flex items-center gap-1.5 text-[11px] text-[#344054]"
                     >
                       <span class="h-1.5 w-1.5 rounded-full" :style="{ background: formatColorHex(t) }" />
-                      {{ p.questions.filter(q => q.type === t).length }} {{ t }}
+                      {{ jumlahFormatBank(p, t) }} {{ t }}
                     </span>
                   </div>
                 </td>
                 <td class="py-3 px-4">
                   <span class="text-xs text-[#667085]">{{ p.difficulty }}</span>
                 </td>
-                <td class="py-3 px-4 font-mono font-semibold">{{ p.questions.length }}</td>
+                <td class="py-3 px-4 font-mono font-semibold">{{ totalSoalBank(p) }}</td>
                 <td class="py-3 px-4 text-right whitespace-nowrap">
                   <div class="inline-flex gap-1.5">
                     <button

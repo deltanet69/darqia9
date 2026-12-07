@@ -155,7 +155,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }
   const BANK_KOLOM = 'id, code, name, owner_teacher_id, classroom, subject, grade, difficulty, teacher_name, has_interactive, updated_at, class_id, subject_id'
   const BANK_KOLOM_DETAIL = 'id, code, name, description, kisi_kisi, owner_teacher_id, classroom, subject, grade, difficulty, teacher_name, has_interactive, updated_at, class_id, subject_id'
-  const petaBank = (row: any, classById: Map<string, CbtClass>, subjectById: Map<string, CbtSubject>, questions: BankQuestionItem[]): BankPackage => ({
+  const petaBank = (row: any, classById: Map<string, CbtClass>, subjectById: Map<string, CbtSubject>, questions: BankQuestionItem[], hitungan?: any): BankPackage => ({
     id: row.id,
     code: row.code,
     name: row.name || row.subject,
@@ -172,6 +172,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     teacherName: row.teacher_name,
     updatedAt: formatDate(row.updated_at),
     hasInteractive: row.has_interactive,
+    questionCount: hitungan?.question_count ?? questions.length,
+    formatCounts: hitungan ? { PG: hitungan.pg_count ?? 0, Isian: hitungan.isian_count ?? 0, Esai: hitungan.esai_count ?? 0, Interaktif: hitungan.interaktif_count ?? 0 } : undefined,
     questions
   })
   const memuatRingan = useState(`${stateKey}-data-loading-ringan`, () => false)
@@ -210,14 +212,17 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       // Menarik seluruh tabel ikatan ke klien menjenuhkan database saat ujian berjalan.
       const ringkasanResult: any = await client.rpc('cbt_admin_ringkasan', { p_source: source })
       const ringkasanAda = !ringkasanResult.error
-      const [classResult, subjectResult, bankResult, examAwal, studentResult, teacherResult, scheduleResult] = await Promise.all([
+      const [classResult, subjectResult, bankResult, examAwal, studentResult, teacherResult, scheduleResult, bankCountResult] = await Promise.all([
         ringan ? lewati : client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
         ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
         ringan ? lewati : client.from(tables.banks).select(BANK_KOLOM).order('updated_at', { ascending: false }),
         ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
         ringan ? lewati : fetchSiswaAktif(),
         ringan ? lewati : client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true)
+        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
+        // Total soal per bank cukup agregat RPC (0139); indeks ±9.700 soal tidak dimuat lagi.
+        // RPC belum ada (migrasi belum jalan) -> total tampil 0, halaman tetap jalan.
+        ringan ? lewati : client.rpc('cbt_admin_bank_soal', { p_source: source })
       ])
       // Fallback deploy sebelum migrasi 0138 dijalankan: RPC belum ada -> jalur lama ambilSemua.
       let assignmentResult: any = { data: [], error: null }
@@ -326,7 +331,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const existingQuestionsByBank = new Map(bankPackages.value.map(item => [item.id, item.questions]))
       const kelasBaru = new Map(classes.value.map(item => [item.id, item]))
       const mapelBaru = new Map(subjects.value.map(item => [item.id, item]))
-      bankPackages.value = (bankResult.data ?? []).map((row: any) => petaBank(row, kelasBaru, mapelBaru, existingQuestionsByBank.get(row.id) ?? []))
+      const hitunganBank = new Map<string, any>((bankCountResult.error ? [] : bankCountResult.data ?? []).map((row: any) => [row.bank_id, row]))
+      bankPackages.value = (bankResult.data ?? []).map((row: any) => petaBank(row, kelasBaru, mapelBaru, existingQuestionsByBank.get(row.id) ?? [], hitunganBank.get(row.id)))
       }
 
       const classById = new Map(classes.value.map(item => [item.id, item]))
