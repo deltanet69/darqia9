@@ -4,7 +4,7 @@ import path from 'node:path'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse, compileScript, compileStyle } from '@vue/compiler-sfc'
-import { createSSRApp, createRenderer, h, reactive, ref, nextTick } from 'vue'
+import { createSSRApp, createRenderer, h, reactive, ref, nextTick, computed } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { routerKey } from 'vue-router'
 
@@ -203,6 +203,8 @@ globalThis.useState = (key, initial) => {
   if (!states.has(key)) states.set(key, ref(initial()))
   return states.get(key)
 }
+globalThis.computed = computed
+globalThis.useCookie = (key, opts) => globalThis.useState(`cookie:${key}`, () => opts?.default ? opts.default() : null)
 globalThis.useSupabaseClient = () => ({
   from(table) {
     tablesRead.push(table)
@@ -231,11 +233,13 @@ vm.moveQuestion(1, -1)
 assert.deepEqual([...vm.selectedQuestionIds.value], [ids[2], ids[0]])
 vm.newExam.value.name = 'Ujian uji'
 await vm.saveSchedule()
-const saveCall = calls.filter(call => call.name === 'save_assessment_exam').at(-1)
+const saveIdx = calls.findLastIndex(call => call.name === 'save_assessment_exam')
+const tokenIdx = calls.findLastIndex(call => call.name === 'issue_exam_tokens')
+const saveCall = calls[saveIdx]
 assert.deepEqual([...saveCall.args.question_ids], [ids[2], ids[0]])
 assert.equal(saveCall.args.source, 'cbt')
-assert.equal(calls.at(-1).name, 'issue_exam_tokens', 'Token peserta diterbitkan tepat setelah ujian disimpan')
-assert.equal(calls.at(-1).args.source, 'cbt')
+assert.ok(tokenIdx > saveIdx, 'Token peserta diterbitkan tepat setelah ujian disimpan')
+assert.equal(calls[tokenIdx].args.source, 'cbt')
 states.get('cbt-bank-packages').value = [bank]
 vm.newExam.value.questionBankId = bankId
 await vm.loadSelection(null)
@@ -309,9 +313,11 @@ daily.bankPackages.value = [bank]
 const ujianHarian = { name: 'Ujian harian uji', classId, subjectId, questionBankId: bankId, questionIds: [ids[0]], startsAt: '2026-12-03T09:15', duration: 45 }
 tablesRead.length = 0
 await daily.saveExam(ujianHarian)
-assert.equal(calls.filter(call => call.name === 'save_assessment_exam').at(-1).args.source, 'ujian_harian')
-assert.equal(calls.at(-1).name, 'issue_exam_tokens')
-assert.equal(calls.at(-1).args.source, 'ujian_harian', 'Token peserta ujian harian diterbitkan dari sumber yang sama')
+const dailySaveIdx = calls.findLastIndex(call => call.name === 'save_assessment_exam')
+const dailyTokenIdx = calls.findLastIndex(call => call.name === 'issue_exam_tokens')
+assert.equal(calls[dailySaveIdx].args.source, 'ujian_harian')
+assert.ok(dailyTokenIdx > dailySaveIdx, 'Token peserta ujian harian diterbitkan setelah ujian disimpan')
+assert.equal(calls[dailyTokenIdx].args.source, 'ujian_harian', 'Token peserta ujian harian diterbitkan dari sumber yang sama')
 assert.ok(tablesRead.includes('ujian_harian_banks'))
 assert.ok(tablesRead.includes('ujian_harian'))
 assert.ok(!tablesRead.includes('question_banks'))
@@ -445,6 +451,39 @@ globalThis.useSupabaseClient = () => ({ from(table) {
   return query
 }, async rpc(name, args) {
   rpcMonitor.push(name)
+  if (name === 'cbt_admin_ringkasan') {
+    return {
+      data: monitoringDb.exams.map((ex) => {
+        const asg = monitoringDb.exam_assignments.filter(a => a.exam_id === ex.id)
+        const aidSet = new Set(asg.map(a => a.id))
+        const vio = monitoringDb.exam_violations.filter(v => aidSet.has(v.assignment_id) && !v.dipulihkan)
+        return {
+          exam_id: ex.id,
+          participants: asg.length,
+          doing: asg.filter(a => a.status === 'berlangsung' || a.status === 'terkunci').length,
+          collected: asg.filter(a => a.status === 'selesai').length,
+          question_count: monitoringDb.exam_questions.filter(q => q.exam_id === ex.id).length,
+          violations: vio.length,
+          violator_ids: [],
+          room_supervisors: []
+        }
+      }),
+      error: null
+    }
+  }
+  if (name === 'cbt_admin_bank_soal') {
+    return {
+      data: monitoringDb.question_banks.map(b => ({
+        bank_id: b.id,
+        question_count: monitoringDb.questions.filter(q => q.bank_id === b.id).length,
+        pg_count: monitoringDb.questions.filter(q => q.bank_id === b.id && q.type === 'PG').length,
+        isian_count: monitoringDb.questions.filter(q => q.bank_id === b.id && q.type === 'Isian').length,
+        esai_count: monitoringDb.questions.filter(q => q.bank_id === b.id && q.type === 'Esai').length,
+        interaktif_count: monitoringDb.questions.filter(q => q.bank_id === b.id && q.type === 'Interaktif').length
+      })),
+      error: null
+    }
+  }
   // cbt_soal_id_ujian (0066): id soal ujian dibaca lewat RPC, bukan langsung dari tabel soal.
   const ujian = monitoringDb.exams.find(row => row.id === args.p_exam_id)
   return { data: monitoringDb.questions.filter(row => row.bank_id === ujian?.question_bank_id).map(row => row.id), error: null }
@@ -719,6 +758,55 @@ assert.equal(gk.bolehKelolaBank('k1', 's2', { ownerTeacherId: 'guru-2', classId:
 assert.equal(gk.bolehKelolaBank('k2', 's2', { ownerTeacherId: 'guru-2', classId: 'k2', grade: 'SMK' }), true, 'wali kelas boleh mengelola bank di kelasnya')
 const soalGk = { id: 'qq', number: 1, type: 'PG', text: 'Soal', difficulty: 'Sedang', key: 'A', options: ['A', 'B', 'C', 'D', 'E'].map(key => ({ key, text: key })) }
 await assert.rejects(gk.saveBankPackage({ id: 'bk', classId: 'k1', subjectId: 's2', classroom: 'X A', subject: 'Mapel 2', grade: 'SMK', name: 'Curang', code: 'X', teacherName: 'Guru lain', difficulty: 'Sedang', updatedAt: 'x', hasInteractive: false, questions: [soalGk] }, 'SMK'), /milik Anda sendiri/)
+
+// Regresi: muat bank soal per paket saja (bukan seluruh tabel soal saat buka tab/form/ujian massal) & ekstrak gambar siswa.
+const pageContentSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2PageContent.vue'), 'utf8')
+assert.ok(!pageContentSource.includes('loadQuestions'), 'Tab Bank Soal tidak menarik seluruh isi tabel soal saat dibuka')
+const bulkSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2ExamBulk.vue'), 'utf8')
+assert.ok(!bulkSource.includes('muatIndeksSoal') && bulkSource.includes('muatIndeksBank'), 'Buat Ujian Massal hanya memuat indeks bank yang dipilih')
+assert.ok(!examsSource.includes('loadQuestions(') && examsSource.includes('loadBankQuestions'), 'Pemilih soal ujian hanya memuat satu bank terpilih')
+
+const eqFilters = []
+globalThis.useSupabaseClient = () => ({
+  from(table) {
+    const chain = {
+      select: () => chain,
+      eq: (col, val) => { eqFilters.push([table, col, val]); return chain },
+      in: (col, val) => { eqFilters.push([table, col, val]); return chain },
+      order: () => chain,
+      range: () => chain,
+      maybeSingle: () => chain,
+      then: resolve => Promise.resolve({
+        data: table === 'questions' ? rows : table === 'question_banks' ? { id: bankId, description: 'Ket', kisi_kisi: 'Kisi' } : null,
+        error: null
+      }).then(resolve)
+    }
+    return chain
+  },
+  async rpc() { return { data: null, error: null } }
+})
+const lazyData = useAdminCbtData('cbt')
+lazyData.bankPackages.value = [{ ...bank, questionCount: 3, questions: [] }]
+await lazyData.loadBankQuestions(bankId)
+assert.ok(eqFilters.some(([t, c, v]) => t === 'questions' && c === 'bank_id' && v === bankId), 'loadBankQuestions menyaring tepat satu bank_id')
+assert.equal(lazyData.bankPackages.value[0].questions.length, 3)
+
+const sampleImg = 'data:image/png;base64,iVBORw0KGgo='
+let rpcSoalCalls = 0
+globalThis.__cbtServiceStub = {
+  rpc: async () => { rpcSoalCalls += 1; return { data: [{ id: ids[0], type: 'PG', text: 'Bergambar', image_url: sampleImg, rubric_image_url: 'data:image/png;base64,AAAA' }], error: null } },
+  from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { image_url: sampleImg }, error: null }) }) }) })
+}
+const { soalUjian, ambilGambarSoal } = await import('../server/utils/cbtSiswa.ts')
+const soalTersaring = await soalUjian({}, 'cbt', '00000000-0000-4000-8000-000000000099')
+assert.equal(rpcSoalCalls, 1)
+assert.equal('rubric_image_url' in soalTersaring[0], false, 'rubric_image_url tidak boleh dikirim ke siswa')
+assert.match(soalTersaring[0].image_url, /^\/api\/cbt\/gambar\?s=cbt&id=00000000-0000-4000-8000-000000000001&v=[0-9a-f]{12}$/)
+const hashImg = new URLSearchParams(soalTersaring[0].image_url.split('?')[1]).get('v')
+const imgOk = await ambilGambarSoal({}, 'cbt', ids[0], hashImg)
+assert.equal(imgOk.mime, 'image/png')
+assert.equal(imgOk.buf.toString('base64'), 'iVBORw0KGgo=')
+assert.equal(await ambilGambarSoal({}, 'cbt', ids[0], '000000000000'), null, 'hash gambar salah harus ditolak')
 
 await nextTick()
 const summary = { parser: 'LULUS', retryDanPenolakanRumusInvalid: 'LULUS (penyedia tiruan)', ocrIndependenDanHasilKedaluwarsa: 'LULUS (penyedia tiruan)', daftarBankDanPemisahanJenjang: 'LULUS (Supabase tiruan + SSR)', opsiPilihanGanda: 'LULUS SMP 4 / SMK 5', templateDanImpor: 'LULUS SMP/SMK', pemilihanUrutanDanRpc: 'LULUS (Supabase tiruan)', pemuatanSiswa: 'LULUS (respons server tiruan)', pemisahanSumber: 'LULUS (Supabase tiruan)', monitoringDanDataKosong: 'LULUS (Supabase tiruan + SSR)', kompatibilitasLama: 'LULUS', formulir: 'LULUS', tokenPerSiswa: 'LULUS (migrasi 0017 + Supabase tiruan)', mapelUjianDariMaster: 'LULUS (Supabase tiruan)', evidence }

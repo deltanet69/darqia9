@@ -149,11 +149,6 @@ watch(() => route.query.jenjang, value => {
   }
 })
 
-watch([activeTab, () => cbtData.loading.value], ([tab, isLoading]) => {
-  if (tab === 'bank' && !isLoading) {
-    void cbtData.loadQuestions().catch(() => {})
-  }
-})
 watch(activeTab, tab => {
   if (tab === 'monitoring') void cbtData.load(true, true)
 })

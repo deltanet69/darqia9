@@ -578,7 +578,8 @@ export const useCbtExam = () => {
     } catch (error: any) {
       if (ditolakGerbang(error)) return
       triggerToast(pesanGalat(error, error?.message || 'Ujian gagal dibuka. Coba lagi.'), 3500)
-      void siswa.muatJadwal(true)
+      const kode = error?.statusCode ?? error?.data?.statusCode ?? error?.response?.status
+      if (kode === 403) void siswa.muatJadwal(true)
     } finally { loadingExam.value = false }
   }
 
@@ -715,7 +716,9 @@ export const useCbtExam = () => {
     }
   }
 
+  let persistKetikTimer: ReturnType<typeof setTimeout> | null = null
   const persist = (silent = false): void => {
+    if (persistKetikTimer) { clearTimeout(persistKetikTimer); persistKetikTimer = null }
     try {
       const jawaban: Record<string, unknown> = {}
       questions.value.forEach((q, i) => { if (q.id && adaJawaban(i)) jawaban[q.id] = answers[i] })
@@ -798,7 +801,11 @@ export const useCbtExam = () => {
   }
 
   const onTextAnswerInput = (): void => {
-    persist(true)
+    if (persistKetikTimer) clearTimeout(persistKetikTimer)
+    persistKetikTimer = setTimeout(() => {
+      persistKetikTimer = null
+      persist(true)
+    }, 400)
   }
 
   const toggleFlag = (i: number): void => {

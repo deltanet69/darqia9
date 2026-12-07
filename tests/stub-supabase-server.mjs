@@ -3,3 +3,4 @@ export const serverSupabaseUser = async () => (globalThis.__authUji === 'anonim'
 export const serverSupabaseClient = async () => ({
   rpc: async () => ({ data: globalThis.__authUji === 'staf', error: null })
 })
+export const serverSupabaseServiceRole = () => globalThis.__cbtServiceStub ?? { from: () => ({}), rpc: async () => ({ data: null, error: null }) }

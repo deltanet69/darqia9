@@ -41,6 +41,8 @@ const kembali = () => {
 defineExpose({ kembali })
 const hasSavedDraft = ref(false)
 const isSaving = ref(false)
+const loadingBank = ref(false)
+const detailError = ref('')
 const selectedClass = ref('')
 const selectedPkgId = ref<string | null>(null)
 const searchQuery = ref('')
@@ -260,11 +262,28 @@ const displayedQuestions = computed(() => {
 
 // Actions
 
-const openPackageDetail = (pkgId: string) => {
+let bankLoadToken = 0
+const muatIsiBank = async (pkgId: string): Promise<BankPackage | null> => {
+  const token = ++bankLoadToken
+  loadingBank.value = true
+  detailError.value = ''
+  try {
+    const hasil = await cbtData.loadBankQuestions(pkgId)
+    return token === bankLoadToken ? hasil : null
+  } catch (err) {
+    if (token === bankLoadToken) detailError.value = err instanceof Error ? err.message : 'Isi bank soal gagal dimuat.'
+    throw err
+  } finally {
+    if (token === bankLoadToken) loadingBank.value = false
+  }
+}
+
+const openPackageDetail = async (pkgId: string) => {
   if (!currentGradePackages.value.some(pkg => pkg.id === pkgId)) return
   selectedPkgId.value = pkgId
   bankMode.value = 'detail'
   activeFormat.value = 'all'
+  try { await muatIsiBank(pkgId) } catch (err) { emit('toast', err instanceof Error ? err.message : 'Isi bank soal gagal dimuat.') }
 }
 
 const startCreatePackage = (preselectedClass?: string) => {
@@ -303,13 +322,19 @@ const startCreatePackage = (preselectedClass?: string) => {
   persistFormDraft()
 }
 
-const startEditPackage = (pkg: BankPackage) => {
-  if (pkg.grade !== props.grade) return
-  formDraft.value = JSON.parse(JSON.stringify(pkg))
-  isEditingForm.value = true
-  formStep.value = 'PG'
-  bankMode.value = 'form'
-  persistFormDraft()
+const startEditPackage = async (pkg: BankPackage) => {
+  if (pkg.grade !== props.grade || loadingBank.value) return
+  try {
+    const penuh = (await muatIsiBank(pkg.id)) ?? pkg
+    if (penuh.grade !== props.grade) return
+    formDraft.value = JSON.parse(JSON.stringify(penuh))
+    isEditingForm.value = true
+    formStep.value = 'PG'
+    bankMode.value = 'form'
+    persistFormDraft()
+  } catch (err) {
+    emit('toast', err instanceof Error ? err.message : 'Isi bank soal gagal dimuat.')
+  }
 }
 
 // Kisi-kisi AI: dibuat otomatis setelah bank disimpan (hanya bila masih kosong), atau dibuat ulang lewat tombol.
@@ -440,9 +465,12 @@ const readImportFile = async (event: Event) => {
   importFileName.value = file?.name || ''
   if (!file) return
   try {
-    importPreview.value = file.name.toLowerCase().endsWith('.xlsx')
+    const preview = file.name.toLowerCase().endsWith('.xlsx')
       ? await readExcelBankTemplate(file, props.grade, allClasses.value, allSubjects.value)
       : await readWordBankTemplate(file, props.grade, allClasses.value, allSubjects.value)
+    importPreview.value = preview
+    const targetIds = preview.classrooms.map(c => importTargetFor(c)?.id).filter((id): id is string => !!id)
+    if (targetIds.length) await Promise.all(targetIds.map(id => cbtData.loadBankQuestions(id)))
   } catch (error) {
     importError.value = pesanKelasDiluarPenugasan(error) ?? (error instanceof Error ? error.message : 'Dokumen Word tidak dapat dibaca.')
   }
@@ -499,9 +527,10 @@ const confirmImport = async () => {
     let savedFirst = ''
     for (const [index, classroom] of preview.classrooms.entries()) {
       try {
-        const target = importTargetFor(classroom)
+        let target = importTargetFor(classroom)
         let updated: BankPackage
         if (target) {
+          target = (await cbtData.loadBankQuestions(target.id)) ?? target
           const duplicateByImported = new Map(importDuplicates.value.filter(item => item.classroom === classroom).map(item => [item.imported.id, item]))
           const replaced = new Map<string, BankQuestionItem>()
           const added: BankQuestionItem[] = []
@@ -774,13 +803,14 @@ const confirmImport = async () => {
             {{ selectedPackage.subject }} · {{ selectedPackage.classroom }}{{ selectedPackage.description ? ` · ${selectedPackage.description}` : '' }}
           </p>
           <p class="text-xs text-[#667085] mt-0.5">
-            Penyusun: {{ selectedPackage.teacherName }} · {{ selectedPackage.questions.length }} butir soal · {{ selectedPackage.code }}
+            Penyusun: {{ selectedPackage.teacherName }} · {{ totalSoalBank(selectedPackage) }} butir soal · {{ selectedPackage.code }}
           </p>
         </div>
         <div class="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            class="px-3.5 py-2 rounded-full border border-[#E7EBF2] text-xs font-semibold hover:bg-[#F3F5F9] inline-flex items-center gap-1.5 transition"
+            :disabled="loadingBank"
+            class="px-3.5 py-2 rounded-full border border-[#E7EBF2] text-xs font-semibold hover:bg-[#F3F5F9] disabled:opacity-50 inline-flex items-center gap-1.5 transition"
             @click="exportCsv(selectedPackage)"
           >
             <AdminV2Icon name="download" :size="14" />
@@ -788,7 +818,8 @@ const confirmImport = async () => {
           </button>
           <button
             type="button"
-            class="px-3.5 py-2 rounded-full border border-[#E7EBF2] text-xs font-semibold hover:bg-[#F3F5F9] inline-flex items-center gap-1.5 transition"
+            :disabled="loadingBank"
+            class="px-3.5 py-2 rounded-full border border-[#E7EBF2] text-xs font-semibold hover:bg-[#F3F5F9] disabled:opacity-50 inline-flex items-center gap-1.5 transition"
             @click="exportExcel(selectedPackage)"
           >
             <AdminV2Icon name="download" :size="14" />
@@ -796,7 +827,8 @@ const confirmImport = async () => {
           </button>
           <button
             type="button"
-            class="px-4 py-2 rounded-full bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
+            :disabled="loadingBank"
+            class="px-4 py-2 rounded-full bg-[#101828] hover:bg-[#1E293B] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition"
             @click="startEditPackage(selectedPackage)"
           >
             <span>Edit Paket Lengkap</span>
@@ -813,7 +845,7 @@ const confirmImport = async () => {
 
       <!-- Tab separasi: CRUD bank & soal | Kisi-Kisi Bloom -->
       <div class="flex gap-1 rounded-xl bg-[#EDF1F7] p-1" role="tablist" aria-label="Bagian bank soal">
-        <button type="button" role="tab" :aria-selected="detailTab === 'soal'" class="flex-1 min-h-11 px-3 rounded-[10px] text-xs font-bold transition" :class="detailTab === 'soal' ? 'bg-white text-[#0A2A5C] shadow-sm' : 'text-[#667085]'" @click="detailTab = 'soal'">Bank Soal &amp; Soal <span class="font-semibold" :class="detailTab === 'soal' ? 'text-[#1B5FD9]' : 'text-[#98A2B3]'">{{ selectedPackage.questions.length }} soal</span></button>
+        <button type="button" role="tab" :aria-selected="detailTab === 'soal'" class="flex-1 min-h-11 px-3 rounded-[10px] text-xs font-bold transition" :class="detailTab === 'soal' ? 'bg-white text-[#0A2A5C] shadow-sm' : 'text-[#667085]'" @click="detailTab = 'soal'">Bank Soal &amp; Soal <span class="font-semibold" :class="detailTab === 'soal' ? 'text-[#1B5FD9]' : 'text-[#98A2B3]'">{{ totalSoalBank(selectedPackage) }} soal</span></button>
         <button type="button" role="tab" :aria-selected="detailTab === 'kisi'" class="flex-1 min-h-11 px-3 rounded-[10px] text-xs font-bold transition" :class="detailTab === 'kisi' ? 'bg-white text-[#0A2A5C] shadow-sm' : 'text-[#667085]'" @click="detailTab = 'kisi'">Kisi-Kisi Bloom <span class="font-semibold" :class="detailTab === 'kisi' ? 'text-[#1B5FD9]' : 'text-[#98A2B3]'">{{ (selectedPackage.kisiButir ?? []).length }} butir</span></button>
       </div>
 
@@ -836,7 +868,14 @@ const confirmImport = async () => {
       </div>
 
       <!-- Questions List -->
-      <div v-if="detailTab === 'soal' && displayedQuestions.length" class="space-y-2">
+      <div v-if="detailTab === 'soal' && loadingBank" class="bg-white border border-[#E7EBF2] rounded-2xl p-8 text-center text-xs font-semibold text-[#667085]">
+        Memuat butir soal bank ini…
+      </div>
+      <div v-else-if="detailTab === 'soal' && detailError" class="bg-[#FFF8F7] border border-[#F5C6C0] rounded-2xl p-6 text-center text-xs font-semibold text-[#B42318] space-y-2">
+        <p>{{ detailError }}</p>
+        <button type="button" class="min-h-10 px-4 rounded-xl bg-white border border-[#F5C6C0] text-xs font-bold" @click="openPackageDetail(selectedPackage.id)">Coba Lagi</button>
+      </div>
+      <div v-else-if="detailTab === 'soal' && displayedQuestions.length" class="space-y-2">
         <article
           v-for="(q, qIdx) in displayedQuestions"
           :key="q.id"
@@ -925,7 +964,7 @@ const confirmImport = async () => {
           </div>
         </article>
       </div>
-      <div v-else class="bg-white border border-[#E7EBF2] rounded-2xl p-8 text-center text-xs text-[#667085]">
+      <div v-else-if="detailTab === 'soal'" class="bg-white border border-[#E7EBF2] rounded-2xl p-8 text-center text-xs text-[#667085]">
         Belum ada butir soal pada format ini.
       </div>
     </div>
@@ -998,7 +1037,7 @@ const confirmImport = async () => {
               </dl>
               <p class="mt-3 border-t border-[#D6E4FA] pt-2.5 text-[11px] font-semibold">
                 <template v-for="classroom in importPreview.classrooms" :key="classroom">
-                  <span class="block">{{ importTargetFor(classroom) ? `${classroom}: bank soal "${importPreview.package.name}" sudah ada (${importTargetFor(classroom)!.questions.length} soal), soal dari file ditambahkan. Maksimum 100 soal per paket.` : `${classroom}: bank soal belum ada, paket baru akan dibuat.` }}</span>
+                  <span class="block">{{ importTargetFor(classroom) ? `${classroom}: bank soal "${importPreview.package.name}" sudah ada (${totalSoalBank(importTargetFor(classroom)!)} soal), soal dari file ditambahkan. Maksimum 100 soal per paket.` : `${classroom}: bank soal belum ada, paket baru akan dibuat.` }}</span>
                 </template>
               </p>
               <div v-if="importDuplicates.length" class="mt-3 rounded-lg border border-[#F5D08A] bg-[#FFF8E6] p-2.5" role="alert">

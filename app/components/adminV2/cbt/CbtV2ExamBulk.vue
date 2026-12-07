@@ -39,13 +39,11 @@ const progres = ref('')
 const gagal = ref<string[]>([])
 
 onMounted(async () => {
-  void cbtData.muatIndeksSoal().catch(() => {})
   memuat.value = !cbtData.bankPackages.value.length
   try { await cbtData.load() } catch (e) { emit('toast', e instanceof Error ? e.message : 'Data gagal dimuat.') } finally { memuat.value = false }
 })
-// Jumlah soal belum diketahui (indeks masih dimuat): bank tetap ditampilkan, disaring saat indeks siap.
-const siapSoal = computed(() => cbtData.questionsLoaded.value || cbtData.indeksLoaded.value)
-const adaSoal = (b: BankPackage) => !siapSoal.value || cbtData.soalBank(b).length > 0
+// Jumlah soal berasal dari agregat cbt_admin_bank_soal (0139); bila belum ada migrasi, bank tetap tampil.
+const adaSoal = (b: BankPackage) => b.questions.length > 0 || (cbtData.bankCountsLoaded.value ? (b.questionCount ?? 0) > 0 : !cbtData.indeksLoaded.value || cbtData.soalBank(b).length > 0)
 const periodeRuang = computed(() => form.value.tanggal ? periodeUjian(form.value.jenis, form.value.tanggal) : '')
 
 const menitDari = (mulai: string, selesai: string) => {
@@ -114,10 +112,8 @@ const simpan = async () => {
   }
   if (gagal.value.length) return emit('toast', 'Perbaiki kelas yang ditandai dulu.')
   menyimpan.value = true
-  if (!siapSoal.value) {
-    progres.value = 'Menyiapkan daftar soal…'
-    try { await cbtData.muatIndeksSoal() } catch (e) { menyimpan.value = false; progres.value = ''; return emit('toast', e instanceof Error ? e.message : 'Daftar soal gagal dimuat.') }
-  }
+  progres.value = 'Menyiapkan daftar soal…'
+  try { await cbtData.muatIndeksBank(Object.values(pilih.value)) } catch (e) { menyimpan.value = false; progres.value = ''; return emit('toast', e instanceof Error ? e.message : 'Daftar soal gagal dimuat.') }
   let berhasil = 0
   let ditolakRuang = 0
   try {

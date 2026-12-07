@@ -20,6 +20,7 @@ export interface EsaiKoreksi {
 
 export type AssessmentSource = 'cbt' | 'ujian_harian'
 const questionRequests = new Map<AssessmentSource, Promise<void>>()
+const bankDetailRequests = new Map<string, Promise<BankPackage | null>>()
 const indeksRequests = new Map<AssessmentSource, Promise<void>>()
 // Cache detail ujian per id: membuka detail mapel yang sama lagi tidak memicu query ulang selama masih segar.
 const cacheMonitoring = new Map<string, { at: number, data: LiveStudent[] }>()
@@ -133,6 +134,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const loading = useState(`${stateKey}-data-loading`, () => false)
   const error = useState<string | null>(`${stateKey}-data-error`, () => null)
   const loaded = useState(`${stateKey}-data-loaded`, () => false)
+  const bankCountsLoaded = useState(`${stateKey}-bank-counts-loaded`, () => false)
+  const loadedBankIds = useState<string[]>(`${stateKey}-loaded-bank-ids`, () => [])
   const questionsLoaded = useState(`${stateKey}-questions-loaded`, () => false)
 
   const questionsLoading = useState(`${stateKey}-questions-loading`, () => false)
@@ -332,6 +335,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const kelasBaru = new Map(classes.value.map(item => [item.id, item]))
       const mapelBaru = new Map(subjects.value.map(item => [item.id, item]))
       const hitunganBank = new Map<string, any>((bankCountResult.error ? [] : bankCountResult.data ?? []).map((row: any) => [row.bank_id, row]))
+      bankCountsLoaded.value = !bankCountResult.error
+      if (force) loadedBankIds.value = []
       bankPackages.value = (bankResult.data ?? []).map((row: any) => petaBank(row, kelasBaru, mapelBaru, existingQuestionsByBank.get(row.id) ?? [], hitunganBank.get(row.id)))
       }
 
@@ -695,6 +700,120 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // selama kosong pakai indeks ringan.
   const soalBank = (bank: BankPackage): IndeksSoal[] => bank.questions.length ? bank.questions : indeksSoal.value[bank.id] ?? []
 
+  const mapQuestionRow = (row: any): BankQuestionItem => ({
+    id: row.id,
+    number: row.number,
+    type: row.type,
+    difficulty: row.difficulty,
+    text: row.text,
+    imageUrl: row.image_url ?? undefined,
+    isRtl: row.is_rtl ?? false,
+    isMultiSelect: row.is_multi_select,
+    options: row.options ?? undefined,
+    key: row.answer_key,
+    rubric: row.rubric ?? undefined,
+    rubricImageUrl: row.rubric_image_url ?? undefined,
+    storyText: row.story_text ?? undefined,
+    storyGroup: row.story_group ?? undefined,
+    minKata: row.min_kata ?? 0,
+    jawabanPasti: row.jawaban_pasti ?? undefined,
+    subMapelId: row.sub_mapel_id ?? undefined,
+    mediaType: row.media_type ?? undefined,
+    mediaUrl: row.media_url ?? undefined,
+    mediaFileName: row.media_file_name ?? undefined,
+    interactiveAnswerType: row.interactive_answer_type ?? undefined
+  })
+
+  const selectKolomSoal = () => 'id, bank_id, number, type, difficulty, text, image_url, is_rtl, is_multi_select, options, answer_key, rubric, rubric_image_url, media_type, media_url, media_file_name, interactive_answer_type, story_text, story_group, min_kata, jawaban_pasti'
+    + (source === 'cbt' ? ', sub_mapel_id' : '')
+
+  // Indeks soal ringan (id, nomor, grup cerita) hanya untuk bank yang dipilih saat Buat Ujian Massal.
+  const muatIndeksBank = async (bankIds: string[]): Promise<void> => {
+    const perlu = [...new Set(bankIds.filter(Boolean))].filter((id) => {
+      const bank = bankPackages.value.find(b => b.id === id)
+      return !(bank?.questions.length) && !indeksSoal.value[id]
+    })
+    if (!perlu.length) return
+    const halaman = (from: number, withCount = false) => client.from(tables.questions)
+      .select('id, bank_id, number, story_group', withCount ? { count: 'exact' } : undefined)
+      .in('bank_id', perlu).order('number').order('id').range(from, from + 999) as any
+    const pertama = await halaman(0, true)
+    if (pertama.error) throw new Error(pertama.error.message)
+    const offsets: number[] = []
+    for (let from = 1000; from < (pertama.count ?? 0); from += 1000) offsets.push(from)
+    const sisa = await Promise.all(offsets.map(from => halaman(from)))
+    const gagal = sisa.find((page: any) => page.error)
+    if (gagal?.error) throw new Error(gagal.error.message)
+    const peta: Record<string, IndeksSoal[]> = { ...indeksSoal.value }
+    for (const id of perlu) peta[id] = []
+    for (const row of [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])]) {
+      (peta[row.bank_id] ??= []).push({ id: row.id, number: row.number, storyGroup: row.story_group ?? undefined })
+    }
+    indeksSoal.value = peta
+  }
+
+  // Muat isi satu bank saja (dipakai Detail/Edit Bank Soal & Pemilih Soal Ujian) agar ±19 rb soal tidak ikut ditarik.
+  const loadBankQuestions = (bankId: string, force = false): Promise<BankPackage | null> => {
+    if (!bankId) return Promise.resolve(null)
+    const existing = bankPackages.value.find(item => item.id === bankId) ?? null
+    if (!force && (questionsLoaded.value || loadedBankIds.value.includes(bankId) || (existing && existing.questions.length > 0 && existing.questionCount === undefined))) {
+      return Promise.resolve(existing)
+    }
+    const reqKey = `${source}:${bankId}`
+    const pending = bankDetailRequests.get(reqKey)
+    if (pending) return pending
+    const request = (async (): Promise<BankPackage | null> => {
+      try {
+        let kolomSoal = selectKolomSoal()
+        const halaman = (from: number, withCount = false) => client.from(tables.questions)
+          .select(kolomSoal, withCount ? { count: 'exact' } : undefined)
+          .eq('bank_id', bankId).order('number').order('id').range(from, from + 999) as any
+        const ambilDetail = existing?.description !== undefined && existing?.kisiKisi !== undefined
+          ? Promise.resolve({ data: null, error: null })
+          : client.from(tables.banks).select(BANK_KOLOM_DETAIL).eq('id', bankId).maybeSingle()
+        let [pertama, detailRes] = await Promise.all([halaman(0, true), ambilDetail])
+        if (pertama.error && /sub_mapel_id/.test(pertama.error.message || '')) {
+          kolomSoal = kolomSoal.replace(', sub_mapel_id', '')
+          pertama = await halaman(0, true)
+        }
+        if (pertama.error) throw pertama.error
+        const offsets: number[] = []
+        for (let from = 1000; from < (pertama.count ?? 0); from += 1000) offsets.push(from)
+        const sisa = await Promise.all(offsets.map(from => halaman(from)))
+        const gagal = sisa.find((page: any) => page.error)
+        if (gagal?.error) throw gagal.error
+        const loadedQuestions = [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])].map(mapQuestionRow)
+        const formatCounts = {
+          PG: loadedQuestions.filter(q => q.type === 'PG').length,
+          Isian: loadedQuestions.filter(q => q.type === 'Isian').length,
+          Esai: loadedQuestions.filter(q => q.type === 'Esai').length,
+          Interaktif: loadedQuestions.filter(q => q.type === 'Interaktif').length
+        }
+        const detail = detailRes?.error ? null : detailRes?.data
+        let updated: BankPackage | null = null
+        bankPackages.value = bankPackages.value.map((pkg) => {
+          if (pkg.id !== bankId) return pkg
+          updated = {
+            ...pkg,
+            ...(detail ? { description: detail.description ?? undefined, kisiKisi: detail.kisi_kisi ?? undefined } : {}),
+            questionCount: loadedQuestions.length,
+            formatCounts,
+            questions: loadedQuestions
+          }
+          return updated
+        })
+        if (!loadedBankIds.value.includes(bankId)) loadedBankIds.value = [...loadedBankIds.value, bankId]
+        return updated
+      } catch (loadError: any) {
+        throw new Error(loadError?.message ?? 'Isi bank soal gagal dimuat.')
+      } finally {
+        bankDetailRequests.delete(reqKey)
+      }
+    })()
+    bankDetailRequests.set(reqKey, request)
+    return request
+  }
+
   const loadQuestions = (force = false): Promise<void> => {
     const pending = questionRequests.get(source)
     if (pending) return pending
@@ -704,8 +823,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     try {
       // Supabase membatasi 1000 baris per permintaan: tanpa paging, bank soal di atas 1000 butir terpotong diam-diam.
       // Label sub mapel produktif (0132) hanya di bank CBT; sebelum migrasi dijalankan, muat tanpa kolom itu.
-      let kolomSoal = 'id, bank_id, number, type, difficulty, text, image_url, is_rtl, is_multi_select, options, answer_key, rubric, rubric_image_url, media_type, media_url, media_file_name, interactive_answer_type, story_text, story_group, min_kata, jawaban_pasti'
-        + (source === 'cbt' ? ', sub_mapel_id' : '')
+      let kolomSoal = selectKolomSoal()
       const halaman = (from: number, withCount = false) => client
         .from(tables.questions)
         .select(kolomSoal, withCount ? { count: 'exact' } : undefined)
@@ -726,29 +844,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const questionsByBank = new Map<string, BankQuestionItem[]>()
       for (const row of data ?? []) {
         const list = questionsByBank.get(row.bank_id) ?? []
-        list.push({
-          id: row.id,
-          number: row.number,
-          type: row.type,
-          difficulty: row.difficulty,
-          text: row.text,
-          imageUrl: row.image_url ?? undefined,
-          isRtl: row.is_rtl ?? false,
-          isMultiSelect: row.is_multi_select,
-          options: row.options ?? undefined,
-          key: row.answer_key,
-          rubric: row.rubric ?? undefined,
-          rubricImageUrl: row.rubric_image_url ?? undefined,
-          storyText: row.story_text ?? undefined,
-          storyGroup: row.story_group ?? undefined,
-          minKata: row.min_kata ?? 0,
-          jawabanPasti: row.jawaban_pasti ?? undefined,
-          subMapelId: row.sub_mapel_id ?? undefined,
-          mediaType: row.media_type ?? undefined,
-          mediaUrl: row.media_url ?? undefined,
-          mediaFileName: row.media_file_name ?? undefined,
-          interactiveAnswerType: row.interactive_answer_type ?? undefined
-        })
+        list.push(mapQuestionRow(row))
         questionsByBank.set(row.bank_id, list)
       }
       bankPackages.value = bankPackages.value.map(pkg => ({ ...pkg, questions: questionsByBank.get(pkg.id) ?? [] }))
@@ -969,8 +1065,16 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     try {
       const { data: row, error: bankError } = await client.from(tables.banks).select(BANK_KOLOM_DETAIL).eq('id', bankId).single()
       if (bankError) throw bankError
+      const savedQuestions = pkg.questions.map((question, index) => ({ ...question, number: index + 1 }))
       const tersimpan = petaBank(row, new Map(classes.value.map(item => [item.id, item])), new Map(subjects.value.map(item => [item.id, item])),
-        pkg.questions.map((question, index) => ({ ...question, number: index + 1 })))
+        savedQuestions, {
+          question_count: savedQuestions.length,
+          pg_count: savedQuestions.filter(q => q.type === 'PG').length,
+          isian_count: savedQuestions.filter(q => q.type === 'Isian').length,
+          esai_count: savedQuestions.filter(q => q.type === 'Esai').length,
+          interaktif_count: savedQuestions.filter(q => q.type === 'Interaktif').length
+        })
+      if (!loadedBankIds.value.includes(bankId)) loadedBankIds.value = [...loadedBankIds.value, bankId]
       bankPackages.value = bankPackages.value.some(item => item.id === bankId)
         ? bankPackages.value.map(item => item.id === bankId ? tersimpan : item)
         : [tersimpan, ...bankPackages.value]
@@ -1183,8 +1287,11 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     loading,
     error,
     questionsLoading,
+    bankCountsLoaded,
     loadQuestions,
+    loadBankQuestions,
     muatIndeksSoal,
+    muatIndeksBank,
     soalBank,
     indeksLoaded,
     questionsLoaded,

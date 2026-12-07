@@ -123,6 +123,8 @@ export async function bebasGerbang(event: H3Event, b: BodySiswa): Promise<boolea
   if (b.aplikasi || ua.includes('DarqiaCBT/') || (/\bSEB\//.test(ua) && /iPhone|iPad|iPod|Macintosh/.test(ua))) return true
   if (String(cfg.cbtGerbangNisBebas).split(',').map(s => s.trim()).includes(b.nis)) return true
   if (await nisBebasDariPanel(event, b.nis)) return true
+  const cookie = getRequestHeader(event, 'cookie') || ''
+  if (!/\bsb-[a-z0-9-]+=/i.test(cookie)) return false
   try {
     if (!(await serverSupabaseUser(event))?.sub) return false
     const { data } = await (await serverSupabaseClient(event) as any).rpc('is_staff')
@@ -145,10 +147,46 @@ export async function ujianPr(event: H3Event, b: BodySiswa): Promise<boolean> {
 export const argumenSiswa = (b: BodySiswa) => ({ p_nis: b.nis, p_token: b.token, p_grade: b.grade })
 export const argumenUjian = (b: BodySiswa) => ({ ...argumenSiswa(b), p_source: b.source, p_exam_id: b.examId })
 
-// Soal satu ujian sama untuk semua peserta: simpan 2 menit di memori (dan satukan permintaan serentak)
+// Soal satu ujian sama untuk semua peserta: simpan 5 menit di memori (dan satukan permintaan serentak)
 // agar ribuan siswa yang membuka ujian bersamaan hanya membebani database satu kali.
-const TTL_SOAL = 120_000
+const TTL_SOAL = 300_000
 const soalCache = new Map<string, { at: number, data?: unknown, janji?: Promise<unknown> }>()
+
+// Gambar data:image/ dipisah dari JSON soal agar /api/cbt/siapkan tetap ringan (±puluhan KB) dan
+// localStorage siswa tidak penuh. Kunci memuat hash isi gambar sehingga URL aman di-cache permanen.
+const MAX_GAMBAR_CACHE = 400
+const gambarCache = new Map<string, { mime: string, buf: Buffer }>()
+
+const parseDataUrlGambar = (raw: unknown): { mime: string, buf: Buffer, hash: string } | null => {
+  if (typeof raw !== 'string' || !raw.startsWith('data:image/')) return null
+  const m = /^data:(image\/(?:png|jpeg|jpg|webp|gif|svg\+xml));base64,([\s\S]+)$/i.exec(raw.trim())
+  if (!m?.[1] || !m[2]) return null
+  const mime = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase()
+  const buf = Buffer.from(m[2].replace(/\s+/g, ''), 'base64')
+  if (!buf.length) return null
+  const hash = createHash('sha1').update(raw).digest('hex').slice(0, 12)
+  return { mime, buf, hash }
+}
+
+const simpanGambarCache = (key: string, val: { mime: string, buf: Buffer }) => {
+  if (gambarCache.has(key)) gambarCache.delete(key)
+  gambarCache.set(key, val)
+  if (gambarCache.size > MAX_GAMBAR_CACHE) gambarCache.delete(gambarCache.keys().next().value as string)
+}
+
+export async function ambilGambarSoal(event: H3Event, source: 'cbt' | 'ujian_harian', id: string, hash: string): Promise<{ mime: string, buf: Buffer } | null> {
+  const key = `${source}:${id}:${hash}`
+  const cached = gambarCache.get(key)
+  if (cached) return cached
+  const tabel = source === 'cbt' ? 'questions' : 'ujian_harian_questions'
+  const { data, error } = await klienService(event).from(tabel).select('image_url').eq('id', id).maybeSingle() as { data: { image_url?: string } | null, error: any }
+  if (error || !data?.image_url) return null
+  const parsed = parseDataUrlGambar(data.image_url)
+  if (!parsed || parsed.hash !== hash) return null
+  const val = { mime: parsed.mime, buf: parsed.buf }
+  simpanGambarCache(key, val)
+  return val
+}
 
 // Jenis soal yang diacak per ujian (PG / Singkat / Esai). Interaktif tidak pernah diacak.
 // Kolom belum ada (migrasi 0060 belum dijalankan) = PG & Singkat diacak, Esai mengikuti acak_esai (0050).
@@ -183,7 +221,16 @@ export async function soalUjian(event: H3Event, source: string, examId: string):
   const janji = (async () => {
     const { data, error } = await klienService(event).rpc('cbt_soal_ujian', { p_source: source, p_exam_id: examId })
     if (error) throw createError({ statusCode: 500, statusMessage: 'Soal ujian gagal dimuat. Coba lagi sebentar lagi.' })
-    return data
+    const rows = Array.isArray(data) ? data : []
+    return rows.map((row: any) => {
+      const { rubric_image_url: _rubrikImg, ...bersih } = row || {}
+      const parsed = bersih.id ? parseDataUrlGambar(bersih.image_url) : null
+      if (parsed) {
+        simpanGambarCache(`${source}:${bersih.id}:${parsed.hash}`, { mime: parsed.mime, buf: parsed.buf })
+        bersih.image_url = `/api/cbt/gambar?s=${source}&id=${bersih.id}&v=${parsed.hash}`
+      }
+      return bersih
+    })
   })()
   soalCache.set(kunci, { at: Date.now(), janji })
   try {

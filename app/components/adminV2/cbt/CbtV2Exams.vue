@@ -250,12 +250,19 @@ const orderedQuestions = computed(() => selectedQuestionIds.value.map(id => bank
 
 const loadSelection = async (ids?: string[] | null) => {
   requestedQuestionIds.value = ids == null ? null : [...ids]
+  const bankId = newExam.value.questionBankId
+  if (!bankId) {
+    selectedQuestionIds.value = ids == null ? [] : [...ids]
+    selectionError.value = ''
+    loadingSelection.value = false
+    return
+  }
   const request = ++selectionRequest
   loadingSelection.value = true
   selectionError.value = ''
   selectedQuestionIds.value = []
   try {
-    await cbtData.loadQuestions()
+    await cbtData.loadBankQuestions(bankId)
     if (request !== selectionRequest) return
     selectedQuestionIds.value = ids == null ? bankQuestions.value.map(q => q.id) : [...ids]
   } catch (error) {
@@ -913,7 +920,7 @@ const removeSchedule = async (exam: ExamItem) => {
                 <label for="exam-bank" class="block font-bold text-[#344054] mb-1">{{ source === 'ujian_harian' ? 'Bank Soal LMS (ujian harian)' : 'Bank Soal CBT (PTS/PAS)' }}</label>
                 <select id="exam-bank" v-model="newExam.questionBankId" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#1B5FD9]">
                   <option value="" disabled>Pilih bank soal</option>
-                  <option v-for="pkg in availablePackages.filter(p => p.subjectId === newExam.subjectId)" :key="pkg.id" :value="pkg.id">{{ pkg.name }}{{ pkg.description ? ` · ${pkg.description}` : '' }} ({{ pkg.questions.length }} soal)</option>
+                  <option v-for="pkg in availablePackages.filter(p => p.subjectId === newExam.subjectId)" :key="pkg.id" :value="pkg.id">{{ pkg.name }}{{ pkg.description ? ` · ${pkg.description}` : '' }} ({{ pkg.questions.length || pkg.questionCount || 0 }} soal)</option>
                 </select>
               </div>
               <div class="flex rounded-xl bg-[#EEF1F6] p-1 gap-1">
