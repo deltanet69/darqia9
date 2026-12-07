@@ -6,6 +6,7 @@ import { tugasTerpakai } from '~/utils/cbtNilai'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import CbtV2ExamDetail from './CbtV2ExamDetail.vue'
 import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
+import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
 import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
@@ -109,7 +110,6 @@ const pengawasOpsi = computed(() => {
 const currentExams = computed(() => props.exams.filter(exam => exam.grade === props.grade))
 const statusKey = (e: { status: string }) => e.status === 'Berlangsung' ? 'berlangsung' : e.status === 'Selesai' ? 'selesai' : 'siap'
 const statusLabel = (e: { status: string }) => e.status === 'Berlangsung' ? 'Sedang Berlangsung' : e.status === 'Selesai' ? 'Selesai' : 'Siap Tayang'
-const soalLabel = (e: ExamItem) => e.questionIds ? e.questionIds.length + ' soal terpasang' : 'Seluruh bank soal'
 const filteredExams = computed(() => currentExams.value.filter(e => {
   if (statusFilter.value !== 'semua' && statusKey(e) !== statusFilter.value) return false
   const q = searchQuery.value.trim().toLowerCase()
@@ -176,35 +176,25 @@ const majorChips = computed(() => {
   return chips
 })
 
+watch(majorChips, chips => {
+  if (selectedMajor.value !== 'Semua' && !chips.some(c => c.value === selectedMajor.value)) {
+    selectedMajor.value = 'Semua'
+  }
+})
+
 const filteredRombelGroups = computed(() => {
   if (selectedMajor.value === 'Semua') return rombelGroups.value
   return rombelGroups.value.filter(g => g.classroom.toUpperCase().includes(selectedMajor.value.toUpperCase()))
 })
 
-// Jadwal rombel terpilih dikelompokkan per hari agar mudah dibaca.
-const jadwalPerHari = computed(() => {
-  const hasil: { key: string; label: string; exams: ExamItem[] }[] = []
-  // Tanpa rombel terpilih = time table seluruh rombel yang punya ujian.
-  const sumber = rombelAktif.value ? filteredExams.value.filter(x => x.classId === rombelAktif.value) : [...filteredExams.value]
-  for (const e of sumber.sort(urutWaktu)) {
-    const key = localDateTime(new Date(e.startsAt ?? Date.now())).slice(0, 10)
-    let hari = hasil.find(h => h.key === key)
-    if (!hari) {
-      hari = { key, label: new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(e.startsAt ?? Date.now())), exams: [] }
-      hasil.push(hari)
-    }
-    hari.exams.push(e)
-  }
-  return hasil
+// Sumber data untuk Time Table: mengikuti rombel aktif (jika sedang dibuka) atau filter jurusan pada tampilan semua rombel.
+const timetableExams = computed(() => {
+  if (rombelDetail.value) return filteredExams.value.filter(x => x.classId === rombelDetail.value!.id)
+  if (selectedMajor.value === 'Semua') return filteredExams.value
+  const needle = selectedMajor.value.toUpperCase()
+  return filteredExams.value.filter(e => e.classroom.toUpperCase().includes(needle))
 })
 
-
-// Time table tampil per hari terpilih saja (chip hari di atasnya), bukan semua hari ditumpuk.
-const jamTitik = (d: Date) => `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`
-const mulaiTeks = (e: ExamItem) => e.startsAt ? jamTitik(new Date(e.startsAt)) : '-'
-const selesaiTeks = (e: ExamItem) => e.startsAt ? jamTitik(new Date(new Date(e.startsAt).getTime() + e.duration * 60_000)) : '-'
-const jedaMenit = (prev: ExamItem, e: ExamItem) => Math.max(0, Math.round((new Date(e.startsAt ?? 0).getTime() - (new Date(prev.startsAt ?? 0).getTime() + prev.duration * 60_000)) / 60_000))
-const inisialNama = (nama?: string) => (nama ?? '').trim().split(/\s+/).slice(0, 2).map(k => k[0]).join('').toUpperCase() || '?'
 // Kartu ujian CBT cukup menampilkan ringkasan ruang/pengawas/siswa; nama pengawas per ruang ada di popup.
 const ruangPengawasExam = ref<ExamItem | null>(null)
 const ruangPengawasDialog = ref<HTMLElement | null>(null)
@@ -214,22 +204,6 @@ watch(ruangPengawasExam, async exam => {
 const jumlahRuang = (e: ExamItem) => e.roomSupervisors?.length ?? 0
 const jumlahPengawas = (e: ExamItem) => new Set((e.roomSupervisors ?? []).map(item => item.supervisorId || item.supervisor).filter(Boolean)).size
 const ringkasRuang = (e: ExamItem) => `${jumlahRuang(e)} ruang · ${jumlahPengawas(e)} pengawas · ${e.participants} siswa`
-const tampilRingkasRuang = (e: ExamItem) => !lms.value && (jumlahRuang(e) > 0 || !e.supervisor)
-const hariTampil = computed(() => jadwalPerHari.value.map(h => {
-  const d = new Date(h.exams[0]?.startsAt ?? Date.now())
-  return {
-    ...h,
-    chip: {
-      nama: new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(d).replace('.', ''),
-      tgl: String(d.getDate()),
-      bln: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(d).replace('.', ''),
-      rentang: `${mulaiTeks(h.exams[0]!)}–${selesaiTeks(h.exams[h.exams.length - 1]!)}`
-    },
-    sub: `Ujian pertama ${mulaiTeks(h.exams[0]!)} · ujian terakhir selesai ${selesaiTeks(h.exams[h.exams.length - 1]!)}`
-  }
-}))
-const hariPilihan = ref('')
-const hariAktif = computed(() => hariTampil.value.find(h => h.key === hariPilihan.value) ?? hariTampil.value[0] ?? null)
 
 // Panel Pelanggaran Siswa (?pelanggaran=1) mencakup seluruh mapel rombel yang sedang dibuka.
 const ujianRombel = computed(() => currentExams.value.filter(x => x.classId === rombelAktif.value))
@@ -581,34 +555,34 @@ const removeSchedule = async (exam: ExamItem) => {
       <div v-if="!rombelDetail" class="space-y-3 pt-1">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <!-- Switcher Mode View -->
-          <div class="inline-flex rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2]" role="tablist" aria-label="Tampilan daftar ujian">
+          <div class="grid w-full grid-cols-2 rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2] sm:inline-flex sm:w-auto" role="tablist" aria-label="Tampilan daftar ujian">
             <button
               type="button"
               role="tab"
               :aria-selected="tampilan === 'rombel'"
-              class="px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+              class="px-3 sm:px-4 py-2 rounded-lg text-[11.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="tampilan === 'rombel' ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80' : 'text-slate-500 hover:text-slate-800'"
               @click="tampilan = 'rombel'"
             >
-              <AdminV2Icon name="grid" :size="13" />
+              <AdminV2Icon name="grid" :size="13" class="shrink-0" />
               <span>Daftar Ujian Rombel</span>
             </button>
             <button
               type="button"
               role="tab"
               :aria-selected="tampilan === 'jadwal'"
-              class="px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+              class="px-3 sm:px-4 py-2 rounded-lg text-[11.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="tampilan === 'jadwal' ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80' : 'text-slate-500 hover:text-slate-800'"
               @click="tampilan = 'jadwal'"
             >
-              <AdminV2Icon name="calendar" :size="13" />
+              <AdminV2Icon name="calendar" :size="13" class="shrink-0" />
               <span>Jadwal Ujian (Time Table)</span>
             </button>
           </div>
 
           <!-- Filter Status & Search Input -->
-          <div class="flex items-center gap-2.5 flex-1 sm:max-w-md ml-auto">
-            <div class="relative w-44 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-nowrap sm:max-w-md sm:ml-auto">
+            <div class="relative w-full sm:w-44 shrink-0">
               <select
                 v-model="statusFilter"
                 aria-label="Filter status ujian"
@@ -620,7 +594,7 @@ const removeSchedule = async (exam: ExamItem) => {
                 <option value="selesai">Sudah Selesai</option>
               </select>
             </div>
-            <div class="relative flex-1">
+            <div class="relative min-w-[180px] flex-1">
               <input
                 v-model="searchQuery"
                 type="text"
@@ -633,7 +607,7 @@ const removeSchedule = async (exam: ExamItem) => {
         </div>
 
         <!-- Filter Chips (Kategori Jurusan) -->
-        <div v-if="tampilan === 'rombel' && majorChips.length > 2" class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <div v-if="majorChips.length > 2" class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
           <span class="text-[11px] font-extrabold text-[#98A2B3] shrink-0 mr-1 uppercase tracking-wider">Kategori:</span>
           <button
             v-for="chip in majorChips"
@@ -752,115 +726,20 @@ const removeSchedule = async (exam: ExamItem) => {
         </div>
       </div>
 
-      <!-- VIEW 2: TIME TABLE PER HARI TERPILIH (CHIP HARI + REL WAKTU) -->
-      <div v-if="rombelDetail || tampilan === 'jadwal'" class="space-y-4">
-        <template v-if="hariAktif">
-          <div class="flex flex-wrap gap-2.5" role="group" aria-label="Pilih hari">
-            <button
-              v-for="h in hariTampil"
-              :key="h.key"
-              type="button"
-              class="min-w-[138px] rounded-[14px] border-[1.5px] bg-white px-3.5 py-2.5 text-left transition-colors cursor-pointer"
-              :class="h.key === hariAktif.key ? 'border-[#1B5FD9] bg-[#F5F9FF]' : 'border-[#E7EBF2] hover:border-[#C9D5E8]'"
-              :aria-pressed="h.key === hariAktif.key"
-              @click="hariPilihan = h.key"
-            >
-              <span class="block text-[10px] font-bold uppercase tracking-wider" :class="h.key === hariAktif.key ? 'text-[#1B5FD9]' : 'text-[#98A2B3]'">{{ h.chip.nama }}</span>
-              <span class="mt-0.5 block text-[13.5px] font-bold text-slate-900">{{ h.chip.tgl }} {{ h.chip.bln }} {{ h.key.slice(0, 4) }}</span>
-              <span class="mt-0.5 block text-[11px] text-[#98A2B3] tabular-nums">{{ h.exams.length }} mapel · {{ h.chip.rentang }}</span>
-            </button>
-          </div>
-
-          <section class="overflow-hidden rounded-2xl border border-[#E7EBF2] bg-white shadow-xs">
-            <div class="flex flex-wrap items-center gap-3 border-b border-[#EFF2F7] px-5 py-3.5">
-              <div class="flex h-11 w-11 flex-none flex-col items-center justify-center rounded-xl bg-[#0A2A5C] leading-none text-white">
-                <b class="text-base">{{ hariAktif.chip.tgl }}</b>
-                <span class="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-[#BCD3F5]">{{ hariAktif.chip.bln }}</span>
-              </div>
-              <div class="min-w-0">
-                <h3 class="text-sm font-bold text-slate-900">{{ hariAktif.label }}</h3>
-                <p class="text-xs text-[#98A2B3] tabular-nums">{{ hariAktif.sub }}</p>
-              </div>
-              <span class="ml-auto rounded-full bg-[#F7F9FC] px-2.5 py-1 text-xs font-semibold text-[#344054] tabular-nums">{{ hariAktif.exams.length }} mapel terjadwal</span>
-            </div>
-
-            <div class="px-4 pb-3.5 pt-2 sm:px-5">
-              <template v-for="(e, idx) in hariAktif.exams" :key="e.id">
-                <div v-if="idx > 0" class="flex gap-3.5" aria-hidden="true">
-                  <div class="w-[52px] flex-none sm:w-[62px]" />
-                  <div class="flex w-3.5 flex-none justify-center"><span class="w-0.5 bg-[#E5EAF1]" /></div>
-                  <div class="flex-1 pb-1 pt-0.5 text-[11px] font-medium text-[#B0B9C8]">Jeda {{ jedaMenit(hariAktif.exams[idx - 1]!, e) }} menit</div>
-                </div>
-                <div class="flex gap-3.5">
-                  <div class="w-[52px] flex-none pt-3 text-right sm:w-[62px]">
-                    <b class="block text-[15px] font-bold text-[#0A2A5C] tabular-nums">{{ mulaiTeks(e) }}</b>
-                    <span class="text-[11px] text-[#98A2B3] tabular-nums">&ndash; {{ selesaiTeks(e) }}</span>
-                  </div>
-                  <div class="flex w-3.5 flex-none flex-col items-center">
-                    <span class="mt-[17px] h-[9px] w-[9px] flex-none rounded-full bg-[#1B5FD9] shadow-[0_0_0_3px_#EAF1FE]" />
-                    <span v-if="idx < hariAktif.exams.length - 1" class="mt-[5px] w-0.5 flex-1 bg-[#E5EAF1]" />
-                  </div>
-                  <div class="min-w-0 flex-1 py-2">
-                    <div class="rounded-[15px] border border-[#E7EBF2] bg-white p-3.5">
-                      <div class="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-                        <div class="min-w-0 flex-1 basis-56">
-                          <b class="block break-words text-sm font-bold text-slate-900">{{ e.subject }}</b>
-                          <p class="mt-0.5 break-words text-[11px] font-medium text-slate-500">{{ e.name }} &middot; {{ soalLabel(e) }} &middot; {{ e.duration }} menit<template v-if="e.tugasKe"> &middot; Nilai Tugas ke-{{ e.tugasKe }}</template><template v-if="!rombelDetail"> &middot; Rombel {{ e.classroom }}</template></p>
-                        </div>
-                        <button
-                          v-if="tampilRingkasRuang(e)"
-                          type="button"
-                          class="flex items-center gap-2 rounded-xl px-1.5 py-1 text-left transition-colors hover:bg-[#F5F9FF] cursor-pointer"
-                          :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
-                          @click="ruangPengawasExam = e"
-                        >
-                          <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#EEF3FB] text-[#5B84C4]"><AdminV2Icon name="bldg" :size="15" /></span>
-                          <span class="text-xs"><b class="block font-semibold text-slate-800">{{ ringkasRuang(e) }}</b><span class="text-[11px] font-medium text-[#1B5FD9]">Rincian ruang</span></span>
-                        </button>
-                        <div v-else class="flex items-center gap-2">
-                          <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#EEF3FB] text-[10px] font-bold text-[#5B84C4]">{{ inisialNama(e.supervisor) }}</span>
-                          <span class="text-xs"><b class="block font-semibold text-slate-800">{{ e.supervisor || 'Belum ditentukan' }}</b><span class="text-[11px] text-slate-400">Pengawas &middot; {{ e.participants }} siswa</span></span>
-                        </div>
-                        <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold" :class="statusKey(e) === 'berlangsung' ? 'bg-[#E6F7EE] text-[#0B7A4B]' : statusKey(e) === 'siap' ? 'bg-[#EAF1FE] text-[#1B5FD9]' : 'bg-[#EEF1F6] text-[#5B6B82]'">
-                          <span class="h-1.5 w-1.5 rounded-full" :class="statusKey(e) === 'berlangsung' ? 'bg-emerald-500 animate-pulse' : statusKey(e) === 'siap' ? 'bg-[#1B5FD9]' : 'bg-slate-400'" />{{ statusLabel(e) }}
-                        </span>
-                        <div class="flex items-center gap-2">
-                          <button
-                            type="button"
-                            class="rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer shadow-2xs"
-                            @click="ubahKueri({ ujian: e.id })"
-                          >
-                            Detail
-                          </button>
-                          <button
-                            v-if="bolehKelola && bolehUjianIni(e)"
-                            type="button"
-                            class="text-xs font-bold text-slate-600 hover:text-blue-600 hover:underline px-1 cursor-pointer"
-                            @click="openEditSchedule(e)"
-                          >
-                            Ubah
-                          </button>
-                          <button
-                            v-if="bolehHapus && bolehUjianIni(e)"
-                            type="button"
-                            class="text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline px-1 cursor-pointer"
-                            @click="removeSchedule(e)"
-                          >
-                            Hapus
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </section>
-        </template>
-        <div v-else class="rounded-2xl border border-[#E7EBF2] bg-white p-8 text-center text-xs text-slate-500 shadow-xs">
-          Tidak ada jadwal yang cocok dengan filter atau pencarian saat ini.
-        </div>
-      </div>
+      <!-- VIEW 2: TIME TABLE PER HARI TERPILIH (JAM -> MAPEL -> ROMBEL) -->
+      <CbtV2ExamTimetable
+        v-if="rombelDetail || tampilan === 'jadwal'"
+        :exams="timetableExams"
+        :lms="lms"
+        :rombel-mode="!!rombelDetail"
+        :boleh-kelola="bolehKelola"
+        :boleh-hapus="bolehHapus"
+        :boleh-ujian-ini="bolehUjianIni"
+        @detail="ubahKueri({ ujian: $event })"
+        @edit="openEditSchedule($event)"
+        @remove="removeSchedule($event)"
+        @open-rooms="ruangPengawasExam = $event"
+      />
     </div>
 
     <!-- POPUP RINCIAN RUANG & PENGAWAS -->
