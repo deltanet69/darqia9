@@ -1,0 +1,83 @@
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\AGENTS.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\OPTIMASI-QUERY.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\README.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\app\components\adminV2\cbt\testingbanksoal.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\AUDIT-LEAN-REVIEW.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\AUDIT-PRE-DEPLOY.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Absen\Absensiutama.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Absen Siswa\absensisiswa_adminutama.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Akademik\datasiswadetail.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Akademik\jadwalpelajaranupdate.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Akademik\laporan-jadwal-pelajaran.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\banksoalCRUD.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\cbt_banksoal.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\cbt_loginsiswa.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\cbt_ruangujian.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\cbtadmin.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\kartuujian.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\ruangdantokenujian.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\CBT\updatecrudbct.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Keuangan\brief-keuangan.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Keuangan\keuanganup.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Konten WEb\crudkonten.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Konten WEb\kontenweb.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Modul Pembelajaran\laporan-modul-pembelajaran.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\RBAC & Manajemen User\aksesaplikasi.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\RBAC & Manajemen User\rbacupdate.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\SPMB\adminspmb.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\SPMB\flow-spmb-lanjutan.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\SPMB\laporan-spmb-admin.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\SPMB\plan-rebuild-flow.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\SPMB\spmblanjutan.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\brief-tiketing.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\laporan-log-aktivitas.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\laporan-manajemen-user.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\laporan-rbac.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\laporan-tahun-ajaran.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\Sistem Apps\profiluser.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\kepegawaian\agendamengajar.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\kepegawaian\dataindukguru.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\kepegawaian\jadwalmengajar.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\kepegawaian\mengajar.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\manajemen kelas\kelasdetail.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\menuadmin.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Admin Portal\parent portal\paretnportalapp.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\BRIEF-SEB-GERBANG-GENERATE.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\CBT Online\Halamancbtsiswa.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\CBT Online\IssueCBT.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\CBT Online\SCRIPT-VIDEO-CBT.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\CBT Online\issue13nov.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\CBT Online\spek-aplikasi-lockdown.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\DATABASE.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\INFRA.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\PRD.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Perpustakaan\perpus.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\ROADMAP.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\SEO.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\SPMB\datasekolah.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\SPMB\formspmb.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\STRUCTURE.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Web SMK\updatewebsmk\updatesmk.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Web SMK\websmkutama.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\Web SMP\updatesmp.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\askesdomain.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\hasilmeeting.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\kode-quit-seb\BRIEF-KODE-QUIT-SEB.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-cbt-banksoal.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-cbt-daftar-ujian.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-chart-v2.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-dark-mode.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-impor-ekspor-bank-soal.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-impor-ekspor-mapel.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-master-mapel.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-perbaikan-crud-bank-soal.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-perbaikan-mapel-ujian.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\laporan-token-per-siswa.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\rekap-akses-domain.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\supabasedata.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\superpowers\plans\2026-11-15-bank-soal-lms-cerita.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\superpowers\plans\2026-12-07-jadwal-ujian-timetable.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\superpowers\specs\2026-11-15-bank-soal-lms-cerita-design.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\superpowers\specs\2026-12-02-kenaikan-kelas-design.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\superpowers\specs\2026-12-07-jadwal-ujian-timetable-design.md
+D:\Opang\Project Nuxt Js\Attaqwa 9\darqia\docs\web utama yayasan\kontenyayasan.md
