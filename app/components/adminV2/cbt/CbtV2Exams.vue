@@ -176,6 +176,12 @@ const majorChips = computed(() => {
   return chips
 })
 
+watch(majorChips, chips => {
+  if (selectedMajor.value !== 'Semua' && !chips.some(c => c.value === selectedMajor.value)) {
+    selectedMajor.value = 'Semua'
+  }
+})
+
 const filteredRombelGroups = computed(() => {
   if (selectedMajor.value === 'Semua') return rombelGroups.value
   return rombelGroups.value.filter(g => g.classroom.toUpperCase().includes(selectedMajor.value.toUpperCase()))
@@ -549,34 +555,34 @@ const removeSchedule = async (exam: ExamItem) => {
       <div v-if="!rombelDetail" class="space-y-3 pt-1">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <!-- Switcher Mode View -->
-          <div class="inline-flex rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2]" role="tablist" aria-label="Tampilan daftar ujian">
+          <div class="grid w-full grid-cols-2 rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2] sm:inline-flex sm:w-auto" role="tablist" aria-label="Tampilan daftar ujian">
             <button
               type="button"
               role="tab"
               :aria-selected="tampilan === 'rombel'"
-              class="px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+              class="px-3 sm:px-4 py-2 rounded-lg text-[11.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="tampilan === 'rombel' ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80' : 'text-slate-500 hover:text-slate-800'"
               @click="tampilan = 'rombel'"
             >
-              <AdminV2Icon name="grid" :size="13" />
+              <AdminV2Icon name="grid" :size="13" class="shrink-0" />
               <span>Daftar Ujian Rombel</span>
             </button>
             <button
               type="button"
               role="tab"
               :aria-selected="tampilan === 'jadwal'"
-              class="px-4 py-2 rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
+              class="px-3 sm:px-4 py-2 rounded-lg text-[11.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
               :class="tampilan === 'jadwal' ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80' : 'text-slate-500 hover:text-slate-800'"
               @click="tampilan = 'jadwal'"
             >
-              <AdminV2Icon name="calendar" :size="13" />
+              <AdminV2Icon name="calendar" :size="13" class="shrink-0" />
               <span>Jadwal Ujian (Time Table)</span>
             </button>
           </div>
 
           <!-- Filter Status & Search Input -->
-          <div class="flex items-center gap-2.5 flex-1 sm:max-w-md ml-auto">
-            <div class="relative w-44 shrink-0">
+          <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-nowrap sm:max-w-md sm:ml-auto">
+            <div class="relative w-full sm:w-44 shrink-0">
               <select
                 v-model="statusFilter"
                 aria-label="Filter status ujian"
@@ -588,7 +594,7 @@ const removeSchedule = async (exam: ExamItem) => {
                 <option value="selesai">Sudah Selesai</option>
               </select>
             </div>
-            <div class="relative flex-1">
+            <div class="relative min-w-[180px] flex-1">
               <input
                 v-model="searchQuery"
                 type="text"

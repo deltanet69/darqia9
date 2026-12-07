@@ -5,7 +5,6 @@ import type { ExamItem } from './cbtV2Data'
 import {
   buildTimetableDays,
   formatSoalLabel,
-  slotGapMinutes,
   type ExamDaySchedule,
   type ExamSubjectGroup,
   type ExamTimeSlotGroup
@@ -64,10 +63,13 @@ const tampilRingkasRuang = (e: ExamItem) => !props.lms && (jumlahRuang(e) > 0 ||
 
 const gapText = (slots: ExamTimeSlotGroup[], idx: number): string | null => {
   if (idx <= 0) return null
-  const gap = slotGapMinutes(slots[idx - 1]!, slots[idx]!)
-  if (gap === null) return 'Berlangsung paralel dengan sesi sebelumnya'
-  if (gap > 0) return `Jeda ${gap} menit`
-  return null
+  const curr = slots[idx]!
+  const prevEnds = slots.slice(0, idx).map(s => s.endMs).filter(ms => ms > 0)
+  if (!curr.startMs || !prevEnds.length) return null
+  const maxPrevEnd = Math.max(...prevEnds)
+  if (curr.startMs < maxPrevEnd) return 'Berlangsung paralel dengan sesi sebelumnya'
+  const gap = Math.round((curr.startMs - maxPrevEnd) / 60_000)
+  return gap > 0 ? `Jeda ${gap} menit` : null
 }
 
 const ringkasHariLabel = (mapelCount: number, sesiCount: number) =>
@@ -92,8 +94,8 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
           v-for="h in hariList"
           :key="h.key"
           type="button"
-          class="min-w-[148px] shrink-0 rounded-[14px] border-[1.5px] bg-white px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
-          :class="h.key === hariAktif.key ? 'border-[#1B5FD9] bg-[#F5F9FF]' : 'border-[#E7EBF2] hover:border-[#C9DCFB]'"
+          class="min-w-[148px] shrink-0 rounded-[14px] border-[1.5px] px-3.5 py-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
+          :class="h.key === hariAktif.key ? 'border-[#1B5FD9] bg-[#F5F9FF]' : 'border-[#E7EBF2] bg-white hover:border-[#B9D1F9]'"
           :aria-pressed="h.key === hariAktif.key"
           @click="hariPilihan = h.key"
         >
@@ -169,7 +171,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                   <article
                     v-for="e in slot.mapels.flatMap(m => m.exams)"
                     :key="e.id"
-                    class="rounded-xl border border-[#E7EBF2] bg-white p-3.5 transition-colors hover:border-[#C9DCFB]"
+                    class="rounded-xl border border-[#E7EBF2] bg-white p-3.5 transition-colors hover:border-[#B9D1F9]"
                   >
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-2.5">
                       <div class="min-w-0 flex-1 basis-56">
@@ -181,7 +183,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       <button
                         v-if="tampilRingkasRuang(e)"
                         type="button"
-                        class="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-[#F5F9FF] cursor-pointer"
+                        class="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-[#E8F0FE] cursor-pointer"
                         :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
                         @click="emit('open-rooms', e)"
                       >
@@ -198,7 +200,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       <div class="flex items-center gap-2">
                         <button type="button" class="rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
                         <button v-if="bolehKelola && bolehUjianIni(e)" type="button" class="px-1.5 py-1 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
-                        <button v-if="bolehHapus && bolehUjianIni(e)" type="button" class="px-1.5 py-1 text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
+                        <button v-if="bolehHapus && bolehUjianIni(e)" type="button" class="rounded-md px-1.5 py-1 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
                       </div>
                     </div>
                   </article>
@@ -229,7 +231,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       <article
                         v-for="e in mapel.exams"
                         :key="e.id"
-                        class="flex flex-col justify-between gap-3 rounded-xl border border-[#E7EBF2] bg-[#F8FAFD] p-3.5 transition-colors hover:border-[#C9DCFB]"
+                        class="flex flex-col justify-between gap-3 rounded-xl border border-[#E7EBF2] bg-[#F8FAFD] p-3.5 transition-colors hover:border-[#B9D1F9]"
                       >
                         <div class="space-y-2.5">
                           <!-- Baris 1: Nama Kelas + Status -->
@@ -252,7 +254,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                           <button
                             v-if="tampilRingkasRuang(e)"
                             type="button"
-                            class="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[#F5F9FF] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
+                            class="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[#E8F0FE] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
                             :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
                             @click="emit('open-rooms', e)"
                           >
@@ -292,7 +294,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             <button
                               v-if="bolehHapus && bolehUjianIni(e)"
                               type="button"
-                              class="min-h-8 px-1.5 text-xs font-bold text-rose-600 hover:text-rose-800 hover:underline cursor-pointer"
+                              class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer"
                               @click="emit('remove', e)"
                             >
                               Hapus

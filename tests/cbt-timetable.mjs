@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { registerHooks, stripTypeScriptTypes } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { createSSRApp, h, ref } from 'vue'
+import { createSSRApp, h, ref, nextTick, reactive } from 'vue'
 import { renderToString } from '@vue/server-renderer'
 import { parse, compileScript } from '@vue/compiler-sfc'
 
@@ -232,5 +232,87 @@ assert.ok(examsPopulatedHtml.includes('3 rombel') && examsPopulatedHtml.includes
 
 const examsSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2Exams.vue'), 'utf8')
 assert.ok(examsSource.includes('Token Peserta') && examsSource.includes("tab: 'cards'") && !examsSource.includes('CbtV2ExamTokens'))
+
+// 8. TDD fixes untuk temuan code review:
+// 8a. Important #4: startsAt kosong/invalid tidak crash RangeError, dan slot tak terjadwal tidak memicu "Berlangsung paralel"
+const invalidDates = buildTimetableDays([
+  mkExam({ id: 'inv-1', startsAt: '', classroom: 'X TKJ 1' }),
+  mkExam({ id: 'inv-2', startsAt: 'tidak-valid', classroom: 'X TKJ 2' }),
+  mkExam({ id: 'ok-1', startsAt: '2026-12-08T07:35:00+07:00', classroom: 'X TKJ 3' })
+])
+assert.equal(invalidDates.length, 2, 'Ujian bertanggal valid dan belum terjadwal terpisah rapi tanpa RangeError')
+assert.equal(invalidDates[0].slots[0].mulai, '07.35')
+assert.equal(invalidDates[1].key, 'belum-terjadwal')
+
+const unscheduledAndScheduledHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: [
+      mkExam({ id: 'u1', startsAt: undefined }),
+      mkExam({ id: 's1', startsAt: '2026-12-08T07:35:00+07:00' })
+    ],
+    lms: false,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+}))
+assert.doesNotMatch(unscheduledAndScheduledHtml, /Berlangsung paralel/, 'Ujian tanpa jam tidak dianggap paralel')
+
+// 8b. Important #4: Mixed timezone (Z vs +07:00) urut kronologis + slot 3+ tumpang tindih dengan slot 0
+const mixedTz = buildTimetableDays([
+  mkExam({ id: 'tz-2', startsAt: '2026-12-08T02:00:00Z', duration: 60, subject: 'Matematika', subjectId: 's2' }), // 09.00 WIB
+  mkExam({ id: 'tz-1', startsAt: '2026-12-08T07:35:00+07:00', duration: 60, subject: 'Bahasa Inggris', subjectId: 's1' }) // 07.35 WIB
+])
+assert.equal(mixedTz[0].slots[0].mulai, '07.35', '07.35 WIB lebih dulu dari 02:00Z (09.00 WIB)')
+
+const threeSlotOverlapHtml = await renderToString(createSSRApp({
+  render: () => h(ExamTimetable, {
+    exams: [
+      mkExam({ id: 'ov-0', startsAt: '2026-12-08T07:30:00+07:00', duration: 120, subject: 'Mapel A', subjectId: 'sa', classroom: 'X A' }), // 07.30-09.30
+      mkExam({ id: 'ov-1', startsAt: '2026-12-08T08:00:00+07:00', duration: 60, subject: 'Mapel B', subjectId: 'sb', classroom: 'X B' }),  // 08.00-09.00
+      mkExam({ id: 'ov-2', startsAt: '2026-12-08T09:15:00+07:00', duration: 60, subject: 'Mapel C', subjectId: 'sc', classroom: 'X C' })   // 09.15-10.15 (masih paralel dg ov-0!)
+    ],
+    lms: false,
+    rombelMode: false,
+    bolehKelola: true,
+    bolehHapus: true,
+    bolehUjianIni: () => true
+  })
+}))
+assert.doesNotMatch(threeSlotOverlapHtml, /Jeda 15 menit/, 'Slot 09.15 masih paralel dengan 07.30-09.30, bukan jeda 15 menit')
+
+// 8c. Important #2 + Active Day Chip fill: tidak ada hover tak terpetakan & chip aktif tidak ditimpa bg-white
+const timetableSource = fs.readFileSync(path.join(root, 'app/components/adminV2/cbt/CbtV2ExamTimetable.vue'), 'utf8')
+assert.ok(!timetableSource.includes('hover:bg-[#F5F9FF]'), 'Gunakan hover bg yang terpetakan di admin-dark.css')
+assert.ok(!timetableSource.includes('hover:border-[#C9DCFB]'), 'Gunakan hover border yang terpetakan di admin-dark.css')
+assert.ok(!timetableSource.includes('hover:text-rose-800'), 'Gunakan hover text/bg rose yang terpetakan di admin-dark.css')
+assert.match(multiHtml, /class="border-\[#1B5FD9\] bg-\[#F5F9FF\][^"]*" aria-pressed="true"/, 'Chip hari aktif harus memakai bg-[#F5F9FF] tanpa bg-white')
+
+// 8d. Important #3: selectedMajor di-reset ke 'Semua' bila kategori hilang saat pindah jenjang/filter
+const { default: CbtV2ExamsSetup } = await import('../app/components/adminV2/cbt/CbtV2Exams.vue')
+states.get('cbt-master-classes').value = [
+  { id: 'c-smk-1', name: 'X TKJ 1', grade: 'SMK', studentCount: 30 },
+  { id: 'c-smk-2', name: 'X TKJ 2', grade: 'SMK', studentCount: 30 },
+  { id: 'c-smk-3', name: 'X TSM 1', grade: 'SMK', studentCount: 30 },
+  { id: 'c-smp-1', name: 'VII A', grade: 'SMP', studentCount: 30 }
+]
+const examProps = reactive({
+  grade: 'SMK',
+  source: 'cbt',
+  exams: [
+    mkExam({ id: 'm1', classId: 'c-smk-1', classroom: 'X TKJ 1', grade: 'SMK' }),
+    mkExam({ id: 'm2', classId: 'c-smk-2', classroom: 'X TKJ 2', grade: 'SMK' }),
+    mkExam({ id: 'm3', classId: 'c-smk-3', classroom: 'X TSM 1', grade: 'SMK' }),
+    mkExam({ id: 'm4', classId: 'c-smp-1', classroom: 'VII A', grade: 'SMP' })
+  ]
+})
+const setupVm = CbtV2ExamsSetup.setup(examProps, { expose() {}, emit() {} })
+setupVm.selectedMajor.value = 'TKJ'
+assert.equal(setupVm.timetableExams.value.length, 2)
+examProps.grade = 'SMP'
+await nextTick()
+assert.equal(setupVm.selectedMajor.value, 'Semua', 'selectedMajor otomatis reset saat kategori tidak lagi tersedia di jenjang baru')
+assert.equal(setupVm.timetableExams.value.length, 1, 'Ujian SMP tetap tampil setelah reset selectedMajor')
 
 console.log('ok cbt timetable unit tests')

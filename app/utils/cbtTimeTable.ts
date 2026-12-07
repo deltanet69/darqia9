@@ -35,6 +35,12 @@ export interface ExamDaySchedule {
   exams: ExamItem[]
 }
 
+const parsedStartMs = (s?: string): number | null => {
+  if (!s) return null
+  const ms = Date.parse(s)
+  return Number.isFinite(ms) ? ms : null
+}
+
 const localDateKey = (d: Date) => {
   const offset = d.getTimezoneOffset() * 60_000
   return new Date(d.getTime() - offset).toISOString().slice(0, 10)
@@ -72,36 +78,47 @@ export const buildTimetableDays = (exams: ExamItem[]): ExamDaySchedule[] => {
   if (!exams.length) return []
 
   const sorted = [...exams].sort((a, b) => {
-    const t = (a.startsAt ?? '').localeCompare(b.startsAt ?? '')
-    return t !== 0 ? t : classNaturalCompare(a.classroom, b.classroom)
+    const ta = parsedStartMs(a.startsAt) ?? Number.MAX_SAFE_INTEGER
+    const tb = parsedStartMs(b.startsAt) ?? Number.MAX_SAFE_INTEGER
+    return ta !== tb ? ta - tb : classNaturalCompare(a.classroom, b.classroom)
   })
 
-  const dayBuckets = new Map<string, { label: string; date: Date; exams: ExamItem[] }>()
+  const dayBuckets = new Map<string, { label: string; date: Date | null; exams: ExamItem[] }>()
   for (const e of sorted) {
-    const d = new Date(e.startsAt ?? Date.now())
-    const key = localDateKey(d)
+    const ms = parsedStartMs(e.startsAt)
+    const key = ms !== null ? localDateKey(new Date(ms)) : 'belum-terjadwal'
     let bucket = dayBuckets.get(key)
     if (!bucket) {
-      const label = new Intl.DateTimeFormat('id-ID', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      }).format(d)
-      bucket = { label, date: d, exams: [] }
+      const date = ms !== null ? new Date(ms) : null
+      const label = date
+        ? new Intl.DateTimeFormat('id-ID', {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric'
+        }).format(date)
+        : 'Jadwal Belum Ditentukan'
+      bucket = { label, date, exams: [] }
       dayBuckets.set(key, bucket)
     }
     bucket.exams.push(e)
   }
 
+  const orderedEntries = [...dayBuckets.entries()].sort(([ka], [kb]) => {
+    if (ka === 'belum-terjadwal') return 1
+    if (kb === 'belum-terjadwal') return -1
+    return ka.localeCompare(kb)
+  })
+
   const hasil: ExamDaySchedule[] = []
-  for (const [key, bucket] of dayBuckets.entries()) {
+  for (const [key, bucket] of orderedEntries) {
     const slotMap = new Map<string, ExamTimeSlotGroup>()
     for (const e of bucket.exams) {
-      const startMs = e.startsAt ? new Date(e.startsAt).getTime() : 0
-      const endMs = e.startsAt ? startMs + e.duration * 60_000 : 0
-      const mulai = e.startsAt ? formatJamTitik(new Date(startMs)) : '-'
-      const selesai = e.startsAt ? formatJamTitik(new Date(endMs)) : '-'
+      const parsed = parsedStartMs(e.startsAt)
+      const startMs = parsed ?? 0
+      const endMs = parsed !== null ? parsed + e.duration * 60_000 : 0
+      const mulai = parsed !== null ? formatJamTitik(new Date(startMs)) : '-'
+      const selesai = parsed !== null ? formatJamTitik(new Date(endMs)) : '-'
       const slotKey = `${mulai}-${selesai}`
       let slot = slotMap.get(slotKey)
       if (!slot) {
@@ -142,12 +159,19 @@ export const buildTimetableDays = (exams: ExamItem[]): ExamDaySchedule[] => {
     hasil.push({
       key,
       label: bucket.label,
-      chip: {
-        nama: new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(bucket.date).replace('.', ''),
-        tgl: String(bucket.date.getDate()),
-        bln: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(bucket.date).replace('.', ''),
-        rentang: `${firstSlot.mulai}–${lastEndSlot.selesai}`
-      },
+      chip: bucket.date
+        ? {
+            nama: new Intl.DateTimeFormat('id-ID', { weekday: 'short' }).format(bucket.date).replace('.', ''),
+            tgl: String(bucket.date.getDate()),
+            bln: new Intl.DateTimeFormat('id-ID', { month: 'short' }).format(bucket.date).replace('.', ''),
+            rentang: `${firstSlot.mulai}–${lastEndSlot.selesai}`
+          }
+        : {
+            nama: '—',
+            tgl: '—',
+            bln: '',
+            rentang: 'Belum dijadwalkan'
+          },
       uniqueSubjects,
       totalSesi: bucket.exams.length,
       slots,
