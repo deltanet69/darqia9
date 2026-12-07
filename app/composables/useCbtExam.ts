@@ -642,7 +642,7 @@ export const useCbtExam = () => {
     screen.value = 'exam'
     window.scrollTo(0, 0)
     startTimer()
-    triggerToast(lanjut ? 'Melanjutkan ujianmu. Jawaban yang tersimpan sudah dipulihkan.' : 'Selamat mengerjakan! Jawaban tersimpan otomatis setiap 10 detik.', 3000)
+    triggerToast(lanjut ? 'Melanjutkan ujianmu. Jawaban yang tersimpan sudah dipulihkan.' : 'Selamat mengerjakan! Jawaban tersimpan otomatis berkala.', 3000)
   }
 
   let batasWaktu = 0
@@ -654,6 +654,9 @@ export const useCbtExam = () => {
     if (remainingTime.value <= 0) { autoSubmit(); return }
     batasWaktu = Date.now() + remainingTime.value * 1000
     denyut = 0
+    // Autosave 25-35 detik acak per siswa: 400 siswa yang mulai bersamaan tidak lagi
+    // menembak server serentak tiap 10 detik (burst itu yang memicu 503 massal 7 Des).
+    const jedaSimpan = 25 + Math.floor(Math.random() * 11)
     timerId = setInterval(() => {
       if (isTimerFrozen.value) { batasWaktu += 1000; return } // Fitur darurat: Freeze timer aktif
 
@@ -664,7 +667,8 @@ export const useCbtExam = () => {
       }
       if (remainingTime.value <= 0) {
         autoSubmit()
-      } else if (++denyut % 10 === 0) {
+      } else if (++denyut >= jedaSimpan) {
+        denyut = 0
         persist(true)
         void sinkronServer()
       }
@@ -914,7 +918,18 @@ export const useCbtExam = () => {
     stopAudio()
     menghitung.value = true
     try {
-      hasil.value = await $fetch<any>(`${api.value}/kumpulkan`, { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah(true) } })
+      // Server sibuk (429/502/503/504) atau jaringan putus: coba lagi sendiri dengan jeda
+      // membesar + acak, bukan modal yang di-tap siswa berulang (37 rb 503/jam pada 7 Des).
+      for (let coba = 0; ; coba++) {
+        try {
+          hasil.value = await $fetch<any>(`${api.value}/kumpulkan`, { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah(true) } })
+          break
+        } catch (e: any) {
+          const kode = e?.statusCode ?? e?.data?.statusCode ?? e?.response?.status
+          if (coba >= 5 || (kode && ![429, 502, 503, 504].includes(kode))) throw e
+          await sleep(3000 * 2 ** coba + Math.random() * 2000)
+        }
+      }
     } catch (error: any) {
       sedangKumpul = false
       menghitung.value = false
