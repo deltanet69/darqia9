@@ -1,7 +1,7 @@
 <template>
   <section v-show="screen === 'done'" class="min-h-screen py-8 px-4 bg-[#F1F5F9] flex items-start sm:items-center justify-center antialiased">
     <div class="max-w-xl w-full mx-auto space-y-4">
-      <!-- Kartu Skor & Nilai Akhir -->
+      <!-- Konfirmasi pengumpulan ujian (nilai tidak ditampilkan ke siswa) -->
       <div class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-merek-d1 via-merek-d2 to-merek-d3 p-6 sm:p-8 text-white shadow-xl shadow-merek-950/20 text-center border border-white/10">
         <div class="absolute -top-16 -right-16 w-48 h-48 rounded-full bg-merek-500/20 blur-3xl pointer-events-none" />
         <div class="absolute -bottom-16 -left-16 w-48 h-48 rounded-full bg-merek2-500/15 blur-3xl pointer-events-none" />
@@ -9,34 +9,9 @@
         <div class="relative z-10">
           <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-black bg-emerald-400/20 text-emerald-300 border border-emerald-400/30 shadow-2xs">
             <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-            <span>Jawaban Berhasil Disimpan &amp; Terkirim</span>
+            <span>Ujian {{ subject }} telah berhasil disimpan &amp; terkirim</span>
           </span>
 
-          <p class="mt-5 text-xs font-black uppercase tracking-wider text-merek-200">Perolehan Nilai Ujian</p>
-          <div class="mt-1 text-6xl sm:text-7xl font-black tabular-nums tracking-tight font-mono text-white">
-            {{ hasil ? formatNilai(hasil.nilai) : '-' }}
-          </div>
-          <p class="mt-2 text-xs sm:text-sm text-merek-100/90 font-bold">{{ subject }} &bull; {{ examName }}</p>
-
-          <p v-if="hasil && hasil.menunggu" class="mt-3 text-xs text-amber-200 bg-amber-500/20 border border-amber-400/30 rounded-xl py-1.5 px-3 inline-block font-semibold">
-            ⏳ {{ hasil.menunggu }} butir soal esai masih menunggu penilaian manual dari guru.
-          </p>
-        </div>
-      </div>
-
-      <!-- Ringkasan Butir Soal (Benar / Salah / Total) -->
-      <div v-if="hasil" class="grid grid-cols-3 gap-3">
-        <div class="bg-white border border-emerald-200 rounded-2xl p-4 text-center shadow-sm">
-          <b class="block text-2xl sm:text-3xl font-black text-emerald-600 tabular-nums">{{ hasil.benar }}</b>
-          <span class="text-[11px] font-black uppercase tracking-wider text-slate-500 mt-0.5 block">Benar</span>
-        </div>
-        <div class="bg-white border border-rose-200 rounded-2xl p-4 text-center shadow-sm">
-          <b class="block text-2xl sm:text-3xl font-black text-rose-600 tabular-nums">{{ hasil.salah }}</b>
-          <span class="text-[11px] font-black uppercase tracking-wider text-slate-500 mt-0.5 block">Salah</span>
-        </div>
-        <div class="bg-white border border-slate-200/90 rounded-2xl p-4 text-center shadow-sm">
-          <b class="block text-2xl sm:text-3xl font-black text-slate-800 tabular-nums">{{ hasil.total }}</b>
-          <span class="text-[11px] font-black uppercase tracking-wider text-slate-500 mt-0.5 block">Total Soal</span>
         </div>
       </div>
 
@@ -62,7 +37,7 @@
           </div>
         </dl>
         <p class="mt-3 text-xs leading-relaxed text-slate-500 font-medium bg-slate-50 p-3 rounded-xl border border-slate-100">
-          {{ doneMsg }} Nilai hasil ujian telah tersimpan permanen di menu Rekap Ujian.
+          {{ doneMsg }}
         </p>
       </div>
 
@@ -100,5 +75,4 @@ defineEmits<{
   (e: 'reset-home'): void
 }>()
 
-const formatNilai = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',')
 </script>
