@@ -318,9 +318,8 @@ const handleKeydown = (e: KeyboardEvent) => {
 
 onMounted(() => {
   void cbtData.load()
-  monitoringRefresh = setInterval(() => {
-    if (activeTab.value === 'monitoring' && !document.hidden) void cbtData.load(true, true)
-  }, 45_000)
+  // Monitoring live dimatikan: refresh otomatis membebani database saat ujian.
+  // Data monitoring dimuat sekali saat tab dibuka, tanpa interval.
   window.addEventListener('keydown', handleKeydown)
   window.addEventListener('click', handleDocumentClick)
 })
