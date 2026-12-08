@@ -463,27 +463,38 @@ const saveSchedule = async () => {
 // akhir jendela ujian diperpanjang. Hanya berlaku untuk ujian yang dipilih (kelas + mapel itu
 // saja), bukan semua kelas dalam sesi yang sama.
 const susulanExam = ref<ExamItem | null>(null)
+const susulanMulai = ref('')
 const susulanSampai = ref('')
 const susulanSaving = ref(false)
-const susulanSesi = computed(() => susulanExam.value ? [susulanExam.value] : [])
 const bukaSusulan = (exam: ExamItem) => {
   susulanExam.value = exam
-  susulanSampai.value = localDateTime(new Date(Date.now() + 60 * 60_000))
+  // Bawaan: malam ini jam 20.00-21.15 bila belum lewat, selain itu mulai sekarang selama 75 menit.
+  const mulai = new Date()
+  mulai.setHours(20, 0, 0, 0)
+  if (mulai.getTime() <= Date.now()) mulai.setTime(Date.now())
+  susulanMulai.value = localDateTime(mulai)
+  susulanSampai.value = localDateTime(new Date(mulai.getTime() + 75 * 60_000))
 }
 const simpanSusulan = async () => {
   if (!susulanExam.value || susulanSaving.value) return
+  const mulai = new Date(susulanMulai.value)
   const sampai = new Date(susulanSampai.value)
-  if (!susulanSampai.value || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= Date.now()) {
-    emit('toast', 'Isi jam selesai susulan setelah jam sekarang.')
+  if (!susulanMulai.value || !susulanSampai.value || !Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= mulai.getTime()) {
+    emit('toast', 'Isi jam mulai dan jam selesai susulan, jam selesai harus setelah jam mulai.')
+    return
+  }
+  if (sampai.getTime() <= Date.now()) {
+    emit('toast', 'Jam selesai susulan harus setelah jam sekarang.')
     return
   }
   susulanSaving.value = true
   try {
-    await cbtData.tambahJamSusulan(susulanSesi.value.map(e => e.id), sampai)
+    await cbtData.tambahJamSusulan(susulanExam.value.id, mulai, sampai)
     const kelas = susulanExam.value.classroom
     const mapel = susulanExam.value.subject
     susulanExam.value = null
-    emit('toast', `Jam tambahan aktif untuk kelas ${kelas} mapel ${mapel}. Siswa yang belum submit bisa mengerjakan sampai jam selesai yang dipilih.`)
+    const jam = (d: Date) => d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }).replace('.', ':')
+    emit('toast', `Jam tambahan aktif untuk kelas ${kelas} mapel ${mapel}: ${jam(mulai)}-${jam(sampai)}. Sebelum jam mulai siswa belum bisa masuk.`)
   } catch (e: any) {
     emit('toast', e instanceof Error ? e.message : 'Jam tambahan gagal disimpan.')
   } finally { susulanSaving.value = false }
@@ -807,12 +818,18 @@ const removeSchedule = async (exam: ExamItem) => {
             <h3 class="text-base font-extrabold text-[#101828]">Jam Tambahan Susulan</h3>
             <p class="text-xs text-[#667085] mt-1">Kelas <b>{{ susulanExam.classroom }}</b> &middot; Mapel <b>{{ susulanExam.subject }}</b> &middot; hanya ujian ini yang diperpanjang</p>
           </div>
-          <label class="block space-y-1.5">
-            <span class="text-xs font-bold text-[#344054]">Buka susulan sampai</span>
-            <input v-model="susulanSampai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
-          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block space-y-1.5">
+              <span class="text-xs font-bold text-[#344054]">Susulan mulai</span>
+              <input v-model="susulanMulai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
+            </label>
+            <label class="block space-y-1.5">
+              <span class="text-xs font-bold text-[#344054]">Susulan selesai</span>
+              <input v-model="susulanSampai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
+            </label>
+          </div>
           <p class="text-[11px] leading-relaxed text-[#667085]">
-            Jadwal asli, soal, dan jawaban tidak berubah. Simpan <b>tepat saat susulan dimulai</b> (mis. jam 20.00), karena jendela ujian langsung terbuka sampai jam selesai di atas. Siswa yang sudah mengumpulkan tidak bisa ikut lagi; yang belum mulai bisa mulai, yang sudah mulai lanjut dari jawaban tersimpan.
+            Ujian hanya aktif dari jam mulai sampai jam selesai di atas; sebelum jam mulai siswa belum bisa masuk. Soal dan jawaban tidak berubah. Siswa yang sudah mengumpulkan tidak bisa ikut lagi; yang belum mulai bisa mulai pada rentang tersebut.
           </p>
           <div class="flex items-center justify-end gap-2">
             <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanExam = null">Batal</button>

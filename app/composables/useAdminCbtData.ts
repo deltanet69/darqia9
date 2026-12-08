@@ -1208,31 +1208,28 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return token
   }
 
-  const tambahJamSusulan = async (examIds: string[], sampai: Date): Promise<number> => {
+  const tambahJamSusulan = async (examId: string, mulai: Date, sampai: Date): Promise<void> => {
     wajibKelolaUjian('ubah')
-    if (!Number.isFinite(sampai.getTime()) || sampai.getTime() <= Date.now()) {
+    if (!Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= mulai.getTime()) {
+      throw new Error('Jam selesai susulan harus setelah jam mulai susulan.')
+    }
+    if (sampai.getTime() <= Date.now()) {
       throw new Error('Jam selesai susulan harus setelah jam sekarang.')
     }
-    const target = exams.value.filter(item => examIds.includes(item.id))
-    if (!target.length) throw new Error('Ujian tidak ditemukan.')
-    let berhasil = 0
-    for (const ujian of target) {
-      if (!bolehUjianKelas(ujian.classId, ujian.subjectId)) {
-        throw new Error('Cakupan peran Anda hanya kelas dan mata pelajaran yang Anda ampu.')
-      }
-      if (!ujian.startsAt) throw new Error('Ujian ini belum punya jadwal mulai.')
-      const durasiBaru = Math.ceil((sampai.getTime() - new Date(ujian.startsAt).getTime()) / 60_000)
-      if (durasiBaru <= ujian.duration) {
-        throw new Error('Jam selesai susulan harus setelah jam selesai ujian saat ini (jam hanya bisa ditambah, tidak dikurangi).')
-      }
-      const { error } = await client.from(tables.exams)
-        .update({ duration_minutes: durasiBaru, updated_at: new Date().toISOString() })
-        .eq('id', ujian.id)
-      if (error) throw new Error(error.message)
-      berhasil++
+    const ujian = exams.value.find(item => item.id === examId)
+    if (!ujian) throw new Error('Ujian tidak ditemukan.')
+    if (!bolehUjianKelas(ujian.classId, ujian.subjectId)) {
+      throw new Error('Cakupan peran Anda hanya kelas dan mata pelajaran yang Anda ampu.')
     }
+    const { error } = await client.from(tables.exams)
+      .update({
+        starts_at: mulai.toISOString(),
+        duration_minutes: Math.round((sampai.getTime() - mulai.getTime()) / 60_000),
+        updated_at: new Date().toISOString()
+      })
+      .eq('id', ujian.id)
+    if (error) throw new Error(error.message)
     await load(true)
-    return berhasil
   }
 
   const deleteExam = async (id: string) => {
