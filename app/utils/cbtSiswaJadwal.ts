@@ -27,8 +27,6 @@ export interface RekapUjian {
   statusSiswa: UjianSiswa['statusSiswa']
   dikumpulkan: string | null
   pelanggaran: number
-  nilai: number | null
-  menunggu: boolean
 }
 
 // Keadaan satu ujian di mata siswa, dihitung dari jam server.

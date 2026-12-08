@@ -3,18 +3,18 @@
     <!-- Header Halaman Rekap Ringkas -->
     <div>
       <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Rekapitulasi Ujian</h2>
-      <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Riwayat ujian yang telah kamu ikuti, perolehan nilai, dan catatan integritas.</p>
+      <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Riwayat ujian yang telah kamu ikuti dan catatan integritas.</p>
     </div>
 
     <!-- State Loading -->
     <div v-if="rekap === null" class="bg-white border border-slate-200/90 rounded-3xl p-8 text-center shadow-sm">
       <div class="w-8 h-8 border-3 border-merek-600 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-      <p class="text-xs font-bold text-slate-600">Memuat rekapitulasi nilai…</p>
+      <p class="text-xs font-bold text-slate-600">Memuat rekapitulasi ujian…</p>
     </div>
 
     <template v-else>
       <!-- 3 Metrik Kompak (1 Baris di Seluruh Layar, Hemat Ruang & Rapi) -->
-      <div class="grid grid-cols-3 gap-2 sm:gap-3">
+      <div class="grid grid-cols-2 gap-2 sm:gap-3">
         <!-- Metrik 1: Total Diikuti -->
         <div class="bg-white border border-slate-200/90 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center flex flex-col justify-center">
           <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">Total Diikuti</span>
@@ -22,16 +22,7 @@
           <span class="text-[10.5px] font-extrabold text-merek-600">Ujian Tuntas</span>
         </div>
 
-        <!-- Metrik 2: Rata-rata Nilai -->
-        <div class="bg-white border border-slate-200/90 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center flex flex-col justify-center">
-          <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">Rata-rata</span>
-          <b class="text-xl sm:text-2xl font-black text-emerald-600 tabular-nums my-0.5">{{ rataHarian === null ? '-' : rataHarian }}</b>
-          <span class="text-[10.5px] font-extrabold text-emerald-700 truncate">
-            {{ rataHarian !== null ? (rataHarian >= 85 ? 'Sangat Baik' : rataHarian >= 75 ? 'Kompeten' : 'Cukup') : 'Belum Ada' }}
-          </span>
-        </div>
-
-        <!-- Metrik 3: Catatan Integritas -->
+        <!-- Metrik 2: Catatan Integritas -->
         <div class="bg-white border border-slate-200/90 rounded-2xl p-2.5 sm:p-3.5 shadow-2xs text-center flex flex-col justify-center">
           <span class="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400 truncate">Integritas</span>
           <b
@@ -91,19 +82,16 @@
               </span>
             </div>
 
-            <!-- Baris 2: Nilai & Pelanggaran Strip Kompak -->
+            <!-- Baris 2: Keikutsertaan & Pelanggaran Strip Kompak -->
             <div class="mt-2.5 grid grid-cols-2 gap-2 text-xs">
               <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
-                <span class="text-[10px] font-bold text-slate-400 uppercase">Nilai</span>
-                <div class="flex items-baseline gap-1">
-                  <span
-                    class="font-black text-base sm:text-lg tabular-nums leading-none"
-                    :class="r.menunggu ? 'text-amber-600 text-xs font-bold' : r.nilai !== null && r.nilai >= 75 ? 'text-emerald-600' : 'text-slate-900'"
-                  >
-                    {{ teksNilai(r) }}
-                  </span>
-                  <span v-if="!r.menunggu && r.nilai !== null" class="text-[10px] font-semibold text-slate-400">/100</span>
-                </div>
+                <span class="text-[10px] font-bold text-slate-400 uppercase">Keikutsertaan</span>
+                <span
+                  class="font-black text-sm sm:text-base leading-none"
+                  :class="r.statusSiswa === 'selesai' ? 'text-emerald-600' : 'text-amber-600'"
+                >
+                  {{ r.statusSiswa === 'selesai' ? 'Sudah ikut' : 'Belum selesai' }}
+                </span>
               </div>
 
               <div class="bg-slate-50/90 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between">
@@ -125,7 +113,7 @@
           </div>
           <h3 class="text-sm font-extrabold text-slate-800">Belum Ada Riwayat Ujian</h3>
           <p class="text-xs text-slate-500 mt-1 max-w-xs mx-auto">
-            Nilai dan riwayat ujian akan tercatat otomatis di sini setelah kamu menyelesaikan sesi ujian.
+            Riwayat ujian akan tercatat otomatis di sini setelah kamu menyelesaikan sesi ujian.
           </p>
         </div>
       </div>
@@ -140,16 +128,7 @@ import { JENIS_LABEL, tanggalPendek, type RekapUjian } from '~/utils/cbtSiswaJad
 const props = defineProps<{ rekap: RekapUjian[] | null }>()
 
 const totalPelanggaran = computed(() => (props.rekap || []).reduce((a, r) => a + r.pelanggaran, 0))
-const rataHarian = computed(() => {
-  const nilai = (props.rekap || []).filter(r => r.statusSiswa === 'selesai' && r.nilai !== null && !r.menunggu).map(r => r.nilai as number)
-  return nilai.length ? Math.round(nilai.reduce((a, b) => a + b, 0) / nilai.length * 10) / 10 : null
-})
 
 const statusLabel = (r: RekapUjian) => r.statusSiswa === 'selesai' ? 'Selesai' : r.statusSiswa === 'terkunci' ? 'Terkunci' : 'Berjalan'
 const statusKelas = (r: RekapUjian) => r.statusSiswa === 'selesai' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : r.statusSiswa === 'terkunci' ? 'bg-rose-50 border-rose-200 text-rose-700' : 'bg-amber-50 border-amber-200 text-amber-800'
-const teksNilai = (r: RekapUjian) => {
-  if (r.statusSiswa !== 'selesai') return '-'
-  if (r.menunggu) return 'Menunggu Guru'
-  return r.nilai === null ? '-' : String(r.nilai)
-}
 </script>
