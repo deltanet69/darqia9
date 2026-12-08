@@ -460,17 +460,12 @@ const saveSchedule = async () => {
 }
 
 // Jam tambahan susulan untuk ujian yang sudah terlewat: jadwal asli tidak diubah, hanya batas
-// akhir jendela ujian diperpanjang. Berlaku untuk semua kelas dalam sesi yang sama (nama, mapel,
-// dan jam mulai sama) agar admin cukup mengatur sekali.
+// akhir jendela ujian diperpanjang. Hanya berlaku untuk ujian yang dipilih (kelas + mapel itu
+// saja), bukan semua kelas dalam sesi yang sama.
 const susulanExam = ref<ExamItem | null>(null)
 const susulanSampai = ref('')
 const susulanSaving = ref(false)
-const susulanSesi = computed(() => {
-  const e = susulanExam.value
-  if (!e) return []
-  const sama = props.exams.filter(x => x.grade === e.grade && x.name === e.name && x.subjectId === e.subjectId && x.startsAt === e.startsAt)
-  return sama.length ? sama : [e]
-})
+const susulanSesi = computed(() => susulanExam.value ? [susulanExam.value] : [])
 const bukaSusulan = (exam: ExamItem) => {
   susulanExam.value = exam
   susulanSampai.value = localDateTime(new Date(Date.now() + 60 * 60_000))
@@ -484,9 +479,11 @@ const simpanSusulan = async () => {
   }
   susulanSaving.value = true
   try {
-    const jumlah = await cbtData.tambahJamSusulan(susulanSesi.value.map(e => e.id), sampai)
+    await cbtData.tambahJamSusulan(susulanSesi.value.map(e => e.id), sampai)
+    const kelas = susulanExam.value.classroom
+    const mapel = susulanExam.value.subject
     susulanExam.value = null
-    emit('toast', `Jam tambahan aktif untuk ${jumlah} ujian kelas. Siswa yang belum submit bisa mengerjakan sampai jam selesai yang dipilih.`)
+    emit('toast', `Jam tambahan aktif untuk kelas ${kelas} mapel ${mapel}. Siswa yang belum submit bisa mengerjakan sampai jam selesai yang dipilih.`)
   } catch (e: any) {
     emit('toast', e instanceof Error ? e.message : 'Jam tambahan gagal disimpan.')
   } finally { susulanSaving.value = false }
@@ -808,7 +805,7 @@ const removeSchedule = async (exam: ExamItem) => {
         <div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl space-y-4">
           <div>
             <h3 class="text-base font-extrabold text-[#101828]">Jam Tambahan Susulan</h3>
-            <p class="text-xs text-[#667085] mt-1">{{ susulanExam.name }} &middot; {{ susulanExam.subject }} &middot; {{ susulanSesi.length }} ujian kelas dalam sesi ini</p>
+            <p class="text-xs text-[#667085] mt-1">Kelas <b>{{ susulanExam.classroom }}</b> &middot; Mapel <b>{{ susulanExam.subject }}</b> &middot; hanya ujian ini yang diperpanjang</p>
           </div>
           <label class="block space-y-1.5">
             <span class="text-xs font-bold text-[#344054]">Buka susulan sampai</span>
