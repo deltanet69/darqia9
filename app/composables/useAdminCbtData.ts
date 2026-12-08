@@ -457,6 +457,13 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     // Migrasi 0088 belum dijalankan (fungsi belum ada): kolom masih terbuka, baca langsung.
     if (error) ({ data } = await client.from(tables.violations).select('id, unlock_code').in('id', ids) as { data: any[] | null })
     const kode = new Map((data ?? []).map((row: any) => [row.id, row.unlock_code]))
+    // RPC database hanya memberi kode ke Superadmin/pengawas ruang siswa. Akun berizin Manajemen
+    // Ujian (mis. role Guru Pengajar) mengambil sisa kode lewat endpoint server bergerbang RBAC.
+    const belumAda = ids.filter(id => !kode.get(id))
+    if (belumAda.length) {
+      const hasil = await $fetch<any>('/api/admin/cbt/kode-buka', { method: 'POST', body: { ids: belumAda } }).catch(() => null)
+      for (const row of hasil?.kode ?? []) kode.set(row.id, row.unlock_code)
+    }
     for (const row of rows) row.unlock_code = kode.get(row.id) ?? null
   }
 
