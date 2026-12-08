@@ -20,6 +20,22 @@ const emit = defineEmits<{
 
 const cbtData = useAdminCbtData(props.source ?? 'cbt')
 
+// Tanda jawaban esai yang perlu dicek guru (dugaan hasil AI/copas dari luar). Ini bukan vonis:
+// detektor AI probabilistik tidak andal untuk Bahasa Indonesia/Arab dan jawaban pendek, jadi yang
+// ditandai hanya bukti keras di teks jawaban (link, gambar, menyebut AI, format markdown khas AI).
+const tandaCurigaAI = (jawaban?: string | null): string[] => {
+  const t = String(jawaban ?? '')
+  if (!t.trim()) return []
+  const tanda: string[] = []
+  if (/https?:\/\/|www\./i.test(t)) tanda.push('ada link')
+  if (/!\[[^\]]*\]\(|<img/i.test(t)) tanda.push('ada gambar')
+  if (/chatgpt|gemini|openai|sebagai ai|as an ai|model bahasa/i.test(t)) tanda.push('menyebut AI')
+  const barisDaftar = t.split(/\n/).filter(b => /^\s*[-•]\s+\S/.test(b)).length
+  if (/\*\*[^*]+\*\*/.test(t) || /^\s*#{1,3}\s+\S/m.test(t) || barisDaftar >= 3) tanda.push('format markdown khas AI')
+  if (/^\s*sumber\s*:/im.test(t)) tanda.push('ada baris sumber')
+  return tanda
+}
+
 // 3 Modes: classes | students | essay
 const resultMode = ref<'classes' | 'students' | 'essay'>('classes')
 const selectedClassId = ref('')
@@ -418,6 +434,9 @@ const exportCsv = (classId: string | null) => {
           <p v-if="memuatEsai" class="text-xs text-[#667085]">Memuat jawaban esai...</p>
           <div v-for="answer in esai" :key="answer.questionId" class="p-3.5 rounded-xl border border-[#E7EBF2] bg-[#F9FAFC] space-y-2 text-xs">
             <div class="overflow-x-auto font-bold text-[#101828]" :dir="isArabicText(answer.pertanyaan) ? 'rtl' : 'ltr'" v-html="renderKaTeXHtml(answer.pertanyaan)" />
+            <p v-if="tandaCurigaAI(answer.jawaban).length" class="inline-flex items-center gap-1.5 rounded-full bg-[#FFFAEB] border border-[#FEDF89] px-2.5 py-1 text-[11px] font-bold text-[#B54708]">
+              Perlu dicek guru: {{ tandaCurigaAI(answer.jawaban).join(' · ') }}
+            </p>
             <div class="overflow-x-auto text-[#475467] leading-relaxed p-2.5 bg-white rounded-lg border border-[#E7EBF2]" :dir="isArabicText(answer.jawaban || '') ? 'rtl' : 'ltr'" v-html="answer.jawaban ? renderKaTeXHtml(answer.jawaban) : '<i>Tidak dijawab</i>'" />
             <div v-if="answer.jawabanPasti || answer.rubrik" class="overflow-x-auto text-[#475467]" :dir="isArabicText(answer.jawabanPasti || answer.rubrik || '') ? 'rtl' : 'ltr'" v-html="renderKaTeXHtml(answer.jawabanPasti || answer.rubrik || '')" />
             <label class="flex items-center gap-2 pt-1">
