@@ -13,13 +13,24 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M19.615 3.184c-3.604-.246-11.631-.245-15.23 0-3.897.266-4.356 2.62-4.385 8.816.029 6.185.484 8.549 4.385 8.816 3.6.245 11.626.246 15.23 0 3.897-.266 4.356-2.62 4.385-8.816-.029-6.185-.484-8.549-4.385-8.816zm-10.615 12.816v-8l8 3.993-8 4.007z"/></svg>
           <span>Video Soal Interaktif</span>
         </span>
-        <span class="text-xs font-bold text-slate-500 truncate max-w-[200px]">{{ judul }}</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="text-xs font-bold text-slate-500 truncate max-w-[180px]">{{ judul }}</span>
+          <button
+            v-if="aktif"
+            type="button"
+            class="shrink-0 px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-merek-700 font-bold text-[11px] shadow-2xs transition-colors cursor-pointer"
+            @click="resetKe++"
+          >
+            Putar Ulang
+          </button>
+        </div>
       </div>
       <div class="relative aspect-video overflow-hidden rounded-xl bg-black border border-slate-200 shadow-inner">
         <iframe
           v-if="aktif"
+          :key="`${sumber.id}-${resetKe}`"
           class="absolute inset-0 w-full h-full"
-          :src="`https://www.youtube-nocookie.com/embed/${sumber.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`"
+          :src="`https://www.youtube-nocookie.com/embed/${sumber.id}?autoplay=1&loop=1&playlist=${sumber.id}&rel=0&modestbranding=1&playsinline=1`"
           :title="judul"
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
           allowfullscreen
@@ -55,7 +66,7 @@
         <span class="text-xs font-bold text-slate-500 truncate max-w-[200px]">{{ judul }}</span>
       </div>
       <div class="overflow-hidden rounded-xl bg-black border border-slate-200">
-        <video :src="sumber.url" controls playsinline preload="metadata" class="w-full aspect-video" />
+        <video :src="sumber.url" controls loop playsinline preload="metadata" class="w-full aspect-video" />
       </div>
     </div>
 
@@ -64,6 +75,7 @@
       <audio
         ref="audio"
         :src="sumber.url"
+        loop
         preload="metadata"
         @loadedmetadata="durasi = audio?.duration || 0"
         @timeupdate="posisi = audio?.currentTime || 0"
@@ -173,7 +185,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { extractYouTubeId } from '~/utils/cbtFormula'
 
 const props = defineProps<{ type: 'audio' | 'video', url?: string, title?: string }>()
@@ -192,6 +204,7 @@ const sumber = computed<{ jenis: 'youtube' | 'drive' | 'langsung', id: string, u
 })
 
 const aktif = ref(false)
+const resetKe = ref(0)
 const audio = ref<HTMLAudioElement | null>(null)
 const main = ref(false)
 const muat = ref(false)
@@ -199,6 +212,15 @@ const posisi = ref(0)
 const durasi = ref(0)
 const kecepatan = ref(1)
 const pakaiPratinjau = ref(false)
+watch(() => props.url, () => {
+  aktif.value = false
+  resetKe.value = 0
+  main.value = false
+  muat.value = false
+  posisi.value = 0
+  durasi.value = 0
+  pakaiPratinjau.value = false
+})
 const persen = computed(() => durasi.value ? Math.min(100, (posisi.value / durasi.value) * 100) : 0)
 
 const waktu = (detik: number) => {

@@ -57,6 +57,7 @@ export interface ModalState {
   cancelText: string
   btnClass: string
   onOk: (() => void) | null
+  onCancel?: (() => void) | null
   requiresPin: boolean
   pin: string
   pinError: boolean
@@ -212,6 +213,7 @@ export const useCbtExam = () => {
     cancelText: '',
     btnClass: 'btn-primary',
     onOk: null,
+    onCancel: null,
     requiresPin: false,
     pin: '',
     pinError: false,
@@ -354,6 +356,7 @@ export const useCbtExam = () => {
     badge?: string
     kodeTampil?: string
     onOk?: () => void
+    onCancel?: () => void
   }): void => {
     modal.title = opts.title
     modal.desc = opts.desc
@@ -369,11 +372,16 @@ export const useCbtExam = () => {
     modal.kodeTampil = opts.kodeTampil || ''
     modal.memeriksa = false
     modal.onOk = opts.onOk || null
+    modal.onCancel = opts.onCancel || null
     modal.show = true
   }
 
   let waktuHabis = false // true sejak waktu habis sampai pengumpulan berhasil: modal gagal-kumpul tidak bisa ditutup
   const closeModal = (): void => {
+    if (modal.onCancel) {
+      modal.onCancel()
+      return
+    }
     modal.show = false
   }
 
@@ -421,6 +429,7 @@ export const useCbtExam = () => {
       // Ujian diawasi: kode diberikan guru/pengawas dan dicek di server.
       modal.memeriksa = true
       try {
+        await kirimPelanggaran()
         const hasil = await $fetch<{ ok: boolean; terkunci?: boolean }>(`${api.value}/buka-kunci`, { method: 'POST', body: { ...kunciDasar(), kode } })
         if (hasil?.ok) bukaKunciBerhasil()
         // Server sudah mengunci total (pelanggaran ke-3 tercatat): kode 1/2 tidak berlaku lagi, jangan tampil sebagai "kode salah".
@@ -497,7 +506,7 @@ export const useCbtExam = () => {
   const adaJawaban = (i: number) => answers[i] !== undefined && answers[i] !== null
 
   // Ambil data ujian + keadaan tersimpan di server. lanjut = true: kembali ke ujian yang sedang berjalan.
-  const siapkanUjian = async (ref: { source: 'cbt' | 'ujian_harian' | 'uji'; id: string; mulai?: string }, lanjut = false): Promise<void> => {
+  const siapkanUjian = async (ref: { source: 'cbt' | 'ujian_harian' | 'uji'; id: string; mulai?: string }, lanjut = false, hanyaCekPulih = false): Promise<void> => {
     const sesi = siswa.state.value.sesi
     if (!sesi) throw new Error('Sesi berakhir. Masuk ulang.')
     const cache = bacaSoalCache(ref.source, ref.id)
@@ -543,11 +552,16 @@ export const useCbtExam = () => {
     agreeStart.value = false
 
     if (info.terkunci) {
+      if (hanyaCekPulih) {
+        triggerToast('Ujian masih terkunci di server. Minta pengawas/admin klik Pulihkan dulu.', 3500)
+        return
+      }
       triggerToast('Ujian dikunci karena pelanggaran. Jawabanmu dikumpulkan otomatis.', 4000)
       void doSubmit(true)
       return
     }
     if (info.mulaiPada) {
+      antrePelanggaran.length = 0
       // Pelanggaran yang tercatat di perangkat tetapi belum sampai ke server (halaman dimuat ulang saat pengiriman): dikirim ulang.
       const lokal = bacaKunci()
       try {
@@ -558,6 +572,7 @@ export const useCbtExam = () => {
       // Muat ulang tidak membuka kunci: selama kode belum benar, popup muncul lagi tanpa menambah pelanggaran.
       if (violations.value >= 3) triggerCheatLock('Batas pelanggaran terlampaui', 3)
       else if (violations.value > 0 && (info.menungguKode || lokal > 0)) triggerCheatLock('Ujian dibuka kembali, tetapi kunci pelanggaran belum dibuka', violations.value)
+      else modal.show = false
       return
     }
     screen.value = 'confirm'
@@ -690,14 +705,31 @@ export const useCbtExam = () => {
     })
     return daftar
   }
+  // Kirim pelanggaran terpisah dari lock autosave supaya langsung muncul di panel pengawas (1x retry cepat bila gagal).
+  let sedangKirimPelanggaran = false
+  const kirimPelanggaran = async (): Promise<void> => {
+    if (sedangKirimPelanggaran || !activeExam.value) return
+    sedangKirimPelanggaran = true
+    try {
+      while (antrePelanggaran.length) {
+        try {
+          await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
+          antrePelanggaran.shift()
+        } catch {
+          await sleep(800)
+          await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
+          antrePelanggaran.shift()
+        }
+      }
+    } catch { /* dicoba lagi di denyut autosave berikutnya */ }
+    finally { sedangKirimPelanggaran = false }
+  }
+
   const sinkronServer = async (): Promise<void> => {
+    await kirimPelanggaran()
     if (sedangKirim || !activeExam.value) return
     sedangKirim = true
     try {
-      while (antrePelanggaran.length) {
-        await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
-        antrePelanggaran.shift()
-      }
       const daftar = jawabanBerubah()
       if (!daftar.length) return
       const res = await $fetch<any>(`${api.value}/simpan`, { method: 'POST', body: { ...kunciDasar(), jawaban: daftar } })
@@ -1027,7 +1059,7 @@ export const useCbtExam = () => {
     if (jenis && activeExam.value) {
       simpanKunci(violations.value)
       antrePelanggaran.push(jenis)
-      void sinkronServer()
+      void kirimPelanggaran()
     }
 
     const defaultReason = 'Meninggalkan layar ujian (terdeteksi perpindahan tab, alt+tab, atau aplikasi lain)'
@@ -1037,16 +1069,25 @@ export const useCbtExam = () => {
     const petunjukBuka = kodePR ? 'Ketik ulang kode acak di bawah ini untuk melanjutkan.' : 'Silakan lapor kepada guru/pengawas, lalu masukkan kode buka kunci yang mereka berikan untuk melanjutkan.'
 
     if (violations.value >= 3) {
-      // PERINGATAN 3: FATAL LOCKDOWN & PAKSA SUBMIT
+      // PERINGATAN 3: FATAL LOCKDOWN & PAKSA SUBMIT (+ tombol cek pemulihan Superadmin)
       openModal({
         title: 'PERINGATAN 3: PELANGGARAN FATAL',
         badge: 'AKUN DIBLOKIR TOTAL • PAKSA SUBMIT',
         level: 3,
-        desc: `<span class="text-rose-600 font-black block mb-2">🛑 STATUS: AKUN UJIAN DIBEKUKAN PERMANEN</span>Sistem mendeteksi aktivitas terlarang: <b>${reasonText}</b> telah mencapai batas maksimal (3x pelanggaran).<br><br>Sesuai aturan anti-kecurangan, <b>sesi ujian Anda dihentikan paksa</b>. Seluruh jawaban Anda yang telah tersimpan otomatis dikumpulkan ke server dan lembar ujian dikunci total.`,
+        desc: `<span class="text-rose-600 font-black block mb-2">🛑 STATUS: AKUN UJIAN DIBEKUKAN PERMANEN</span>Sistem mendeteksi aktivitas terlarang: <b>${reasonText}</b> telah mencapai batas maksimal (3x pelanggaran).<br><br>Sesuai aturan anti-kecurangan, <b>sesi ujian Anda dihentikan paksa</b>. Seluruh jawaban Anda yang telah tersimpan otomatis dikumpulkan ke server dan lembar ujian dikunci total.<br><br>Jika sudah dipulihkan oleh pengawas/admin, tekan <b>Sudah Dipulihkan? Lanjut</b> tanpa menekan tombol Paksa Kumpulkan.`,
         okText: 'Paksa Kumpulkan Jawaban & Selesai',
+        cancelText: 'Sudah Dipulihkan? Lanjut',
         fatal: true,
         btnClass: 'btn-danger',
-        onOk: () => doSubmit(true)
+        onOk: () => doSubmit(true),
+        onCancel: () => {
+          if (!activeExam.value || modal.memeriksa) return
+          modal.memeriksa = true
+          void siapkanUjian(activeExam.value, true, true)
+            .then(() => { if (!modal.show) triggerToast('Ujian berhasil dipulihkan! Silakan lanjutkan.', 3000) })
+            .catch((e: any) => triggerToast(pesanGalat(e, 'Ujian masih terkunci di server. Hubungi pengawas/admin.'), 3500))
+            .finally(() => { modal.memeriksa = false })
+        }
       })
     } else if (violations.value === 2) {
       // PERINGATAN 2: HIGH ALERT & WARNING SERIUS
