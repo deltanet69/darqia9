@@ -459,6 +459,39 @@ const saveSchedule = async () => {
   } finally { isSaving.value = false }
 }
 
+// Jam tambahan susulan untuk ujian yang sudah terlewat: jadwal asli tidak diubah, hanya batas
+// akhir jendela ujian diperpanjang. Berlaku untuk semua kelas dalam sesi yang sama (nama, mapel,
+// dan jam mulai sama) agar admin cukup mengatur sekali.
+const susulanExam = ref<ExamItem | null>(null)
+const susulanSampai = ref('')
+const susulanSaving = ref(false)
+const susulanSesi = computed(() => {
+  const e = susulanExam.value
+  if (!e) return []
+  const sama = props.exams.filter(x => x.grade === e.grade && x.name === e.name && x.subjectId === e.subjectId && x.startsAt === e.startsAt)
+  return sama.length ? sama : [e]
+})
+const bukaSusulan = (exam: ExamItem) => {
+  susulanExam.value = exam
+  susulanSampai.value = localDateTime(new Date(Date.now() + 60 * 60_000))
+}
+const simpanSusulan = async () => {
+  if (!susulanExam.value || susulanSaving.value) return
+  const sampai = new Date(susulanSampai.value)
+  if (!susulanSampai.value || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= Date.now()) {
+    emit('toast', 'Isi jam selesai susulan setelah jam sekarang.')
+    return
+  }
+  susulanSaving.value = true
+  try {
+    const jumlah = await cbtData.tambahJamSusulan(susulanSesi.value.map(e => e.id), sampai)
+    susulanExam.value = null
+    emit('toast', `Jam tambahan aktif untuk ${jumlah} ujian kelas. Siswa yang belum submit bisa mengerjakan sampai jam selesai yang dipilih.`)
+  } catch (e: any) {
+    emit('toast', e instanceof Error ? e.message : 'Jam tambahan gagal disimpan.')
+  } finally { susulanSaving.value = false }
+}
+
 const removeSchedule = async (exam: ExamItem) => {
   if (!confirm(`Hapus ujian ${exam.name}?`)) return
   try {
@@ -755,10 +788,44 @@ const removeSchedule = async (exam: ExamItem) => {
         :boleh-ujian-ini="bolehUjianIni"
         @detail="ubahKueri({ ujian: $event })"
         @edit="openEditSchedule($event)"
+        @susulan="bukaSusulan($event)"
         @remove="removeSchedule($event)"
         @open-rooms="ruangPengawasExam = $event"
       />
     </div>
+
+    <!-- POPUP JAM TAMBAHAN SUSULAN -->
+    <Teleport to="body">
+      <div
+        v-if="susulanExam"
+        class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Jam tambahan ujian susulan"
+        @click.self="susulanExam = null"
+        @keydown.esc="susulanExam = null"
+      >
+        <div class="w-full max-w-md rounded-3xl bg-white p-5 shadow-2xl space-y-4">
+          <div>
+            <h3 class="text-base font-extrabold text-[#101828]">Jam Tambahan Susulan</h3>
+            <p class="text-xs text-[#667085] mt-1">{{ susulanExam.name }} &middot; {{ susulanExam.subject }} &middot; {{ susulanSesi.length }} ujian kelas dalam sesi ini</p>
+          </div>
+          <label class="block space-y-1.5">
+            <span class="text-xs font-bold text-[#344054]">Buka susulan sampai</span>
+            <input v-model="susulanSampai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
+          </label>
+          <p class="text-[11px] leading-relaxed text-[#667085]">
+            Jadwal asli, soal, dan jawaban tidak berubah. Simpan <b>tepat saat susulan dimulai</b> (mis. jam 20.00), karena jendela ujian langsung terbuka sampai jam selesai di atas. Siswa yang sudah mengumpulkan tidak bisa ikut lagi; yang belum mulai bisa mulai, yang sudah mulai lanjut dari jawaban tersimpan.
+          </p>
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanExam = null">Batal</button>
+            <button type="button" :disabled="susulanSaving" class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-bold shadow-sm disabled:opacity-60" @click="simpanSusulan">
+              {{ susulanSaving ? 'Menyimpan...' : 'Aktifkan Jam Tambahan' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- POPUP RINCIAN RUANG & PENGAWAS -->
     <Teleport to="body">

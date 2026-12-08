@@ -24,6 +24,7 @@ const props = defineProps<Props>()
 const emit = defineEmits<{
   (e: 'detail', examId: string): void
   (e: 'edit', exam: ExamItem): void
+  (e: 'susulan', exam: ExamItem): void
   (e: 'remove', exam: ExamItem): void
   (e: 'open-rooms', exam: ExamItem): void
 }>()
@@ -232,6 +233,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       <div class="flex items-center gap-2">
                         <button type="button" class="min-h-8 rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
                         <button v-if="bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
+                        <button v-if="bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'" type="button" class="min-h-8 px-1.5 text-xs font-bold text-[#B54708] hover:underline cursor-pointer" @click="emit('susulan', e)">Jam Tambahan</button>
                         <button v-if="bolehHapus && bolehUjianIni(e)" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
                       </div>
                     </div>
@@ -350,6 +352,14 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                               @click="emit('edit', e)"
                             >
                               Ubah
+                            </button>
+                            <button
+                              v-if="bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'"
+                              type="button"
+                              class="min-h-8 px-1.5 text-xs font-bold text-[#B54708] hover:underline cursor-pointer"
+                              @click="emit('susulan', e)"
+                            >
+                              Jam Tambahan
                             </button>
                             <button
                               v-if="bolehHapus && bolehUjianIni(e)"

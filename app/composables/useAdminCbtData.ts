@@ -1208,6 +1208,33 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return token
   }
 
+  const tambahJamSusulan = async (examIds: string[], sampai: Date): Promise<number> => {
+    wajibKelolaUjian('ubah')
+    if (!Number.isFinite(sampai.getTime()) || sampai.getTime() <= Date.now()) {
+      throw new Error('Jam selesai susulan harus setelah jam sekarang.')
+    }
+    const target = exams.value.filter(item => examIds.includes(item.id))
+    if (!target.length) throw new Error('Ujian tidak ditemukan.')
+    let berhasil = 0
+    for (const ujian of target) {
+      if (!bolehUjianKelas(ujian.classId, ujian.subjectId)) {
+        throw new Error('Cakupan peran Anda hanya kelas dan mata pelajaran yang Anda ampu.')
+      }
+      if (!ujian.startsAt) throw new Error('Ujian ini belum punya jadwal mulai.')
+      const durasiBaru = Math.ceil((sampai.getTime() - new Date(ujian.startsAt).getTime()) / 60_000)
+      if (durasiBaru <= ujian.duration) {
+        throw new Error('Jam selesai susulan harus setelah jam selesai ujian saat ini (jam hanya bisa ditambah, tidak dikurangi).')
+      }
+      const { error } = await client.from(tables.exams)
+        .update({ duration_minutes: durasiBaru, updated_at: new Date().toISOString() })
+        .eq('id', ujian.id)
+      if (error) throw new Error(error.message)
+      berhasil++
+    }
+    await load(true)
+    return berhasil
+  }
+
   const deleteExam = async (id: string) => {
     wajibKelolaUjian('hapus')
     const ujian = exams.value.find(item => item.id === id)
@@ -1309,6 +1336,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     saveBankPackage,
     deleteBankPackage,
     saveExam,
+    tambahJamSusulan,
     deleteExam,
     saveClass,
     archiveClass,
