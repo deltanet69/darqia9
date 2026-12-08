@@ -273,7 +273,8 @@ export const useCbtExam = () => {
     const a = answers[i]
     if (q.type === 'multiple') return Array.isArray(a) && a.length > 0
     if (q.type === 'single' || q.type === 'audio' || q.type === 'video') return typeof a === 'string' && a !== ''
-    if (q.type === 'essay' && q.minWords && countWords(a) < q.minWords) return false
+    // Esai/isian yang sudah diisi dihitung terjawab; minimal kata hanya panduan di layar soal,
+    // bukan syarat selesai (jawaban pendek tetap tersimpan dan dinilai apa adanya).
     return typeof a === 'string' && a.trim().length > 0
   }
 
@@ -1187,30 +1188,86 @@ export const useCbtExam = () => {
   // tanpa tersembunyi. Toleransinya 10 detik; lebih lama = memakai aplikasi mengambang (pelanggaran).
   const perangkatSentuh = (): boolean => { try { return window.matchMedia('(pointer: coarse)').matches } catch { return false } }
 
-  // Layar terpisah / jendela mengambang di HP: jendela ujian mengecil jauh dari ukuran layar. Keyboard tidak dihitung
-  // (kolom isian sedang aktif). Ukuran layar disesuaikan dengan orientasi (iOS tidak menukar lebar/tinggi saat diputar).
-  const onResize = (): void => {
-    if ((screen.value !== 'exam' && screen.value !== 'review') || !perangkatSentuh() || modal.show) return
-    const aktif = document.activeElement as HTMLElement | null
-    if (aktif && (aktif.tagName === 'INPUT' || aktif.tagName === 'TEXTAREA' || aktif.isContentEditable)) return
+  // Kolom isian (esai/isian singkat) yang sedang atau baru dipakai: keyboard layar mengecilkan jendela
+  // (sering >40% tinggi layar) dan pemilih bahasa keyboard (mis. ganti ke Arab) bisa mencuri fokus atau
+  // menyembunyikan halaman sesaat. Itu bukan pelanggaran, jadi deteksi di bawah memberi tenggang selama
+  // kolom isian aktif/baru dilepas. Pindah aplikasi sungguhan tetap tertangkap visibilitychange.
+  let isianTerakhir = 0
+  const elemenIsian = (el: EventTarget | null): boolean => {
+    const e = el as HTMLElement | null
+    return !!e && (e.tagName === 'INPUT' || e.tagName === 'TEXTAREA' || e.isContentEditable)
+  }
+  const baruIsian = (jedaMs: number): boolean =>
+    elemenIsian(document.activeElement) || Date.now() - isianTerakhir < jedaMs
+  const onIsianAktif = (e: Event): void => { if (elemenIsian(e.target)) isianTerakhir = Date.now() }
+
+  // Layar terpisah / jendela mengambang di HP: jendela ujian mengecil jauh dari ukuran layar. Keyboard tidak dihitung:
+  // selama kolom isian aktif dan 8 detik setelahnya (animasi keyboard membuka/menutup, ketuk tombol Berikutnya,
+  // ganti bahasa keyboard) resize diabaikan. Di luar itu pun pelanggaran hanya dicatat bila jendela masih
+  // mengecil 2 detik kemudian (layar terpisah menetap; animasi sesaat sudah pulih).
+  // Ukuran layar disesuaikan dengan orientasi (iOS tidak menukar lebar/tinggi saat diputar).
+  const jendelaMengecil = (): boolean => {
     const [a, b] = [window.screen.width, window.screen.height]
     const mendatar = window.innerWidth > window.innerHeight
     const lebarLayar = mendatar ? Math.max(a, b) : Math.min(a, b)
     const tinggiLayar = mendatar ? Math.min(a, b) : Math.max(a, b)
-    if (window.innerWidth < lebarLayar * 0.9 || window.innerHeight < tinggiLayar * 0.6) {
-      triggerCheatLock('Membuka layar terpisah atau aplikasi mengambang', undefined, 'alt_tab')
+    return window.innerWidth < lebarLayar * 0.9 || window.innerHeight < tinggiLayar * 0.6
+  }
+  let tundaResize: ReturnType<typeof setTimeout> | null = null
+  const onResize = (): void => {
+    if ((screen.value !== 'exam' && screen.value !== 'review') || !perangkatSentuh() || modal.show) return
+    if (baruIsian(8000)) return
+    if (!jendelaMengecil()) {
+      if (tundaResize) { clearTimeout(tundaResize); tundaResize = null }
+      return
     }
+    if (tundaResize) return
+    tundaResize = setTimeout(() => {
+      tundaResize = null
+      if ((screen.value === 'exam' || screen.value === 'review') && !modal.show && !baruIsian(8000)
+        && jendelaMengecil() && Date.now() - lastViolationTimestamp >= 10_000) {
+        triggerCheatLock('Membuka layar terpisah atau aplikasi mengambang', undefined, 'alt_tab')
+      }
+    }, 2000)
   }
 
+  let sembunyiPada = 0
+  let sembunyiSingkat: number[] = []
+  let tundaSembunyi: ReturnType<typeof setTimeout> | null = null
+  const catatPindahTab = (): void =>
+    triggerCheatLock('Berpindah tab atau meminimalkan jendela ujian', undefined, 'pindah_tab')
   const onVisibilityChange = (): void => {
     if (screen.value === 'exam' || screen.value === 'review') {
       if (document.visibilityState === 'hidden') {
         if (sedangKeluar() || layarBisaTidur) return
         // Pindah aplikasi memicu blur lalu halaman tersembunyi: cukup dihitung sekali.
         if (tundaBlur) { clearTimeout(tundaBlur); tundaBlur = null }
-        triggerCheatLock('Berpindah tab atau meminimalkan jendela ujian', undefined, 'pindah_tab')
+        if (baruIsian(30_000)) {
+          // Pemilih bahasa keyboard (mis. ganti ke Arab) bisa menyembunyikan halaman sesaat: tenggang 5 detik.
+          sembunyiPada = Date.now()
+          if (tundaSembunyi) clearTimeout(tundaSembunyi)
+          tundaSembunyi = setTimeout(() => {
+            tundaSembunyi = null
+            if (document.visibilityState === 'hidden' && (screen.value === 'exam' || screen.value === 'review') && !modal.show) catatPindahTab()
+          }, 5000)
+          return
+        }
+        catatPindahTab()
       } else {
         void nyalakanLayar()
+        if (sembunyiPada) {
+          const lama = Date.now() - sembunyiPada
+          sembunyiPada = 0
+          if (tundaSembunyi) { clearTimeout(tundaSembunyi); tundaSembunyi = null }
+          if (lama >= 5000) {
+            // Timer tenggang mungkin tertahan saat halaman tersembunyi; catat sekarang bila belum tercatat.
+            if (!modal.show && Date.now() - lastViolationTimestamp > 10_000) catatPindahTab()
+          } else {
+            const kini = Date.now()
+            sembunyiSingkat = [...sembunyiSingkat.filter(t => kini - t < 60_000), kini]
+            if (sembunyiSingkat.length >= 3) { sembunyiSingkat = []; catatPindahTab() }
+          }
+        }
       }
     }
   }
@@ -1225,6 +1282,9 @@ export const useCbtExam = () => {
     tundaBlur = setTimeout(() => {
       tundaBlur = null
       if (document.hasFocus() || fokusDiMedia() || sedangKeluar()) return
+      // Pemilih bahasa keyboard mencuri fokus tetapi halaman tetap tampil: bukan pindah aplikasi
+      // (pindah aplikasi sungguhan menyembunyikan halaman dan tertangkap visibilitychange).
+      if (document.visibilityState === 'visible' && baruIsian(30_000)) return
       // Kejadian yang sama sudah dihitung (mis. layar terpisah terdeteksi lewat ukuran jendela): jangan dihitung dua kali.
       if (Date.now() - lastViolationTimestamp < 10_000) return
       if (screen.value === 'exam' || screen.value === 'review') {
@@ -1254,7 +1314,21 @@ export const useCbtExam = () => {
   // sekali: sinyal dalam 10 detik setelah pelanggaran lain (mis. visibilitychange untuk kejadian yang sama) diabaikan.
   const cbtNativeSinyal = (jenis: string): void => {
     if ((screen.value !== 'exam' && screen.value !== 'review') || Date.now() - lastViolationTimestamp < 10_000) return
-    if (jenis === 'pindah_tab') triggerCheatLock('Aplikasi ujian ditinggalkan (pindah aplikasi atau layar dimatikan)', undefined, 'pindah_tab')
+    if (jenis === 'pindah_tab') {
+      if (baruIsian(30_000)) {
+        // Pemilih bahasa keyboard bisa memicu sinyal yang sama: catat hanya bila 5 detik kemudian
+        // halaman memang tersembunyi/kehilangan fokus (kasus pergi lama dicatat visibilitychange).
+        setTimeout(() => {
+          if ((screen.value === 'exam' || screen.value === 'review') && !modal.show
+            && (document.visibilityState === 'hidden' || !document.hasFocus())
+            && Date.now() - lastViolationTimestamp >= 10_000) {
+            triggerCheatLock('Aplikasi ujian ditinggalkan (pindah aplikasi atau layar dimatikan)', undefined, 'pindah_tab')
+          }
+        }, 5000)
+        return
+      }
+      triggerCheatLock('Aplikasi ujian ditinggalkan (pindah aplikasi atau layar dimatikan)', undefined, 'pindah_tab')
+    }
     else if (jenis === 'alt_tab') triggerCheatLock('Penguncian layar aplikasi dilepas atau layar terpisah dibuka', undefined, 'alt_tab')
   }
 
@@ -1273,6 +1347,9 @@ export const useCbtExam = () => {
     window.addEventListener('pagehide', onPageHide)
     window.addEventListener('pageshow', onPageShow)
     window.addEventListener('resize', onResize)
+    document.addEventListener('focusin', onIsianAktif)
+    document.addEventListener('focusout', onIsianAktif)
+    document.addEventListener('input', onIsianAktif)
   }
 
   const unregisterListeners = (): void => {
@@ -1288,6 +1365,11 @@ export const useCbtExam = () => {
     window.removeEventListener('pagehide', onPageHide)
     window.removeEventListener('pageshow', onPageShow)
     window.removeEventListener('resize', onResize)
+    document.removeEventListener('focusin', onIsianAktif)
+    document.removeEventListener('focusout', onIsianAktif)
+    document.removeEventListener('input', onIsianAktif)
+    if (tundaResize) { clearTimeout(tundaResize); tundaResize = null }
+    if (tundaSembunyi) { clearTimeout(tundaSembunyi); tundaSembunyi = null }
     stopTimer()
     stopAudio()
     lepasLayar()
