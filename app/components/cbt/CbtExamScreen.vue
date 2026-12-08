@@ -265,7 +265,7 @@
                   class="w-full p-4 text-sm bg-slate-50 border-2 border-slate-200 rounded-2xl focus:bg-white focus:border-merek-600 focus:ring-4 focus:ring-merek-100 outline-none transition-all text-slate-900"
                 ></textarea>
                 <div class="flex items-center justify-between text-xs text-slate-400 font-semibold px-1">
-                  <span v-if="!curQuestion.jawabanPasti"><b>{{ countWords(answers[qIdx]) }}</b> kata <template v-if="curQuestion.minWords">&bull; minimal {{ curQuestion.minWords }} kata</template></span>
+                  <span v-if="!curQuestion.jawabanPasti" :class="curQuestion.minWords && countWords(answers[qIdx]) > 0 && countWords(answers[qIdx]) < curQuestion.minWords ? 'text-rose-600' : ''"><b>{{ countWords(answers[qIdx]) }}</b> kata <template v-if="curQuestion.minWords">&bull; minimal {{ curQuestion.minWords }} kata</template></span>
                   <span v-else />
                   <span>Jawaban tersimpan otomatis</span>
                 </div>

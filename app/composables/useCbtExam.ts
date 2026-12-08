@@ -273,9 +273,16 @@ export const useCbtExam = () => {
     const a = answers[i]
     if (q.type === 'multiple') return Array.isArray(a) && a.length > 0
     if (q.type === 'single' || q.type === 'audio' || q.type === 'video') return typeof a === 'string' && a !== ''
-    // Esai/isian yang sudah diisi dihitung terjawab; minimal kata hanya panduan di layar soal,
-    // bukan syarat selesai (jawaban pendek tetap tersimpan dan dinilai apa adanya).
+    if (q.type === 'essay' && q.minWords && countWords(a) < q.minWords) return false
     return typeof a === 'string' && a.trim().length > 0
+  }
+
+  // Esai sudah diisi tetapi belum mencapai minimal kata dari bank soal guru.
+  const kurangKata = (i: number): { min: number, kini: number } | null => {
+    const q = questions.value[i]
+    if (!q || q.type !== 'essay' || !q.minWords) return null
+    const kini = countWords(answers[i])
+    return kini > 0 && kini < q.minWords ? { min: q.minWords, kini } : null
   }
 
   const answeredCount = computed<number>(() => {
@@ -316,7 +323,7 @@ export const useCbtExam = () => {
       let kind = 'ok'
       let pillLabel = 'Terjawab'
       if (flg) { kind = 'fl'; pillLabel = 'Ragu-ragu' }
-      else if (!ans) { kind = 'un'; pillLabel = 'Belum dijawab' }
+      else if (!ans) { kind = 'un'; pillLabel = kurangKata(i) ? 'Kurang kata' : 'Belum dijawab' }
 
       if (revFilter.value === 'un' && kind !== 'un') continue
       if (revFilter.value === 'fl' && kind !== 'fl') continue
@@ -630,6 +637,18 @@ export const useCbtExam = () => {
     })
   }
 
+  const alertKurangKata = (i: number): boolean => {
+    const kurang = kurangKata(i)
+    if (!kurang) return false
+    openModal({
+      title: `Minimal jawaban ${kurang.min} kata`,
+      desc: `Jawaban esaimu baru <b>${kurang.kini} kata</b>, minimal <b>${kurang.min} kata</b> sesuai ketentuan guru di bank soal. Tambahkan <b>${kurang.min - kurang.kini} kata</b> lagi agar soal ini tercatat selesai.`,
+      okText: 'Lengkapi Jawaban',
+      btnClass: 'btn-primary'
+    })
+    return true
+  }
+
   const handleNextClick = (): void => {
     if (qIdx.value === totalQuestions.value - 1) {
       goReview()
@@ -798,8 +817,9 @@ export const useCbtExam = () => {
     }
   }
 
-  const goTo = (i: number): void => {
+  const goTo = (i: number, lewatiCekKata = false): void => {
     if (i < 0 || i >= totalQuestions.value) return
+    if (!lewatiCekKata && i !== qIdx.value && screen.value === 'exam' && alertKurangKata(qIdx.value)) return
     stopAudio()
     persist(true)
     qIdx.value = i
@@ -890,6 +910,7 @@ export const useCbtExam = () => {
 
   /* Review & Submit (Aturan PRD & AGENTS.md: Submit Terkunci bila belum selesai) */
   const goReview = (): void => {
+    if (screen.value === 'exam' && alertKurangKata(qIdx.value)) return
     stopAudio()
     persist(true)
     void sinkronServer()
@@ -901,14 +922,18 @@ export const useCbtExam = () => {
 
   const goToFromReview = (i: number): void => {
     screen.value = 'exam'
-    goTo(i)
+    goTo(i, true)
   }
 
   const attemptSubmit = (): void => {
     if (unansweredCount.value > 0) {
+      const daftarKurang = questions.value
+        .map((_, i) => ({ i, kurang: kurangKata(i) }))
+        .filter(x => x.kurang)
+        .map(x => `soal ${x.i + 1} minimal ${x.kurang!.min} kata (baru ${x.kurang!.kini} kata)`)
       openModal({
         title: 'Pengumpulan Terkunci!',
-        desc: `Kamu belum bisa mengumpulkan jawaban karena masih ada <b>${unansweredCount.value} soal</b> yang belum dijawab. Selesaikan semua soal terlebih dahulu sesuai tata tertib ujian.`,
+        desc: `Kamu belum bisa mengumpulkan jawaban karena masih ada <b>${unansweredCount.value} soal</b> yang belum selesai.${daftarKurang.length ? ` Esai yang belum mencapai minimal kata: <b>${daftarKurang.join(', ')}</b>.` : ''} Selesaikan semua soal terlebih dahulu sesuai tata tertib ujian.`,
         okText: 'Lengkapi Soal',
         btnClass: 'btn-primary',
         onOk: () => {
