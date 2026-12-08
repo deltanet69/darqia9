@@ -1276,6 +1276,7 @@ export const useCbtExam = () => {
   // YouTube/Drive) bukan pindah aplikasi. Hanya dihitung bila fokus tidak kembali dalam 2 detik; pindah aplikasi di HP
   // tetap langsung terdeteksi lewat visibilitychange (halaman tersembunyi).
   let tundaBlur: ReturnType<typeof setTimeout> | null = null
+  let tundaBlurLama: ReturnType<typeof setTimeout> | null = null
   const onWindowBlur = (): void => {
     if (screen.value !== 'exam' && screen.value !== 'review') return
     if (tundaBlur) clearTimeout(tundaBlur)
@@ -1284,7 +1285,19 @@ export const useCbtExam = () => {
       if (document.hasFocus() || fokusDiMedia() || sedangKeluar()) return
       // Pemilih bahasa keyboard mencuri fokus tetapi halaman tetap tampil: bukan pindah aplikasi
       // (pindah aplikasi sungguhan menyembunyikan halaman dan tertangkap visibilitychange).
-      if (document.visibilityState === 'visible' && baruIsian(30_000)) return
+      // Tenggangnya terbatas: aplikasi melayang (floating GPT/Gemini) juga hanya mencuri fokus,
+      // jadi fokus yang tidak kembali 20 detik lagi tetap dihitung pelanggaran.
+      if (document.visibilityState === 'visible' && baruIsian(30_000)) {
+        if (tundaBlurLama) clearTimeout(tundaBlurLama)
+        tundaBlurLama = setTimeout(() => {
+          tundaBlurLama = null
+          if (!document.hasFocus() && (screen.value === 'exam' || screen.value === 'review') && !modal.show
+            && Date.now() - lastViolationTimestamp >= 10_000) {
+            triggerCheatLock('Kehilangan fokus jendela ujian (membuka aplikasi lain / Alt+Tab)', undefined, 'alt_tab')
+          }
+        }, 20_000)
+        return
+      }
       // Kejadian yang sama sudah dihitung (mis. layar terpisah terdeteksi lewat ukuran jendela): jangan dihitung dua kali.
       if (Date.now() - lastViolationTimestamp < 10_000) return
       if (screen.value === 'exam' || screen.value === 'review') {
@@ -1292,7 +1305,35 @@ export const useCbtExam = () => {
       }
     }, perangkatSentuh() ? 10_000 : 2000)
   }
-  const onWindowFocus = (): void => { if (tundaBlur) { clearTimeout(tundaBlur); tundaBlur = null } }
+  const onWindowFocus = (): void => {
+    if (tundaBlur) { clearTimeout(tundaBlur); tundaBlur = null }
+    if (tundaBlurLama) { clearTimeout(tundaBlurLama); tundaBlurLama = null }
+  }
+
+  // Anti copas: jawaban esai/isian tidak boleh ditempel dari luar (floating GPT/Gemini, clipboard keyboard),
+  // dan teks soal tidak boleh disalin keluar. Percobaan tempel pertama diperingatkan, kedua = pelanggaran.
+  let percobaanTempel = 0
+  let tempelTerakhir = 0
+  const onTempel = (e: Event): void => {
+    if ((screen.value !== 'exam' && screen.value !== 'review') || !elemenIsian(e.target)) return
+    e.preventDefault()
+    const kini = Date.now()
+    if (kini - tempelTerakhir < 1000) return // paste + beforeinput untuk kejadian yang sama
+    tempelTerakhir = kini
+    percobaanTempel++
+    if (percobaanTempel >= 2 && !modal.show) {
+      triggerCheatLock('Mencoba menempel (paste) jawaban dari luar ujian', undefined, 'alt_tab')
+    } else {
+      triggerToast('Menempel jawaban tidak diperbolehkan. Ketik jawabanmu sendiri.', 3500)
+    }
+  }
+  const onBeforeInput = (e: Event): void => {
+    const jenis = (e as InputEvent).inputType
+    if (jenis === 'insertFromPaste' || jenis === 'insertFromDrop') onTempel(e)
+  }
+  const onSalin = (e: Event): void => {
+    if (screen.value === 'exam' || screen.value === 'review') e.preventDefault()
+  }
 
   // Peringatan bawaan peramban tetap muncul saat menutup/memuat ulang, tetapi tidak dihitung pelanggaran.
   const onBeforeUnload = (e: BeforeUnloadEvent): void => {
@@ -1350,6 +1391,11 @@ export const useCbtExam = () => {
     document.addEventListener('focusin', onIsianAktif)
     document.addEventListener('focusout', onIsianAktif)
     document.addEventListener('input', onIsianAktif)
+    document.addEventListener('paste', onTempel)
+    document.addEventListener('drop', onTempel)
+    document.addEventListener('beforeinput', onBeforeInput)
+    document.addEventListener('copy', onSalin)
+    document.addEventListener('cut', onSalin)
   }
 
   const unregisterListeners = (): void => {
@@ -1368,6 +1414,12 @@ export const useCbtExam = () => {
     document.removeEventListener('focusin', onIsianAktif)
     document.removeEventListener('focusout', onIsianAktif)
     document.removeEventListener('input', onIsianAktif)
+    document.removeEventListener('paste', onTempel)
+    document.removeEventListener('drop', onTempel)
+    document.removeEventListener('beforeinput', onBeforeInput)
+    document.removeEventListener('copy', onSalin)
+    document.removeEventListener('cut', onSalin)
+    if (tundaBlurLama) { clearTimeout(tundaBlurLama); tundaBlurLama = null }
     if (tundaResize) { clearTimeout(tundaResize); tundaResize = null }
     if (tundaSembunyi) { clearTimeout(tundaSembunyi); tundaSembunyi = null }
     stopTimer()
