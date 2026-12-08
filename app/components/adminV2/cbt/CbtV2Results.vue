@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import type { ExamItem, GradeType } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource, type EsaiKoreksi } from '~/composables/useAdminCbtData'
@@ -53,18 +53,11 @@ const muat = async () => {
   }
 }
 
-// Nilai keluar saat siswa menekan Kumpulkan; tab ini menyegarkan tiap 15 detik (sama dengan Monitoring).
-let timer: ReturnType<typeof setInterval> | null = null
+// Nilai dimuat saat tab dibuka atau ujian berubah (tanpa polling interval agar DB ringan saat ujian).
 watch(() => exams.value.map(e => e.id).join(), () => void muat(), { immediate: true })
 onMounted(() => {
   void cbtData.load()
-  timer = setInterval(async () => {
-    if (document.hidden || resultMode.value === 'essay') return
-    await cbtData.load(true, true)
-    await muat()
-  }, 45_000)
 })
-onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 
 const classGroups = computed(() => cbtData.classes.value
   .filter(c => c.grade === props.grade && exams.value.some(e => e.classId === c.id))

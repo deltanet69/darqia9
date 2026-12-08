@@ -580,9 +580,9 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }> => {
     const t = tables.assignments
     const [kelasRes, mapelRes, ujianRes] = await Promise.all([
-      client.from('classes').select('id, name'),
-      client.from('subjects').select('id, name'),
-      client.from(tables.exams).select('id, name, class_id, subject_id').eq('grade', grade)
+      classes.value.length ? Promise.resolve({ data: classes.value, error: null }) : client.from('classes').select('id, name'),
+      subjects.value.length ? Promise.resolve({ data: subjects.value, error: null }) : client.from('subjects').select('id, name'),
+      client.from(tables.exams).select('id, name, class_id, subject_id').eq('grade', grade).not('status', 'in', '(draf,dibatalkan)')
     ])
     if (kelasRes.error || mapelRes.error || ujianRes.error) {
       throw new Error((kelasRes.error || mapelRes.error || ujianRes.error)!.message)

@@ -20,6 +20,8 @@ const tingkatDariNama = (nama: string): string => {
 const STATUS_TV: Record<string, string> = {
   tepat_waktu: 'tepat', terlambat: 'terlambat', alpa: 'alpa', izin: 'izin', sakit: 'sakit'
 }
+const tvCache = new Map<string, { at: number; data: any }>()
+const TTL_TV_MS = 10_000
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
@@ -28,6 +30,9 @@ export default defineEventHandler(async (event) => {
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
   const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]))
   const tanggal = `${parts.year}-${parts.month}-${parts.day}`
+  const cacheKey = `${String(q.kelas || '')}|${String(q.kode || '')}|${tanggal}`
+  const cached = tvCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < TTL_TV_MS) return cached.data
   const menitWib = (Number(parts.hour) % 24) * 60 + Number(parts.minute)
   const jamDariTs = (ts: string | null) => {
     if (!ts) return null
@@ -125,7 +130,7 @@ export default defineEventHandler(async (event) => {
   const lewatBatasAlpa = menitWib > batasAlpa
   const namaDariId = new Map(kelasTerpilih.map(k => [k.id, k.name]))
 
-  return {
+  const payload = {
     tanggal,
     classes: namaKelas.map(nama => ({
       name: nama,
@@ -145,4 +150,7 @@ export default defineEventHandler(async (event) => {
         })
     }))
   }
+  if (tvCache.size > 40) tvCache.clear()
+  tvCache.set(cacheKey, { at: Date.now(), data: payload })
+  return payload
 })

@@ -69,8 +69,8 @@ onMounted(async () => {
     sub.value = 'jadwal'
     void router.replace({ query: { ...route.query, jadwal: undefined } })
   }
-  // Progres diperbarui tiap 15 detik selama halaman terbuka dan tab browser terlihat.
-  timer = setInterval(() => { if (!document.hidden && !props.arsip) void muatRingan().catch(() => {}) }, 45_000)
+  // Progres & alert ruang diperbarui tiap 60 detik selama halaman terbuka dan tab browser terlihat.
+  timer = setInterval(() => { if (!document.hidden && !props.arsip) void muatRingan().catch(() => {}) }, 60_000)
 })
 onUnmounted(() => { if (timer) clearInterval(timer) })
 
@@ -90,8 +90,8 @@ const ujianSemua = computed(() => {
 const saya = computed(() => rbac.state.value.subjekSaya ?? '')
 // Kelola isi ruang (tambah/keluarkan siswa, tugaskan ujian & pengawas) = izin Ubah sub-modul Ruang Ujian (RBAC).
 const bolehKelola = computed(() => rbac.bolehAksi('Manajemen CBT', 'rooms', 'ubah', rbac.adalahSuperadmin.value))
-// Peran RBAC dimuat async: bila izin kelola baru terbaca setelah ruang dibuka, muat ulang agar jadwal ikut disinkronkan.
-watch(bolehKelola, ok => { if (ok) void muatSemua() })
+// Peran RBAC dimuat async: bila izin kelola baru terbaca setelah mount, sinkronkan jadwal tanpa muat ulang ganda.
+watch(bolehKelola, ok => { if (ok && !loading.value && !props.arsip) void api.sinkronJadwal(props.room.id).then(d => { ditolak.value = d }).catch(() => {}) })
 // Selain pengelola, akun hanya melihat jadwal yang ia awasi di ruang ini.
 const ujianRuang = computed(() => bolehKelola.value ? ujianSemua.value : ujianSemua.value.filter(u => !!saya.value && u.supervisorId === saya.value))
 const ujianPilihan = ref('')

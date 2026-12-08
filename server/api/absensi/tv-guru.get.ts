@@ -7,6 +7,8 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 const STATUS_TV: Record<string, string> = {
   tepat_waktu: 'tepat', terlambat: 'terlambat', alpa: 'alpa', izin: 'izin', sakit: 'sakit'
 }
+const tvGuruCache = new Map<string, { at: number; data: any }>()
+const TTL_TV_GURU_MS = 10_000
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event)
@@ -15,6 +17,10 @@ export default defineEventHandler(async (event) => {
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
   const parts = Object.fromEntries(fmt.formatToParts(new Date()).map(p => [p.type, p.value]))
   const tanggal = `${parts.year}-${parts.month}-${parts.day}`
+  const jenjang = String(q.jenjang || '').toUpperCase()
+  const cacheKey = `${jenjang}|${tanggal}`
+  const cached = tvGuruCache.get(cacheKey)
+  if (cached && Date.now() - cached.at < TTL_TV_GURU_MS) return cached.data
   const menitWib = (Number(parts.hour) % 24) * 60 + Number(parts.minute)
   const jamDariTs = (ts: string | null) => {
     if (!ts) return null
@@ -24,7 +30,6 @@ export default defineEventHandler(async (event) => {
   }
 
   let query = supabase.from('teachers').select('id, name, nip, grade, position').eq('active', true).order('name')
-  const jenjang = String(q.jenjang || '').toUpperCase()
   if (jenjang === 'SMP' || jenjang === 'SMK') query = query.eq('grade', jenjang)
   const { data: guruRows } = await query
   const guru = guruRows || []
@@ -56,7 +61,7 @@ export default defineEventHandler(async (event) => {
     if (m) batasAlpa = Number(m[1]) * 60 + Number(m[2])
   } catch { /* pakai bawaan 07:00 */ }
   const lewatBatasAlpa = menitWib > batasAlpa
-  return {
+  const payload = {
     tanggal,
     teachers: guru.map(g => {
       const pres = petaPres.get(g.id)
@@ -73,4 +78,7 @@ export default defineEventHandler(async (event) => {
       }
     })
   }
+  if (tvGuruCache.size > 10) tvGuruCache.clear()
+  tvGuruCache.set(cacheKey, { at: Date.now(), data: payload })
+  return payload
 })

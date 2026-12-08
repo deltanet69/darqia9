@@ -139,9 +139,9 @@ export const useRbac = () => {
 
   const muat = async () => {
     if (state.value.termuat) {
-      // Perubahan izin dari admin lain ikut terbaca tanpa muat ulang halaman (maks. 1 menit).
+      // Perubahan izin dari admin lain ikut terbaca tanpa muat ulang halaman (maks. 5 menit).
       // Dijalankan di latar belakang: pindah halaman tidak menunggu tiga query matriks.
-      if (import.meta.client && Date.now() - state.value.dimuatPada > 60_000) void muatMatriks().then(selarasJenjang)
+      if (import.meta.client && Date.now() - state.value.dimuatPada > 300_000) void muatMatriks().then(selarasJenjang)
       return
     }
     state.value.termuat = true

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted } from 'vue'
 import AdminV2Icon from './AdminV2Icon.vue'
 import { useRbac } from '~/composables/useRbac'
@@ -44,7 +44,7 @@ let penarikNotif: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
   void rbac.muat()
   void notif.muat()
-  penarikNotif = setInterval(() => { if (!document.hidden) void notif.muat(true) }, 60000)
+  penarikNotif = setInterval(() => { if (!document.hidden) void notif.muat(true) }, 180_000)
 })
 onBeforeUnmount(() => clearInterval(penarikNotif))
 

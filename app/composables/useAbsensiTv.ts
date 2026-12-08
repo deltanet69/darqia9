@@ -477,7 +477,7 @@ export const useAbsensiTv = (initialKode: string = '10abc', kelasEksplisit: stri
     updateClock()
     clockInterval = setInterval(updateClock, 1000)
     void muatDataAsli()
-    tvTimer = setInterval(muatDataAsli, 5000)
+    tvTimer = setInterval(muatDataAsli, 15_000)
   })
 
   onBeforeUnmount(() => {
