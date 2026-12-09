@@ -28,12 +28,14 @@
       <div class="relative aspect-video overflow-hidden rounded-xl bg-black border border-slate-200 shadow-inner">
         <iframe
           v-if="aktif"
+          ref="bingkaiYt"
           :key="`${sumber.id}-${resetKe}`"
           class="absolute inset-0 w-full h-full"
-          :src="`https://www.youtube-nocookie.com/embed/${sumber.id}?autoplay=1&loop=1&playlist=${sumber.id}&rel=0&modestbranding=1&playsinline=1`"
+          :src="`https://www.youtube-nocookie.com/embed/${sumber.id}?autoplay=1&loop=1&playlist=${sumber.id}&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`"
           :title="judul"
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
-          allowfullscreen
+          allow="autoplay; encrypted-media"
+          loading="lazy"
+          @load="dengarYt"
         />
         <button v-else type="button" class="group absolute inset-0 w-full h-full cursor-pointer" :aria-label="`Putar ${judul}`" @click="aktif = true">
           <img :src="`https://i.ytimg.com/vi/${sumber.id}/hqdefault.jpg`" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover scale-105 transition-transform duration-500 group-hover:scale-110">
@@ -66,7 +68,7 @@
         <span class="text-xs font-bold text-slate-500 truncate max-w-[200px]">{{ judul }}</span>
       </div>
       <div class="overflow-hidden rounded-xl bg-black border border-slate-200">
-        <video :src="sumber.url" controls loop playsinline preload="metadata" class="w-full aspect-video" />
+        <video :src="sumber.url" controls loop playsinline disablepictureinpicture controlslist="nodownload noremoteplayback" preload="metadata" class="w-full aspect-video" />
       </div>
     </div>
 
@@ -185,7 +187,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { extractYouTubeId } from '~/utils/cbtFormula'
 
 const props = defineProps<{ type: 'audio' | 'video', url?: string, title?: string }>()
@@ -204,6 +206,24 @@ const sumber = computed<{ jenis: 'youtube' | 'drive' | 'langsung', id: string, u
 })
 
 const aktif = ref(false)
+const bingkaiYt = ref<HTMLIFrameElement | null>(null)
+// Loop YouTube: parameter loop kadang diabaikan WebView dan video berakhir ke beranda YouTube.
+// Dengarkan state player lewat JS API; saat ended (0) putar ulang dari awal di iframe yang sama.
+const kirimYt = (func: string, args: unknown[] = []) => {
+  bingkaiYt.value?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*')
+}
+const dengarYt = () => {
+  bingkaiYt.value?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'cbt-yt' }), '*')
+}
+const pesanYt = (e: MessageEvent) => {
+  if (!String(e.origin).includes('youtube')) return
+  try {
+    const d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data
+    if (d?.event === 'onStateChange' && d?.info === 0) { kirimYt('seekTo', [0, true]); kirimYt('playVideo') }
+  } catch { /* pesan lain */ }
+}
+if (typeof window !== 'undefined') window.addEventListener('message', pesanYt)
+onBeforeUnmount(() => { if (typeof window !== 'undefined') window.removeEventListener('message', pesanYt) })
 const resetKe = ref(0)
 const audio = ref<HTMLAudioElement | null>(null)
 const main = ref(false)
