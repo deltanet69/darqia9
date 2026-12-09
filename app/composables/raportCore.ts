@@ -258,7 +258,7 @@ export function ringkasNilai(s: RaportSiswa): void {
   s.jumlah = dinilai.length ? jumlah : null
   s.rataRata = dinilai.length ? Math.round(jumlah / dinilai.length * 100) / 100 : null
   s.ketuntasan = !dinilai.length ? 'Belum Dinilai' : dinilai.some(m => m.nilai! < m.kkm) ? 'Remedial' : 'Tuntas'
-  s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => (m.ujianPraktik && m.nilai === null) || (m.nilai !== null && (m.manual || m.mode === 'akhir'))) ? 'Siap Cetak' : 'Belum Lengkap'
+  s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => (m.ujianPraktik && m.nilai === null) || (m.nilai !== null && (m.manual || (m.mode === 'akhir' && m.kurang === '')))) ? 'Siap Cetak' : 'Belum Lengkap'
 }
 
 /** Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3). */

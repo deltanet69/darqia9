@@ -122,24 +122,20 @@ export const calculateAgendaScore = (input: {
           ? 'PAS'
           : ''
 
-  if (missing) {
-    return {
-      present: input.present,
-      meetingCount: input.meetingCount,
-      attendanceNormalized,
-      taskSum,
-      taskCount: input.tasks.length,
-      taskNormalized,
-      pts: input.pts,
-      pas: input.pas,
-      finalScore: null,
-      missing
-    }
-  }
-
-  const weighted = input.mode === 'sementara'
-    ? attendanceNormalized * 0.3 + taskNormalized! * 0.2 + input.pts! * 0.5
-    : attendanceNormalized * 0.3 + taskNormalized! * 0.2 + input.pts! * 0.1 + input.pas! * 0.4
+  // Nilai dihitung dari komponen yang sudah terisi, bobotnya dinormalisasi ulang
+  // (mis. baru PAS yang masuk -> nilai = PAS). Komponen kosong tidak mengosongkan
+  // nilai raport; `missing` tetap menandai kelengkapan untuk status Belum Lengkap.
+  // Kehadiran saja tanpa nilai tugas/PTS/PAS belum menghasilkan nilai.
+  const komponen: [number, number][] = []
+  if (input.meetingCount > 0) komponen.push([attendanceNormalized, 0.3])
+  if (taskNormalized !== null) komponen.push([taskNormalized, 0.2])
+  if (input.pts !== null) komponen.push([input.pts, input.mode === 'sementara' ? 0.5 : 0.1])
+  if (input.mode === 'akhir' && input.pas !== null) komponen.push([input.pas, 0.4])
+  const adaNilai = taskNormalized !== null || input.pts !== null || (input.mode === 'akhir' && input.pas !== null)
+  const totalBobot = komponen.reduce((t, [, b]) => t + b, 0)
+  const weighted = adaNilai && totalBobot > 0
+    ? komponen.reduce((t, [v, b]) => t + v * b, 0) / totalBobot
+    : null
 
   return {
     present: input.present,
@@ -150,8 +146,8 @@ export const calculateAgendaScore = (input: {
     taskNormalized,
     pts: input.pts,
     pas: input.pas,
-    finalScore: roundOne(weighted),
-    missing: ''
+    finalScore: weighted === null ? null : roundOne(weighted),
+    missing
   }
 }
 

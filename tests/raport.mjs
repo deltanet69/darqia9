@@ -57,6 +57,21 @@ assert.equal(sementara.mapel[0].mode, 'sementara')
 assert.equal(sementara.rataRata, 86) // 30 + 16 + 40
 assert.equal(sementara.status, 'Belum Lengkap')
 
+// Baru PAS yang masuk (belum ada jurnal pertemuan/tugas/PTS): nilai tetap tampil
+// dari komponen yang ada, status Belum Lengkap sampai semua komponen terisi.
+const pasSaja = susunRaport({
+  kelas: [{ id: 'k1', name: 'X TKJ 1', wali: '' }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
+  buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', guru: 'G', kkm: 75 }],
+  pertemuan: [], kehadiran: [],
+  nilai: [n('bi', 'a', 'pas', '90'), n('bi', 'b', 'tugas', '80'), n('bi', 'b', 'pas', '70')],
+  absenHarian: []
+})
+assert.equal(pasSaja[0].mapel[0].nilai, 90)
+assert.equal(pasSaja[0].mapel[0].kurang, 'Pertemuan')
+assert.equal(pasSaja[0].status, 'Belum Lengkap')
+assert.equal(pasSaja[1].mapel[0].nilai, 73.3) // (80*0,2 + 70*0,4) / 0,6
+
 assert.deepEqual(rentangSemester('2026/2027', 1), { dari: '2026-07-01', sampai: '2026-12-31' })
 assert.deepEqual(rentangSemester('2026/2027', 2), { dari: '2027-01-01', sampai: '2027-06-30' })
 

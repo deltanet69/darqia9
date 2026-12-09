@@ -68,9 +68,24 @@ export const useRaportSiswa = () => {
         class_id: b.kelas_id, subject_id: b.mapel_id, teacher_id: b.guru_id, subjects: namaMapel.get(b.mapel_id) ?? null, teachers: null
       }))
     ]
-    // Hanya mapel aktif kelas itu: buku yang kelas + mapel + guru-nya ada di jadwal aktif (aturan sama dengan 0090).
+    // Hanya mapel aktif kelas itu: buku yang kelas + mapelnya ada di jadwal aktif.
+    // Guru buku boleh beda dari jadwal (guru berganti/buku lama) — nilainya tetap
+    // masuk raport, tidak dibuang. Bila satu kelas+mapel punya beberapa buku,
+    // dipilih buku yang gurunya cocok jadwal; data buku lain digabung ke buku itu.
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
-    const bukuAktif = ((bukuRes.data ?? []) as any[]).filter(b => aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`))
+    const aktifKelasMapel = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}`))
+    const kandidat = ((bukuRes.data ?? []) as any[])
+      .filter(b => aktifKelasMapel.has(`${b.kelas_id}:${b.mapel_id}`))
+      .sort((a, b) => Number(aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`)) - Number(aktif.has(`${a.kelas_id}:${a.mapel_id}:${a.guru_id}`))
+        || Number(!!b.guru_id) - Number(!!a.guru_id))
+    const bukuAktif: any[] = []
+    const petaBuku = new Map<string, string>()
+    for (const b of kandidat) {
+      const kunci = `${b.kelas_id}:${b.mapel_id}`
+      const terpilih = bukuAktif.find(x => `${x.kelas_id}:${x.mapel_id}` === kunci)
+      if (terpilih) petaBuku.set(b.id, terpilih.id)
+      else { bukuAktif.push(b); petaBuku.set(b.id, b.id) }
+    }
     const buku: InputRaport['buku'] = bukuAktif.map(b => ({
       id: b.id as string, kelas_id: b.kelas_id as string,
       mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string,
@@ -90,13 +105,26 @@ export const useRaportSiswa = () => {
         guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
       })
     }
-    const bukuIds = bukuAktif.map(b => b.id as string)
+    const bukuIds = kandidat.map(b => b.id as string)
     const { dari, sampai } = rentangSemester(tahunAjaran, semester)
+    // Data buku duplikat (kelas+mapel sama) digabung ke buku terpilih; baris yang
+    // sama persis dari buku terpilih menang, sisanya melengkapi yang kosong.
+    const gabung = (rows: any[], kunci: (r: any) => string) => {
+      const urut = [...rows].sort((a, b) => Number(petaBuku.get(b.buku_id) !== b.buku_id) - Number(petaBuku.get(a.buku_id) !== a.buku_id))
+      const terlihat = new Set<string>()
+      return urut.filter(r => {
+        r.buku_id = petaBuku.get(r.buku_id) ?? r.buku_id
+        const k = kunci(r)
+        if (terlihat.has(k)) return false
+        terlihat.add(k)
+        return true
+      })
+    }
 
-    const [pertemuan, kehadiran, nilai, absenHarian] = await Promise.all([
+    const [pertemuanMentah, kehadiranMentah, nilaiMentah, absenHarian] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id', bukuIds),
-      ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nilai', bukuIds),
+      ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
       // Presensi harian (gerbang/manual) semester ini; baris soft delete (0105) diabaikan.
       ambilSemua((d, s) => client.from('attendance')
         .select('student_id, status')
@@ -123,6 +151,9 @@ export const useRaportSiswa = () => {
       // Deskripsi Kokurikuler SMP (0129).
       grade === 'SMP' ? ambilOpsional('raport_kokurikuler', 'student_id, kegiatan, deskripsi', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : []
     ])
+    const pertemuan = gabung(pertemuanMentah, r => `${r.buku_id}:${r.pertemuan_ke}`)
+    const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
+    const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
     return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
   }
