@@ -437,7 +437,12 @@ const deletePackage = async (pkgId: string) => {
   }
 }
 
+// Daftar bank jenjang aktif dimuat hanya saat tab ini dibuka (bukan saat portal dibuka).
+const muatDaftarBank = () => { void cbtData.loadBanks(props.grade).catch((e: any) => emit('toast', e instanceof Error ? e.message : 'Daftar bank soal gagal dimuat.')) }
+watch(() => props.grade, muatDaftarBank)
+
 onMounted(() => {
+  muatDaftarBank()
   try { hasSavedDraft.value = !!window.sessionStorage.getItem(draftStorageKey()) }
   catch { hasSavedDraft.value = false }
   // Muat ulang halaman tidak boleh menghilangkan soal yang sedang disusun: draf langsung dibuka kembali.
@@ -705,7 +710,7 @@ const confirmImport = async () => {
         </article>
       </div>
       <div v-else class="md:hidden rounded-2xl border border-[#E7EBF2] bg-white p-6 text-center text-sm text-[#667085]">
-        {{ currentGradePackages.length ? 'Tidak ada bank soal sesuai pencarian.' : `Belum ada bank soal ${grade}. Klik Buat Bank Soal untuk mulai menyusun.` }}
+        {{ cbtData.bankLoading.value ? 'Memuat bank soal…' : currentGradePackages.length ? 'Tidak ada bank soal sesuai pencarian.' : `Belum ada bank soal ${grade}. Klik Buat Bank Soal untuk mulai menyusun.` }}
       </div>
 
       <section class="hidden md:block bg-white border border-[#E7EBF2] rounded-2xl overflow-hidden shadow-xs">
@@ -770,7 +775,7 @@ const confirmImport = async () => {
               </tr>
               <tr v-if="!subjectPackages.length">
                 <td colspan="6" class="py-8 text-center text-xs text-[#667085]">
-                  {{ currentGradePackages.length ? 'Tidak ada bank soal sesuai pencarian.' : `Belum ada bank soal ${grade}. Klik Buat Bank Soal untuk mulai menyusun.` }}
+                  {{ cbtData.bankLoading.value ? 'Memuat bank soal…' : currentGradePackages.length ? 'Tidak ada bank soal sesuai pencarian.' : `Belum ada bank soal ${grade}. Klik Buat Bank Soal untuk mulai menyusun.` }}
                 </td>
               </tr>
             </tbody>

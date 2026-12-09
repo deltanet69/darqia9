@@ -21,6 +21,7 @@ export interface EsaiKoreksi {
 export type AssessmentSource = 'cbt' | 'ujian_harian'
 const questionRequests = new Map<AssessmentSource, Promise<void>>()
 const bankDetailRequests = new Map<string, Promise<BankPackage | null>>()
+const bankListRequests = new Map<string, Promise<void>>()
 const indeksRequests = new Map<AssessmentSource, Promise<void>>()
 // Cache detail ujian per id: membuka detail mapel yang sama lagi tidak memicu query ulang selama masih segar.
 const cacheMonitoring = new Map<string, { at: number, data: LiveStudent[] }>()
@@ -135,6 +136,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const error = useState<string | null>(`${stateKey}-data-error`, () => null)
   const loaded = useState(`${stateKey}-data-loaded`, () => false)
   const bankCountsLoaded = useState(`${stateKey}-bank-counts-loaded`, () => false)
+  // Daftar bank dimuat malas per jenjang (loadBanks), bukan di load() halaman: membuka portal/
+  // tab lain tidak lagi menarik semua bank + hitungan soal semua bank.
+  const bankGradesLoaded = useState<string[]>(`${stateKey}-bank-grades-loaded`, () => [])
+  const bankLoading = useState(`${stateKey}-bank-loading`, () => false)
   const loadedBankIds = useState<string[]>(`${stateKey}-loaded-bank-ids`, () => [])
   const questionsLoaded = useState(`${stateKey}-questions-loaded`, () => false)
 
@@ -215,17 +220,15 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       // Menarik seluruh tabel ikatan ke klien menjenuhkan database saat ujian berjalan.
       const ringkasanResult: any = await client.rpc('cbt_admin_ringkasan', { p_source: source })
       const ringkasanAda = !ringkasanResult.error
-      const [classResult, subjectResult, bankResult, examAwal, studentResult, teacherResult, scheduleResult, bankCountResult] = await Promise.all([
+      // Bank soal TIDAK dimuat di sini: daftar bank jenjang aktif dimuat loadBanks() hanya saat
+      // tab Bank Soal / form Buat Ujian dibuka, agar buka portal tidak memberatkan database.
+      const [classResult, subjectResult, examAwal, studentResult, teacherResult, scheduleResult] = await Promise.all([
         ringan ? lewati : client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
         ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
-        ringan ? lewati : client.from(tables.banks).select(BANK_KOLOM).order('updated_at', { ascending: false }),
         ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
         ringan ? lewati : fetchSiswaAktif(),
         ringan ? lewati : client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
-        // Total soal per bank cukup agregat RPC (0139); indeks ±9.700 soal tidak dimuat lagi.
-        // RPC belum ada (migrasi belum jalan) -> total tampil 0, halaman tetap jalan.
-        ringan ? lewati : client.rpc('cbt_admin_bank_soal', { p_source: source })
+        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true)
       ])
       // Fallback deploy sebelum migrasi 0138 dijalankan: RPC belum ada -> jalur lama ambilSemua.
       let assignmentResult: any = { data: [], error: null }
@@ -245,7 +248,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       }
 
       const examResult = examAwal.error && /jenis|tipe|acak_|tugas_ke/i.test(String(examAwal.error.message || '')) ? await ambilUjian(kolomUjianDasar) : examAwal
-      const firstError = [classResult, subjectResult, bankResult, examResult, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult]
+      const firstError = [classResult, subjectResult, examResult, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult]
         .find(result => result.error)?.error
       if (firstError) throw firstError
 
@@ -331,13 +334,6 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         kkm: row.kkm
       }))
 
-      const existingQuestionsByBank = new Map(bankPackages.value.map(item => [item.id, item.questions]))
-      const kelasBaru = new Map(classes.value.map(item => [item.id, item]))
-      const mapelBaru = new Map(subjects.value.map(item => [item.id, item]))
-      const hitunganBank = new Map<string, any>((bankCountResult.error ? [] : bankCountResult.data ?? []).map((row: any) => [row.bank_id, row]))
-      bankCountsLoaded.value = !bankCountResult.error
-      if (force) loadedBankIds.value = []
-      bankPackages.value = (bankResult.data ?? []).map((row: any) => petaBank(row, kelasBaru, mapelBaru, existingQuestionsByBank.get(row.id) ?? [], hitunganBank.get(row.id)))
       }
 
       const classById = new Map(classes.value.map(item => [item.id, item]))
@@ -439,7 +435,6 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         classes.value = []
         subjects.value = []
         teachers.value = []
-        bankPackages.value = []
         exams.value = []
       }
     } finally {
@@ -473,6 +468,46 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const { data, error } = await client.rpc('cbt_soal_id_ujian', { p_source: source, p_exam_id: examId }) as { data: any[] | null, error: any }
     if (error) throw new Error(error.message)
     return (data ?? []).map((row: any) => typeof row === 'string' ? row : row.cbt_soal_id_ujian ?? row.id).filter(Boolean)
+  }
+
+  // Muat daftar bank satu jenjang saja + hitungan soalnya. Dipanggil saat tab Bank Soal dibuka
+  // atau form Buat Ujian (satuan/massal) dibuka; hasilnya di-cache per jenjang selama sesi.
+  // Isi soal tetap per bank terpilih lewat loadBankQuestions.
+  const loadBanks = (grade: GradeType, force = false): Promise<void> => {
+    if (!force && bankGradesLoaded.value.includes(grade)) return Promise.resolve()
+    const reqKey = `${source}:${grade}`
+    const pending = bankListRequests.get(reqKey)
+    if (pending) return pending
+    const request = (async (): Promise<void> => {
+      bankLoading.value = true
+      try {
+        if (!loaded.value) await load()
+        const [bankResult, bankCountResult] = await Promise.all([
+          client.from(tables.banks).select(BANK_KOLOM).eq('grade', grade).order('updated_at', { ascending: false }),
+          // Total soal per bank cukup agregat RPC (0139). RPC belum ada -> total tampil 0.
+          client.rpc('cbt_admin_bank_soal', { p_source: source })
+        ])
+        if (bankResult.error) throw bankResult.error
+        const hitunganBank = new Map<string, any>((bankCountResult.error ? [] : bankCountResult.data ?? []).map((row: any) => [row.bank_id, row]))
+        bankCountsLoaded.value = !bankCountResult.error
+        const kelasById = new Map(classes.value.map(item => [item.id, item]))
+        const mapelById = new Map(subjects.value.map(item => [item.id, item]))
+        const lamaById = new Map(bankPackages.value.map(item => [item.id, item]))
+        const segar = (bankResult.data ?? []).map((row: any) => {
+          const lama = lamaById.get(row.id)
+          const terpetakan = petaBank(row, kelasById, mapelById, lama?.questions ?? [], hitunganBank.get(row.id))
+          // Detail yang sudah dimuat (deskripsi/kisi) tidak ikut kolom ringan; pertahankan.
+          return lama ? { ...terpetakan, description: lama.description, kisiKisi: lama.kisiKisi, kisiButir: lama.kisiButir } : terpetakan
+        })
+        bankPackages.value = [...bankPackages.value.filter(item => item.grade !== grade), ...segar]
+        if (!bankGradesLoaded.value.includes(grade)) bankGradesLoaded.value = [...bankGradesLoaded.value, grade]
+      } finally {
+        bankLoading.value = false
+        bankListRequests.delete(reqKey)
+      }
+    })()
+    bankListRequests.set(reqKey, request)
+    return request
   }
 
   const loadMonitoring = async (exam: ExamItem, umurMaksMs = 0): Promise<LiveStudent[]> => {
@@ -1319,6 +1354,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     error,
     questionsLoading,
     bankCountsLoaded,
+    bankLoading,
+    loadBanks,
     loadQuestions,
     loadBankQuestions,
     muatIndeksSoal,

@@ -328,7 +328,9 @@ const syncPackage = () => {
   newExam.value.questionBankId = matching?.id ?? ''
 }
 
-const openCreateSchedule = (classroom?: string) => {
+const openCreateSchedule = async (classroom?: string) => {
+  // Daftar bank jenjang ini dimuat saat form dibuka, bukan saat halaman CBT dibuka.
+  try { await cbtData.loadBanks(props.grade) } catch (e: any) { emit('toast', e instanceof Error ? e.message : 'Daftar bank soal gagal dimuat.'); return }
   const classItem = kelasOpsi.value.find(item => item.name === classroom)
     ?? kelasOpsi.value[0]
   newExam.value = emptyExam()
@@ -346,7 +348,8 @@ const openCreateSchedule = (classroom?: string) => {
   void loadSelection()
 }
 
-const openEditSchedule = (exam: ExamItem) => {
+const openEditSchedule = async (exam: ExamItem) => {
+  try { await cbtData.loadBanks(props.grade) } catch (e: any) { emit('toast', e instanceof Error ? e.message : 'Daftar bank soal gagal dimuat.'); return }
   isCreateModalOpen.value = false
   newExam.value = {
     id: exam.id,
@@ -393,6 +396,8 @@ watch([isCreateModalOpen, newExam, wizardStep, soalMode, acakCount, selectedQues
 
 // Draf dipulihkan sekali, setelah data kelas dan bank soal tersedia agar pilihan dropdown terisi.
 onMounted(() => {
+  // Ada draf form ujian: daftar bank dimuat agar draf bisa dipulihkan; tanpa draf tidak dimuat.
+  try { if (sessionStorage.getItem(draftKey())) void cbtData.loadBanks(props.grade).catch(() => {}) } catch { /* abaikan */ }
   let pulih = false
   watch(() => cbtData.bankPackages.value.length, jumlah => {
     if (pulih || !jumlah) return

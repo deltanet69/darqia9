@@ -39,8 +39,8 @@ const progres = ref('')
 const gagal = ref<string[]>([])
 
 onMounted(async () => {
-  memuat.value = !cbtData.bankPackages.value.length
-  try { await cbtData.load() } catch (e) { emit('toast', e instanceof Error ? e.message : 'Data gagal dimuat.') } finally { memuat.value = false }
+  memuat.value = !cbtData.bankPackages.value.some(b => b.grade === props.grade)
+  try { await cbtData.loadBanks(props.grade) } catch (e) { emit('toast', e instanceof Error ? e.message : 'Data gagal dimuat.') } finally { memuat.value = false }
 })
 // Jumlah soal berasal dari agregat cbt_admin_bank_soal (0139); bila belum ada migrasi, bank tetap tampil.
 const adaSoal = (b: BankPackage) => b.questions.length > 0 || (cbtData.bankCountsLoaded.value ? (b.questionCount ?? 0) > 0 : !cbtData.indeksLoaded.value || cbtData.soalBank(b).length > 0)
