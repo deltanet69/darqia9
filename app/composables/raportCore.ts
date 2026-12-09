@@ -261,15 +261,26 @@ export function ringkasNilai(s: RaportSiswa): void {
   s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => (m.ujianPraktik && m.nilai === null) || (m.nilai !== null && (m.manual || (m.mode === 'akhir' && m.kurang === '')))) ? 'Siap Cetak' : 'Belum Lengkap'
 }
 
-/** Peringkat per rombel dari Jumlah nilai (sama dengan Legger Excel); nilai sama = peringkat sama (1, 1, 3). */
+/**
+ * Peringkat ordinal UNIK per rombel (1..N, tidak ada peringkat double).
+ * Urutan: Jumlah desc -> rata-rata desc -> jumlah mapel tuntas (>= KKM) desc ->
+ * nilai mapel tertinggi desc -> kehadiran KBM desc -> nama A-Z -> NIS -> id (stabil antar reload).
+ * Siswa tanpa nilai di bawah yang bernilai, peringkatnya tetap unik.
+ */
 export function peringkatRombel(siswa: RaportSiswa[]): void {
-  for (const s of siswa) { s.peringkat = null; s.jumlahDiperingkat = 0 }
-  for (const anggota of kelompok(siswa.filter(s => s.jumlah !== null), s => s.classId).values()) {
-    anggota.sort((a, b) => b.jumlah! - a.jumlah!)
-    anggota.forEach((s, i) => {
-      s.peringkat = i > 0 && anggota[i - 1]!.jumlah === s.jumlah ? anggota[i - 1]!.peringkat : i + 1
-      s.jumlahDiperingkat = anggota.length
-    })
+  const tuntas = (s: RaportSiswa) => s.mapel.filter(m => m.nilai !== null && m.nilai >= m.kkm).length
+  const tertinggi = (s: RaportSiswa) => Math.max(-1, ...s.mapel.map(m => m.nilai ?? -1))
+  for (const anggota of kelompok(siswa, s => s.classId).values()) {
+    anggota.sort((a, b) =>
+      (b.jumlah ?? -1) - (a.jumlah ?? -1) ||
+      (b.rataRata ?? -1) - (a.rataRata ?? -1) ||
+      tuntas(b) - tuntas(a) ||
+      tertinggi(b) - tertinggi(a) ||
+      (b.kehadiranKbm ?? -1) - (a.kehadiranKbm ?? -1) ||
+      a.name.localeCompare(b.name) ||
+      a.nis.localeCompare(b.nis) ||
+      a.id.localeCompare(b.id))
+    anggota.forEach((s, i) => { s.peringkat = i + 1; s.jumlahDiperingkat = anggota.length })
   }
 }
 

@@ -16,7 +16,7 @@ const hasil = susunRaport({
     n('mtk', 'a', 'tugas', '80'), n('mtk', 'a', 'pts', '90'), n('mtk', 'a', 'pas', '70'), n('mtk', 'a', 'predikat', 'B'),
     // b: hadir 50, tugas 60, PTS 60, PAS 60 -> 15 + 12 + 6 + 24 = 57 (remedial)
     n('mtk', 'b', 'tugas', '60'), n('mtk', 'b', 'pts', '60'), n('mtk', 'b', 'pas', '60'),
-    // c: sama dengan a -> peringkat bersama
+    // c: seri persis dengan a -> peringkat tetap unik, penentu terakhir nama A-Z
     n('mtk', 'c', 'tugas', '80'), n('mtk', 'c', 'pts', '90'), n('mtk', 'c', 'pas', '70')
     // d: belum ada nilai
   ],
@@ -33,11 +33,11 @@ assert.equal(per.b.ketuntasan, 'Remedial')
 assert.equal(per.b.kehadiranKbm, 50)
 assert.deepEqual(per.b.absen, { sakit: 1, izin: 0, alpa: 1 })
 assert.equal(per.a.peringkat, 1)
-assert.equal(per.c.peringkat, 1)
+assert.equal(per.c.peringkat, 2)
 assert.equal(per.b.peringkat, 3)
-assert.equal(per.b.jumlahDiperingkat, 3)
+assert.equal(per.b.jumlahDiperingkat, 4)
 assert.equal(per.d.rataRata, null)
-assert.equal(per.d.peringkat, null)
+assert.equal(per.d.peringkat, 4)
 assert.equal(per.d.ketuntasan, 'Belum Dinilai')
 assert.equal(per.d.status, 'Belum Ada Nilai')
 assert.equal(per.d.mapel[0].kurang, 'Tugas')
@@ -311,3 +311,22 @@ assert.match(rapikanEkskul([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMP').galat, /h
 assert.equal(rapikanEkskul([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMK').galat, '')
 assert.deepEqual(barisEkskulRapor([{ nama: 'Muhadoroh', nilai: 'A' }], 'SMP').map(e => e?.nama ?? null), ['Pramuka', 'Muhadoroh', null, null])
 console.log('raport: ekskul wajib SMP Pramuka lulus')
+
+// Peringkat ordinal unik: seri total & rata-rata tidak boleh double (temuan Leger: dua siswa 465/93 sama-sama #1)
+const seriSiswa = (id, name, nis, jumlah, rataRata, nilaiMapel) => ({ id, name, nis, classId: 'k1', jumlah, rataRata, kehadiranKbm: 100, peringkat: null, jumlahDiperingkat: 0, mapel: nilaiMapel.map(nilai => ({ nilai, kkm: 85 })) })
+const seri = [
+  seriSiswa('x', 'Bima', '2', 465, 93, [93, 93, 93, 93, 93]),
+  seriSiswa('y', 'Andi', '1', 465, 93, [93, 93, 93, 93, 93]),
+  seriSiswa('z', 'Citra', '3', 465, 93, [95, 95, 95, 90, 90]),
+  seriSiswa('w', 'Dedi', '4', null, null, [])
+]
+peringkatRombel(seri)
+const psr = Object.fromEntries(seri.map(s => [s.id, s.peringkat]))
+// z menang penentu nilai mapel tertinggi; x/y identik -> nama A-Z; w tanpa nilai paling bawah
+assert.deepEqual(psr, { z: 1, y: 2, x: 3, w: 4 })
+assert.equal(new Set(Object.values(psr)).size, 4)
+// stabil antar reload: urutan input dibalik, peringkat sama
+const seri2 = [...seri].reverse().map(s => ({ ...s, peringkat: null }))
+peringkatRombel(seri2)
+assert.deepEqual(Object.fromEntries(seri2.map(s => [s.id, s.peringkat])), psr)
+console.log('raport: peringkat unik seri lulus')
