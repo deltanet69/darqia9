@@ -186,7 +186,10 @@ function Z(...baris: string[]): IzinPeran {
 const AKADEMIK = ['Data Siswa', 'Absensi Siswa', 'Manajemen Kelas', 'Jadwal Pelajaran', 'Master Mapel', 'Raport Siswa']
 const semuaLihat = () => RBAC_MODUL.map(m => `${m}:L`)
 
-// Hak Guru Pengajar (brief aksesaplikasi.md, 13 Nov 2026). Pembatasan "hanya milik sendiri / yang diawasi"
+// Hak Guru Pengajar (brief aksesaplikasi.md, 13 Nov 2026). Update 9 Des 2026: Guru Pengajar &
+// Wali Kelas boleh melihat Manajemen Ujian (CBT & LMS) agar pelanggaran ujian susulan malam hari
+// bisa dibuka dari satu panel, tanpa membuka ruang satu per satu. Hanya Lihat; reset/pulihkan
+// dan Kebijakan Ujian tetap Superadmin. Pembatasan "hanya milik sendiri / yang diawasi"
 // adalah cakupan data yang ditegakkan per modul secara bertahap. Kartu ujian sementara hanya Lihat sampai
 // cakupan "ruang yang diawasi" ditegakkan, supaya guru tidak bisa mengganti token siswa ruang lain.
 const GURU = [
@@ -194,8 +197,8 @@ const GURU = [
   'Absensi Siswa/overview:L', 'Manajemen Kelas:L', 'Jadwal Pelajaran:L', 'Master Mapel:L',
   'Absensi Guru:L', 'Jadwal Mengajar/grade:L', 'Jadwal Mengajar/saya:LU', 'Agenda Mengajar:LCUD', 'Modul Pembelajaran:LCUD',
   'Manajemen CBT/summary:L', 'Manajemen CBT/monitoring:L', 'Manajemen CBT/bank:LCUD', 'Manajemen CBT/exams:L',
-  'Manajemen CBT/rooms:L', 'Manajemen CBT/cards:L',
-  'LMS/summary:L', 'LMS/monitoring:L', 'LMS/bank:LCUD', 'LMS/exams:LCUD', 'LMS/seb:L', 'LMS/cards:L',
+  'Manajemen CBT/rooms:L', 'Manajemen CBT/cards:L', 'Manajemen CBT/management:L',
+  'LMS/summary:L', 'LMS/monitoring:L', 'LMS/bank:LCUD', 'LMS/exams:LCUD', 'LMS/seb:L', 'LMS/cards:L', 'LMS/management:L',
   'Perpustakaan Digital:L', 'Tiketing:LC'
 ]
 // Operator: kepegawaian sama seperti Guru Pengajar.

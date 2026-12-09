@@ -48,6 +48,13 @@ cek('izin bawaan sesuai brief aksesaplikasi.md', () => {
   assert.equal(w['Raport Siswa'].buat, true)
   assert.equal(w['Absensi Siswa/detail'].lihat, true)
   assert.equal(w['LMS/exams'].buat, true)
+  // Guru & wali kelas: Manajemen Ujian hanya Lihat (susulan malam, buka pelanggaran dari satu panel)
+  for (const izin of [g, w]) {
+    assert.equal(izin['Manajemen CBT/management'].lihat, true)
+    assert.equal(izin['LMS/management'].lihat, true)
+    assert.equal(izin['Manajemen CBT/management'].ubah, false)
+    assert.equal(izin['LMS/management'].ubah, false)
+  }
 })
 
 cek('centang ubah otomatis menyalakan lihat', () => {
