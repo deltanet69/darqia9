@@ -217,18 +217,24 @@ export async function antrikanWaFlow(
   r: BarisRegFlow,
   labelStatus: string,
   isi: string,
-  dedupeKey: string
+  dedupeKey: string,
+  lampiran?: string | null
 ): Promise<string> {
   const nomor = nomorWa62(r.o_hp || '')
   if (!nomor) return 'tanpa_nomor'
-  const { error } = await admin.from('wa_outbox').insert({
+  const baris = {
     reg_id: r.id,
     jenjang: r.jenjang,
     status: labelStatus,
     tujuan: nomor,
     isi,
     dedupe_key: dedupeKey.replace(/[^\x21-\x7E]/g, '-').slice(0, 255)
-  })
+  }
+  let { error } = await admin.from('wa_outbox').insert(lampiran ? { ...baris, lampiran } : baris)
+  // Kolom lampiran belum ada (migrasi 0130 belum dijalankan): kirim teks saja.
+  if (lampiran && (error as { code?: string } | null)?.code === 'PGRST204') {
+    ({ error } = await admin.from('wa_outbox').insert(baris))
+  }
   if (!error) return 'antre'
   if ((error as { code?: string }).code === '23505') return 'sudah_antre'
   if ((error as { code?: string }).code === '42P01') return 'belum_aktif'

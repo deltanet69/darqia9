@@ -42,7 +42,13 @@ export default defineEventHandler(async (event) => {
     const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
     if (!r) { hasil.tidakDitemukan++; continue }
     const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null })
-    const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`)
+    // Template Bukti Pendaftaran dikirim ulang dengan PDF bukti yang diunggah formulir, bila ada.
+    let lampiran: string | null = null
+    if ((tpl as any).kunci === 'bukti_pendaftaran') {
+      const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'bukti-pendaftaran.pdf' })
+      if (ada?.some((f: any) => f.name === 'bukti-pendaftaran.pdf')) lampiran = `${r.id}/bukti-pendaftaran.pdf`
+    }
+    const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`, lampiran)
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++
     else if (keadaan === 'tanpa_nomor') hasil.tanpaNomor++
