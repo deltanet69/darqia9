@@ -455,8 +455,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     // RPC database hanya memberi kode ke Superadmin/pengawas ruang siswa. Akun berizin Manajemen
     // Ujian (mis. role Guru Pengajar) mengambil sisa kode lewat endpoint server bergerbang RBAC.
     const belumAda = ids.filter(id => !kode.get(id))
-    if (belumAda.length) {
-      const hasil = await $fetch<any>('/api/admin/cbt/kode-buka', { method: 'POST', body: { ids: belumAda } }).catch(() => null)
+    // Endpoint membatasi 500 id per permintaan: kirim bertahap agar kode siswa yang
+    // sedang terkunci tidak terpotong dan tampil strip di akun pengawas.
+    for (let i = 0; i < belumAda.length; i += 100) {
+      const hasil = await $fetch<any>('/api/admin/cbt/kode-buka', { method: 'POST', body: { ids: belumAda.slice(i, i + 100) } }).catch(() => null)
       for (const row of hasil?.kode ?? []) kode.set(row.id, row.unlock_code)
     }
     for (const row of rows) row.unlock_code = kode.get(row.id) ?? null

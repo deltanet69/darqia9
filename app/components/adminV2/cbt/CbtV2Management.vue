@@ -753,7 +753,7 @@ watch(() => props.grade, () => {
                   </span>
                 </td>
                 <td class="py-2.5 px-3">
-                  <template v-if="kodeTerbaruSet.has(p.id) && p.kode">
+                  <template v-if="p.kode">
                     <span class="inline-flex items-center gap-1.5">
                       <code class="font-mono font-bold tracking-[0.18em] text-[12.5px] bg-[#F6F8FC] border border-dashed border-[#C7D2E4] rounded-lg px-2 py-1">{{ kodeTerlihat.has(p.id) ? p.kode : '&bull;&bull;&bull;' }}</code>
                       <button type="button" class="px-2 py-1 rounded-lg border border-[#E7EBF2] text-[11px] font-bold text-[#1B5FD9] hover:bg-[#E8F0FE]" @click="kodeTerlihat.has(p.id) ? kodeTerlihat.delete(p.id) : kodeTerlihat.add(p.id)">{{ kodeTerlihat.has(p.id) ? 'Tutup' : 'Lihat' }}</button>
