@@ -159,9 +159,12 @@ export const useAgendaMengajar = () => {
   const client = useSupabaseClient()
   const user = useSupabaseUser()
 
+  // @nuxtjs/supabase v2: useSupabaseUser() mengembalikan klaim JWT, ID pengguna ada di `sub`
+  // (bukan `id` seperti objek user lama). Pola yang sama dipakai useRbac/CbtV2Bank.
   const requireUserId = () => {
-    if (!user.value?.id) throw new Error('Sesi pengguna tidak tersedia.')
-    return user.value.id
+    const id = (user.value as any)?.id ?? (user.value as any)?.sub
+    if (!id) throw new Error('Sesi pengguna tidak tersedia.')
+    return id as string
   }
 
   // grade null = semua jenjang (buku pribadi guru yang mengajar di SMP dan SMK).
@@ -276,14 +279,24 @@ export const useAgendaMengajar = () => {
       return
     }
 
-    const { data, error } = await client.from('agenda_nilai').upsert({
+    const payload: Record<string, unknown> = {
       buku_id: bookId,
       siswa_id: studentId,
       jenis: type,
       nomor: number,
       nilai: value.trim(),
+      // Penyesuaian manual guru/wali: sinkron CBT/LMS berikutnya tidak boleh menimpanya (0146).
+      diubah_manual: true,
       updated_by: requireUserId()
-    }, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
+    }
+    let { data, error } = await client.from('agenda_nilai')
+      .upsert(payload as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
+    // Sebelum SQL 0146 dijalankan kolom diubah_manual belum ada: ulangi tanpa kolom itu.
+    if (error && /diubah_manual/.test(error.message || '')) {
+      delete payload.diubah_manual
+      ;({ data, error } = await client.from('agenda_nilai')
+        .upsert(payload as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id'))
+    }
     if (error) throw error
     if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
   }
