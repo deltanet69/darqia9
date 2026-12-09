@@ -198,10 +198,10 @@ const guruPenyusunOpsi = computed(() => [...cbtData.teachers.value]
   .map(item => item.name))
 
 // Bank Produktif 1/2 (SMK): pilihan label sub mapel untuk soal di form.
-const subMapelForm = (classroom: string, subject: string) => {
+const subMapelForm = (classroom: string, subject: string, bankTujuan?: BankPackage) => {
   const kelas = cbtData.classes.value.find(item => item.grade === props.grade && item.name === classroom)
   const mapel = cbtData.subjects.value.find(item => item.grade === props.grade && item.name === subject)
-  const bank = formDraft.value?.id ? packages.value.find(item => item.id === formDraft.value!.id) : undefined
+  const bank = bankTujuan ?? (formDraft.value?.id ? packages.value.find(item => item.id === formDraft.value!.id) : undefined)
   return cbtData.subMapelBank(kelas?.id, mapel?.id, bank)
 }
 
@@ -463,6 +463,47 @@ const downloadExcelTemplate = (grade: GradeType) => {
   link.click()
 }
 
+// Produktif CBT hanya lewat Excel: bank per paket Produktif 1/2 dan tiap soal wajib berlabel sub mapel
+// agar nilainya masuk ke penilaian sub mapel itu. Template Word tidak membawa label, jadi ditolak.
+const isProduktifCbt = (subject: string) => props.grade === 'SMK' && (props.source ?? 'cbt') === 'cbt' && /^produktif\b/i.test(subject.trim())
+const isPaketProduktif = (subject: string) => /^produktif\s*[12]$/i.test(subject.trim())
+
+// Kolom "Sub Mapel" Excel dicocokkan persis ke pembagian sub mapel kelas tujuan. Soal impor tanpa isian hanya
+// lolos bila pengimpor mengampu tepat satu sub mapel (otomatis berlabel itu); selain itu impor ditolak utuh
+// sebelum ada yang tersimpan, supaya tidak ada soal Produktif tanpa label yang nilainya tidak terpecah.
+const labelSubMapelImpor = (classroom: string, subject: string, questions: BankQuestionItem[], target?: BankPackage) => {
+  const opsi = subMapelForm(classroom, subject, target)
+  if (isPaketProduktif(subject) && !opsi.length) {
+    throw new Error(`Pembagian sub mapel ${subject} kelas ${classroom} belum diatur. Atur dulu di Master Mapel, lalu impor ulang.`)
+  }
+  const milik = opsi.filter(item => item.milik)
+  const tanpaLabel = questions.filter(q => !q.subMapelNama?.trim() && !q.subMapelId).length
+  if (isPaketProduktif(subject) && tanpaLabel && milik.length !== 1) {
+    throw new Error(`${tanpaLabel} soal ${subject} kelas ${classroom} belum berlabel sub mapel. Isi kolom "Sub Mapel" di template Excel persis seperti nama sub mapel pada pembagian kelas itu, lalu impor ulang.`)
+  }
+  return questions.map(({ subMapelNama, ...question }) => {
+    if (!opsi.length) return question
+    const nama = subMapelNama?.trim().toLowerCase()
+    const cocok = nama ? opsi.find(item => item.name.trim().toLowerCase() === nama) : undefined
+    if (nama && !cocok) throw new Error(`Sub mapel "${subMapelNama}" tidak ada di pembagian Produktif kelas ${classroom}. Tulis persis seperti nama sub mapel pada pembagian kelas itu.`)
+    if (cocok && !cocok.milik) throw new Error(`Soal berlabel sub mapel "${cocok.name}" bukan sub mapel yang Anda ampu di kelas ${classroom}, jadi tidak dapat diimpor oleh akun ini.`)
+    return { ...question, subMapelId: cocok?.id ?? question.subMapelId ?? (milik.length === 1 ? milik[0]!.id : undefined) }
+  })
+}
+
+// Validasi impor Produktif sebelum pratinjau ditampilkan / sebelum kelas pertama disimpan.
+const validasiImporProduktif = (preview: WordBankPreview, dariExcel: boolean) => {
+  if (!isProduktifCbt(preview.subject)) return
+  if (!dariExcel) throw new Error(`Bank soal ${preview.subject} wajib diimpor memakai template Excel agar tiap soal berlabel sub mapel. Template Word tidak membawa label sub mapel, jadi soal tidak akan masuk penilaian sub mapel.`)
+  if (!isPaketProduktif(preview.subject)) throw new Error(`MATA_PELAJARAN "${preview.subject}" adalah mapel induk. Untuk bank soal Produktif isi MATA_PELAJARAN dengan "Produktif 1" atau "Produktif 2" dan isi kolom "Sub Mapel" tiap soal, agar nilainya masuk ke penilaian sub mapel.`)
+  for (const classroom of preview.classrooms) {
+    const target = importTargetFor(classroom) ?? undefined
+    labelSubMapelImpor(classroom, preview.subject, preview.package.questions, target)
+    const lamaTanpaLabel = target?.questions.filter(q => !q.subMapelId).length ?? 0
+    if (lamaTanpaLabel) throw new Error(`Bank ${preview.subject} kelas ${classroom} masih punya ${lamaTanpaLabel} soal lama tanpa label sub mapel. Beri label dulu lewat Edit bank soal, baru impor soal baru.`)
+  }
+}
+
 const readImportFile = async (event: Event) => {
   const file = (event.target as HTMLInputElement).files?.[0]
   importPreview.value = null
@@ -470,12 +511,14 @@ const readImportFile = async (event: Event) => {
   importFileName.value = file?.name || ''
   if (!file) return
   try {
-    const preview = file.name.toLowerCase().endsWith('.xlsx')
+    const dariExcel = file.name.toLowerCase().endsWith('.xlsx')
+    const preview = dariExcel
       ? await readExcelBankTemplate(file, props.grade, allClasses.value, allSubjects.value)
       : await readWordBankTemplate(file, props.grade, allClasses.value, allSubjects.value)
-    importPreview.value = preview
     const targetIds = preview.classrooms.map(c => importTargetFor(c)?.id).filter((id): id is string => !!id)
     if (targetIds.length) await Promise.all(targetIds.map(id => cbtData.loadBankQuestions(id)))
+    validasiImporProduktif(preview, dariExcel)
+    importPreview.value = preview
   } catch (error) {
     importError.value = pesanKelasDiluarPenugasan(error) ?? (error instanceof Error ? error.message : 'Dokumen Word tidak dapat dibaca.')
   }
@@ -504,20 +547,6 @@ const closeImport = () => {
   duplicateUpdate.value = {}
 }
 
-// Bank Produktif: kolom "Sub Mapel" Excel dicocokkan ke pembagian sub mapel kelas tujuan. Tanpa isian, soal baru
-// guru yang hanya mengampu satu sub mapel otomatis berlabel sub mapel itu; label soal lama tidak diubah.
-const labelSubMapelImpor = (classroom: string, subject: string, questions: BankQuestionItem[]) => {
-  const opsi = subMapelForm(classroom, subject)
-  const milik = opsi.filter(item => item.milik)
-  return questions.map(({ subMapelNama, ...question }) => {
-    if (!opsi.length) return question
-    const nama = subMapelNama?.trim().toLowerCase()
-    const cocok = nama ? opsi.find(item => item.name.trim().toLowerCase() === nama) : undefined
-    if (nama && !cocok) throw new Error(`sub mapel "${subMapelNama}" tidak ada di pembagian Produktif kelas ini.`)
-    return { ...question, subMapelId: cocok?.id ?? question.subMapelId ?? (milik.length === 1 ? milik[0]!.id : undefined) }
-  })
-}
-
 const confirmImport = async () => {
   if (!importPreview.value || isImporting.value) return
   isImporting.value = true
@@ -526,6 +555,7 @@ const confirmImport = async () => {
     for (const classroom of preview.classrooms) {
       if (!subjectsForClass(classroom).includes(preview.subject)) throw new Error(`Anda tidak mengampu ${preview.subject} di kelas ${classroom}, jadi soal tidak dapat diunggah ke sana. Hubungi admin bila jadwal mengajar Anda belum benar.`)
     }
+    validasiImporProduktif(preview, true)
     // Satu paket per kelas. Soal diklon per kelas karena saveBankPackage mengisi id baru pada objek soalnya.
     const gagal: string[] = []
     const ringkas: string[] = []
@@ -539,7 +569,7 @@ const confirmImport = async () => {
           const duplicateByImported = new Map(importDuplicates.value.filter(item => item.classroom === classroom).map(item => [item.imported.id, item]))
           const replaced = new Map<string, BankQuestionItem>()
           const added: BankQuestionItem[] = []
-          for (const question of preview.package.questions) {
+          for (const question of labelSubMapelImpor(classroom, preview.subject, preview.package.questions, target)) {
             const duplicate = duplicateByImported.get(question.id)
             if (!duplicate) added.push({ ...question })
             else if (duplicateUpdate.value[duplicate.key]) replaced.set(duplicate.old.id, { ...question, id: duplicate.old.id })
@@ -550,10 +580,9 @@ const confirmImport = async () => {
           ringkas.push(`${classroom}: ${added.length} ditambahkan, ${replaced.size} diperbarui`)
         } else {
           // Penyusun dari berkas hanya dipakai Superadmin; guru selalu atas nama akunnya (dipaksa juga di saveBankPackage).
-          updated = { ...preview.package, id: `${preview.package.id}-${index}`, code: `${preview.package.code}-${index + 1}`, classroom, questions: preview.package.questions.map(q => ({ ...q })) }
+          updated = { ...preview.package, id: `${preview.package.id}-${index}`, code: `${preview.package.code}-${index + 1}`, classroom, questions: labelSubMapelImpor(classroom, preview.subject, preview.package.questions) }
           ringkas.push(`${classroom}: paket baru`)
         }
-        updated.questions = labelSubMapelImpor(classroom, preview.subject, updated.questions)
         const savedId = await cbtData.saveBankPackage(updated, props.grade)
         savedFirst ||= savedId
       } catch (error) {
@@ -1011,7 +1040,7 @@ const confirmImport = async () => {
 
             <div class="rounded-xl border border-[#E7EBF2] bg-[#FAFBFC] p-3">
               <p class="font-semibold text-[#344054]">Template sesuai jenjang aktif: {{ props.grade }}</p>
-              <p class="mt-1 text-[11px] leading-relaxed text-[#667085]">PG SMP berisi 4 pilihan A-D. PG SMK berisi 5 pilihan A-E. Template juga memuat Esai serta soal Interaktif (Video YouTube dan Audio). Rumus ditulis di antara tanda $ ... $ atau $$ ... $$. Kolom KELAS boleh diisi lebih dari satu kelas, dipisah koma (contoh: 7.2, 8.1, 7.3); satu bank soal dibuat untuk tiap kelas. Bila bank soal untuk kelas dan mata pelajaran yang sama sudah ada, soal ditambahkan ke bank soal tersebut.</p>
+              <p class="mt-1 text-[11px] leading-relaxed text-[#667085]">PG SMP berisi 4 pilihan A-D. PG SMK berisi 5 pilihan A-E. Template juga memuat Esai serta soal Interaktif (Video YouTube dan Audio). Rumus ditulis di antara tanda $ ... $ atau $$ ... $$. Kolom KELAS boleh diisi lebih dari satu kelas, dipisah koma (contoh: 7.2, 8.1, 7.3); satu bank soal dibuat untuk tiap kelas. Bila bank soal untuk kelas dan mata pelajaran yang sama sudah ada, soal ditambahkan ke bank soal tersebut. <span v-if="props.grade === 'SMK'">Khusus Produktif wajib template Excel: MATA_PELAJARAN diisi Produktif 1 atau Produktif 2 dan kolom Sub Mapel wajib diisi persis nama sub mapel pada pembagian kelas; impor Word untuk Produktif ditolak.</span></p>
               <button type="button" class="mt-2 min-h-10 rounded-lg bg-white px-3 font-semibold text-[#1B5FD9] ring-1 ring-[#B9D1F9] hover:bg-[#E8F0FE]" @click="downloadWordTemplate(props.grade)">
                 Unduh Template Word {{ props.grade }}
               </button>
