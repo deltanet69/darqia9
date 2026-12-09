@@ -189,12 +189,19 @@ export const useRuangUjian = () => {
   // Ujian yang sudah ditautkan ke ruang (lintas kelas) dengan daftar ruang dan pengawas jadwalnya (migrasi 0088).
   const muatTautanUjian = async (roomIds: string[]): Promise<TautanUjian[]> => {
     if (!roomIds.length) return []
-    const ambil = (kolom: string) => client.from('exam_room_exams').select(kolom).in('room_id', roomIds)
-    let { data, error } = await ambil('exam_id, room_id, supervisor_id')
-    // Migrasi 0088 belum dijalankan: ruang tetap tampil, pengawas jadwal kosong.
-    if (error && /supervisor_id/.test(error.message)) ({ data, error } = await ambil('exam_id, room_id'))
-    galat(error)
-    return ((data ?? []) as any[]).map(row => ({ ...row, supervisor_id: row.supervisor_id ?? null })) as TautanUjian[]
+    // Tautan semua sesi bisa lewat 1000 baris (SMP PAS 1295): tanpa paging, jadwal yang
+    // sedang berjalan terpotong batas PostgREST dan tidak muncul di akun pengawas.
+    const ambil = (kolom: string) => ambilSemua((from, to) => client.from('exam_room_exams').select(kolom)
+      .in('room_id', roomIds).order('exam_id').order('room_id').range(from, to))
+    let data: any[]
+    try {
+      data = await ambil('exam_id, room_id, supervisor_id')
+    } catch (e: any) {
+      // Migrasi 0088 belum dijalankan: ruang tetap tampil, pengawas jadwal kosong.
+      if (!/supervisor_id/.test(String(e?.message ?? e))) throw e
+      data = await ambil('exam_id, room_id')
+    }
+    return data.map(row => ({ ...row, supervisor_id: row.supervisor_id ?? null })) as TautanUjian[]
   }
 
   // Pengawas per ruang + jadwal. Hak akses dan bentrok jam pengawas dijaga trigger database (0088).
