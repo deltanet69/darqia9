@@ -31,9 +31,17 @@ export const useRaportSiswa = () => {
       ambilSemua((dari, sampai) => client.from('students')
         .select('id, nisn, nis, name, gender, class_id, father_name, mother_name')
         .in('class_id', kelasIds).eq('active', true).order('name').order('id').range(dari, sampai)),
-      client.from('agenda_buku')
-        .select('id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category, category_tambahan)')
-        .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran),
+      // kehadiran_mulai_pertemuan ada setelah SQL 0146; sebelum itu pakai bawaan pertemuan ke-1.
+      (async () => {
+        const kolom = 'id, kelas_id, mapel_id, guru_id, teachers(name), subjects(name, kkm, category, category_tambahan)'
+        const denganMulai = await client.from('agenda_buku')
+          .select(`${kolom}, kehadiran_mulai_pertemuan`)
+          .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran)
+        if (!denganMulai.error) return denganMulai
+        return client.from('agenda_buku')
+          .select(kolom)
+          .in('kelas_id', kelasIds).eq('semester', semester).eq('tahun_ajaran', tahunAjaran)
+      })(),
       ambilSemua((dari, sampai) => client.from('class_schedules')
         .select('class_id, subject_id, teacher_id, subjects(name, kkm, category, category_tambahan), teachers(name)')
         .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai)),
@@ -67,7 +75,7 @@ export const useRaportSiswa = () => {
       id: b.id as string, kelas_id: b.kelas_id as string,
       mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string,
       kategoriTambahan: (b.subjects?.category_tambahan ?? '') as string, guru: (b.teachers?.name ?? '') as string,
-      kkm: Number(b.subjects?.kkm) || 75
+      kkm: Number(b.subjects?.kkm) || 75, kehadiranMulai: Number(b.kehadiran_mulai_pertemuan) || 1
     }))
     // Leger & raport mengikuti jadwal rombel secara lengkap: mapel jadwal yang belum punya buku Agenda
     // (mis. guru belum ditetapkan) tetap tampil sebagai kolom kosong.

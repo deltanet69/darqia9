@@ -78,7 +78,7 @@ export interface InputRaport {
   kelas: { id: string; name: string; wali: string; waliNomor?: string }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
-  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean }[]
+  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
   pertemuan: { buku_id: string; pertemuan_ke: number }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
@@ -150,7 +150,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   const bukuAkhir = new Set(input.nilai.filter(n => n.jenis === 'pas' && n.nilai !== '').map(n => n.buku_id))
   const perSiswa0 = input.siswa.map(st => {
     const mapel = (bukuPerKelas.get(st.class_id) ?? []).map((b): RaportMapel => {
-      const pertemuan = pertemuanPerBuku.get(b.id) ?? []
+      const pertemuan = (pertemuanPerBuku.get(b.id) ?? []).filter(p => p.pertemuan_ke >= Math.max(1, b.kehadiranMulai ?? 1))
       const nilai = nilaiPerSiswaBuku.get(`${b.id}:${st.id}`) ?? []
       const teks = (jenis: string) => nilai.find(n => n.jenis === jenis)?.nilai ?? ''
       const angka = (jenis: string) => { const v = teks(jenis); return v === '' ? null : Number(v) }

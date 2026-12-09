@@ -64,9 +64,11 @@ const rekapError = ref('')
 // Hanya buku dengan penugasan jadwal aktif (sama dengan daftar buku), agar setiap baris rekap bisa dibuka.
 const rekapTampil = computed(() => rekap.value.filter(row => bukuSemua.value.some(book => book.buku_id === row.buku_id)))
 // Buku guru lain yang dibuka Superadmin dari rekap hanya untuk dibaca; isinya milik guru yang mengisi.
-const bacaSaja = computed(() => !adalahSuperadmin.value && tampilan.value === 'buku')
+// Buku yang tampil adalah buku yang boleh diakses penggunanya (pengampu/wali kelas/Superadmin), jadi dapat diedit.
+const bacaSaja = computed(() => false)
 // Superadmin melihat dan mengelola semua buku (semua kelas & mapel); guru hanya bukunya sendiri.
-const books = computed(() => adalahSuperadmin.value || tampilan.value === 'buku' ? bukuSemua.value : bukuSemua.value.filter(book => book.guru_id === guruSayaId.value))
+// agenda_context di server sudah menyaring buku yang boleh diakses (guru pengampu, wali kelas rombel, Superadmin).
+const books = computed(() => bukuSemua.value)
 const tabData = ref<AgendaTabData>(emptyTabData())
 const loadingContext = ref(true)
 const loadingTab = ref(false)
@@ -87,7 +89,7 @@ const toastMessage = ref('')
 const isToastVisible = ref(false)
 let toastTimer: ReturnType<typeof setTimeout> | null = null
 const scoreTimers = new Map<string, ReturnType<typeof setTimeout>>()
-const pendingScoreSaves = new Map<string, () => Promise<void>>()
+const pendingScoreSaves = new Map<string, () => Promise<boolean>>()
 let tabRequestId = 0
 // Tautan dari Jadwal Mengajar: ?kelas&mapel&guru memilih buku agenda, ?mulai=1 membuka jurnal pertemuan baru (sekali pakai).
 const kueri = (kunci: string) => typeof route.query[kunci] === 'string' ? route.query[kunci] as string : ''
@@ -124,7 +126,9 @@ const scores = computed(() => tabData.value.scores || [])
 const meetingMap = computed(() => new Map(meetings.value.map(meeting => [meeting.pertemuan_ke, meeting])))
 const attendanceMap = computed(() => new Map((tabData.value.attendance || []).map(item => [`${item.siswa_id}:${item.pertemuan_ke}`, item.status])))
 const scoreMap = computed(() => new Map(scores.value.map(item => [`${item.siswa_id}:${item.jenis}:${item.nomor ?? ''}`, item.nilai])))
-const filledMeetingCount = computed(() => meetings.value.length)
+const kehadiranMulai = computed(() => Math.max(1, currentBook.value?.kehadiran_mulai_pertemuan ?? 1))
+const pertemuanTerhitung = computed(() => meetings.value.filter(meeting => meeting.pertemuan_ke >= kehadiranMulai.value))
+const filledMeetingCount = computed(() => pertemuanTerhitung.value.length)
 const totalPertemuan = computed(() => Math.max(jumlahPertemuan.value, ...meetings.value.map(item => item.pertemuan_ke)))
 const nomorPertemuan = computed(() => Array.from({ length: totalPertemuan.value }, (_, index) => index + 1))
 const totalTugas = computed(() => Math.max(jumlahTugas.value, ...scores.value.filter(item => item.jenis === 'tugas').map(item => item.nomor ?? 0)))
@@ -304,7 +308,7 @@ const meetingDateLabel = (meetingNumber: number, fallback: string, short = false
   return short ? formatted.split(' ').slice(0, 2).join(' ') : formatted
 }
 const attendanceStatus = (studentId: string, meetingNumber: number): AttendanceStatus => attendanceMap.value.get(`${studentId}:${meetingNumber}`) || 'H'
-const presentCount = (studentId: string) => meetings.value.filter(meeting => attendanceStatus(studentId, meeting.pertemuan_ke) === 'H').length
+const presentCount = (studentId: string) => pertemuanTerhitung.value.filter(meeting => attendanceStatus(studentId, meeting.pertemuan_ke) === 'H').length
 const attendanceSummary = (meetingNumber: number) => {
   const summary: Record<AttendanceStatus, number> = { H: 0, S: 0, I: 0, A: 0 }
   students.value.forEach((student) => {
@@ -367,6 +371,17 @@ const saveJournal = async () => {
 }
 
 const scoreValue = (studentId: string, type: ScoreType, number: number | null = null) => scoreMap.value.get(`${studentId}:${type}:${number ?? ''}`) || ''
+const scoreRow = (studentId: string, type: ScoreType, number: number | null = null) => scores.value.find(item => item.siswa_id === studentId && item.jenis === type && item.nomor === number)
+// Asal nilai ditampilkan agar nilai awal CBT/LMS tetap terlihat saat guru menyesuaikan nilainya.
+const scoreOrigin = (studentId: string, type: ScoreType, number: number | null = null) => {
+  const row = scoreRow(studentId, type, number)
+  if (!row) return ''
+  const sumber = row.sumber_exam_id ? 'CBT' : row.sumber_ujian_id ? 'ujian harian' : ''
+  if (row.diubah_manual && row.nilai_awal) return `Awal ${sumber || 'ujian'}: ${row.nilai_awal} · diubah guru`
+  if (row.diubah_manual) return 'Diubah guru'
+  if (sumber) return `Nilai awal ${sumber}`
+  return 'Diisi guru'
+}
 const numericScore = (studentId: string, type: 'pts' | 'pas') => { const value = scoreValue(studentId, type); return value === '' ? null : Number(value) }
 const updateLocalScore = (studentId: string, type: ScoreType, number: number | null, value: string) => {
   const index = tabData.value.scores.findIndex(item => item.siswa_id === studentId && item.jenis === type && item.nomor === number)
@@ -381,12 +396,22 @@ const queueScore = (studentId: string, type: ScoreType, rawValue: string, number
   const bookId = currentBook.value.buku_id
   const numeric = ['tugas', 'pts', 'pas'].includes(type)
   const value = numeric && rawValue !== '' ? String(Math.max(0, Math.min(100, Math.round(Number(rawValue) || 0)))) : rawValue.slice(0, 120)
+  const sebelumnya = scoreValue(studentId, type, number)
+  const asal = scoreRow(studentId, type, number)
   updateLocalScore(studentId, type, number, value)
   const key = `${studentId}:${type}:${number ?? ''}`
-  const action = async () => {
-    try { await agenda.saveScore(bookId, studentId, type, value, number) }
-    catch (error: any) { triggerToast(error?.message || 'Nilai gagal disimpan.') }
-    finally { pendingScoreSaves.delete(key); scoreTimers.delete(key) }
+  const action = async (): Promise<boolean> => {
+    try {
+      await agenda.saveScore(bookId, studentId, type, value, number, asal)
+      // Mengosongkan nilai berawal mengembalikan nilai efektif ke nilai awal di server; cerminkan di layar.
+      if (!value.trim() && asal?.nilai_awal) updateLocalScore(studentId, type, number, asal.nilai_awal)
+      return true
+    } catch (error: any) {
+      // Gagal simpan tidak boleh terlihat tersimpan: kembalikan tampilan ke nilai sebelumnya.
+      if (scoreValue(studentId, type, number) === value) updateLocalScore(studentId, type, number, sebelumnya)
+      triggerToast(error?.message || 'Nilai gagal disimpan.')
+      return false
+    } finally { pendingScoreSaves.delete(key); scoreTimers.delete(key) }
   }
   pendingScoreSaves.set(key, action)
   const timer = scoreTimers.get(key)
@@ -397,8 +422,37 @@ const queueScore = (studentId: string, type: ScoreType, rawValue: string, number
 const flushScoreSaves = async () => {
   const pending = [...pendingScoreSaves.entries()]
   pending.forEach(([key]) => { const timer = scoreTimers.get(key); if (timer) clearTimeout(timer) })
-  await Promise.all(pending.map(([, action]) => action()))
-  triggerToast('Nilai tersimpan. Rekap F.32 sudah diperbarui.')
+  const hasil = await Promise.all(pending.map(([, action]) => action()))
+  if (hasil.every(Boolean)) triggerToast('Nilai tersimpan. Rekap F.32 sudah diperbarui.')
+}
+
+const simpanKehadiranMulai = async (event: Event) => {
+  if (!currentBook.value) return
+  const mulai = Math.max(1, Math.round(Number((event.target as HTMLInputElement).value) || 1))
+  const bukuId = currentBook.value.buku_id
+  const sebelumnya = currentBook.value.kehadiran_mulai_pertemuan
+  currentBook.value.kehadiran_mulai_pertemuan = mulai
+  try {
+    await agenda.saveKehadiranMulai(bukuId, mulai)
+    triggerToast(`Kehadiran dihitung mulai pertemuan ke-${mulai}.`)
+  } catch (error: any) {
+    if (currentBook.value?.buku_id === bukuId) currentBook.value.kehadiran_mulai_pertemuan = sebelumnya
+    triggerToast(error?.message || 'Pengaturan kehadiran gagal disimpan.')
+  }
+}
+
+// Catat pertemuan berikutnya yang belum terisi sebagai pertemuan terlaksana (semua hadir kecuali
+// yang kemudian ditandai S/I/A). Ini jalur manual selama tap RFID belum berjalan.
+const catatPertemuanBerikutnya = async () => {
+  if (!currentBook.value || bacaSaja.value) return
+  let nomor = kehadiranMulai.value
+  while (meetingMap.value.has(nomor)) nomor++
+  jumlahPertemuan.value = Math.max(jumlahPertemuan.value, nomor)
+  selectedMeeting.value = nomor
+  try {
+    await ensureMeeting(nomor)
+    triggerToast(`Pertemuan ${nomor} tercatat. Tandai siswa yang Sakit/Izin/Alpa.`)
+  } catch (error: any) { triggerToast(error?.message || 'Pertemuan gagal dicatat.') }
 }
 const taskValues = (studentId: string) => scores.value.filter(item => item.siswa_id === studentId && item.jenis === 'tugas' && item.nilai !== '').map(item => Number(item.nilai))
 const taskAverage = (studentId: string) => { const values = taskValues(studentId); return values.length ? Math.round(values.reduce((total, value) => total + value, 0) / values.length * 10) / 10 : null }
@@ -431,7 +485,7 @@ onMounted(async () => {
   if (tujuan) bukaBukuGuru(tujuan.buku_id)
   else setTampilan('rekap')
 })
-onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.forEach(timer => clearTimeout(timer)) })
+onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.forEach(timer => clearTimeout(timer)); pendingScoreSaves.forEach(action => { void action() }) })
 </script>
 
 <template>
@@ -486,7 +540,8 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
       <section v-else-if="!students.length" class="state-card"><AdminV2Icon name="users" :size="24" /><div><h2>Kelas ini belum memiliki siswa aktif</h2><p>Daftar siswa kelas {{ currentBook.kelas_nama }} diambil dari Data Induk Siswa. Pastikan siswa sudah ditempatkan di kelas ini dan berstatus aktif.</p></div></section>
       <fieldset v-else class="baca-saja m-0 min-w-0 space-y-4 border-0 p-0" :disabled="bacaSaja">
         <template v-if="activeTab === 'pertemuan'">
-          <div class="grid-toolbar"><p class="guide"><AdminV2Icon name="info" :size="14" /><span>Persis lembar F.32: ketuk sel untuk mengganti status hadir (H → S → I → A), tersimpan otomatis. Ketuk nomor pertemuan di kepala kolom untuk mengisi jurnalnya.</span></p><button type="button" class="secondary-button" @click="tambahPertemuan"><AdminV2Icon name="plus" :size="15" /> Tambah Pertemuan</button><button type="button" class="primary-button" @click="loadCurrentTab"><AdminV2Icon name="check" :size="15" /> Update Data Nilai</button></div>
+          <div class="grid-toolbar"><p class="guide"><AdminV2Icon name="info" :size="14" /><span>Kehadiran diisi manual per mapel selama tap RFID belum berjalan: ketuk sel untuk mengganti status hadir (H → S → I → A), tersimpan otomatis. Ketuk nomor pertemuan di kepala kolom untuk mengisi jurnalnya. Pertemuan sebelum batas mulai hitung tidak masuk nilai kehadiran.</span></p><button type="button" class="secondary-button" @click="tambahPertemuan"><AdminV2Icon name="plus" :size="15" /> Tambah Pertemuan</button><button type="button" class="primary-button" @click="loadCurrentTab"><AdminV2Icon name="check" :size="15" /> Update Data Nilai</button></div>
+          <div class="save-bar standalone agenda-card"><span>Kehadiran dihitung mulai pertemuan ke-<input type="number" min="1" inputmode="numeric" :value="kehadiranMulai" aria-label="Pertemuan pertama yang dihitung ke nilai kehadiran" style="width:64px;margin:0 4px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;text-align:center;font-weight:700" @change="simpanKehadiranMulai"> (bawaan 1; ubah sesuai kesepakatan sekolah)</span><button type="button" class="primary-button" @click="catatPertemuanBerikutnya"><AdminV2Icon name="check" :size="15" /> Catat pertemuan berikutnya</button></div>
           <div class="legend"><span><i class="status-h" />Hadir</span><span><i class="status-s" />Sakit</span><span><i class="status-i" />Izin</span><span><i class="status-a" />Alpa</span><span class="legend-note">Sel redup = jurnal pertemuan belum diisi</span></div>
           <section class="agenda-card attendance-desktop">
             <div class="table-scroll"><table class="attendance-table"><thead><tr><th class="sticky-name">Nama Siswa</th><th>No. Induk</th><th>L/P</th><th v-for="number in nomorPertemuan" :key="number" class="meeting-heading"><button type="button" @click="openJournal(number)">{{ number }}<small>{{ meetingDateLabel(number, '—', true) }}</small></button></th><th>Jml<br>Hadir</th></tr></thead><tbody><tr v-for="student in students" :key="student.id"><td class="sticky-name student-name-cell"><span class="student-avatar">{{ initials(student.name) }}</span><span><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span></td><td>{{ student.nis || '—' }}</td><td>{{ student.gender }}</td><td v-for="number in nomorPertemuan" :key="number"><button type="button" class="attendance-cell" :class="[`value-${attendanceStatus(student.id, number).toLowerCase()}`, { fresh: !meetingMap.has(number), saving: savingKeys.has(`${student.id}:${number}`) }]" :disabled="savingKeys.has(`${student.id}:${number}`)" :aria-label="`Kehadiran ${student.name}, pertemuan ${number}: ${attendanceStatus(student.id, number)}`" @click="cycleAttendance(student, number)">{{ attendanceStatus(student.id, number) }}</button></td><td class="present-total"><b>{{ presentCount(student.id) }}</b>/{{ filledMeetingCount }}</td></tr></tbody></table></div>
@@ -496,24 +551,24 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
             <p class="mobile-meeting-meta">{{ selectedMeetingData?.topik || 'Topik belum diisi' }} · {{ attendanceSummary(selectedMeeting).H }} hadir dari {{ students.length }} siswa</p>
             <div v-for="student in students" :key="student.id" class="student-row mobile-attendance-row"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="attendance-segments"><button v-for="status in (['H', 'S', 'I', 'A'] as AttendanceStatus[])" :key="status" type="button" :class="{ active: attendanceStatus(student.id, selectedMeeting) === status, [`value-${status.toLowerCase()}`]: true }" :disabled="savingKeys.has(`${student.id}:${selectedMeeting}`)" @click="setAttendance(student, selectedMeeting, status)">{{ status }}</button></span></div>
           </section>
-          <p class="footnote">Dua puluh kolom pertemuan awal sama dengan kolom tatap muka di kertas F.32; tambahkan pertemuan bila diperlukan. Kehadiran mengalir otomatis ke Rekap (bobot Pertemuan 30%).</p>
+          <p class="footnote">Dua puluh kolom pertemuan awal sama dengan kolom tatap muka di kertas F.32; tambahkan pertemuan bila diperlukan. Kehadiran manual per mapel ini mengalir otomatis ke Rekap (bobot Pertemuan 30%), dihitung mulai pertemuan yang diatur di atas.</p>
         </template>
 
         <template v-else-if="activeTab === 'tugas'">
           <div class="task-chips" role="group" aria-label="Pilih tugas"><button v-for="number in nomorTugas" :key="number" type="button" :class="{ active: selectedTask === number }" @click="selectedTask = number">Tugas {{ romawi(number) }}<span v-if="!scores.some(item => item.jenis === 'tugas' && item.nomor === number)"> · kosong</span></button><button type="button" @click="tambahTugas">Tambah Tugas</button></div>
           <section class="agenda-card score-card">
             <div class="score-heading"><div><h2>Nilai Tugas {{ selectedTaskLabel }}</h2><p>{{ currentBook.mapel_nama }} · {{ currentBook.kelas_nama }} · rata-rata kelas <b>{{ classAverage('tugas', selectedTask) ?? '—' }}</b></p></div></div>
-            <div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'tugas', selectedTask))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><span class="task-dots"><i v-for="number in nomorTugas" :key="number" :class="{ filled: scoreValue(student.id, 'tugas', number) !== '' }" /></span><small>{{ taskAverage(student.id) === null ? 'Belum ada nilai tugas' : `Rata-rata tugas: ${taskAverage(student.id)}` }}</small></span><input type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'tugas', selectedTask)" :class="scoreTone(scoreValue(student.id, 'tugas', selectedTask))" :aria-label="`Nilai tugas ${student.name}`" @input="queueScore(student.id, 'tugas', ($event.target as HTMLInputElement).value, selectedTask)"></div>
+            <div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'tugas', selectedTask))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><span class="task-dots"><i v-for="number in nomorTugas" :key="number" :class="{ filled: scoreValue(student.id, 'tugas', number) !== '' }" /></span><small>{{ scoreOrigin(student.id, 'tugas', selectedTask) || (taskAverage(student.id) === null ? 'Belum ada nilai tugas' : `Rata-rata tugas: ${taskAverage(student.id)}`) }}</small></span><input type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'tugas', selectedTask)" :class="scoreTone(scoreValue(student.id, 'tugas', selectedTask))" :aria-label="`Nilai tugas ${student.name}`" @input="queueScore(student.id, 'tugas', ($event.target as HTMLInputElement).value, selectedTask)"></div>
             <div class="save-bar"><span>Nilai tersimpan otomatis saat diketik.</span><button type="button" class="primary-button" @click="flushScoreSaves"><AdminV2Icon name="check" :size="15" /> Simpan Nilai</button></div>
           </section>
           <p class="footnote">Kertas F.32 menyediakan 5 kolom tugas (I–V); jumlah tugas dapat ditambah sesuai kebijakan guru. Nilai tugas mengalir ke Rekap sebagai rata-rata tugas yang terisi (bobot 20%).</p>
         </template>
 
         <template v-else-if="activeTab === 'ujian'">
-          <p class="guide"><AdminV2Icon name="info" :size="14" /><span>PTS dikerjakan di tengah semester; PAS di akhir semester dan dibuka melalui konfigurasi kalender akademik. Keduanya satu nilai per siswa, sama seperti kolom PTS/PAS di kertas F.32.</span></p>
+          <p class="guide"><AdminV2Icon name="info" :size="14" /><span>Nilai awal PTS/PAS terisi otomatis dari hasil CBT. Guru mapel dan wali kelas dapat menyesuaikan nilai tugas, PTS, dan PAS di sini; nilai awal tetap tampil sebagai asal dan tidak tertimpa. Kosongkan nilai penyesuaian untuk kembali ke nilai awal.</span></p>
           <div class="exam-grid">
-            <section class="agenda-card score-card"><div class="score-heading"><div><h2>PTS (Penilaian Tengah Semester) <span>Bobot 50% sementara · 10% akhir</span></h2><p>Rata-rata kelas <b>{{ classAverage('pts') ?? '—' }}</b></p></div></div><div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'pts'))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><small :class="{ complete: scoreValue(student.id, 'pts') !== '' }">{{ scoreValue(student.id, 'pts') !== '' ? 'Sudah dinilai' : 'Belum dinilai' }}</small></span><input type="number" min="0" max="100" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'pts')" :class="scoreTone(scoreValue(student.id, 'pts'))" @input="queueScore(student.id, 'pts', ($event.target as HTMLInputElement).value)"></div></section>
-            <section class="agenda-card score-card" :class="{ locked: !currentBook.pas_terbuka }"><div class="score-heading"><div><h2>PAS (Penilaian Akhir Semester) <span>Bobot 40% akhir</span></h2><p>Rata-rata kelas <b>{{ classAverage('pas') ?? '—' }}</b></p></div><span v-if="!currentBook.pas_terbuka" class="status-chip waiting"><AdminV2Icon name="lock" :size="12" /> Terkunci</span></div><div v-if="!currentBook.pas_terbuka" class="lock-box"><AdminV2Icon name="lock" :size="24" /><div><b>PAS masih terkunci</b><span>Periode PAS belum dibuka pada konfigurasi kalender akademik semester ini.</span></div></div><div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'pas'))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><small :class="{ complete: scoreValue(student.id, 'pas') !== '' }">{{ scoreValue(student.id, 'pas') !== '' ? 'Sudah dinilai' : 'Belum dinilai' }}</small></span><input type="number" min="0" max="100" inputmode="numeric" placeholder="—" :disabled="!currentBook.pas_terbuka" :value="scoreValue(student.id, 'pas')" :class="scoreTone(scoreValue(student.id, 'pas'))" @input="queueScore(student.id, 'pas', ($event.target as HTMLInputElement).value)"></div></section>
+            <section class="agenda-card score-card"><div class="score-heading"><div><h2>PTS (Penilaian Tengah Semester) <span>Bobot 50% sementara · 10% akhir</span></h2><p>Rata-rata kelas <b>{{ classAverage('pts') ?? '—' }}</b></p></div></div><div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'pts'))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><small :class="{ complete: scoreValue(student.id, 'pts') !== '' }">{{ scoreOrigin(student.id, 'pts') || 'Belum dinilai' }}</small></span><input type="number" min="0" max="100" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'pts')" :class="scoreTone(scoreValue(student.id, 'pts'))" @input="queueScore(student.id, 'pts', ($event.target as HTMLInputElement).value)"></div></section>
+            <section class="agenda-card score-card"><div class="score-heading"><div><h2>PAS (Penilaian Akhir Semester) <span>Bobot 40% akhir</span></h2><p>Rata-rata kelas <b>{{ classAverage('pas') ?? '—' }}</b></p></div></div><div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'pas'))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><small :class="{ complete: scoreValue(student.id, 'pas') !== '' }">{{ scoreOrigin(student.id, 'pas') || 'Belum dinilai' }}</small></span><input type="number" min="0" max="100" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'pas')" :class="scoreTone(scoreValue(student.id, 'pas'))" @input="queueScore(student.id, 'pas', ($event.target as HTMLInputElement).value)"></div></section>
           </div>
           <div class="agenda-card save-bar standalone"><span>Nilai tersimpan otomatis saat diketik.</span><button type="button" class="primary-button" @click="flushScoreSaves"><AdminV2Icon name="check" :size="15" /> Simpan Nilai</button></div>
         </template>

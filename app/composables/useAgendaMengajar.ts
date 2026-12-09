@@ -16,6 +16,8 @@ export interface AgendaBook {
   semester: 1 | 2
   tahun_ajaran: string
   pas_terbuka: boolean
+  /** Pertemuan pertama yang dihitung ke nilai kehadiran (0146; belum ada = 1). */
+  kehadiran_mulai_pertemuan?: number
 }
 
 export interface AgendaRekapRow {
@@ -65,7 +67,14 @@ export interface AgendaScore {
   siswa_id: string
   jenis: ScoreType
   nomor: number | null
+  /** Nilai efektif yang dipakai rekap/raport (penyesuaian guru bila ada). */
   nilai: string
+  /** Nilai awal dari CBT/LMS (0146); null/belum ada bila belum ada sumber atau SQL belum dijalankan. */
+  nilai_awal?: string | null
+  /** true bila nilai efektif hasil penyesuaian manual guru/wali kelas (0146). */
+  diubah_manual?: boolean
+  sumber_exam_id?: string | null
+  sumber_ujian_id?: string | null
 }
 
 export interface AgendaTabData {
@@ -215,24 +224,46 @@ export const useAgendaMengajar = () => {
       return
     }
 
-    const { error } = await client.from('agenda_kehadiran').upsert({
+    const { data, error } = await client.from('agenda_kehadiran').upsert({
       buku_id: bookId,
       pertemuan_ke: meetingNumber,
       siswa_id: studentId,
       status,
       updated_by: requireUserId()
-    }, { onConflict: 'buku_id,pertemuan_ke,siswa_id' })
+    }, { onConflict: 'buku_id,pertemuan_ke,siswa_id' }).select('id')
     if (error) throw error
+    if (!data?.length) throw new Error('Kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
   }
 
+  // Nilai manual adalah lapisan penyesuaian di atas nilai awal CBT/LMS: baris sumber tidak dihapus
+  // dan nilai awalnya tetap tersimpan (nilai_awal, 0146). Mengosongkan nilai yang punya nilai awal
+  // mengembalikan nilai efektif ke nilai awal; mengosongkan nilai bersumber tanpa nilai awal ditolak
+  // agar nilai hasil ujian tidak hilang sebelum SQL 0146 dijalankan.
   const saveScore = async (
     bookId: string,
     studentId: string,
     type: ScoreType,
     value: string,
-    number: number | null = null
+    number: number | null = null,
+    asal?: Pick<AgendaScore, 'nilai_awal' | 'sumber_exam_id' | 'sumber_ujian_id'>
   ) => {
     if (!value.trim()) {
+      if (asal?.nilai_awal) {
+        let request = client
+          .from('agenda_nilai')
+          .update({ nilai: asal.nilai_awal, diubah_manual: false, updated_by: requireUserId() } as any)
+          .eq('buku_id', bookId)
+          .eq('siswa_id', studentId)
+          .eq('jenis', type)
+        request = number === null ? request.is('nomor', null) : request.eq('nomor', number)
+        const { data, error } = await request.select('id')
+        if (error) throw error
+        if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+        return
+      }
+      if (asal?.sumber_exam_id || asal?.sumber_ujian_id) {
+        throw new Error('Nilai awal dari ujian tidak dapat dikosongkan. Isi nilai penyesuaiannya, atau kosongkan setelah SQL 0146 dijalankan untuk kembali ke nilai awal.')
+      }
       let request = client
         .from('agenda_nilai')
         .delete()
@@ -245,15 +276,28 @@ export const useAgendaMengajar = () => {
       return
     }
 
-    const { error } = await client.from('agenda_nilai').upsert({
+    const { data, error } = await client.from('agenda_nilai').upsert({
       buku_id: bookId,
       siswa_id: studentId,
       jenis: type,
       nomor: number,
       nilai: value.trim(),
       updated_by: requireUserId()
-    }, { onConflict: 'buku_id,siswa_id,jenis,nomor' })
+    }, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
     if (error) throw error
+    if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+  }
+
+  // Pengaturan mulai hitung kehadiran per buku (0146). Sebelum SQL dijalankan panggilan ini gagal
+  // dengan pesan apa adanya dan tampilan tetap memakai bawaan pertemuan ke-1.
+  const saveKehadiranMulai = async (bookId: string, mulai: number) => {
+    const { data, error } = await client
+      .from('agenda_buku')
+      .update({ kehadiran_mulai_pertemuan: mulai } as any)
+      .eq('id', bookId)
+      .select('id')
+    if (error) throw error
+    if (!data?.length) throw new Error('Pengaturan kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
   }
 
   const loadIntegrityReport = async () => {
@@ -269,6 +313,7 @@ export const useAgendaMengajar = () => {
     saveMeeting,
     saveAttendance,
     saveScore,
+    saveKehadiranMulai,
     loadIntegrityReport
   }
 }
