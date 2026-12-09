@@ -470,6 +470,12 @@ const simpanBebas = async () => {
 }
 
 const ubahAktifBebas = async (b: BarisBebas, aktif: boolean) => {
+  // Mengaktifkan lagi baris yang tanggalnya sudah lewat tidak akan berlaku di server,
+  // jadi tanggalnya harus diubah dulu lewat kolom Berlaku Sampai.
+  if (aktif && b.berlaku_sampai && b.berlaku_sampai < new Date().toISOString().slice(0, 10)) {
+    emit('toast', `Tanggal berlaku ${b.nama} sudah lewat. Ubah dulu tanggalnya di kolom Berlaku Sampai, baru Aktifkan Lagi.`)
+    return
+  }
   try {
     const { error } = await client.from('cbt_bebas_gerbang').update({ aktif, updated_at: new Date().toISOString() }).eq('id', b.id)
     if (error) throw new Error(error.message)
@@ -477,6 +483,22 @@ const ubahAktifBebas = async (b: BarisBebas, aktif: boolean) => {
     await muatKebijakan()
   } catch (e) {
     emit('toast', e instanceof Error ? e.message : 'Status gagal diubah.')
+  }
+}
+
+// Tanggal berlaku bisa diubah langsung dari tabel (termasuk yang sudah kedaluwarsa/berakhir),
+// tanpa menghapus baris dari database. Kosong = tanpa batas.
+const ubahTanggalBebas = async (b: BarisBebas, tanggal: string) => {
+  try {
+    const { error } = await client.from('cbt_bebas_gerbang')
+      .update({ berlaku_sampai: tanggal || null, updated_at: new Date().toISOString() }).eq('id', b.id)
+    if (error) throw new Error(error.message)
+    emit('toast', tanggal
+      ? `Pengecualian ${b.nama} berlaku sampai ${fmtTanggal(tanggal)}.`
+      : `Pengecualian ${b.nama} sekarang tanpa batas tanggal.`)
+    await muatKebijakan()
+  } catch (e) {
+    emit('toast', e instanceof Error ? e.message : 'Tanggal gagal diubah.')
   }
 }
 
@@ -997,7 +1019,17 @@ watch(() => props.grade, () => {
                   <span class="block text-[12px] text-[#344054] truncate">{{ b.alasan }}</span>
                   <span v-if="b.keterangan" class="block text-[11px] text-[#667085] truncate">{{ b.keterangan }}</span>
                 </td>
-                <td class="py-2.5 px-3 text-[12px] text-[#475467]">{{ fmtTanggal(b.berlaku_sampai) }}</td>
+                <td class="py-2.5 px-3 text-[12px] text-[#475467]">
+                  <input
+                    v-if="superadmin"
+                    type="date"
+                    :value="b.berlaku_sampai ?? ''"
+                    class="w-full border border-[#E7EBF2] rounded-lg px-2 py-1.5 text-[12px] outline-none focus:border-[#1B5FD9] bg-white"
+                    :aria-label="`Berlaku sampai untuk ${b.nama}`"
+                    @change="ubahTanggalBebas(b, ($event.target as HTMLInputElement).value)"
+                  >
+                  <span v-else>{{ fmtTanggal(b.berlaku_sampai) }}</span>
+                </td>
                 <td class="py-2.5 px-3"><span class="text-[10.5px] font-semibold px-2 py-0.5 rounded-full" :class="statusBebas(b).cls">{{ statusBebas(b).label }}</span></td>
                 <td class="py-2.5 px-3 text-right whitespace-nowrap">
                   <button
