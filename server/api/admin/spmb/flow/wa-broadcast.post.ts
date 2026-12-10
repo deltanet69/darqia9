@@ -42,13 +42,19 @@ export default defineEventHandler(async (event) => {
     const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
     if (!r) { hasil.tidakDitemukan++; continue }
     const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null })
-    // Template Bukti Pendaftaran dikirim ulang dengan bukti yang diunggah formulir, bila ada:
-    // PNG diutamakan (mudah dilihat orang tua), PDF cadangan pendaftar lama.
+    // Lampiran gambar mengikuti template-nya:
+    // - Bukti Pendaftaran: PNG bukti (PDF cadangan pendaftar lama).
+    // - Kirim Link Tes: PNG kartu tes yang baru dirender browser admin sebelum kirim,
+    //   agar orang tua punya NISN + token + QR tanpa harus mencari-cari. Bila kartu
+    //   gagal dibuat, pesan tetap terkirim sebagai teks + link seperti sebelumnya.
     let lampiran: string | null = null
     if ((tpl as any).kunci === 'bukti_pendaftaran') {
       const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'bukti-pendaftaran' })
       if (ada?.some((f: any) => f.name === 'bukti-pendaftaran.png')) lampiran = `${r.id}/bukti-pendaftaran.png`
       else if (ada?.some((f: any) => f.name === 'bukti-pendaftaran.pdf')) lampiran = `${r.id}/bukti-pendaftaran.pdf`
+    } else if ((tpl as any).kunci === 'linktes') {
+      const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'kartu-tes.png' })
+      if (ada?.some((f: any) => f.name === 'kartu-tes.png')) lampiran = `${r.id}/kartu-tes.png`
     }
     const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`, lampiran)
     if (keadaan === 'antre') hasil.diantrikan++

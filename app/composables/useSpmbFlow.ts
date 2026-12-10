@@ -4,7 +4,7 @@ import {
   batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
   jadwalKartu, kelompokMapel, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
 } from '~/utils/spmbFlowCore'
-import { cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
+import { buatKartuSpmbPng, cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
 
 // State + aksi alur SPMB ("Tes & Kelulusan"): satu GET /api/admin/spmb/flow/data
@@ -254,6 +254,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     if (!pilihWa.value.size) return gagal('Centang dulu siapa penerimanya.')
     mengirimWa.value = true
     try {
+      // Template Kirim Link Tes: kartu tes ikut dilampirkan sebagai gambar.
+      if (tplTerpilih.value?.kunci === 'linktes') await siapkanKartuWa([...pilihWa.value])
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', {
         method: 'POST',
         body: { templateId: tplPilihId.value, regIds: [...pilihWa.value] }
@@ -274,10 +276,43 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     if (linkSedangKirim.value.has(id)) return
     setLinkKirim(id, true)
     try {
+      await siapkanKartuWa([id])
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', { method: 'POST', body: { kunci: 'linktes', regIds: [id] } })
       toast(r.diantrikan ? pesanAntrean(r) : 'Link tes belum masuk antrean — periksa nomor WA wali.', !!r.diantrikan)
       await muat()
     } catch (e: any) { gagal(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
+  }
+
+  function kartuDariBaris(b: Baris): KartuSpmb | null {
+    const g = gelDari(b.gel)
+    const jadwal = jadwalKartu(g?.tes_at, g?.durasi_menit ?? 60)
+    if (!g || !jadwal) return null
+    const foto = b.r.dokumen?.foto
+    return {
+      id: b.id, nama: b.r.s_nama, nisn: b.r.s_nisn || '', jenjang: jenjang.value, jurusan: b.r.jurusan || '',
+      gelombang: b.gel, jadwal, ruang: g.ruang_tes || '', token: b.r.token_tes || '',
+      foto: foto ? `${window.location.origin}/api/admin/spmb/bukti?path=${encodeURIComponent(foto)}` : ''
+    }
+  }
+
+  // Render kartu PNG di browser admin lalu simpan ke storage untuk dilampirkan
+  // pada WA Kirim Link Tes. Gagal per anak tidak menggagalkan pengiriman:
+  // WA tetap terkirim sebagai teks + link seperti sebelumnya.
+  async function siapkanKartuWa(ids: string[]) {
+    for (const b of baris.value.filter(x => ids.includes(x.id))) {
+      const kartu = kartuDariBaris(b)
+      if (!kartu) continue
+      try {
+        const blob = await buatKartuSpmbPng(kartu)
+        const png = await new Promise<string>((resolve, reject) => {
+          const fr = new FileReader()
+          fr.onload = () => resolve(String(fr.result).split(',')[1] || '')
+          fr.onerror = () => reject(fr.error)
+          fr.readAsDataURL(blob)
+        })
+        await $fetch('/api/admin/spmb/flow/kartu-wa', { method: 'POST', body: { regId: b.id, png } })
+      } catch { /* kartu gagal dibuat: WA tetap jalan tanpa lampiran */ }
+    }
   }
 
   // Cetak Kartu Tes Masuk (dialog cetak A4), atau png = unduh satu kartu sebagai gambar. Jadwal harus sudah diatur di Langkah 3.
@@ -285,15 +320,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     const kartu: KartuSpmb[] = []
     const tanpaJadwal = new Set<number>()
     for (const b of baris.value.filter(x => ids.includes(x.id))) {
-      const g = gelDari(b.gel)
-      const jadwal = jadwalKartu(g?.tes_at, g?.durasi_menit ?? 60)
-      if (!g || !jadwal) { tanpaJadwal.add(b.gel); continue }
-      const foto = b.r.dokumen?.foto
-      kartu.push({
-        id: b.id, nama: b.r.s_nama, nisn: b.r.s_nisn || '', jenjang: jenjang.value, jurusan: b.r.jurusan || '',
-        gelombang: b.gel, jadwal, ruang: g.ruang_tes || '', token: b.r.token_tes || '',
-        foto: foto ? `${window.location.origin}/api/admin/spmb/bukti?path=${encodeURIComponent(foto)}` : ''
-      })
+      const k = kartuDariBaris(b)
+      if (!k) { tanpaJadwal.add(b.gel); continue }
+      kartu.push(k)
     }
     if (tanpaJadwal.size) gagal(`Atur dulu tanggal & jam tes Gelombang ${[...tanpaJadwal].join(', ')} di Langkah 3 — kartu belum bisa dibuat.`)
     if (!kartu.length) return

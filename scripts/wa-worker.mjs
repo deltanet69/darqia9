@@ -84,7 +84,7 @@ async function putaran() {
         gambar = String(p.lampiran).toLowerCase().endsWith('.png')
         dokumen = {
           base64: Buffer.from(await berkas.arrayBuffer()).toString('base64'),
-          filename: `Bukti-Pendaftaran-${p.reg_id}.${gambar ? 'png' : 'pdf'}`,
+          filename: `${String(p.lampiran).includes('kartu-tes') ? 'Kartu-Tes' : 'Bukti-Pendaftaran'}-${p.reg_id}.${gambar ? 'png' : 'pdf'}`,
           mimetype: gambar ? 'image/png' : 'application/pdf'
         }
       }

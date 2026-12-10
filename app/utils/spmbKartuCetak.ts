@@ -116,9 +116,13 @@ export async function cetakKartuSpmb(daftar: KartuSpmb[]): Promise<string> {
 
 // Unduh satu kartu sebagai PNG: kartu digambar sebagai PDF vektor 7 × 10 cm (susunan sama dengan kartu cetak),
 // lalu halaman PDF itu dijadikan gambar. Hasilnya rapi di semua perangkat, tidak bergantung font HP. '' = berhasil.
+export async function buatKartuSpmbPng(k: KartuSpmb): Promise<Blob> {
+  return pdfKePng(await buatKartuPdf(k), 840) // 840 px ≈ 300 DPI
+}
+
 export async function unduhKartuSpmbPng(k: KartuSpmb): Promise<string> {
   try {
-    simpanBerkas(await pdfKePng(await buatKartuPdf(k), 840), `Kartu-Tes-${k.id}.png`) // 840 px ≈ 300 DPI
+    simpanBerkas(await buatKartuSpmbPng(k), `Kartu-Tes-${k.id}.png`)
     return ''
   } catch {
     return 'Gambar kartu gagal dibuat. Coba lagi.'
