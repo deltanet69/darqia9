@@ -12,6 +12,8 @@ import { periodeOpsi } from '~/composables/ruangUjianCore'
 // - Manajemen Pengawas: tautan ruang + jadwal yang sama dengan tab Jadwal Pengawas
 //   (exam_room_exams.supervisor_id per sesi), ditampilkan per hari sebagai akordeon sesi.
 // - Kebijakan Ujian: daftar NIS bebas gerbang dari tabel cbt_bebas_gerbang (migrasi 0092),
+// RBAC (10 Des 2026): guru/wali kelas/pengawas ruang hanya sub-tab Pelanggaran & Anti-Cheat;
+// Manajemen Pengawas, Kebijakan Ujian, dan Kontrol Darurat hanya Superadmin.
 //   diperiksa server di bebasGerbang selain daftar env; status env dibaca dari /api/admin/cbt/gerbang.
 interface Props {
   grade: GradeType
@@ -506,6 +508,8 @@ const ubahTanggalBebas = async (b: BarisBebas, tanggal: string) => {
 
 const sudahMuat = ref({ violations: false, pengawas: false, kebijakan: false })
 const muatSubNav = async (tab: typeof activeSubNav.value) => {
+  // Sub-tab selain Pelanggaran hanya Superadmin: jangan muat datanya untuk peran lain.
+  if (tab !== 'violations' && !superadmin.value) { activeSubNav.value = 'violations'; return }
   if (tab === 'violations' && !sudahMuat.value.violations) { sudahMuat.value.violations = true; await muatPelanggaran() }
   if (tab === 'pengawas' && !sudahMuat.value.pengawas) { sudahMuat.value.pengawas = true; await muatPengawas() }
   if (tab === 'kebijakan' && !sudahMuat.value.kebijakan) { sudahMuat.value.kebijakan = true; await muatKebijakan() }
@@ -533,8 +537,8 @@ watch(() => props.grade, () => {
 
 <template>
   <div class="space-y-4">
-    <!-- KONTROL DARURAT UJIAN -->
-    <section class="border border-[#F5C6C0] rounded-[20px] p-5 bg-[#FFFBFA] shadow-sm">
+    <!-- KONTROL DARURAT UJIAN: hanya Superadmin -->
+    <section v-if="superadmin" class="border border-[#F5C6C0] rounded-[20px] p-5 bg-[#FFFBFA] shadow-sm">
       <div class="flex items-start gap-4 flex-wrap">
         <span class="w-11 h-11 rounded-xl bg-[#F04438] text-white flex items-center justify-center shrink-0">
           <AdminV2Icon name="alert" :size="22" />
@@ -596,6 +600,7 @@ watch(() => props.grade, () => {
         type="button"
         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl transition whitespace-nowrap"
         :class="activeSubNav === 'pengawas' ? 'bg-[#0A2A5C] text-white shadow-[0_1px_3px_rgba(16,24,40,0.25)]' : 'text-[#667085] hover:text-[#101828]'"
+        v-if="superadmin"
         @click="activeSubNav = 'pengawas'"
       >
         <AdminV2Icon name="check" :size="14" />
@@ -605,6 +610,7 @@ watch(() => props.grade, () => {
         type="button"
         class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl transition whitespace-nowrap"
         :class="activeSubNav === 'kebijakan' ? 'bg-[#0A2A5C] text-white shadow-[0_1px_3px_rgba(16,24,40,0.25)]' : 'text-[#667085] hover:text-[#101828]'"
+        v-if="superadmin"
         @click="activeSubNav = 'kebijakan'"
       >
         <AdminV2Icon name="shield" :size="14" />
@@ -806,7 +812,7 @@ watch(() => props.grade, () => {
     </div>
 
     <!-- ============ SUBVIEW 2: MANAJEMEN PENGAWAS ============ -->
-    <div v-else-if="activeSubNav === 'pengawas'" class="space-y-3.5">
+    <div v-else-if="superadmin && activeSubNav === 'pengawas'" class="space-y-3.5">
       <div class="bg-white border border-[#E7EBF2] rounded-2xl p-4 shadow-sm">
         <div class="flex items-start gap-3 flex-wrap">
           <div class="flex-1 min-w-[220px]">
@@ -917,8 +923,8 @@ watch(() => props.grade, () => {
       </section>
     </div>
 
-    <!-- ============ SUBVIEW 3: KEBIJAKAN UJIAN ============ -->
-    <div v-else class="space-y-3.5">
+    <!-- ============ SUBVIEW 3: KEBIJAKAN UJIAN (hanya Superadmin) ============ -->
+    <div v-else-if="superadmin" class="space-y-3.5">
       <div class="bg-white border border-[#E7EBF2] rounded-2xl px-4 py-3.5 flex items-start gap-3 shadow-sm">
         <span class="w-9 h-9 rounded-xl bg-[#E8F0FE] text-[#12459B] flex items-center justify-center shrink-0">
           <AdminV2Icon name="shield" :size="17" />
