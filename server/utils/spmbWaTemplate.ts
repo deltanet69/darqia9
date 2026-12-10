@@ -37,7 +37,7 @@ const PENJELASAN: Record<string, string> = {
     'Mohon maaf, putra/putri Bapak/Ibu belum dapat kami terima pada penerimaan tahun ajaran ini. Terima kasih atas kepercayaan Bapak/Ibu kepada sekolah kami.'
 }
 
-// lampiran: pesan dikirim sebagai dokumen PDF bukti pendaftaran (isi pesan jadi caption).
+// lampiran: pesan dikirim sebagai gambar bukti pendaftaran (isi pesan jadi caption).
 export function renderWaSpmb(r: BarisSpmb, lampiran = false): string {
   const sekolah = r.jenjang || 'Sekolah'
   const baris = [
@@ -53,7 +53,7 @@ export function renderWaSpmb(r: BarisSpmb, lampiran = false): string {
     '',
     PENJELASAN[r.status] || 'Status pendaftaran putra/putri Bapak/Ibu telah diperbarui oleh panitia.'
   ]
-  if (lampiran) baris.push('', 'Bukti pendaftaran lengkap terlampir dalam berkas PDF pada pesan ini. Mohon disimpan sebagai arsip pendaftaran.')
+  if (lampiran) baris.push('', 'Bukti pendaftaran lengkap terlampir sebagai gambar pada pesan ini. Mohon disimpan sebagai arsip pendaftaran.')
   if (r.status === 'Diterima' && r.kelas) {
     baris.push('', `Penempatan Kelas: ${r.kelas}${r.nis ? ` · NIS ${r.nis}` : ''}`)
   }

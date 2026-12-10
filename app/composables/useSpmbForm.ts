@@ -558,8 +558,9 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       console.warn('SPMB: database tidak terjangkau.', e)
     }
 
-    // Bukti pendaftaran PDF: diunduh dari popup sukses dan dilampirkan pada WA notifikasi awal
-    // (server melampirkannya bila berkas ini ada di storage).
+    // Bukti pendaftaran: PDF diunduh dari popup sukses; PNG hasil render PDF yang sama
+    // dilampirkan pada WA agar mudah dilihat/disimpan orang tua (server melampirkannya
+    // bila berkas ini ada di storage, PDF jadi cadangan).
     const tglLahir = form.s_tgl ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(`${form.s_tgl}T00:00:00`)) : ''
     buktiData = {
       id, jenjang: form.jenjang, waktu: reg.waktu, status: statusAwal, jurusan: form.jurusan,
@@ -572,7 +573,15 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     buktiBlob = null
     try {
       buktiBlob = await buatBuktiPdf(buktiData)
-      if (tersimpanDb) await supabase.storage.from('spmb-bukti').upload(`${id}/bukti-pendaftaran.pdf`, buktiBlob, { contentType: 'application/pdf' })
+      if (tersimpanDb) {
+        await supabase.storage.from('spmb-bukti').upload(`${id}/bukti-pendaftaran.pdf`, buktiBlob, { contentType: 'application/pdf' })
+        try {
+          const buktiPng = await pdfKePng(buktiBlob, 1240)
+          await supabase.storage.from('spmb-bukti').upload(`${id}/bukti-pendaftaran.png`, buktiPng, { contentType: 'image/png' })
+        } catch (e) {
+          console.warn('SPMB: bukti pendaftaran PNG gagal dibuat/diunggah, WA memakai PDF.', e)
+        }
+      }
     } catch (e) {
       console.warn('SPMB: bukti pendaftaran PDF gagal dibuat/diunggah.', e)
     }
@@ -616,7 +625,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     if (!buktiData) return
     try {
       buktiBlob ??= await buatBuktiPdf(buktiData)
-      // PDF tetap untuk lampiran WA; unduhan orang tua berupa PNG (1240 px ≈ 150 DPI A4).
+      // Unduhan orang tua berupa PNG (1240 px ≈ 150 DPI A4), sama seperti lampiran WA.
       simpanBerkas(await pdfKePng(buktiBlob, 1240), `Bukti-Pendaftaran-${buktiData.id}.png`)
     } catch (e) {
       console.error('Gagal membuat bukti pendaftaran:', e)

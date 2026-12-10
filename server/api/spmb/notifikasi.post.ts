@@ -34,10 +34,14 @@ export default defineEventHandler(async (event) => {
   let wa = 'tanpa_nomor'
   const nomor = nomorWa62(r.o_hp)
   if (nomor) {
-    // Bukti pendaftaran PDF (diunggah formulir) ikut dilampirkan bila ada; worker mengirimnya sebagai dokumen.
-    const pathBukti = `${r.id}/bukti-pendaftaran.pdf`
-    const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'bukti-pendaftaran.pdf' })
-    const lampiran = ada?.some(f => f.name === 'bukti-pendaftaran.pdf') ? pathBukti : null
+    // Bukti pendaftaran (diunggah formulir) ikut dilampirkan bila ada: PNG diutamakan
+    // agar mudah dilihat orang tua, PDF cadangan pendaftar lama. Worker mengirim
+    // PNG sebagai gambar, PDF sebagai dokumen.
+    const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'bukti-pendaftaran' })
+    const namaBerkas = ada?.some(f => f.name === 'bukti-pendaftaran.png')
+      ? 'bukti-pendaftaran.png'
+      : ada?.some(f => f.name === 'bukti-pendaftaran.pdf') ? 'bukti-pendaftaran.pdf' : null
+    const lampiran = namaBerkas ? `${r.id}/${namaBerkas}` : null
     const baris = {
       reg_id: r.id,
       jenjang: r.jenjang,
