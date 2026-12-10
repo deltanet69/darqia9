@@ -9,7 +9,7 @@ import { useRuangUjian } from '~/composables/useRuangUjian'
 import { periodeUjian } from '~/composables/ruangUjianCore'
 
 // Buat ujian: satu mapel + satu jadwal untuk satu atau banyak kelas, bank soal dipilih per kelas.
-// Satu mapel satu jadwal karena siswa diacak lintas kelas ke ruang ujian (satu ruang = satu mapel pada satu jam).
+// Satu mapel satu jadwal untuk kelas-kelas yang dicentang; ruang boleh berisi mapel lain dari kelas berbeda pada jam yang sama.
 // CBT (PTS/PAS): jadwal otomatis masuk ke ruang ujian periode itu (jenis + semester dari tanggal) yang berisi siswa
 // kelas tersebut (migrasi 0091). LMS: ujian berakhir serentak di jam selesai (migrasi 0084).
 const props = defineProps<{ grade: GradeType, source?: AssessmentSource, classId?: string }>()

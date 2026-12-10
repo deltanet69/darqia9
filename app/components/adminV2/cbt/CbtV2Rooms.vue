@@ -185,7 +185,7 @@ const persenIsi = (item: RuangUjian) => Math.min(100, Math.round((item.jumlahSis
         <div>
           <h2 class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Ruang Ujian</h2>
           <p class="mt-0.5 text-xs text-slate-500 font-medium max-w-2xl">
-            Ruang diisi siswa lintas kelas dengan mata pelajaran yang sama. Satu siswa hanya satu ruang per periode.
+            Ruang diisi siswa lintas kelas; satu ruang boleh berisi beberapa mata pelajaran asalkan kelasnya berbeda. Satu siswa hanya satu ruang per periode.
           </p>
         </div>
         <div class="flex flex-wrap items-center gap-2.5">

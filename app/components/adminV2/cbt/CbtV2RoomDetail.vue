@@ -38,7 +38,7 @@ const anggota = ref<AnggotaRuang[]>([])
 const progres = ref<ProgresRow[]>([])
 const alerts = ref<AlertRuang[]>([])
 const tautan = ref<TautanUjian[]>([])
-// Jadwal dari Daftar Ujian yang ditolak masuk ruang ini (mis. dua mapel berbeda di jam yang sama).
+// Jadwal dari Daftar Ujian yang ditolak masuk ruang ini (mis. kelas yang sama punya dua ujian beririsan).
 const ditolak = ref<string[]>([])
 const loading = ref(true)
 const error = ref('')
