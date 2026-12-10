@@ -84,7 +84,6 @@ async function htmlKartu(p: KartuSpmb): Promise<string> {
       <div class="t-lbl">JADWAL TES</div>
       <div class="hari">${esc(p.jadwal.hari)}, ${esc(p.jadwal.tanggal)}</div>
       <div class="jam">Pukul ${esc(p.jadwal.jam)} (${p.jadwal.durasi} menit)</div>
-      <div class="ruang"><span class="t-lbl">RUANG TES</span><b>${esc(p.ruang || 'Menyusul')}</b></div>
       <div class="token"><span class="t-lbl">TOKEN TES</span><b>${esc(p.token || '–')}</b></div>
     </div>
     <div class="bawah spmb">
@@ -177,7 +176,7 @@ async function buatKartuPdf(k: KartuSpmb): Promise<Blob> {
   const baris2: [string, string][] = [['NISN', k.nisn], ['JENJANG', k.jenjang]]
   if (smk || k.jurusan) baris2.push([smk ? 'JURUSAN' : 'MINAT', k.jurusan || ''])
   const infoH = 1.59 * 2 + 1.75 + 2.8 + 1.06 + 1.75 + 3.47 + 1.32 + baris2.length * 3.67
-  const kotakH = 23.4
+  const kotakH = 17.6
   const celah = Math.min(3.2, Math.max(1.32, (H - 5 - kopH - 8.66 - infoH - kotakH - 14.6) / 4))
 
   // ---------- Judul ----------
@@ -218,7 +217,7 @@ async function buatKartuPdf(k: KartuSpmb): Promise<Blob> {
   }
   y += infoH + celah
 
-  // ---------- Jadwal, ruang, token ----------
+  // ---------- Jadwal & token ----------
   const kx = X + 2.12
   const kw = W - 2 * X - 4.24
   doc.setFillColor(C.kotak).setDrawColor(C.garis).setLineWidth(0.26).roundedRect(X, y, W - 2 * X, kotakH, 1.59, 1.59, 'FD')
@@ -227,9 +226,6 @@ async function buatKartuPdf(k: KartuSpmb): Promise<Blob> {
   huruf(8.6, C.utama); pas(`${k.jadwal.hari}, ${k.jadwal.tanggal}`, kx, t + 2.9, kw); t += 3.8 + 0.26
   huruf(7.1, '#101828'); pas(`Pukul ${k.jadwal.jam} (${k.jadwal.durasi} menit)`, kx, t + 2.3, kw); t += 3 + 0.26 + 0.53
   doc.setDrawColor(C.garis).line(kx, t, kx + kw, t); t += 1.06
-  huruf(4.5, C.aksen).text('RUANG TES', kx, t + 2.1, { charSpace: 0.18 })
-  huruf(6.75, C.utama); pas(k.ruang || 'Menyusul', kx + kw, t + 2.2, kw - 14, { align: 'right' }); t += 2.86 + 1.06 + 0.26 + 0.53
-  doc.line(kx, t, kx + kw, t); t += 1.06
   huruf(4.5, C.aksen).text('TOKEN TES', kx, t + 2.6, { charSpace: 0.18 })
   // Rata kanan dihitung manual: align jsPDF tidak memperhitungkan charSpace, token jadi menabrak tepi kotak.
   const token = k.token || '–'

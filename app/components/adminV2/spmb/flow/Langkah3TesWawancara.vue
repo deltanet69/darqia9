@@ -97,10 +97,6 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
                 Acak soal tiap siswa (set soal berbeda)
               </label>
               <div>
-                <label class="text-sm" :for="`gel-ruang-${g.gelombang}`">Ruang Tes (tercetak di kartu)</label>
-                <input :id="`gel-ruang-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.ruang" maxlength="60" placeholder="Contoh: Lab Komputer 1" :class="input">
-              </div>
-              <div>
                 <label class="text-sm" :for="`gel-waw-${g.gelombang}`">Tanggal Wawancara Orang Tua</label>
                 <input :id="`gel-waw-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.wawancara_tgl" type="date" :class="input">
               </div>
