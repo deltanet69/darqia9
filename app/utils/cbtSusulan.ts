@@ -1,15 +1,21 @@
 // Kategorisasi eligibilitas susulan per siswa (logika murni, tanpa Vue/Supabase, agar bisa diuji).
-// Aturan user: hanya siswa belum selesai yang dicentang operator yang bisa masuk jendela susulan;
+// Aturan user: hanya siswa yang dicentang operator yang bisa masuk jendela susulan;
 // pelanggaran ke-3 (occurrence >= 3, tidak dipulihkan) tidak boleh susulan sama sekali.
+// Remedial = sudah submit, nilai di bawah KKM, tidak ada jawaban menunggu koreksi.
 
 export interface SiswaSusulanInput {
-  status: string // 'Belum mulai' | 'Mengerjakan' | 'Selesai' | 'Terkunci' | ...
+  status: string // 'Belum mulai'|'Mengerjakan'|'Selesai'|'Terkunci' atau mentah DB 'belum_mulai'|'berlangsung'|'selesai'|'terkunci'
   progress: number
   total: number
   pelanggaran?: { ke: number, terkunci: boolean }[] // hanya yang tidak dipulihkan
+  pelanggaranTerbesar?: number // alternatif ringkas dari RPC daftar susulan
+  terkunciKe?: number
+  nilai?: number | null // hanya siswa selesai
+  kkm?: number | null
+  menunggu?: number // jawaban score null (esai menunggu koreksi)
 }
 
-export type KategoriSusulan = 'belum-ujian' | 'belum-lengkap' | 'terkunci' | 'dilarang' | 'selesai'
+export type KategoriSusulan = 'belum-ujian' | 'belum-lengkap' | 'remedial' | 'perlu-koreksi' | 'terkunci' | 'dilarang' | 'selesai'
 
 export interface HasilKategoriSusulan {
   kategori: KategoriSusulan
@@ -17,18 +23,38 @@ export interface HasilKategoriSusulan {
   eligible: boolean
 }
 
+const fmtNilai = (n: number) => Number.isInteger(n) ? String(n) : n.toFixed(1).replace('.', ',')
+
 export function kategoriSusulan(s: SiswaSusulanInput): HasilKategoriSusulan {
   const pelanggaran = s.pelanggaran ?? []
-  const keTerbesar = pelanggaran.reduce((n, p) => Math.max(n, p.ke), 0)
+  const keTerbesar = Math.max(s.pelanggaranTerbesar ?? 0, pelanggaran.reduce((n, p) => Math.max(n, p.ke), 0))
   if (keTerbesar >= 3) {
     return { kategori: 'dilarang', label: `Terkunci pelanggaran ke-${keTerbesar} — tidak boleh susulan`, eligible: false }
   }
-  if (s.status === 'Selesai') {
+  const selesai = s.status === 'Selesai' || s.status === 'selesai'
+  if (selesai) {
+    const menunggu = s.menunggu ?? 0
+    if (menunggu > 0) {
+      return {
+        kategori: 'perlu-koreksi',
+        label: `Perlu koreksi · ${menunggu} esai menunggu dinilai · ${s.progress}/${s.total} terjawab`,
+        eligible: false
+      }
+    }
+    const kkm = s.kkm ?? 75
+    if (s.nilai != null && s.nilai < kkm) {
+      return {
+        kategori: 'remedial',
+        label: `Remedial · nilai ${fmtNilai(s.nilai)} (KKM ${fmtNilai(kkm)}) · ${s.progress}/${s.total} terjawab`,
+        eligible: true
+      }
+    }
     return { kategori: 'selesai', label: 'Sudah selesai', eligible: false }
   }
-  const terkunci = pelanggaran.filter(p => p.terkunci).sort((a, b) => b.ke - a.ke)[0]
-  if (s.status === 'Terkunci' || terkunci) {
-    const ke = terkunci?.ke ?? keTerbesar
+  const terkunciDariList = pelanggaran.filter(p => p.terkunci).sort((a, b) => b.ke - a.ke)[0]?.ke ?? 0
+  const terkunciKe = Math.max(s.terkunciKe ?? 0, terkunciDariList)
+  if (s.status === 'Terkunci' || s.status === 'terkunci' || terkunciKe > 0) {
+    const ke = terkunciKe || keTerbesar
     const label = ke > 0 ? `Terkunci pelanggaran ke-${ke}` : 'Terkunci'
     return {
       kategori: 'terkunci',
@@ -36,7 +62,7 @@ export function kategoriSusulan(s: SiswaSusulanInput): HasilKategoriSusulan {
       eligible: true
     }
   }
-  if (s.status === 'Belum mulai' && s.progress === 0) {
+  if ((s.status === 'Belum mulai' || s.status === 'belum_mulai') && s.progress === 0) {
     return { kategori: 'belum-ujian', label: 'Belum ujian sama sekali', eligible: true }
   }
   return {

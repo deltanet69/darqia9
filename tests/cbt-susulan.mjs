@@ -40,6 +40,37 @@ cek('sudah selesai tidak eligible', () => {
   assert.equal(h.eligible, false)
 })
 
+cek('remedial nilai di bawah KKM eligible, label nilai/KKM/x-y', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 38, total: 40, nilai: 62.5, kkm: 77, menunggu: 0, pelanggaranTerbesar: 0, terkunciKe: 0 })
+  assert.equal(h.kategori, 'remedial')
+  assert.equal(h.label, 'Remedial · nilai 62,5 (KKM 77) · 38/40 terjawab')
+  assert.equal(h.eligible, true)
+})
+cek('selesai tuntas nilai >= KKM tidak eligible', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 40, total: 40, nilai: 77, kkm: 77, menunggu: 0 })
+  assert.equal(h.kategori, 'selesai')
+  assert.equal(h.eligible, false)
+})
+cek('esai menunggu koreksi tampil perlu-koreksi, belum eligible walau nilai sementara rendah', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 40, total: 40, nilai: 50, kkm: 77, menunggu: 2 })
+  assert.equal(h.kategori, 'perlu-koreksi')
+  assert.equal(h.label, 'Perlu koreksi · 2 esai menunggu dinilai · 40/40 terjawab')
+  assert.equal(h.eligible, false)
+})
+cek('status mentah RPC: belum_mulai, berlangsung sebagian, terkunci ke-2', () => {
+  assert.equal(kategoriSusulan({ status: 'belum_mulai', progress: 0, total: 55 }).kategori, 'belum-ujian')
+  assert.equal(kategoriSusulan({ status: 'berlangsung', progress: 20, total: 55 }).label, 'Jawaban belum lengkap · 20/55 terjawab')
+  const h = kategoriSusulan({ status: 'terkunci', progress: 20, total: 55, pelanggaranTerbesar: 2, terkunciKe: 2 })
+  assert.equal(h.kategori, 'terkunci')
+  assert.equal(h.label, 'Terkunci pelanggaran ke-2 · 20/55 terjawab')
+  assert.equal(h.eligible, true)
+})
+cek('remedial tapi pelanggaran ke-3 tetap dilarang', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 40, total: 40, nilai: 40, kkm: 77, menunggu: 0, pelanggaranTerbesar: 3 })
+  assert.equal(h.kategori, 'dilarang')
+  assert.equal(h.eligible, false)
+})
+
 // Jadwal susulan di aplikasi siswa: ujian asli 10 Des 07.35 WIB (00:35 UTC), susulan 20.00-21.15 WIB.
 const ujian = (o = {}) => ({
   source: 'cbt', id: 'u1', jenis: 'akhir', mulai: '2026-12-10T00:35:00.000Z', durasi: 60,

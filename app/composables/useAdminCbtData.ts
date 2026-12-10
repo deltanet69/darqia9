@@ -63,6 +63,28 @@ export interface CbtClass {
   teacherNip: string
 }
 
+// Satu baris daftar susulan/remedial satu kelas (RPC cbt_admin_daftar_susulan, migrasi 0150).
+// Agregat dihitung di database; klien hanya menerima siswa yang perlu susulan/remedial.
+export interface BarisSusulanKelas {
+  assignmentId: string
+  examId: string
+  mapel: string
+  namaUjian: string
+  mulaiUjian: string
+  nama: string
+  nis: string
+  status: string // belum_mulai | berlangsung | terkunci | selesai
+  terjawab: number
+  totalSoal: number
+  nilai: number | null
+  kkm: number
+  menunggu: number
+  pelanggaranTerbesar: number
+  terkunciKe: number
+  susulanMulai: string | null
+  susulanSelesai: string | null
+}
+
 export interface CbtTeacher {
   id: string
   nip: string
@@ -1296,10 +1318,26 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     await load(true)
   }
 
-  // Susulan per siswa dicentang (migrasi 0149): hanya penugasan terpilih yang diberi jendela
-  // susulan; jadwal asli ujian tidak diubah. Server menolak batch bila ada siswa sudah selesai
-  // atau terkunci pelanggaran ke-3. Mengembalikan jumlah siswa terjadwal.
-  const jadwalSusulanSiswa = async (examId: string, assignmentIds: string[], mulai: Date, sampai: Date): Promise<number> => {
+  // Daftar susulan/remedial satu kelas: TEPAT 1 request RPC agregat (migrasi 0150), tanpa
+  // loadMonitoring per ujian dan tanpa menarik baris jawaban ke klien. Hanya siswa yang perlu
+  // susulan/remedial yang kembali dari database.
+  const daftarSusulanKelas = async (classId: string): Promise<BarisSusulanKelas[]> => {
+    wajibKelolaUjian('ubah')
+    if (source !== 'cbt') throw new Error('Ujian susulan hanya untuk ujian CBT.')
+    const { data, error } = await client.rpc('cbt_admin_daftar_susulan', { p_class_id: classId })
+    if (error) {
+      throw new Error(/cbt_admin_daftar_susulan|schema cache|does not exist/i.test(error.message)
+        ? 'Daftar susulan belum aktif di database. Jalankan migrasi 0150_daftar_susulan_remedial.sql di Supabase SQL Editor.'
+        : error.message)
+    }
+    return (Array.isArray(data) ? data : []) as BarisSusulanKelas[]
+  }
+
+  // Susulan per siswa dicentang (migrasi 0149+0150): hanya penugasan terpilih yang diberi jendela
+  // susulan, boleh lintas mapel dalam satu kelas; jadwal asli ujian tidak diubah. Server menolak
+  // batch bila ada siswa selesai tuntas, esai menunggu koreksi, atau terkunci pelanggaran ke-3.
+  // Siswa remedial (selesai, nilai < KKM) dibuka lagi oleh server. Mengembalikan jumlah terjadwal.
+  const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date): Promise<number> => {
     wajibKelolaUjian('ubah')
     if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
     if (!assignmentIds.length) throw new Error('Pilih minimal satu siswa untuk dijadwalkan susulan.')
@@ -1314,10 +1352,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     })
     if (error) {
       throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist/i.test(error.message)
-        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql di Supabase SQL Editor.'
+        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql lalu 0150_daftar_susulan_remedial.sql di Supabase SQL Editor.'
         : error.message)
     }
-    cacheMonitoring.delete(`${source}:${examId}`)
+    cacheMonitoring.clear()
     return typeof data === 'number' ? data : assignmentIds.length
   }
 
@@ -1425,6 +1463,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     deleteBankPackage,
     saveExam,
     tambahJamSusulan,
+    daftarSusulanKelas,
     jadwalSusulanSiswa,
     deleteExam,
     saveClass,
