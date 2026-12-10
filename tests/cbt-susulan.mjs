@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { kategoriSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, kategoriSusulan, opsiMapelSusulan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -98,6 +98,17 @@ cek('selesai dan akun terkunci tidak berubah oleh jadwal susulan', () => {
 cek('tanpa jadwal susulan perilaku lama tetap', () => {
   assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null }), ms('2026-12-10T10:00:00Z')), 'lewat')
   assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null, statusSiswa: 'berlangsung' }), ms('2026-12-10T10:00:00Z')), 'berjalan')
+})
+
+cek('opsi mapel dari baris kelas: satu opsi per ujian + jumlah siswa, filter hanya mapel terpilih', () => {
+  const baris = [
+    { examId: 'e1', mapel: 'Bahasa Inggris', namaUjian: 'PAS BI', mulaiUjian: '2026-12-08T00:35:00Z', nama: 'A' },
+    { examId: 'e1', mapel: 'Bahasa Inggris', namaUjian: 'PAS BI', mulaiUjian: '2026-12-08T00:35:00Z', nama: 'B' },
+    { examId: 'e2', mapel: 'PAI', namaUjian: 'PAS PAI', mulaiUjian: '2026-12-08T01:35:00Z', nama: 'C' }
+  ]
+  assert.deepEqual(opsiMapelSusulan(baris).map(o => [o.mapel, o.jumlah]), [['Bahasa Inggris', 2], ['PAI', 1]])
+  assert.deepEqual(barisMapelSusulan(baris, 'e2').map(b => b.nama), ['C'])
+  assert.deepEqual(barisMapelSusulan(baris, ''), [])
 })
 
 console.log(`\n${lulus} tes lulus`)

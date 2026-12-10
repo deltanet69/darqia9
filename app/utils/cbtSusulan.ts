@@ -71,3 +71,30 @@ export function kategoriSusulan(s: SiswaSusulanInput): HasilKategoriSusulan {
     eligible: true
   }
 }
+
+// Opsi dropdown mapel + filter list siswa per mapel, dari baris yang sudah kembali
+// dari satu RPC daftar susulan kelas — tanpa query tambahan saat mapel dipilih.
+export interface BarisMapelSusulan {
+  examId: string
+  mapel: string
+  namaUjian: string
+  mulaiUjian: string
+}
+
+export interface OpsiMapelSusulan extends BarisMapelSusulan {
+  jumlah: number
+}
+
+export function opsiMapelSusulan(baris: BarisMapelSusulan[]): OpsiMapelSusulan[] {
+  const opsi = new Map<string, OpsiMapelSusulan>()
+  for (const b of baris) {
+    const ada = opsi.get(b.examId)
+    if (ada) ada.jumlah++
+    else opsi.set(b.examId, { examId: b.examId, mapel: b.mapel, namaUjian: b.namaUjian, mulaiUjian: b.mulaiUjian, jumlah: 1 })
+  }
+  return [...opsi.values()]
+}
+
+export function barisMapelSusulan<T extends { examId: string }>(baris: T[], examId: string): T[] {
+  return examId ? baris.filter(b => b.examId === examId) : []
+}
