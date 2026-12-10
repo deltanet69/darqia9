@@ -618,7 +618,9 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // Panel Manajemen Ujian (semua rombel, satu jenjang): muat RINGAN tanpa load() penuh.
   // Hanya mengambil: daftar ujian (kolom kecil) + pelanggaran terbaru (dibatasi) + semua pelanggaran
   // yang masih terkunci (berapa pun tanggalnya, supaya tidak ada kunci yang terlewat dari panel).
-  const loadPelanggaranPanel = async (grade: GradeType, batas = 250): Promise<{
+  // tanggal (YYYY-MM-DD, WIB): pelanggaran terbaru hanya tanggal itu; yang masih terkunci tetap
+  // dimuat semua tanggal agar kode buka hari sebelumnya tidak hilang dari panel.
+  const loadPelanggaranPanel = async (grade: GradeType, batas = 250, tanggal = ''): Promise<{
     baris: PelanggaranRombel[]
     ujian: Map<string, { nama: string, mapel: string, kelas: string }>
   }> => {
@@ -640,9 +642,16 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const examIds = [...ujian.keys()]
     if (!examIds.length) return { baris: [], ujian }
     const kolom = `id, assignment_id, violation_type, occurred_at, occurrence, locked${kolomKode}, dipulihkan, ${t}!inner(exam_id, student_id, status)`
+    let qTerbaru = client.from(tables.violations).select(kolom).in(`${t}.exam_id`, examIds)
+    if (/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+      const selesai = new Date(tanggal + 'T00:00:00Z')
+      selesai.setUTCDate(selesai.getUTCDate() + 1)
+      qTerbaru = qTerbaru
+        .gte('occurred_at', tanggal + 'T00:00:00+07:00')
+        .lt('occurred_at', selesai.toISOString().slice(0, 10) + 'T00:00:00+07:00')
+    }
     const [terbaru, terkunciRes] = await Promise.all([
-      client.from(tables.violations).select(kolom).in(`${t}.exam_id`, examIds)
-        .order('occurred_at', { ascending: false }).limit(batas),
+      qTerbaru.order('occurred_at', { ascending: false }).limit(batas),
       client.from(tables.violations).select(kolom).in(`${t}.exam_id`, examIds)
         .eq('locked', true).order('occurred_at', { ascending: false }).limit(500)
     ])

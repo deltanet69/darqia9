@@ -63,6 +63,16 @@ const cariV = ref('')
 const filterKelas = ref('')
 const filterJenis = ref('')
 const filterStatus = ref('')
+// Filter tanggal pelanggaran: bawaan hari ini (WIB), kosong = semua tanggal.
+const fmtTanggalWib = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' })
+const tanggalWib = (d: Date) => fmtTanggalWib.format(d)
+const filterTanggal = ref(tanggalWib(new Date()))
+const labelTanggalFilter = computed(() => {
+  if (!filterTanggal.value) return 'Semua hari'
+  const [y, m, d] = filterTanggal.value.split('-').map(Number)
+  return new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(y!, m! - 1, d!)))
+})
 const kodeTerlihat = ref<Set<string>>(new Set())
 const sedangAksi = ref('')
 
@@ -76,7 +86,7 @@ const muatPelanggaran = async () => {
     // Loader ringan khusus panel: tanpa load() penuh, pelanggaran dibatasi + semua yang masih terkunci.
     const hasil: BarisPelanggaran[] = []
     for (const [api, source] of [[cbt, 'cbt'], [lms, 'ujian_harian']] as const) {
-      const { baris, ujian } = await api.loadPelanggaranPanel(props.grade)
+      const { baris, ujian } = await api.loadPelanggaranPanel(props.grade, 250, filterTanggal.value)
       for (const r of baris) {
         const u = ujian.get(r.examId)
         hasil.push({
@@ -92,6 +102,9 @@ const muatPelanggaran = async () => {
     galatV.value = e instanceof Error ? e.message : 'Data pelanggaran gagal dimuat.'
   } finally { memuatV.value = false }
 }
+
+// Ganti tanggal = muat ulang pelanggaran tanggal itu dari server (bukan saring sisa muatan lama).
+watch(filterTanggal, () => { void muatPelanggaran() })
 
 // Satu siswa cukup satu kode: hanya pelanggaran terakhir yang masih menunggu yang berlaku kodenya.
 const kunciTotalSet = computed(() => new Set(barisSemua.value.filter(p => p.ke >= 3 && !p.dipulihkan).map(kunciPenugasan)))
@@ -127,6 +140,7 @@ const statusBaris = (p: BarisPelanggaran): { label: string, cls: string } => {
 const kelasOpsi = computed(() => [...new Set(barisSemua.value.map(p => p.kelasRombel))].filter(k => k && k !== '-').sort())
 const statusKategori = (p: BarisPelanggaran) => statusBaris(p).label
 const barisTampil = computed(() => barisSemua.value.filter(p => {
+  if (filterTanggal.value && tanggalWib(new Date(p.waktu)) !== filterTanggal.value) return false
   if (filterKelas.value && p.kelasRombel !== filterKelas.value) return false
   if (filterJenis.value && p.jenis !== filterJenis.value) return false
   if (filterStatus.value && statusKategori(p) !== filterStatus.value) return false
@@ -680,6 +694,13 @@ watch(() => props.grade, () => {
             class="flex-1 min-w-[180px] border border-[#E7EBF2] rounded-xl px-3.5 py-2.5 text-[12.5px] outline-none focus:border-[#1B5FD9]"
           >
           <label class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#98A2B3]">
+            Tanggal
+            <input v-model="filterTanggal" type="date" class="border border-[#E7EBF2] rounded-xl px-2.5 py-2.5 text-[12.5px] font-semibold text-[#101828] normal-case tracking-normal outline-none">
+            <span class="text-[11.5px] font-semibold text-[#344054] normal-case tracking-normal whitespace-nowrap">{{ labelTanggalFilter }}</span>
+          </label>
+          <button v-if="filterTanggal" type="button" class="px-3 py-2.5 rounded-xl border border-[#E7EBF2] text-[12px] font-bold text-[#344054] hover:bg-[#F6F8FC]" @click="filterTanggal = ''">Semua Tanggal</button>
+          <button v-else type="button" class="px-3 py-2.5 rounded-xl border border-[#E7EBF2] text-[12px] font-bold text-[#344054] hover:bg-[#F6F8FC]" @click="filterTanggal = tanggalWib(new Date())">Hari Ini</button>
+          <label class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-[#98A2B3]">
             Kelas
             <select v-model="filterKelas" class="border border-[#E7EBF2] rounded-xl px-2.5 py-2.5 text-[12.5px] font-semibold text-[#101828] normal-case tracking-normal outline-none">
               <option value="">Semua Kelas</option>
@@ -801,7 +822,7 @@ watch(() => props.grade, () => {
               <tr v-if="!barisTampil.length">
                 <td colspan="8" class="py-10 text-center text-[#98A2B3]">
                   <b class="text-xs text-[#344054] block">Tidak ada pelanggaran tercatat</b>
-                  <span class="text-[11px]">Seluruh siswa mengikuti ujian dengan tertib.</span>
+                  <span class="text-[11px]">{{ filterTanggal ? 'Tidak ada pelanggaran pada ' + labelTanggalFilter + ' untuk filter ini.' : 'Seluruh siswa mengikuti ujian dengan tertib.' }}</span>
                 </td>
               </tr>
             </tbody>
