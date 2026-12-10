@@ -516,8 +516,18 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const kunci = `${source}:${exam.id}`
     const ada = cacheMonitoring.get(kunci)
     if (umurMaksMs > 0 && ada && Date.now() - ada.at < umurMaksMs) return ada.data
-    const { data: assignments, error: assignmentError } = await client.from(tables.assignments)
-      .select('id, student_id, status, started_at, submitted_at').eq('exam_id', exam.id)
+    // Kolom susulan (migrasi 0149) hanya ada di exam_assignments CBT; sebelum SQL-nya dijalankan
+    // query jatuh ke kolom lama agar aplikasi tetap jalan.
+    let ambilPenugasan = await client.from(tables.assignments)
+      .select(source === 'cbt'
+        ? 'id, student_id, status, started_at, submitted_at, susulan_mulai, susulan_selesai'
+        : 'id, student_id, status, started_at, submitted_at')
+      .eq('exam_id', exam.id)
+    if (ambilPenugasan.error && source === 'cbt' && /susulan/.test(ambilPenugasan.error.message)) {
+      ambilPenugasan = await client.from(tables.assignments)
+        .select('id, student_id, status, started_at, submitted_at').eq('exam_id', exam.id)
+    }
+    const { data: assignments, error: assignmentError } = ambilPenugasan
     if (assignmentError) throw new Error(assignmentError.message)
     const sessions = assignments ?? []
     let rosterQuery = client.from('students').select('id, name, nis, nisn').eq('grade', exam.grade)
@@ -562,6 +572,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       const answered = saved
       return {
         id: student.id, name: student.name, nis: student.nis, nisn: student.nisn,
+        assignmentId: session?.id, susulanMulai: session?.susulan_mulai ?? null, susulanSelesai: session?.susulan_selesai ?? null,
         progress: new Set(answered.map((row: any) => row.question_id)).size,
         total: questionIds.size,
         status: session?.status === 'selesai' ? 'Selesai' : session?.status === 'terkunci' ? 'Terkunci'
@@ -1285,6 +1296,31 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     await load(true)
   }
 
+  // Susulan per siswa dicentang (migrasi 0149): hanya penugasan terpilih yang diberi jendela
+  // susulan; jadwal asli ujian tidak diubah. Server menolak batch bila ada siswa sudah selesai
+  // atau terkunci pelanggaran ke-3. Mengembalikan jumlah siswa terjadwal.
+  const jadwalSusulanSiswa = async (examId: string, assignmentIds: string[], mulai: Date, sampai: Date): Promise<number> => {
+    wajibKelolaUjian('ubah')
+    if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
+    if (!assignmentIds.length) throw new Error('Pilih minimal satu siswa untuk dijadwalkan susulan.')
+    if (!Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= mulai.getTime()) {
+      throw new Error('Jam selesai susulan harus setelah jam mulai susulan.')
+    }
+    if (sampai.getTime() <= Date.now()) {
+      throw new Error('Jam selesai susulan harus setelah jam sekarang.')
+    }
+    const { data, error } = await client.rpc('cbt_admin_jadwal_susulan', {
+      p_assignment_ids: assignmentIds, p_mulai: mulai.toISOString(), p_selesai: sampai.toISOString()
+    })
+    if (error) {
+      throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist/i.test(error.message)
+        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql di Supabase SQL Editor.'
+        : error.message)
+    }
+    cacheMonitoring.delete(`${source}:${examId}`)
+    return typeof data === 'number' ? data : assignmentIds.length
+  }
+
   const deleteExam = async (id: string) => {
     wajibKelolaUjian('hapus')
     const ujian = exams.value.find(item => item.id === id)
@@ -1389,6 +1425,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     deleteBankPackage,
     saveExam,
     tambahJamSusulan,
+    jadwalSusulanSiswa,
     deleteExam,
     saveClass,
     archiveClass,

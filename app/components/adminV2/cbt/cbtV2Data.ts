@@ -173,6 +173,9 @@ export interface LiveStudent {
   violations: number
   lastActive: string
   nis?: string
+  assignmentId?: string
+  susulanMulai?: string | null
+  susulanSelesai?: string | null
   kodeBuka?: string
   pelanggaran?: { id: string, jenis: string, waktu: string, ke: number, terkunci: boolean, kode: string }[]
 }

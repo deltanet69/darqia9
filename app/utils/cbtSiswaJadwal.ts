@@ -15,6 +15,8 @@ export interface UjianSiswa {
   statusUjian: string
   statusSiswa: 'belum_mulai' | 'berlangsung' | 'terkunci' | 'selesai'
   dikumpulkan: string | null
+  susulanMulai?: string | null // jendela susulan khusus siswa ini (migrasi 0149, CBT saja)
+  susulanSelesai?: string | null
 }
 
 export interface RekapUjian {
@@ -38,6 +40,17 @@ const hariWib = (ms: number) => Math.floor((ms + WIB) / 86_400_000)
 export function keadaanUjian(u: UjianSiswa, sekarangMs: number): KeadaanUjian {
   if (u.statusSiswa === 'selesai') return 'selesai'
   if (u.statusSiswa === 'terkunci') return 'akun-terkunci'
+  // Jendela susulan khusus siswa ini: sebelum jendelanya 'belum', di dalamnya dapat dibuka,
+  // sesudahnya lewat — walau ujian aslinya sudah selesai/lewat.
+  if (u.susulanMulai && u.susulanSelesai) {
+    const susMulai = new Date(u.susulanMulai).getTime()
+    const susSelesai = new Date(u.susulanSelesai).getTime()
+    if (sekarangMs >= susMulai && sekarangMs < susSelesai) {
+      return u.statusSiswa === 'berlangsung' ? 'berjalan' : 'dibuka'
+    }
+    if (sekarangMs >= susSelesai && sekarangMs >= new Date(u.mulai).getTime() + u.durasi * 60_000) return 'lewat'
+    if (sekarangMs < susMulai && sekarangMs >= new Date(u.mulai).getTime() + u.durasi * 60_000) return 'belum'
+  }
   if (u.statusSiswa === 'berlangsung') return 'berjalan'
   const mulai = new Date(u.mulai).getTime()
   const akhir = mulai + u.durasi * 60_000

@@ -1,0 +1,72 @@
+// Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
+// Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
+import assert from 'node:assert/strict'
+import { kategoriSusulan } from '../app/utils/cbtSusulan.ts'
+import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
+
+let lulus = 0
+const cek = (nama, fn) => { fn(); lulus++; console.log('ok -', nama) }
+
+cek('belum ujian sama sekali eligible', () => {
+  const h = kategoriSusulan({ status: 'Belum mulai', progress: 0, total: 40, pelanggaran: [] })
+  assert.equal(h.kategori, 'belum-ujian')
+  assert.equal(h.label, 'Belum ujian sama sekali')
+  assert.equal(h.eligible, true)
+})
+cek('jawaban belum lengkap menampilkan x/y', () => {
+  const h = kategoriSusulan({ status: 'Mengerjakan', progress: 17, total: 40, pelanggaran: [] })
+  assert.equal(h.kategori, 'belum-lengkap')
+  assert.equal(h.label, 'Jawaban belum lengkap · 17/40 terjawab')
+  assert.equal(h.eligible, true)
+})
+cek('terkunci pelanggaran ke-1/ke-2 tetap eligible, label menyebut ke berapa', () => {
+  const h1 = kategoriSusulan({ status: 'Mengerjakan', progress: 5, total: 40, pelanggaran: [{ ke: 1, terkunci: true }] })
+  assert.equal(h1.kategori, 'terkunci')
+  assert.equal(h1.label, 'Terkunci pelanggaran ke-1 · 5/40 terjawab')
+  assert.equal(h1.eligible, true)
+  const h2 = kategoriSusulan({ status: 'Mengerjakan', progress: 9, total: 40, pelanggaran: [{ ke: 1, terkunci: false }, { ke: 2, terkunci: true }] })
+  assert.equal(h2.label, 'Terkunci pelanggaran ke-2 · 9/40 terjawab')
+  assert.equal(h2.eligible, true)
+})
+cek('pelanggaran ke-3 tidak boleh susulan', () => {
+  const h = kategoriSusulan({ status: 'Terkunci', progress: 20, total: 40, pelanggaran: [{ ke: 1, terkunci: false }, { ke: 2, terkunci: false }, { ke: 3, terkunci: true }] })
+  assert.equal(h.kategori, 'dilarang')
+  assert.equal(h.label, 'Terkunci pelanggaran ke-3 — tidak boleh susulan')
+  assert.equal(h.eligible, false)
+})
+cek('sudah selesai tidak eligible', () => {
+  const h = kategoriSusulan({ status: 'Selesai', progress: 40, total: 40, pelanggaran: [] })
+  assert.equal(h.kategori, 'selesai')
+  assert.equal(h.eligible, false)
+})
+
+// Jadwal susulan di aplikasi siswa: ujian asli 10 Des 07.35 WIB (00:35 UTC), susulan 20.00-21.15 WIB.
+const ujian = (o = {}) => ({
+  source: 'cbt', id: 'u1', jenis: 'akhir', mulai: '2026-12-10T00:35:00.000Z', durasi: 60,
+  terkunci: false, nama: 'PAS', mapel: 'Produktif 1', statusUjian: 'selesai', statusSiswa: 'belum_mulai',
+  dikumpulkan: null, susulanMulai: '2026-12-10T13:00:00.000Z', susulanSelesai: '2026-12-10T14:15:00.000Z', ...o
+})
+const ms = iso => new Date(iso).getTime()
+
+cek('sebelum jendela susulan: belum (bukan lewat), tombol belum aktif', () => {
+  assert.equal(keadaanUjian(ujian(), ms('2026-12-10T10:00:00Z')), 'belum')
+  assert.equal(bisaDibuka(keadaanUjian(ujian(), ms('2026-12-10T10:00:00Z'))), false)
+})
+cek('di dalam jendela susulan: dapat dimulai walau ujian asli selesai', () => {
+  assert.equal(keadaanUjian(ujian(), ms('2026-12-10T13:05:00Z')), 'dibuka')
+  assert.equal(keadaanUjian(ujian({ statusSiswa: 'berlangsung' }), ms('2026-12-10T13:05:00Z')), 'berjalan')
+})
+cek('sesudah jendela susulan lewat: tidak diikuti / berjalan tidak lagi aktif', () => {
+  assert.equal(keadaanUjian(ujian(), ms('2026-12-10T15:00:00Z')), 'lewat')
+  assert.equal(keadaanUjian(ujian({ statusSiswa: 'berlangsung' }), ms('2026-12-10T15:00:00Z')), 'lewat')
+})
+cek('selesai dan akun terkunci tidak berubah oleh jadwal susulan', () => {
+  assert.equal(keadaanUjian(ujian({ statusSiswa: 'selesai' }), ms('2026-12-10T13:05:00Z')), 'selesai')
+  assert.equal(keadaanUjian(ujian({ statusSiswa: 'terkunci' }), ms('2026-12-10T13:05:00Z')), 'akun-terkunci')
+})
+cek('tanpa jadwal susulan perilaku lama tetap', () => {
+  assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null }), ms('2026-12-10T10:00:00Z')), 'lewat')
+  assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null, statusSiswa: 'berlangsung' }), ms('2026-12-10T10:00:00Z')), 'berjalan')
+})
+
+console.log(`\n${lulus} tes lulus`)

@@ -8,7 +8,8 @@ import CbtV2ExamDetail from './CbtV2ExamDetail.vue'
 import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
 import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
-import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
+import type { ExamItem, GradeType, CbtTabId, LiveStudent } from './cbtV2Data'
+import { kategoriSusulan } from '~/utils/cbtSusulan'
 import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
 
 interface Props {
@@ -505,6 +506,63 @@ const simpanSusulan = async () => {
   } finally { susulanSaving.value = false }
 }
 
+// Susulan per siswa dicentang (migrasi 0149): hanya siswa terpilih yang bisa masuk jendela
+// susulan; jadwal asli ujian tidak diubah, jawaban tersimpan dilanjutkan. Pelanggaran ke-3
+// tidak boleh susulan (checkbox nonaktif di sini, ditolak juga di server).
+const susulanSiswaExam = ref<ExamItem | null>(null)
+const susulanSiswaList = ref<LiveStudent[]>([])
+const susulanSiswaLoading = ref(false)
+const susulanSiswaSaving = ref(false)
+const susulanTerpilih = ref<string[]>([])
+const susulanSiswaMulai = ref('')
+const susulanSiswaSampai = ref('')
+const susulanEligible = computed(() => susulanSiswaList.value.filter(s => s.assignmentId && kategoriSusulan(s).eligible))
+const fmtJadwalSusulan = (iso?: string | null) => iso
+  ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(':', '.')
+  : ''
+const bukaSusulanSiswa = async (exam: ExamItem) => {
+  susulanSiswaExam.value = exam
+  susulanSiswaList.value = []
+  susulanTerpilih.value = []
+  const mulai = new Date()
+  mulai.setHours(20, 0, 0, 0)
+  if (mulai.getTime() <= Date.now()) mulai.setTime(Date.now())
+  susulanSiswaMulai.value = localDateTime(mulai)
+  susulanSiswaSampai.value = localDateTime(new Date(mulai.getTime() + 75 * 60_000))
+  susulanSiswaLoading.value = true
+  try {
+    const semua = await cbtData.loadMonitoring(exam)
+    susulanSiswaList.value = semua.filter(s => s.status !== 'Selesai')
+  } catch (e: any) {
+    emit('toast', e instanceof Error ? e.message : 'Daftar siswa belum selesai gagal dimuat.')
+    susulanSiswaExam.value = null
+  } finally { susulanSiswaLoading.value = false }
+}
+const togglePilihSemuaSusulan = (el: HTMLInputElement) => {
+  susulanTerpilih.value = el.checked ? susulanEligible.value.map(s => s.assignmentId!) : []
+}
+const simpanSusulanSiswa = async () => {
+  if (!susulanSiswaExam.value || susulanSiswaSaving.value) return
+  const mulai = new Date(susulanSiswaMulai.value)
+  const sampai = new Date(susulanSiswaSampai.value)
+  if (!susulanTerpilih.value.length) { emit('toast', 'Centang minimal satu siswa untuk dijadwalkan susulan.'); return }
+  if (!susulanSiswaMulai.value || !susulanSiswaSampai.value || !Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= mulai.getTime()) {
+    emit('toast', 'Isi jam mulai dan jam selesai susulan, jam selesai harus setelah jam mulai.')
+    return
+  }
+  if (sampai.getTime() <= Date.now()) { emit('toast', 'Jam selesai susulan harus setelah jam sekarang.'); return }
+  susulanSiswaSaving.value = true
+  try {
+    const jumlah = await cbtData.jadwalSusulanSiswa(susulanSiswaExam.value.id, susulanTerpilih.value, mulai, sampai)
+    const kelas = susulanSiswaExam.value.classroom
+    const mapel = susulanSiswaExam.value.subject
+    susulanSiswaExam.value = null
+    emit('toast', `${jumlah} siswa kelas ${kelas} mapel ${mapel} terjadwal susulan ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}. Hanya siswa terpilih yang bisa masuk.`)
+  } catch (e: any) {
+    emit('toast', e instanceof Error ? e.message : 'Jadwal susulan gagal disimpan.')
+  } finally { susulanSiswaSaving.value = false }
+}
+
 const removeSchedule = async (exam: ExamItem) => {
   if (!confirm(`Hapus ujian ${exam.name}?`)) return
   try {
@@ -802,6 +860,7 @@ const removeSchedule = async (exam: ExamItem) => {
         @detail="ubahKueri({ ujian: $event })"
         @edit="openEditSchedule($event)"
         @susulan="bukaSusulan($event)"
+        @susulan-siswa="bukaSusulanSiswa($event)"
         @remove="removeSchedule($event)"
         @open-rooms="ruangPengawasExam = $event"
       />
@@ -840,6 +899,82 @@ const removeSchedule = async (exam: ExamItem) => {
             <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanExam = null">Batal</button>
             <button type="button" :disabled="susulanSaving" class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-bold shadow-sm disabled:opacity-60" @click="simpanSusulan">
               {{ susulanSaving ? 'Menyimpan...' : 'Aktifkan Jam Tambahan' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- POPUP SUSULAN PER SISWA -->
+    <Teleport to="body">
+      <div
+        v-if="susulanSiswaExam"
+        class="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Jadwal susulan per siswa"
+        @click.self="susulanSiswaExam = null"
+        @keydown.esc="susulanSiswaExam = null"
+      >
+        <div class="w-full max-w-lg rounded-3xl bg-white p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <div>
+            <h3 class="text-base font-extrabold text-[#101828]">Susulan Siswa</h3>
+            <p class="text-xs text-[#667085] mt-1">Kelas <b>{{ susulanSiswaExam.classroom }}</b> &middot; Mapel <b>{{ susulanSiswaExam.subject }}</b> &middot; hanya siswa yang dicentang bisa masuk jendela susulan</p>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block space-y-1.5">
+              <span class="text-xs font-bold text-[#344054]">Susulan mulai</span>
+              <input v-model="susulanSiswaMulai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
+            </label>
+            <label class="block space-y-1.5">
+              <span class="text-xs font-bold text-[#344054]">Susulan selesai</span>
+              <input v-model="susulanSiswaSampai" type="datetime-local" class="w-full min-h-11 border border-[#E7EBF2] rounded-xl p-2.5 text-xs text-[#101828] outline-none focus:border-[#1B5FD9]">
+            </label>
+          </div>
+          <div v-if="susulanSiswaLoading" class="py-8 text-center text-xs font-medium text-[#667085]">Memuat daftar siswa belum selesai…</div>
+          <template v-else-if="susulanSiswaList.length">
+            <label class="flex items-center gap-2.5 text-xs font-semibold text-[#344054] cursor-pointer">
+              <input
+                type="checkbox"
+                class="h-4 w-4 accent-[#1B5FD9]"
+                :checked="susulanEligible.length > 0 && susulanTerpilih.length === susulanEligible.length"
+                :disabled="!susulanEligible.length"
+                @change="togglePilihSemuaSusulan($event.target as HTMLInputElement)"
+              >
+              Pilih semua yang boleh susulan ({{ susulanEligible.length }} dari {{ susulanSiswaList.length }} belum selesai)
+            </label>
+            <ul class="max-h-[42vh] overflow-y-auto divide-y divide-[#EEF2F7] rounded-2xl border border-[#E7EBF2] px-3">
+              <li v-for="s in susulanSiswaList" :key="s.id">
+                <label class="flex items-start gap-3 py-2.5" :class="kategoriSusulan(s).eligible && s.assignmentId ? 'cursor-pointer' : 'opacity-70'">
+                  <input
+                    v-model="susulanTerpilih"
+                    type="checkbox"
+                    class="mt-0.5 h-4 w-4 shrink-0 accent-[#1B5FD9]"
+                    :value="s.assignmentId"
+                    :disabled="!kategoriSusulan(s).eligible || !s.assignmentId"
+                  >
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium text-[#101828]">{{ s.name }} <span class="text-xs font-normal text-[#98A2B3]">{{ s.nis || s.nisn }}</span></span>
+                    <span
+                      class="block text-xs font-medium"
+                      :class="kategoriSusulan(s).kategori === 'dilarang' ? 'text-[#B42318]' : kategoriSusulan(s).kategori === 'terkunci' ? 'text-[#B54708]' : 'text-[#667085]'"
+                    >{{ kategoriSusulan(s).label }}</span>
+                    <span v-if="s.susulanMulai && s.susulanSelesai" class="block text-xs font-medium text-[#1B5FD9]">
+                      Sudah terjadwal susulan: {{ fmtJadwalSusulan(s.susulanMulai) }}–{{ fmtJadwalSusulan(s.susulanSelesai) }}
+                    </span>
+                  </span>
+                </label>
+              </li>
+            </ul>
+          </template>
+          <p v-else class="py-6 text-center text-xs font-medium text-[#667085]">Semua siswa kelas ini sudah menyelesaikan ujian.</p>
+          <p class="text-[11px] leading-relaxed text-[#667085]">
+            Jawaban tersimpan dilanjutkan, jadwal asli ujian tidak diubah. Siswa yang sudah mengumpulkan tidak tampil dan tidak bisa ikut lagi; terkunci pelanggaran ke-3 tidak boleh susulan.
+          </p>
+          <div class="flex items-center justify-end gap-2">
+            <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanSiswaExam = null">Batal</button>
+            <button type="button" :disabled="susulanSiswaSaving || susulanSiswaLoading || !susulanTerpilih.length" class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-bold shadow-sm disabled:opacity-60" @click="simpanSusulanSiswa">
+              {{ susulanSiswaSaving ? 'Menyimpan...' : `Jadwalkan Susulan (${susulanTerpilih.length})` }}
             </button>
           </div>
         </div>

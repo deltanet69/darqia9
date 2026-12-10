@@ -157,6 +157,9 @@
                 <span class="tabular-nums font-bold text-slate-700">{{ jamRentang(u.mulai, u.durasi) }} WIB</span>
                 <span class="text-[11px] text-slate-400">({{ u.durasi }} mnt)</span>
               </p>
+              <p v-if="u.susulanMulai && u.susulanSelesai" class="text-xs font-semibold text-[#B54708] mt-1">
+                Susulan untukmu: {{ hariPanjang(u.susulanMulai) }}, {{ jamWib(u.susulanMulai) }} – {{ jamWib(u.susulanSelesai) }} WIB
+              </p>
             </div>
             <span
               class="shrink-0 text-[11px] font-bold px-3 py-1 rounded-full shadow-2xs border"
@@ -182,7 +185,7 @@
                 <svg class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
                 <span>Sesi dibuka dalam:</span>
               </span>
-              <b class="text-merek-700 font-mono font-bold tabular-nums bg-merek-50 px-2 py-0.5 rounded-md">{{ hitungMundur(u.mulai, now) }}</b>
+              <b class="text-merek-700 font-mono font-bold tabular-nums bg-merek-50 px-2 py-0.5 rounded-md">{{ hitungMundur(u.susulanMulai && new Date(u.susulanMulai).getTime() > now && new Date(u.mulai).getTime() + u.durasi * 60_000 <= now ? u.susulanMulai : u.mulai, now) }}</b>
             </div>
           </div>
         </li>
@@ -247,7 +250,7 @@
 import { computed, ref } from 'vue'
 import type { ProfilSiswa } from '~/composables/useCbtSiswa'
 import {
-  JENIS_LABEL, KEADAAN_INFO, bisaDibuka, hariPanjang, hitungMundur, jamRentang, keadaanUjian,
+  JENIS_LABEL, KEADAAN_INFO, bisaDibuka, hariPanjang, hitungMundur, jamRentang, jamWib, keadaanUjian,
   type UjianSiswa
 } from '~/utils/cbtSiswaJadwal'
 

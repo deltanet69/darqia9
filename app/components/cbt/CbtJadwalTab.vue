@@ -96,6 +96,9 @@
                 <p class="text-xs font-semibold text-slate-500 break-words mt-0.5">
                   {{ u.nama || 'Detail materi terbuka pada H-2' }}
                 </p>
+                <p v-if="u.susulanMulai && u.susulanSelesai && keadaan(u) !== 'selesai'" class="text-xs font-semibold text-[#B54708] mt-1">
+                  Susulan untukmu: {{ hariPanjang(u.susulanMulai) }}, {{ jamWib(u.susulanMulai) }} – {{ jamWib(u.susulanSelesai) }} WIB
+                </p>
               </div>
             </div>
 
@@ -131,7 +134,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import {
-  KEADAAN_INFO, bisaDibuka, jamWib, kelompokPerHari, keadaanUjian,
+  KEADAAN_INFO, bisaDibuka, hariPanjang, jamWib, kelompokPerHari, keadaanUjian,
   type JenisUjian, type UjianSiswa
 } from '~/utils/cbtSiswaJadwal'
 
