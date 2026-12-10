@@ -111,20 +111,20 @@ cek('opsi mapel dari baris kelas: satu opsi per ujian + jumlah siswa, filter han
   assert.deepEqual(barisMapelSusulan(baris, ''), [])
 })
 
-cek('entri jadwal susulan: satu entri per ujian+jendela, jumlah + nama siswa, urut waktu', () => {
+cek('entri jadwal susulan: satu entri per ujian+jendela, jumlah + nama + assignmentIds/classId, urut waktu', () => {
   const baris = [
-    { examId: 'e1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Budi' },
-    { examId: 'e1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ani' },
-    { examId: 'e2', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Citra' },
-    { examId: 'e1', susulanMulai: '2026-12-12T13:00:00.000Z', susulanSelesai: '2026-12-12T14:15:00.000Z', namaSiswa: 'Dedi' },
-    { examId: '', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Rusak' }
+    { assignmentId: 'a2', examId: 'e1', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Budi' },
+    { assignmentId: 'a1', examId: 'e1', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ani' },
+    { assignmentId: 'a3', examId: 'e2', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Citra' },
+    { assignmentId: 'a4', examId: 'e1', classId: 'k1', susulanMulai: '2026-12-12T13:00:00.000Z', susulanSelesai: '2026-12-12T14:15:00.000Z', namaSiswa: 'Dedi' },
+    { assignmentId: 'a9', examId: '', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Rusak' }
   ]
   const entri = kelompokJadwalSusulan(baris)
   assert.equal(entri.length, 3)
-  assert.deepEqual(entri.map(e => [e.examId, e.jumlah, e.namaSiswa]), [
-    ['e1', 2, ['Ani', 'Budi']],
-    ['e2', 1, ['Citra']],
-    ['e1', 1, ['Dedi']]
+  assert.deepEqual(entri.map(e => [e.examId, e.classId, e.jumlah, e.namaSiswa, [...e.assignmentIds].sort()]), [
+    ['e1', 'k1', 2, ['Ani', 'Budi'], ['a1', 'a2']],
+    ['e2', 'k1', 1, ['Citra'], ['a3']],
+    ['e1', 'k1', 1, ['Dedi'], ['a4']]
   ])
 })
 

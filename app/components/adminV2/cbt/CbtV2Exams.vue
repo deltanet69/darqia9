@@ -214,7 +214,7 @@ const entriSusulan = computed<ExamItem[]>(() => {
       duration: Math.max(1, Math.round((selesaiMs - mulaiMs) / 60_000)),
       participants: entri.jumlah,
       status: statusJadwalSusulan(entri.mulai, entri.selesai, sekarang),
-      susulan: { mulai: entri.mulai, selesai: entri.selesai, jumlah: entri.jumlah, namaSiswa: entri.namaSiswa }
+      susulan: { mulai: entri.mulai, selesai: entri.selesai, jumlah: entri.jumlah, namaSiswa: entri.namaSiswa, assignmentIds: entri.assignmentIds, classId: entri.classId || asli.classId || '' }
     })
   }
   return hasil
@@ -561,12 +561,23 @@ const susulanSiswaSaving = ref(false)
 const susulanTerpilih = ref<string[]>([])
 const susulanSiswaMulai = ref('')
 const susulanSiswaSampai = ref('')
+// Mode ubah dari entri time table: penugasan yang semula terjadwal pada jendela itu.
+// Simpan hanya menyentuh jendela susulan penugasan (jadwal RPC + hapus RPC 0151);
+// baris ujian asli, jawaban, dan nilai tidak pernah diubah dari sini.
+const susulanEdit = ref<{ assignmentIds: string[], subject: string } | null>(null)
 const kategoriBaris = (s: BarisSusulanKelas) => kategoriSusulan({
   status: s.status, progress: s.terjawab, total: s.totalSoal,
   pelanggaranTerbesar: s.pelanggaranTerbesar, terkunciKe: s.terkunciKe,
   nilai: s.nilai, kkm: s.kkm, menunggu: s.menunggu
 })
-const susulanOpsiMapel = computed(() => opsiMapelSusulan(susulanList.value))
+const susulanOpsiMapel = computed(() => {
+  const opsi = opsiMapelSusulan(susulanList.value)
+  // Mode ubah: mapel entri tetap tampil sebagai opsi walau daftar kelas tidak memuatnya lagi.
+  if (susulanEdit.value && susulanMapelId.value && !opsi.some(o => o.examId === susulanMapelId.value)) {
+    opsi.unshift({ examId: susulanMapelId.value, mapel: susulanEdit.value.subject, namaUjian: '', mulaiUjian: '', jumlah: susulanEdit.value.assignmentIds.length })
+  }
+  return opsi
+})
 const susulanBarisTampil = computed(() => barisMapelSusulan(susulanList.value, susulanMapelId.value))
 const susulanEligibleTampil = computed(() => susulanBarisTampil.value.filter(s => kategoriBaris(s).eligible))
 const susulanSemuaTampilTerpilih = computed(() =>
@@ -593,6 +604,7 @@ const fmtJadwalSusulan = (iso?: string | null) => iso
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(':', '.')
   : ''
 const bukaUjianSusulan = () => {
+  susulanEdit.value = null
   susulanOpen.value = true
   susulanKelasId.value = ''
   susulanMapelId.value = ''
@@ -605,6 +617,8 @@ const bukaUjianSusulan = () => {
   susulanSiswaSampai.value = localDateTime(new Date(mulai.getTime() + 75 * 60_000))
 }
 const pilihKelasSusulan = async () => {
+  // Ganti kelas manual = keluar dari mode ubah entri (sasaran ubah tidak lagi jelas).
+  susulanEdit.value = null
   susulanList.value = []
   susulanMapelId.value = ''
   susulanTerpilih.value = []
@@ -623,11 +637,52 @@ const togglePilihSemuaSusulan = (el: HTMLInputElement) => {
     ? [...new Set([...susulanTerpilih.value, ...tampil])]
     : susulanTerpilih.value.filter(id => !tampil.includes(id))
 }
+// Ubah entri susulan dari time table: modal yang sama, terisi awal jam/kelas/mapel/siswa
+// entri itu. Load ringan sama seperti alur buat: tepat 1 RPC daftar kelas.
+const bukaUbahSusulan = async (exam: ExamItem) => {
+  if (!exam.susulan || susulanLoading.value) return
+  susulanEdit.value = { assignmentIds: [...exam.susulan.assignmentIds], subject: exam.subject }
+  susulanSiswaMulai.value = localDateTime(new Date(exam.susulan.mulai))
+  susulanSiswaSampai.value = localDateTime(new Date(exam.susulan.selesai))
+  susulanKelasId.value = exam.susulan.classId || exam.classId || ''
+  susulanMapelId.value = exam.id
+  susulanTerpilih.value = [...exam.susulan.assignmentIds]
+  susulanList.value = []
+  susulanOpen.value = true
+  if (!susulanKelasId.value) return
+  susulanLoading.value = true
+  try {
+    susulanList.value = await cbtData.daftarSusulanKelas(susulanKelasId.value)
+    // Siswa terjadwal yang tidak lagi ada di daftar (mis. sudah tuntas) dilepas dari centang;
+    // bila tidak ada satu pun yang ketemu, centang dipertahankan apa adanya.
+    const adaDiDaftar = new Set(susulanList.value.map(s => s.assignmentId))
+    const ketemu = susulanTerpilih.value.filter(id => adaDiDaftar.has(id))
+    if (ketemu.length) susulanTerpilih.value = ketemu
+  } catch (e: any) {
+    susulanOpen.value = false
+    susulanEdit.value = null
+    emit('toast', e instanceof Error ? e.message : 'Daftar susulan kelas gagal dimuat.')
+  } finally { susulanLoading.value = false }
+}
+// Hapus entri susulan: hanya membatalkan jendela susulan siswa entri itu (RPC 0151).
+// Ujian asli, jawaban, nilai, dan status penugasan tidak berubah.
+const hapusEntriSusulan = async (exam: ExamItem) => {
+  if (!exam.susulan) return
+  const jam = `${fmtJadwalSusulan(exam.susulan.mulai)}–${fmtJadwalSusulan(exam.susulan.selesai)}`
+  if (!confirm(`Hapus Ujian Susulan ${exam.subject} kelas ${exam.classroom} (${jam}, ${exam.susulan.jumlah} siswa)?\n\nHanya jadwal susulan siswa tersebut yang dibatalkan. Ujian asli dan jawaban siswa tidak berubah.`)) return
+  try {
+    await cbtData.hapusSusulanSiswa(exam.susulan.assignmentIds)
+    void muatJadwalSusulan() // entri hilang dari time table, tanpa load penuh
+    emit('toast', `Ujian Susulan ${exam.subject} kelas ${exam.classroom} dihapus. Ujian asli dan jawaban siswa tidak berubah.`)
+  } catch (e: any) {
+    emit('toast', e instanceof Error ? e.message : 'Ujian susulan gagal dihapus.')
+  }
+}
 const simpanSusulanSiswa = async () => {
   if (!susulanOpen.value || susulanSiswaSaving.value) return
   const mulai = new Date(susulanSiswaMulai.value)
   const sampai = new Date(susulanSiswaSampai.value)
-  if (!susulanTerpilih.value.length) { emit('toast', 'Centang minimal satu siswa untuk dijadwalkan susulan.'); return }
+  if (!susulanTerpilih.value.length && !susulanEdit.value) { emit('toast', 'Centang minimal satu siswa untuk dijadwalkan susulan.'); return }
   if (!susulanSiswaMulai.value || !susulanSiswaSampai.value || !Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime()) || sampai.getTime() <= mulai.getTime()) {
     emit('toast', 'Isi jam mulai dan jam selesai susulan, jam selesai harus setelah jam mulai.')
     return
@@ -635,11 +690,23 @@ const simpanSusulanSiswa = async () => {
   if (sampai.getTime() <= Date.now()) { emit('toast', 'Jam selesai susulan harus setelah jam sekarang.'); return }
   susulanSiswaSaving.value = true
   try {
-    const jumlah = await cbtData.jadwalSusulanSiswa(susulanTerpilih.value, mulai, sampai)
     const kelas = gradeClasses.value.find(c => c.id === susulanKelasId.value)?.name ?? ''
+    // Mode ubah: siswa semula terjadwal yang centangnya dilepas dibatalkan jendelanya dulu
+    // (RPC 0151; bila belum jalan, gagal di sini sebelum ada perubahan apa pun).
+    const dilepas = susulanEdit.value
+      ? susulanEdit.value.assignmentIds.filter(id => !susulanTerpilih.value.includes(id))
+      : []
+    if (dilepas.length) await cbtData.hapusSusulanSiswa(dilepas)
+    const jumlah = susulanTerpilih.value.length
+      ? await cbtData.jadwalSusulanSiswa(susulanTerpilih.value, mulai, sampai)
+      : 0
+    const modeUbah = !!susulanEdit.value
     susulanOpen.value = false
-    void muatJadwalSusulan() // entri susulan langsung muncul di time table, tanpa load penuh
-    emit('toast', `${jumlah} siswa kelas ${kelas} terjadwal susulan ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}. Hanya siswa terpilih yang bisa masuk.`)
+    susulanEdit.value = null
+    void muatJadwalSusulan() // entri susulan langsung ter-update di time table, tanpa load penuh
+    emit('toast', modeUbah
+      ? `Perubahan Ujian Susulan kelas ${kelas} tersimpan: ${jumlah} siswa terjadwal ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}${dilepas.length ? `, ${dilepas.length} siswa dibatalkan susulannya` : ''}. Ujian asli dan jawaban siswa tidak berubah.`
+      : `${jumlah} siswa kelas ${kelas} terjadwal susulan ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}. Hanya siswa terpilih yang bisa masuk.`)
   } catch (e: any) {
     emit('toast', e instanceof Error ? e.message : 'Jadwal susulan gagal disimpan.')
   } finally { susulanSiswaSaving.value = false }
@@ -952,6 +1019,8 @@ const removeSchedule = async (exam: ExamItem) => {
         @detail="ubahKueri({ ujian: $event })"
         @edit="openEditSchedule($event)"
         @susulan="bukaSusulan($event)"
+        @edit-susulan="bukaUbahSusulan($event)"
+        @remove-susulan="hapusEntriSusulan($event)"
         @remove="removeSchedule($event)"
         @open-rooms="ruangPengawasExam = $event"
       />
@@ -1009,8 +1078,8 @@ const removeSchedule = async (exam: ExamItem) => {
       >
         <div class="w-full max-w-2xl min-w-0 rounded-3xl bg-white p-4 sm:p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
           <div>
-            <h3 class="text-base font-semibold text-[#101828]">Ujian Susulan</h3>
-            <p class="text-xs text-[#667085] mt-1">Set waktu, pilih kelas dan mapel, lalu centang siswa yang perlu susulan/remedial. Hanya siswa yang dicentang bisa masuk jendela susulan.</p>
+            <h3 class="text-base font-semibold text-[#101828]">{{ susulanEdit ? 'Ubah Ujian Susulan' : 'Ujian Susulan' }}</h3>
+            <p class="text-xs text-[#667085] mt-1">{{ susulanEdit ? 'Ubah jam atau centang siswa susulan ini. Siswa yang centangnya dilepas dibatalkan susulannya; ujian asli dan jawaban siswa tidak berubah.' : 'Set waktu, pilih kelas dan mapel, lalu centang siswa yang perlu susulan/remedial. Hanya siswa yang dicentang bisa masuk jendela susulan.' }}</p>
           </div>
           <div class="space-y-1.5">
             <span class="block text-xs font-semibold text-[#344054]">1 · Set waktu ujian susulan</span>
@@ -1075,13 +1144,13 @@ const removeSchedule = async (exam: ExamItem) => {
               <div class="max-h-[42dvh] overflow-y-auto rounded-2xl border border-[#E7EBF2]">
                 <ul class="divide-y divide-[#EEF2F7] px-3">
                   <li v-for="s in susulanBarisTampil" :key="s.assignmentId">
-                    <label class="flex items-start gap-3 py-2.5" :class="kategoriBaris(s).eligible ? 'cursor-pointer' : 'opacity-70'">
+                    <label class="flex items-start gap-3 py-2.5" :class="kategoriBaris(s).eligible || susulanTerpilih.includes(s.assignmentId) ? 'cursor-pointer' : 'opacity-70'">
                       <input
                         v-model="susulanTerpilih"
                         type="checkbox"
                         class="mt-0.5 h-4 w-4 shrink-0 accent-[#1B5FD9]"
                         :value="s.assignmentId"
-                        :disabled="!kategoriBaris(s).eligible"
+                        :disabled="!kategoriBaris(s).eligible && !susulanTerpilih.includes(s.assignmentId)"
                       >
                       <span class="min-w-0 flex-1">
                         <span class="block truncate text-sm font-medium text-[#101828]">{{ s.nama }} <span class="text-xs font-normal text-[#98A2B3]">{{ s.nis }}</span></span>
@@ -1104,8 +1173,8 @@ const removeSchedule = async (exam: ExamItem) => {
           </p>
           <div class="flex items-center justify-end gap-2">
             <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-semibold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanOpen = false">Batal</button>
-            <button type="button" :disabled="susulanSiswaSaving || susulanLoading || !susulanTerpilih.length" class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-semibold shadow-sm disabled:opacity-60" @click="simpanSusulanSiswa">
-              {{ susulanSiswaSaving ? 'Menyimpan...' : `Jadwalkan Susulan (${susulanTerpilih.length})` }}
+            <button type="button" :disabled="susulanSiswaSaving || susulanLoading || (!susulanTerpilih.length && !susulanEdit)" class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-semibold shadow-sm disabled:opacity-60" @click="simpanSusulanSiswa">
+              {{ susulanSiswaSaving ? 'Menyimpan...' : susulanEdit ? `Simpan Perubahan (${susulanTerpilih.length})` : `Jadwalkan Susulan (${susulanTerpilih.length})` }}
             </button>
           </div>
         </div>

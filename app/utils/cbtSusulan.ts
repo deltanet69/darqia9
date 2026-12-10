@@ -103,7 +103,9 @@ export function barisMapelSusulan<T extends { examId: string }>(baris: T[], exam
 // agar susulan yang dibuat operator muncul di list jadwal pada tanggal/jam susulannya
 // (bukan hanya tersimpan diam-diam di penugasan siswa).
 export interface BarisJadwalSusulan {
+  assignmentId: string
   examId: string
+  classId: string
   susulanMulai: string
   susulanSelesai: string
   namaSiswa: string
@@ -112,10 +114,14 @@ export interface BarisJadwalSusulan {
 export interface EntriJadwalSusulan {
   key: string
   examId: string
+  classId: string
   mulai: string
   selesai: string
   jumlah: number
   namaSiswa: string[]
+  // Penugasan siswa pemilik jendela ini: sasaran tepat Ubah/Hapus susulan.
+  // Hanya jendela susulan penugasan ini yang disentuh, ujian aslinya tidak.
+  assignmentIds: string[]
 }
 
 export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalSusulan[] {
@@ -127,10 +133,13 @@ export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalS
     if (ada) {
       ada.jumlah++
       if (b.namaSiswa) ada.namaSiswa.push(b.namaSiswa)
+      if (b.assignmentId) ada.assignmentIds.push(b.assignmentId)
+      if (!ada.classId && b.classId) ada.classId = b.classId
     } else {
       entri.set(key, {
-        key, examId: b.examId, mulai: b.susulanMulai, selesai: b.susulanSelesai,
-        jumlah: 1, namaSiswa: b.namaSiswa ? [b.namaSiswa] : []
+        key, examId: b.examId, classId: b.classId ?? '', mulai: b.susulanMulai, selesai: b.susulanSelesai,
+        jumlah: 1, namaSiswa: b.namaSiswa ? [b.namaSiswa] : [],
+        assignmentIds: b.assignmentId ? [b.assignmentId] : []
       })
     }
   }

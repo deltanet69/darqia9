@@ -1361,25 +1361,50 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }
 
   // Jendela susulan mendatang/berlangsung untuk time table Daftar Ujian: TEPAT 1 query kecil
-  // (hanya penugasan yang susulan_selesai-nya belum lewat, kolom seperlunya + nama siswa).
-  // Tanpa query jawaban, tanpa auto-refresh. Kolom susulan belum ada (0149 belum jalan) atau
-  // query gagal: kembalikan kosong agar daftar ujian tetap jalan tanpa entri susulan.
+  // (hanya penugasan yang susulan_selesai-nya belum lewat, kolom seperlunya + nama/kelas siswa;
+  // id penugasan ikut agar Ubah/Hapus entri tepat sasaran). Tanpa query jawaban, tanpa
+  // auto-refresh. Kolom susulan belum ada (0149 belum jalan) atau query gagal: kembalikan
+  // kosong agar daftar ujian tetap jalan tanpa entri susulan.
   const jadwalSusulanMendatang = async (): Promise<BarisJadwalSusulan[]> => {
     if (source !== 'cbt') return []
     const { data, error } = await client
       .from('exam_assignments')
-      .select('exam_id, susulan_mulai, susulan_selesai, students(name)')
+      .select('id, exam_id, susulan_mulai, susulan_selesai, students(name, class_id)')
       .not('susulan_mulai', 'is', null)
       .gte('susulan_selesai', new Date().toISOString())
       .order('susulan_mulai')
       .limit(1000)
     if (error) return []
-    return (data ?? []).map((row: any) => ({
-      examId: row.exam_id,
-      susulanMulai: row.susulan_mulai,
-      susulanSelesai: row.susulan_selesai,
-      namaSiswa: (Array.isArray(row.students) ? row.students[0]?.name : row.students?.name) ?? ''
-    }))
+    return (data ?? []).map((row: any) => {
+      const siswa = Array.isArray(row.students) ? row.students[0] : row.students
+      return {
+        assignmentId: row.id,
+        examId: row.exam_id,
+        classId: siswa?.class_id ?? '',
+        susulanMulai: row.susulan_mulai,
+        susulanSelesai: row.susulan_selesai,
+        namaSiswa: siswa?.name ?? ''
+      }
+    })
+  }
+
+  // Batalkan jendela susulan penugasan terpilih (migrasi 0151): server HANYA mengosongkan
+  // susulan_mulai/susulan_selesai penugasan yang disebut. Baris exams (jadwal asli, durasi,
+  // status, token), jawaban, nilai, dan status penugasan tidak disentuh sama sekali.
+  const hapusSusulanSiswa = async (assignmentIds: string[]): Promise<number> => {
+    wajibKelolaUjian('ubah')
+    if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
+    if (!assignmentIds.length) return 0
+    const { data, error } = await client.rpc('cbt_admin_hapus_susulan', {
+      p_assignment_ids: assignmentIds
+    })
+    if (error) {
+      throw new Error(/cbt_admin_hapus_susulan|schema cache|does not exist/i.test(error.message)
+        ? 'Hapus susulan belum aktif di database. Jalankan migrasi 0151_hapus_susulan.sql di Supabase SQL Editor.'
+        : error.message)
+    }
+    cacheMonitoring.clear()
+    return typeof data === 'number' ? data : assignmentIds.length
   }
 
   const deleteExam = async (id: string) => {
@@ -1489,6 +1514,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     daftarSusulanKelas,
     jadwalSusulanSiswa,
     jadwalSusulanMendatang,
+    hapusSusulanSiswa,
     deleteExam,
     saveClass,
     archiveClass,
