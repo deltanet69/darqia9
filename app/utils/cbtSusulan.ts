@@ -98,3 +98,53 @@ export function opsiMapelSusulan(baris: BarisMapelSusulan[]): OpsiMapelSusulan[]
 export function barisMapelSusulan<T extends { examId: string }>(baris: T[], examId: string): T[] {
   return examId ? baris.filter(b => b.examId === examId) : []
 }
+
+// Entri jadwal susulan untuk time table Daftar Ujian: satu entri per ujian + jendela waktu,
+// agar susulan yang dibuat operator muncul di list jadwal pada tanggal/jam susulannya
+// (bukan hanya tersimpan diam-diam di penugasan siswa).
+export interface BarisJadwalSusulan {
+  examId: string
+  susulanMulai: string
+  susulanSelesai: string
+  namaSiswa: string
+}
+
+export interface EntriJadwalSusulan {
+  key: string
+  examId: string
+  mulai: string
+  selesai: string
+  jumlah: number
+  namaSiswa: string[]
+}
+
+export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalSusulan[] {
+  const entri = new Map<string, EntriJadwalSusulan>()
+  for (const b of baris) {
+    if (!b.examId || !b.susulanMulai || !b.susulanSelesai) continue
+    const key = `${b.examId}::${b.susulanMulai}::${b.susulanSelesai}`
+    const ada = entri.get(key)
+    if (ada) {
+      ada.jumlah++
+      if (b.namaSiswa) ada.namaSiswa.push(b.namaSiswa)
+    } else {
+      entri.set(key, {
+        key, examId: b.examId, mulai: b.susulanMulai, selesai: b.susulanSelesai,
+        jumlah: 1, namaSiswa: b.namaSiswa ? [b.namaSiswa] : []
+      })
+    }
+  }
+  const hasil = [...entri.values()]
+  for (const e of hasil) e.namaSiswa.sort((a, b) => a.localeCompare(b, 'id-ID'))
+  hasil.sort((a, b) => a.mulai.localeCompare(b.mulai) || a.examId.localeCompare(b.examId))
+  return hasil
+}
+
+export function statusJadwalSusulan(mulai: string, selesai: string, sekarangMs: number): 'Terjadwal' | 'Berlangsung' | 'Selesai' {
+  const mulaiMs = Date.parse(mulai)
+  const selesaiMs = Date.parse(selesai)
+  if (!Number.isFinite(mulaiMs) || !Number.isFinite(selesaiMs)) return 'Terjadwal'
+  if (sekarangMs < mulaiMs) return 'Terjadwal'
+  if (sekarangMs <= selesaiMs) return 'Berlangsung'
+  return 'Selesai'
+}

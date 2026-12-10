@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { barisMapelSusulan, kategoriSusulan, opsiMapelSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -109,6 +109,31 @@ cek('opsi mapel dari baris kelas: satu opsi per ujian + jumlah siswa, filter han
   assert.deepEqual(opsiMapelSusulan(baris).map(o => [o.mapel, o.jumlah]), [['Bahasa Inggris', 2], ['PAI', 1]])
   assert.deepEqual(barisMapelSusulan(baris, 'e2').map(b => b.nama), ['C'])
   assert.deepEqual(barisMapelSusulan(baris, ''), [])
+})
+
+cek('entri jadwal susulan: satu entri per ujian+jendela, jumlah + nama siswa, urut waktu', () => {
+  const baris = [
+    { examId: 'e1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Budi' },
+    { examId: 'e1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ani' },
+    { examId: 'e2', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Citra' },
+    { examId: 'e1', susulanMulai: '2026-12-12T13:00:00.000Z', susulanSelesai: '2026-12-12T14:15:00.000Z', namaSiswa: 'Dedi' },
+    { examId: '', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Rusak' }
+  ]
+  const entri = kelompokJadwalSusulan(baris)
+  assert.equal(entri.length, 3)
+  assert.deepEqual(entri.map(e => [e.examId, e.jumlah, e.namaSiswa]), [
+    ['e1', 2, ['Ani', 'Budi']],
+    ['e2', 1, ['Citra']],
+    ['e1', 1, ['Dedi']]
+  ])
+})
+
+cek('status entri susulan: terjadwal sebelum mulai, berlangsung di jendela, selesai sesudahnya', () => {
+  const mulai = '2026-12-11T13:00:00.000Z'
+  const selesai = '2026-12-11T14:15:00.000Z'
+  assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T12:00:00Z')), 'Terjadwal')
+  assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T13:30:00Z')), 'Berlangsung')
+  assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T15:00:00Z')), 'Selesai')
 })
 
 console.log(`\n${lulus} tes lulus`)

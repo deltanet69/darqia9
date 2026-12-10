@@ -60,6 +60,9 @@ export interface ExamItem {
   acakPg?: boolean
   acakSingkat?: boolean
   acakEsai?: boolean
+  // Entri time table hasil jendela susulan per siswa (bukan ujian baru): startsAt/duration
+  // mengikuti jendela susulan, id tetap ujian aslinya agar Detail membuka monitoring ujian itu.
+  susulan?: { mulai: string, selesai: string, jumlah: number, namaSiswa: string[] }
   jenis?: 'akhir' | 'tengah_semester' | 'harian' | 'pr'
   tugasKe?: number | null // LMS: masuk Nilai Tugas ke-N di Agenda Mengajar (migrasi 0090)
 }

@@ -5,6 +5,7 @@ import type { AksiRbac } from './rbacCore'
 import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
+import type { BarisJadwalSusulan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
 export interface EsaiKoreksi {
@@ -1359,6 +1360,28 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return typeof data === 'number' ? data : assignmentIds.length
   }
 
+  // Jendela susulan mendatang/berlangsung untuk time table Daftar Ujian: TEPAT 1 query kecil
+  // (hanya penugasan yang susulan_selesai-nya belum lewat, kolom seperlunya + nama siswa).
+  // Tanpa query jawaban, tanpa auto-refresh. Kolom susulan belum ada (0149 belum jalan) atau
+  // query gagal: kembalikan kosong agar daftar ujian tetap jalan tanpa entri susulan.
+  const jadwalSusulanMendatang = async (): Promise<BarisJadwalSusulan[]> => {
+    if (source !== 'cbt') return []
+    const { data, error } = await client
+      .from('exam_assignments')
+      .select('exam_id, susulan_mulai, susulan_selesai, students(name)')
+      .not('susulan_mulai', 'is', null)
+      .gte('susulan_selesai', new Date().toISOString())
+      .order('susulan_mulai')
+      .limit(1000)
+    if (error) return []
+    return (data ?? []).map((row: any) => ({
+      examId: row.exam_id,
+      susulanMulai: row.susulan_mulai,
+      susulanSelesai: row.susulan_selesai,
+      namaSiswa: (Array.isArray(row.students) ? row.students[0]?.name : row.students?.name) ?? ''
+    }))
+  }
+
   const deleteExam = async (id: string) => {
     wajibKelolaUjian('hapus')
     const ujian = exams.value.find(item => item.id === id)
@@ -1465,6 +1488,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     tambahJamSusulan,
     daftarSusulanKelas,
     jadwalSusulanSiswa,
+    jadwalSusulanMendatang,
     deleteExam,
     saveClass,
     archiveClass,

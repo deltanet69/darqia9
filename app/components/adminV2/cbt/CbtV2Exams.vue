@@ -9,7 +9,7 @@ import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
 import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
 import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
-import { barisMapelSusulan, kategoriSusulan, opsiMapelSusulan } from '~/utils/cbtSusulan'
+import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, statusJadwalSusulan, type BarisJadwalSusulan } from '~/utils/cbtSusulan'
 import { useAdminCbtData, type AssessmentSource, type BarisSusulanKelas } from '~/composables/useAdminCbtData'
 
 interface Props {
@@ -188,12 +188,52 @@ const filteredRombelGroups = computed(() => {
   return rombelGroups.value.filter(g => g.classroom.toUpperCase().includes(selectedMajor.value.toUpperCase()))
 })
 
+// Entri Ujian Susulan di time table: jendela susulan per siswa yang mendatang/berlangsung,
+// dimuat dengan 1 query kecil (tanpa jawaban, tanpa auto-refresh). Kartu ujian aslinya di
+// jadwal lama tidak berubah; entri susulan tampil pada tanggal/jam jendelanya sendiri.
+const jadwalSusulanRows = ref<BarisJadwalSusulan[]>([])
+const muatJadwalSusulan = async () => {
+  if (lms.value) return
+  jadwalSusulanRows.value = await cbtData.jadwalSusulanMendatang()
+}
+onMounted(() => { void muatJadwalSusulan() })
+const entriSusulan = computed<ExamItem[]>(() => {
+  if (lms.value || !jadwalSusulanRows.value.length) return []
+  const perId = new Map(currentExams.value.map(e => [e.id, e]))
+  const sekarang = Date.now()
+  const hasil: ExamItem[] = []
+  for (const entri of kelompokJadwalSusulan(jadwalSusulanRows.value)) {
+    const asli = perId.get(entri.examId)
+    if (!asli) continue // di luar jenjang halaman ini
+    const mulaiMs = Date.parse(entri.mulai)
+    const selesaiMs = Date.parse(entri.selesai)
+    if (!Number.isFinite(mulaiMs) || !Number.isFinite(selesaiMs)) continue
+    hasil.push({
+      ...asli,
+      startsAt: entri.mulai,
+      duration: Math.max(1, Math.round((selesaiMs - mulaiMs) / 60_000)),
+      participants: entri.jumlah,
+      status: statusJadwalSusulan(entri.mulai, entri.selesai, sekarang),
+      susulan: { mulai: entri.mulai, selesai: entri.selesai, jumlah: entri.jumlah, namaSiswa: entri.namaSiswa }
+    })
+  }
+  return hasil
+})
+// Entri susulan mengikuti filter status + pencarian yang sama dengan daftar ujian.
+const entriSusulanTampil = computed(() => entriSusulan.value.filter(e => {
+  if (statusFilter.value !== 'semua' && statusKey(e) !== statusFilter.value) return false
+  const q = searchQuery.value.trim().toLowerCase()
+  if (q && !(e.name + ' ' + e.subject + ' ' + e.classroom).toLowerCase().includes(q)) return false
+  return true
+}))
+
 // Sumber data untuk Time Table: mengikuti rombel aktif (jika sedang dibuka) atau filter jurusan pada tampilan semua rombel.
 const timetableExams = computed(() => {
-  if (rombelDetail.value) return filteredExams.value.filter(x => x.classId === rombelDetail.value!.id)
-  if (selectedMajor.value === 'Semua') return filteredExams.value
+  const gabungan = [...filteredExams.value, ...entriSusulanTampil.value]
+  if (rombelDetail.value) return gabungan.filter(x => x.classId === rombelDetail.value!.id)
+  if (selectedMajor.value === 'Semua') return gabungan
   const needle = selectedMajor.value.toUpperCase()
-  return filteredExams.value.filter(e => e.classroom.toUpperCase().includes(needle))
+  return gabungan.filter(e => e.classroom.toUpperCase().includes(needle))
 })
 
 // Kartu ujian CBT cukup menampilkan ringkasan ruang/pengawas/siswa; nama pengawas per ruang ada di popup.
@@ -598,6 +638,7 @@ const simpanSusulanSiswa = async () => {
     const jumlah = await cbtData.jadwalSusulanSiswa(susulanTerpilih.value, mulai, sampai)
     const kelas = gradeClasses.value.find(c => c.id === susulanKelasId.value)?.name ?? ''
     susulanOpen.value = false
+    void muatJadwalSusulan() // entri susulan langsung muncul di time table, tanpa load penuh
     emit('toast', `${jumlah} siswa kelas ${kelas} terjadwal susulan ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}. Hanya siswa terpilih yang bisa masuk.`)
   } catch (e: any) {
     emit('toast', e instanceof Error ? e.message : 'Jadwal susulan gagal disimpan.')
