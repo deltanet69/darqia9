@@ -498,9 +498,21 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     return 'Perencanaan'
   }
   const wawSimpan = ref<Record<string, 'menyimpan' | 'tersimpan' | 'galat'>>({})
+  const wawJalan = new Set<string>()
+  const wawAntre = new Set<string>()
   // Simpan otomatis tiap perubahan (status/skor/catatan), tanpa tombol Simpan dan
-  // tanpa muat ulang penuh agar isian baris lain tidak terganggu.
+  // tanpa muat ulang penuh agar isian baris lain tidak terganggu. Satu baris hanya
+  // satu request berjalan: perubahan saat request sebelumnya belum selesai diantrekan
+  // dan disimpan sekali lagi sesudahnya, bukan request tumpang tindih.
   async function simpanWawancara(id: string) {
+    if (wawJalan.has(id)) { wawAntre.add(id); return }
+    wawJalan.add(id)
+    try { await simpanWawancaraSekali(id) } finally {
+      wawJalan.delete(id)
+      if (wawAntre.delete(id)) void simpanWawancara(id)
+    }
+  }
+  async function simpanWawancaraSekali(id: string) {
     const f = wawForm.value[id]
     if (!f) return
     const b = baris.value.find(x => x.id === id)

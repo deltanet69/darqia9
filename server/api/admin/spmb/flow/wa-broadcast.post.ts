@@ -53,8 +53,9 @@ export default defineEventHandler(async (event) => {
       if (ada?.some((f: any) => f.name === 'bukti-pendaftaran.png')) lampiran = `${r.id}/bukti-pendaftaran.png`
       else if (ada?.some((f: any) => f.name === 'bukti-pendaftaran.pdf')) lampiran = `${r.id}/bukti-pendaftaran.pdf`
     } else if ((tpl as any).kunci === 'linktes') {
-      const { data: ada } = await admin.storage.from('spmb-bukti').list(r.id, { search: 'kartu-tes.png' })
-      if (ada?.some((f: any) => f.name === 'kartu-tes.png')) lampiran = `${r.id}/kartu-tes.png`
+      // Tanpa cek list storage per penerima (N panggilan berurutan saat kirim massal):
+      // path kartu tetap, worker yang mengunduh dan jatuh ke teks saja bila berkas tidak ada.
+      lampiran = `${r.id}/kartu-tes.png`
     }
     const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`, lampiran)
     if (keadaan === 'antre') hasil.diantrikan++
