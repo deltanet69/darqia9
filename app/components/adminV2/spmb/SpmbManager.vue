@@ -45,8 +45,10 @@ const toastPesan = ref('')
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(() => props.jenjang, () => {
+  // Ganti jenjang tidak memindahkan tab: admin tetap di halaman yang dibuka.
   tampilan.value = 'daftar'
-  tabAktif.value = 'pendaftar'
+  pilihanId.value = ''
+  editId.value = ''
   tampilSampah.value = false
   filterStatus.value = 'Semua'
   filterJurusan.value = 'Semua jurusan'

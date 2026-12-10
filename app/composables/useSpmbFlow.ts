@@ -479,7 +479,9 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   const strSkor = (n: number | null | undefined) => n !== null && n !== undefined ? String(n) : ''
   const angkaSkor = (s: string) => s === '' ? null : Number(s)
   const barisWawForm = (b: Baris) => ({
-    status: b.waw?.status || 'Belum Dijadwalkan',
+    // Tanggal wawancara gelombang sudah diatur = Terjadwal, walau belum pernah disimpan.
+    status: b.waw?.status === 'Selesai' ? 'Selesai'
+      : b.waw?.status === 'Terjadwal' || gelDari(b.gel)?.wawancara_tgl ? 'Terjadwal' : 'Belum Dijadwalkan',
     skor: strSkor(b.waw?.skor),
     skorQuran: strSkor(b.waw?.skor_quran),
     skorSiswa: strSkor(b.waw?.skor_siswa),
@@ -488,18 +490,38 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   function isiFormWawancara() {
     wawForm.value = Object.fromEntries(baris.value.map(b => [b.id, barisWawForm(b)]))
   }
+  // Status efektif wawancara satu baris: Selesai dari data tersimpan; selain itu
+  // Terjadwal bila tanggal wawancara gelombang sudah diatur, Perencanaan bila belum.
+  function statusWawancara(b: Baris): 'Perencanaan' | 'Terjadwal' | 'Selesai' {
+    if (b.waw?.status === 'Selesai') return 'Selesai'
+    if (b.waw?.status === 'Terjadwal' || gelDari(b.gel)?.wawancara_tgl) return 'Terjadwal'
+    return 'Perencanaan'
+  }
+  const wawSimpan = ref<Record<string, 'menyimpan' | 'tersimpan' | 'galat'>>({})
+  // Simpan otomatis tiap perubahan (status/skor/catatan), tanpa tombol Simpan dan
+  // tanpa muat ulang penuh agar isian baris lain tidak terganggu.
   async function simpanWawancara(id: string) {
     const f = wawForm.value[id]
     if (!f) return
+    const b = baris.value.find(x => x.id === id)
+    const skorLengkap = [f.skor, f.skorQuran, f.skorSiswa].every(s => s !== '' && Number.isFinite(Number(s)))
+    // Tiga skor lengkap = wawancara selesai, status naik sendiri. Skor dikosongkan
+    // lagi = turun ke Terjadwal/Perencanaan mengikuti tanggal gelombang.
+    if (skorLengkap) f.status = 'Selesai'
+    else if (f.status === 'Selesai') f.status = b && gelDari(b.gel)?.wawancara_tgl ? 'Terjadwal' : 'Belum Dijadwalkan'
+    else if (f.status === 'Belum Dijadwalkan' && b && gelDari(b.gel)?.wawancara_tgl) f.status = 'Terjadwal'
+    wawSimpan.value = { ...wawSimpan.value, [id]: 'menyimpan' }
     try {
-      await $fetch('/api/admin/spmb/flow/wawancara', {
+      const r = await $fetch<any>('/api/admin/spmb/flow/wawancara', {
         method: 'POST',
         body: { reg_id: id, status: f.status, skor: angkaSkor(f.skor), skor_quran: angkaSkor(f.skorQuran), skor_siswa: angkaSkor(f.skorSiswa), catatan: f.catatan }
       })
-      ok('Hasil wawancara tersimpan.')
-      await muat()
-      segarkanBarisForm(id)
-    } catch (e: any) { gagal(galat(e, 'Wawancara gagal disimpan.')) }
+      if (r?.wawancara) wawMap.value = { ...wawMap.value, [id]: r.wawancara }
+      wawSimpan.value = { ...wawSimpan.value, [id]: 'tersimpan' }
+    } catch (e: any) {
+      wawSimpan.value = { ...wawSimpan.value, [id]: 'galat' }
+      gagal(galat(e, 'Wawancara gagal disimpan.'))
+    }
   }
 
   /* ---------- Langkah 4: keputusan + WA hasil ---------- */
@@ -674,7 +696,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // bank soal
     soalBank, soalPerMapel, formSoal, imporMapel, tambahSoal, hapusSoal, hapusSemuaSoal, eksporSoal, unduhTemplateSoal, imporSoal, rincian, bukaRincian,
     // wawancara
-    wawForm, simpanWawancara,
+    wawForm, wawSimpan, statusWawancara, simpanWawancara,
     // keputusan
     kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, tidakLulusKabariSemua, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan

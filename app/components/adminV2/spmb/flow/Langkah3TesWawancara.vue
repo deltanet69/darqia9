@@ -43,12 +43,15 @@ const statusTes = (b: SpmbFlow['baris'][number]) => {
 const lulusTes = (b: SpmbFlow['baris'][number]) => !!b.tes && b.tes.skor >= props.flow.batasTes(b.gel)
 const belumDiterima = computed(() => props.flow.lulusTes.filter(b => !b.studentId).length)
 
-const filterW = ref<'semua' | 'akan' | 'sudah'>('semua')
+const filterW = ref<'semua' | 'Perencanaan' | 'Terjadwal' | 'Selesai'>('semua')
 const barisWawancara = computed(() => props.flow.baris.filter(b =>
-  filterW.value === 'semua' ? true
-    : filterW.value === 'sudah' ? b.waw?.status === 'Selesai'
-      : b.waw?.status !== 'Selesai'
+  filterW.value === 'semua' || props.flow.statusWawancara(b) === filterW.value
 ))
+const ringkasWawancara = computed(() => ({
+  Perencanaan: props.flow.baris.filter(b => props.flow.statusWawancara(b) === 'Perencanaan').length,
+  Terjadwal: props.flow.baris.filter(b => props.flow.statusWawancara(b) === 'Terjadwal').length,
+  Selesai: props.flow.baris.filter(b => props.flow.statusWawancara(b) === 'Selesai').length
+}))
 </script>
 
 <template>
@@ -232,11 +235,25 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
     <div v-else class="mt-4">
       <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
         <p class="font-semibold">Tes Baca Qur'an &amp; Wawancara</p>
-        <p class="mt-1">Daftar ini berisi semua pendaftar. Setelah selesai, ubah statusnya jadi Selesai, isi tiga skor (0–100: baca Qur'an, wawancara siswa, wawancara orang tua) dan catatan singkat, lalu Simpan. Skor hanya terlihat oleh manajemen sekolah, tidak tampil di halaman orang tua.</p>
+        <p class="mt-1">Alurnya tiga tahap: <b>1 Perencanaan</b> (tanggal wawancara gelombang belum diatur di Jadwal Tes) → <b>2 Terjadwal</b> (tanggal sudah diatur) → <b>3 Selesai</b> (tiga skor terisi, status naik sendiri). Semua perubahan tersimpan otomatis, tidak perlu tombol Simpan. Skor hanya terlihat oleh manajemen sekolah, tidak tampil di halaman orang tua.</p>
+      </div>
+      <div class="mt-3 grid grid-cols-3 gap-2 text-center">
+        <button type="button" class="rounded-xl border px-3 py-2.5 transition" :class="filterW === 'Perencanaan' ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'" @click="filterW = filterW === 'Perencanaan' ? 'semua' : 'Perencanaan'">
+          <span class="block text-lg font-bold text-amber-700">{{ ringkasWawancara.Perencanaan }}</span>
+          <span class="text-xs font-medium text-slate-500">1 · Perencanaan</span>
+        </button>
+        <button type="button" class="rounded-xl border px-3 py-2.5 transition" :class="filterW === 'Terjadwal' ? 'border-blue-400 bg-blue-50' : 'border-slate-200 bg-white hover:border-slate-300'" @click="filterW = filterW === 'Terjadwal' ? 'semua' : 'Terjadwal'">
+          <span class="block text-lg font-bold text-blue-700">{{ ringkasWawancara.Terjadwal }}</span>
+          <span class="text-xs font-medium text-slate-500">2 · Terjadwal</span>
+        </button>
+        <button type="button" class="rounded-xl border px-3 py-2.5 transition" :class="filterW === 'Selesai' ? 'border-emerald-400 bg-emerald-50' : 'border-slate-200 bg-white hover:border-slate-300'" @click="filterW = filterW === 'Selesai' ? 'semua' : 'Selesai'">
+          <span class="block text-lg font-bold text-emerald-700">{{ ringkasWawancara.Selesai }}</span>
+          <span class="text-xs font-medium text-slate-500">3 · Sudah Wawancara</span>
+        </button>
       </div>
       <div class="mt-3 flex flex-wrap gap-1.5">
         <button
-          v-for="f in [{ k: 'semua', l: 'Semua' }, { k: 'akan', l: 'Akan Wawancara' }, { k: 'sudah', l: 'Sudah Wawancara' }]" :key="f.k" type="button"
+          v-for="f in [{ k: 'semua', l: 'Semua' }, { k: 'Perencanaan', l: 'Perencanaan' }, { k: 'Terjadwal', l: 'Terjadwal' }, { k: 'Selesai', l: 'Sudah Wawancara' }]" :key="f.k" type="button"
           class="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
           :class="filterW === f.k ? 'bg-[#123A7D] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
           @click="filterW = f.k as typeof filterW"
@@ -254,7 +271,7 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
               <th class="px-3 py-2.5 font-medium">Wawancara Siswa</th>
               <th class="px-3 py-2.5 font-medium">Wawancara Orang Tua</th>
               <th class="px-3 py-2.5 font-medium">Catatan</th>
-              <th class="px-4 py-2.5 font-medium" />
+              <th class="px-4 py-2.5 font-medium">Tersimpan</th>
             </tr>
           </thead>
           <tbody>
@@ -266,26 +283,30 @@ const barisWawancara = computed(() => props.flow.baris.filter(b =>
               <td data-label="Wali" class="px-3 py-3">{{ b.r.o_nama }}</td>
               <td data-label="Tanggal" class="whitespace-nowrap px-3 py-3 text-slate-500">{{ flow.gelDari(b.gel)?.wawancara_tgl || '—' }}</td>
               <td data-label="Status" class="px-3 py-3">
-                <select v-model="flow.wawForm[b.id]!.status" :aria-label="`Status wawancara ${b.r.s_nama}`" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-                  <option>Belum Dijadwalkan</option>
-                  <option>Terjadwal</option>
-                  <option>Selesai</option>
+                <select v-model="flow.wawForm[b.id]!.status" :aria-label="`Status wawancara ${b.r.s_nama}`" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm" @change="flow.simpanWawancara(b.id)">
+                  <option value="Belum Dijadwalkan">1 · Perencanaan</option>
+                  <option value="Terjadwal">2 · Terjadwal</option>
+                  <option value="Selesai">3 · Selesai</option>
                 </select>
+                <span class="mt-1 block text-[11px] font-medium" :class="flow.statusWawancara(b) === 'Selesai' ? 'text-emerald-600' : flow.statusWawancara(b) === 'Terjadwal' ? 'text-blue-600' : 'text-amber-600'">{{ flow.statusWawancara(b) }}</span>
               </td>
               <td data-label="Baca Qur'an" class="px-3 py-3">
-                <input v-model="flow.wawForm[b.id]!.skorQuran" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor baca Qur'an ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                <input v-model="flow.wawForm[b.id]!.skorQuran" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor baca Qur'an ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" @change="flow.simpanWawancara(b.id)">
               </td>
               <td data-label="Wawancara Siswa" class="px-3 py-3">
-                <input v-model="flow.wawForm[b.id]!.skorSiswa" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara siswa ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                <input v-model="flow.wawForm[b.id]!.skorSiswa" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara siswa ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" @change="flow.simpanWawancara(b.id)">
               </td>
               <td data-label="Wawancara Orang Tua" class="px-3 py-3">
-                <input v-model="flow.wawForm[b.id]!.skor" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara orang tua ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                <input v-model="flow.wawForm[b.id]!.skor" type="number" min="0" max="100" placeholder="0–100" :aria-label="`Skor wawancara orang tua ${b.r.s_nama}`" class="w-20 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" @change="flow.simpanWawancara(b.id)">
               </td>
               <td data-label="Catatan" class="px-3 py-3">
-                <input v-model="flow.wawForm[b.id]!.catatan" placeholder="Catatan singkat" :aria-label="`Catatan wawancara ${b.r.s_nama}`" class="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
+                <input v-model="flow.wawForm[b.id]!.catatan" placeholder="Catatan singkat" :aria-label="`Catatan wawancara ${b.r.s_nama}`" class="w-48 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" @change="flow.simpanWawancara(b.id)">
               </td>
-              <td class="px-4 py-3 text-right">
-                <button type="button" class="rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.simpanWawancara(b.id)">Simpan</button>
+              <td class="whitespace-nowrap px-4 py-3 text-xs font-medium">
+                <span v-if="flow.wawSimpan[b.id] === 'menyimpan'" class="text-slate-400">Menyimpan…</span>
+                <span v-else-if="flow.wawSimpan[b.id] === 'tersimpan'" class="text-emerald-600">Tersimpan ✓</span>
+                <span v-else-if="flow.wawSimpan[b.id] === 'galat'" class="text-rose-600">Gagal simpan</span>
+                <span v-else class="text-slate-300">Otomatis</span>
               </td>
             </tr>
             <tr v-if="!barisWawancara.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">Tidak ada data pada saringan ini.</td></tr>
