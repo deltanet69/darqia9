@@ -48,7 +48,7 @@ const jenjang = computed<Jenjang>({
   set: v => { grade.value = v.toUpperCase() as 'SMP' | 'SMK' }
 })
 const role = ref<RoleKey>('operator')
-const activeSubmenu = ref<'grade' | 'saya'>('grade')
+const activeSubmenu = useQueryRef('tab', 'grade', ['grade', 'saya'] as const)
 const subTerlihat = useRbac().jagaSubmenu('Jadwal Mengajar', [{ id: 'grade' as const }, { id: 'saya' as const }], activeSubmenu)
 const bolehSub = (id: string) => subTerlihat.value.some(t => t.id === id)
 

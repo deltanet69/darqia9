@@ -12,7 +12,7 @@ const client = useSupabaseClient()
 const user = useSupabaseUser()
 const rbac = useRbac()
 
-const rentang = ref<'hari' | '7' | '30'>('7')
+const rentang = useQueryRef('rentang', '7', ['hari', '7', '30'] as const)
 const hanyaMasalah = ref(false)
 const rekap = ref<BarisRekap[]>([])
 const memuat = ref(false)

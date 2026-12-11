@@ -32,7 +32,7 @@ const SUB_TABS: { id: SubTab, label: string, icon: string }[] = [
   { id: 'siswa', label: 'Daftar Siswa', icon: 'users' },
   { id: 'alert', label: 'Alert Ujian', icon: 'alert' }
 ]
-const sub = ref<SubTab>('overview')
+const sub = useQueryRef<SubTab>('ruangSub', 'overview', ['overview', 'jadwal', 'siswa', 'alert'])
 
 const anggota = ref<AnggotaRuang[]>([])
 const progres = ref<ProgresRow[]>([])

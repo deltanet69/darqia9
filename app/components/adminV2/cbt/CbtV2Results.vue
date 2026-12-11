@@ -36,10 +36,20 @@ const tandaCurigaAI = (jawaban?: string | null): string[] => {
   return tanda
 }
 
-// 3 Modes: classes | students | essay
-const resultMode = ref<'classes' | 'students' | 'essay'>('classes')
-const selectedClassId = ref('')
-const selectedExamId = ref('')
+// 3 Modes: classes | students | essay — disimpan di URL agar Back persis.
+const routeHasil = useRoute()
+const riwayatHasil = useRiwayatTampilan()
+const kueriHasil = (k: string) => typeof routeHasil.query[k] === 'string' ? routeHasil.query[k] as string : ''
+const selectedClassId = computed(() => kueriHasil('kelasHasil'))
+const selectedExamId = computed({
+  get: () => kueriHasil('ujianHasil'),
+  set: (v: string) => riwayatHasil.dorong({ ujianHasil: v || undefined })
+})
+const resultMode = computed<'classes' | 'students' | 'essay'>(() => {
+  const m = kueriHasil('hasil')
+  if (m === 'essay' && selectedEssayStudent.value) return 'essay'
+  return m === 'students' || m === 'essay' ? 'students' : 'classes'
+})
 const searchQuery = ref('')
 const statusFilter = ref('all')
 
@@ -95,9 +105,12 @@ const filteredStudents = computed(() => {
 })
 
 const openClassStudents = (classId: string) => {
-  selectedClassId.value = classId
-  selectedExamId.value = (classExams.value.find(e => e.status !== 'Terjadwal') ?? classExams.value[0])?.id ?? ''
-  resultMode.value = 'students'
+  const ujianKelas = exams.value.filter(e => e.classId === classId)
+  riwayatHasil.dorong({
+    hasil: 'students',
+    kelasHasil: classId,
+    ujianHasil: (ujianKelas.find(e => e.status !== 'Terjadwal') ?? ujianKelas[0])?.id || undefined
+  })
   searchQuery.value = ''
   statusFilter.value = 'all'
 }
@@ -112,7 +125,7 @@ const bolehKoreksi = computed(() => cbtData.bolehAksi('results', 'ubah', true))
 
 const openEssayGrading = async (student: Baris) => {
   selectedEssayStudent.value = student
-  resultMode.value = 'essay'
+  riwayatHasil.dorong({ hasil: 'essay' })
   esai.value = []
   memuatEsai.value = true
   try {
@@ -137,7 +150,7 @@ const saveEssayGrading = async () => {
     for (const e of ubah) await cbtData.koreksiEsai(s.id, e.questionId, e.input! / 100)
     await muat()
     emit('toast', ubah.length ? 'Nilai esai tersimpan.' : 'Tidak ada perubahan nilai.')
-    resultMode.value = 'students'
+    riwayatHasil.ganti({ hasil: 'students' })
   } catch (e: any) {
     emit('toast', e?.message ?? 'Nilai esai gagal disimpan.')
   } finally {
@@ -266,7 +279,7 @@ const exportCsv = (classId: string | null) => {
       <button
         type="button"
         class="text-xs font-bold text-[#667085] hover:text-[#101828] inline-flex items-center gap-1.5 transition"
-        @click="resultMode = 'classes'; selectedClassId = ''"
+        @click="riwayatHasil.kembali({ hasil: undefined, kelasHasil: undefined, ujianHasil: undefined })"
       >
         <AdminV2Icon name="back" :size="12" />
         <span>Kembali ke rombel</span>
@@ -399,7 +412,7 @@ const exportCsv = (classId: string | null) => {
       <button
         type="button"
         class="text-xs font-bold text-[#667085] hover:text-[#101828] inline-flex items-center gap-1.5 transition"
-        @click="resultMode = 'students'"
+        @click="riwayatHasil.kembali({ hasil: 'students' })"
       >
         <AdminV2Icon name="back" :size="12" />
         <span>Kembali ke daftar nilai</span>
@@ -460,7 +473,7 @@ const exportCsv = (classId: string | null) => {
           <button
             type="button"
             class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]"
-            @click="resultMode = 'students'"
+            @click="riwayatHasil.kembali({ hasil: 'students' })"
           >
             Batal
           </button>

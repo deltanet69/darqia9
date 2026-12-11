@@ -130,9 +130,10 @@ onMounted(muat)
 
 // Tab & panel mapel di URL (?tab=uh&mapel=<id>) agar tombol Kembali perangkat bekerja.
 const tab = computed<Tab>(() => (['uh', 'pts', 'pas'] as const).find(t => t === route.query.tab) ?? 'ring')
-const gantiTab = (t: Tab) => navigateTo({ query: t === 'ring' ? {} : { tab: t } }, { replace: true })
-const bukaMapel = (id: string) => navigateTo({ query: { ...route.query, mapel: id } })
-const tutupMapel = () => { const { mapel: _, ...q } = route.query; navigateTo({ query: q }, { replace: true }) }
+const riwayat = useRiwayatTampilan()
+const gantiTab = (t: Tab) => riwayat.dorong({ tab: t === 'ring' ? undefined : t, mapel: undefined })
+const bukaMapel = (id: string) => riwayat.dorong({ mapel: id })
+const tutupMapel = () => riwayat.kembali({ mapel: undefined })
 
 const dec = (n: number) => n.toFixed(1).replace('.', ',')
 const rata = (a: number[]) => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null

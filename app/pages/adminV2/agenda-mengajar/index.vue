@@ -42,7 +42,7 @@ const emptyTabData = (): AgendaTabData => ({ students: [], meetings: [], attenda
 const jenjang = useAdminJenjang()
 if (route.query.jenjang === 'smp' || route.query.jenjang === 'smk') jenjang.value = route.query.jenjang
 const semester = ref<1 | 2>(1)
-const activeTab = ref<AgendaTab>('pertemuan')
+const activeTab = useQueryRef<AgendaTab>('tab', 'pertemuan', ['pertemuan', 'tugas', 'ujian', 'rekap'])
 const scoreMode = ref<AgendaMode>('sementara')
 const selectedTask = ref(1)
 const selectedMeeting = ref(1)
@@ -57,7 +57,7 @@ const guruSayaId = ref('')
 const rbac = useRbac()
 const adalahSuperadmin = rbac.adalahSuperadmin
 // saya = buku milik sendiri; rekap = ringkasan semua guru (Superadmin); buku = satu buku guru lain dari rekap (Superadmin).
-const tampilan = ref<'saya' | 'rekap' | 'buku'>('saya')
+const tampilan = useQueryRef('tampilan', 'saya', ['saya', 'rekap', 'buku'] as const)
 const rekap = ref<AgendaRekapRow[]>([])
 const rekapMemuat = ref(false)
 const rekapError = ref('')

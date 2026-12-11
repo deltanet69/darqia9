@@ -51,7 +51,7 @@ const sinopsis = computed(() => {
 
 <template>
   <template v-if="b">
-    <button class="back" @click="P.ke(P.V.value.tab)"><PerpusIkon n="kembali" />Kembali</button>
+    <button class="back" @click="P.kembali()"><PerpusIkon n="kembali" />Kembali</button>
     <div class="detail">
       <div class="cv"><PerpusCover :b="b" /></div>
       <div class="detail-info">

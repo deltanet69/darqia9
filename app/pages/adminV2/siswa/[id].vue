@@ -15,7 +15,7 @@ import { useAdminStudents, type StudentItem } from '~/composables/useAdminStuden
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 definePageMeta({ layout: false })
 const route = useRoute(), router = useRouter(), supabase = useSupabaseClient(), adminGrade = useAdminGrade(), studentsStore = useAdminStudents()
-const role = ref<'superadmin' | 'admin_tu' | 'guru'>('superadmin'), activeTab = ref<'overview'|'absensi'|'penilaian'|'administrasi'|'lainnya'>('overview')
+const role = ref<'superadmin' | 'admin_tu' | 'guru'>('superadmin'), activeTab = useQueryRef('tab', 'overview', ['overview', 'absensi', 'penilaian', 'administrasi', 'lainnya'] as const), kembaliPersis = useKembaliPersis('/adminV2/siswa')
 const student = ref<any>(null), loading = ref(true), error = ref(''), sensitive = ref<any>(null), sensitiveLoading = ref(false), selectedCard = ref<'pelajar'|'ujian'|null>(null)
 const attendance = ref({ loaded:false, hadir:0, sakit:0, izin:0, alpa:0, records:[] as any[] }), scores = ref({ loaded:false, rows:[] as any[] })
 const isMegaOpen=ref(false), activeMegaGroup=ref<GroupItem|null>(null), isMobileMenuOpen=ref(false), isSearchOpen=ref(false), isNotifOpen=ref(false), isProfileOpen=ref(false), toastMessage=ref(''), isToastVisible=ref(false)
@@ -62,7 +62,7 @@ watch(activeTab,t=>{if(t==='absensi')void loadAttendance();if(t==='penilaian')vo
 <template v-if="student">
 <section class="relative overflow-hidden text-white" :class="isSmp?'bg-gradient-to-br from-[#16A34A] via-[#15803D] to-[#14532D]':'bg-gradient-to-br from-[#1B5FD9] via-[#12459B] to-[#0B2E63]'">
 <div class="relative mx-auto max-w-[1440px] px-4 pb-16 pt-5 sm:px-6 lg:px-8">
-<button type="button" class="mb-5 inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-white/80 hover:text-white" @click="router.push('/adminV2/siswa')">
+<button type="button" class="mb-5 inline-flex min-h-11 items-center gap-1.5 text-xs font-bold text-white/80 hover:text-white" @click="kembaliPersis()">
 <AdminV2Icon name="back" :size="14"/>Kembali ke Data Siswa</button>
 <div class="flex flex-wrap items-center gap-4">
 <div class="grid size-20 place-items-center rounded-[24px] border border-white/45 bg-white/15 text-2xl font-extrabold">{{initials}}</div>

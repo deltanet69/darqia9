@@ -159,7 +159,7 @@ const tombol = (e: KeyboardEvent) => {
 }
 onMounted(() => document.addEventListener('keydown', tombol))
 onBeforeUnmount(() => document.removeEventListener('keydown', tombol))
-const tutup = () => { P.reader.value = null }
+const tutup = () => { P.tutupReader() }
 </script>
 
 <template>

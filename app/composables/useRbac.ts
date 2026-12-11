@@ -382,7 +382,11 @@ export const useRbac = () => {
     const terlihat = computed(() => (Array.isArray(daftar) ? daftar : daftar.value).filter(t => bisaSub(modul, t.id, 'lihat')))
     watchEffect(() => {
       const pertama = terlihat.value[0]
-      if (pertama && !terlihat.value.some(t => t.id === aktif.value)) aktif.value = pertama.id
+      if (pertama && !terlihat.value.some(t => t.id === aktif.value)) {
+        const gantiReplace = (aktif as unknown as { gantiReplace?: (v: T['id']) => void }).gantiReplace
+        if (gantiReplace) gantiReplace(pertama.id)
+        else aktif.value = pertama.id
+      }
     })
     return terlihat
   }

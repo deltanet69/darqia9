@@ -1,6 +1,6 @@
 // Keadaan bersama Perpustakaan Digital (klien): masuk Google + verifikasi NIS/NISN, katalog, kisi-kisi,
 // dan data baca per siswa (disimpan ke server). Satu instance untuk seluruh komponen perpus.
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useState } from '#app'
 import { useSupabaseClient } from '#imports'
 import { jenjangHost } from '~/composables/domainCore'
@@ -20,6 +20,8 @@ export interface Notif {
 let simpanTimer: ReturnType<typeof setTimeout> | undefined
 let toastTimer: ReturnType<typeof setTimeout> | undefined
 let terpasang = false
+let riwayatTerpasang = false
+let didorongPerpus = false
 let catatanCb: ((v: string) => void) | null = null
 
 export function usePerpus() {
@@ -184,6 +186,20 @@ export function usePerpus() {
     if (b.format === 'epub') { toast('Buku EPUB belum bisa dibaca di aplikasi. Unduh dari halaman detail buku.'); return }
     sheet.value = null
     reader.value = { id, i, panel, lompat }
+    if (import.meta.client) {
+      didorongPerpus = true
+      void useRouter().push({ query: { ...useRoute().query, baca: id } })
+    }
+  }
+
+  const tutupReader = () => {
+    if (import.meta.client && didorongPerpus) {
+      didorongPerpus = false
+      useRouter().back()
+    } else {
+      reader.value = null
+      if (import.meta.client) void useRouter().replace({ query: { ...useRoute().query, baca: undefined } })
+    }
   }
 
   const formCatatan = (awal: string, cb: (v: string) => void) => { catatanCb = cb; sheet.value = { jenis: 'catatan', awal } }
@@ -194,12 +210,53 @@ export function usePerpus() {
 
   const ke = (tab: Tab, detail = '') => {
     V.value.tab = tab; V.value.detail = detail
-    if (import.meta.client) window.scrollTo(0, 0)
+    if (import.meta.client) {
+      didorongPerpus = true
+      void useRouter().push({
+        query: {
+          ...useRoute().query,
+          tab: tab === 'beranda' ? undefined : tab,
+          buku: detail || undefined,
+          baca: undefined
+        }
+      })
+      window.scrollTo(0, 0)
+    }
+  }
+
+  // Tombol Kembali detail: mundur ke tab asal persis.
+  const kembali = () => {
+    if (import.meta.client && didorongPerpus) {
+      didorongPerpus = false
+      useRouter().back()
+    } else {
+      ke(V.value.tab)
+    }
+  }
+
+  // Sinkron URL -> tampilan (tombol Back/Forward perangkat & tautan langsung).
+  if (import.meta.client && !riwayatTerpasang) {
+    riwayatTerpasang = true
+    const routePerpus = useRoute()
+    watch(
+      () => [routePerpus.query.tab, routePerpus.query.buku, routePerpus.query.baca, buku.value.length] as const,
+      ([tabQ, bukuQ, bacaQ]) => {
+        const tabSah: Tab[] = ['beranda', 'katalog', 'belajar', 'koleksi', 'profil']
+        V.value.tab = tabSah.includes(tabQ as Tab) ? tabQ as Tab : 'beranda'
+        V.value.detail = typeof bukuQ === 'string' ? bukuQ : ''
+        if (typeof bacaQ === 'string' && bacaQ) {
+          if (reader.value?.id !== bacaQ && cariBuku(bacaQ)) reader.value = { id: bacaQ, panel: null, lompat: false }
+        } else if (reader.value) {
+          reader.value = null
+        }
+      },
+      { immediate: true }
+    )
   }
 
   return {
     tahap, email, siswa, buku, W, kisi, galat, V, sheet, toastTeks, reader, jenjangTampil,
     toast, simpan, mulai, masukGoogle, verifikasi, keluar, gantiAkun, token,
-    bukuSaya, cariBuku, bukuTersedia, catatBaca, notif, belumDibaca, bukaReader, catatBuka, formCatatan, simpanCatatan, ke, mapelBelajar
+    bukuSaya, cariBuku, bukuTersedia, catatBaca, notif, belumDibaca, bukaReader, tutupReader, catatBuka, formCatatan, simpanCatatan, ke, kembali, mapelBelajar
   }
 }

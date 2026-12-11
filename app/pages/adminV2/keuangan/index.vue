@@ -19,10 +19,10 @@ const mode = computed<'daftar' | 'detail'>(() => nisPilih.value ? 'detail' : 'da
 const crumb = computed(() => mode.value === 'detail' ? 'Rincian Keuangan Siswa' : undefined)
 
 let didorong = false
-const buka = (nis: string) => { didorong = true; void router.push({ query: { siswa: nis } }) }
+const buka = (nis: string) => { didorong = true; void router.push({ query: { ...route.query, siswa: nis } }) }
 const kembali = () => {
   if (didorong) { didorong = false; router.back() }
-  else void router.replace({ query: {} })
+  else void router.replace({ query: { ...route.query, siswa: undefined } })
 }
 </script>
 

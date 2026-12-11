@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
-import { useQueryRef } from '~/composables/useQueryRef'
+import { useQueryRef, useRiwayatTampilan } from '~/composables/useQueryRef'
 import SpmbDetail from '~/components/adminV2/spmb/SpmbDetail.vue'
 import SpmbForm from '~/components/adminV2/spmb/SpmbForm.vue'
 import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
@@ -26,16 +26,22 @@ async function segarkan() {
 onMounted(() => admin.muat())
 
 type Tampilan = 'daftar' | 'detail' | 'formulir'
-const tampilan = ref<Tampilan>('daftar')
+// Sub-tampilan disimpan di URL (?detail= / ?edit= / ?form=manual / ?sampah=1)
+// agar Back kembali ke tab/langkah/menu sebelumnya persis.
+const route = useRoute()
+const riwayat = useRiwayatTampilan()
+const pilihanId = computed(() => typeof route.query.detail === 'string' ? route.query.detail : '')
+const editId = computed(() => typeof route.query.edit === 'string' ? route.query.edit : '')
+const formManual = computed(() => route.query.form === 'manual')
+const tampilan = computed<Tampilan>(() => (editId.value || formManual.value ? 'formulir' : pilihanId.value ? 'detail' : 'daftar'))
 const tabSpmb = [
   { id: 'pendaftar', label: 'Pendaftar', icon: 'users' },
   { id: 'alur', label: 'Tes & Kelulusan', icon: 'check' },
   { id: 'penempatan', label: 'Penempatan Kelas', icon: 'bldg' }
 ] as const
 const tabAktif = useQueryRef('tab', 'pendaftar', tabSpmb.map(t => t.id))
-const pilihanId = ref('')
-const editId = ref('')
-const tampilSampah = ref(false)
+const sampahQ = useQueryRef('sampah', '0', ['0', '1'])
+const tampilSampah = computed(() => sampahQ.value === '1')
 const filterStatus = ref('Semua')
 const filterJurusan = ref('Semua jurusan')
 const filterSumber = ref('Semua sumber')
@@ -46,10 +52,7 @@ let toastTimer: ReturnType<typeof setTimeout> | undefined
 
 watch(() => props.jenjang, () => {
   // Ganti jenjang tidak memindahkan tab: admin tetap di halaman yang dibuka.
-  tampilan.value = 'daftar'
-  pilihanId.value = ''
-  editId.value = ''
-  tampilSampah.value = false
+  riwayat.ganti({ detail: undefined, edit: undefined, form: undefined, sampah: undefined })
   filterStatus.value = 'Semua'
   filterJurusan.value = 'Semua jurusan'
   filterSumber.value = 'Semua sumber'
@@ -58,8 +61,9 @@ watch(() => props.jenjang, () => {
 
 const tabelEl = ref<HTMLElement | null>(null)
 function toggleSampah() {
-  tampilSampah.value = !tampilSampah.value
-  if (tampilSampah.value) {
+  const masuk = !tampilSampah.value
+  sampahQ.value = masuk ? '1' : '0'
+  if (masuk) {
     // Masuk mode sampah: longgarkan semua filter agar data terhapus
     // tidak tersembunyi filter lama, lalu gulir tabel ke pandangan.
     filterStatus.value = 'Semua'
@@ -127,9 +131,15 @@ function inisialNama(nama: string): string {
   return kata.map(k => k[0]?.toUpperCase() || '').join('') || '?'
 }
 
-function bukaDetail(id: string) { pilihanId.value = id; tampilan.value = 'detail' }
-function bukaDetailDariFlow(id: string) { tabAktif.value = 'pendaftar'; bukaDetail(id) }
-function bukaFormulir(id = '') { editId.value = id; tampilan.value = 'formulir' }
+function bukaDetail(id: string) { riwayat.dorong({ detail: id, edit: undefined, form: undefined }) }
+// Detail dari Tes & Kelulusan tidak memindahkan tab: Back kembali ke langkah asal persis.
+function bukaDetailDariFlow(id: string) { bukaDetail(id) }
+function bukaFormulir(id = '') {
+  if (id) riwayat.dorong({ edit: id, form: undefined })
+  else riwayat.dorong({ form: 'manual', edit: undefined, detail: undefined })
+}
+function kembaliDetail() { riwayat.kembali({ detail: undefined, edit: undefined, form: undefined }) }
+function kembaliFormulir() { riwayat.kembali({ edit: undefined, form: undefined }) }
 
 async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
   if (asli) {
@@ -158,11 +168,10 @@ async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
     toast(waBerubah
       ? `Nomor WA wali ${record.s_nama} diperbarui ke ${record.o_hp}. Kirim ulang notifikasi WA dari tombol di bawah.`
       : `Data ${record.s_nama} diperbarui.`)
-    pilihanId.value = record.id
-    tampilan.value = 'detail'
+    riwayat.ganti({ detail: record.id, edit: undefined, form: undefined })
   } else {
     toast(`Pendaftaran manual ${record.s_nama} tersimpan dengan ID ${record.id}.`)
-    tampilan.value = 'daftar'
+    riwayat.ganti({ detail: undefined, edit: undefined, form: undefined })
   }
 }
 
@@ -171,7 +180,7 @@ function manualSelesai(reg: { id: string, s_nama: string }) {
   admin.termuat.value = false
   admin.muat()
   toast(`Pendaftaran manual ${reg.s_nama} tersimpan dengan ID ${reg.id}.`)
-  tampilan.value = 'daftar'
+  riwayat.ganti({ detail: undefined, edit: undefined, form: undefined })
 }
 
 const waMengirim = ref(false)
@@ -213,7 +222,7 @@ function hapus(id: string) {
   r.deleted = true
   admin.simpan()
   void admin.simpanRecordDb(r)
-  tampilan.value = 'daftar'
+  riwayat.ganti({ detail: undefined, edit: undefined, form: undefined })
   toast(`${r.s_nama} dipindahkan ke sampah (soft delete).`)
 }
 function pulihkan(id: string) {
@@ -253,25 +262,25 @@ function eksporCsv() {
     <SpmbDetail
       v-if="tampilan === 'detail' && pilihan"
       :record="pilihan"
-      @kembali="tampilan = 'daftar'"
+      @kembali="kembaliDetail"
       @status="ubahStatus"
       @hapus="hapus"
       @ubah="bukaFormulir"
       @wa="kirimWaId"
     />
     <SpmbFormManual
-      v-else-if="tampilan === 'formulir' && !untukEdit"
+      v-else-if="tampilan === 'formulir' && formManual"
       :jenjang="jenjang"
       @selesai="manualSelesai"
-      @batal="tampilan = 'daftar'"
+      @batal="kembaliFormulir"
     />
     <SpmbForm
-      v-else-if="tampilan === 'formulir'"
+      v-else-if="tampilan === 'formulir' && untukEdit"
       :jenjang="jenjang"
       :record="untukEdit"
       :records="aktif"
       @simpan="simpanFormulir"
-      @batal="tampilan = 'daftar'"
+      @batal="kembaliFormulir"
     />
 
     <template v-else>

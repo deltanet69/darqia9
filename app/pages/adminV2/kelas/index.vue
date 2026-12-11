@@ -57,7 +57,7 @@ const triggerToast = (msg: string) => {
 
 // Submenu Navigation (2 Tabs Identik Versi Awal)
 export type SubmenuKey = 'overview' | 'daftar'
-const activeSubmenu = ref<SubmenuKey>('overview')
+const activeSubmenu = useQueryRef<SubmenuKey>('tab', 'overview', ['overview', 'daftar'])
 const submenuTerlihat = useRbac().jagaSubmenu('Manajemen Kelas', [{ id: 'overview' as const }, { id: 'daftar' as const }], activeSubmenu)
 const bolehSubmenu = (id: SubmenuKey) => submenuTerlihat.value.some(t => t.id === id)
 

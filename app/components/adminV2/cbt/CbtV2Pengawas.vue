@@ -25,7 +25,7 @@ const tautan = ref<TautanUjian[]>([])
 const namaGuru = ref<Map<string, string>>(new Map())
 const loading = ref(false)
 const error = ref('')
-const mode = ref<'guru' | 'sesi'>('guru')
+const mode = useQueryRef('pengawasMode', 'guru', ['guru', 'sesi'] as const)
 
 const periodeList = computed(() => periodeOpsi(tahun.value, riwayat.value))
 

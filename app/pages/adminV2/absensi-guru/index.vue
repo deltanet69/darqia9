@@ -31,7 +31,7 @@ const activeGrade = useAdminGrade()
 const teachersStore = useAdminTeachers()
 const rawTeachers = teachersStore.attendanceList
 type TampilanAbsensi = 'presensi' | 'kehadiran' | 'rekap'
-const tampilanAbsensi = ref<TampilanAbsensi>('presensi')
+const tampilanAbsensi = useQueryRef<TampilanAbsensi>('tab', 'presensi', ['presensi', 'kehadiran', 'rekap'])
 const ABSENSI_GURU_TABS: { id: TampilanAbsensi, label: string, icon: string }[] = [
   { id: 'presensi', label: 'Presensi Harian', icon: 'grid' },
   { id: 'kehadiran', label: 'Rekap Kehadiran', icon: 'users' },

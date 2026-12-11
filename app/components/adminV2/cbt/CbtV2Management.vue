@@ -27,7 +27,7 @@ const emit = defineEmits<{
   (e: 'toast', msg: string): void
 }>()
 
-const activeSubNav = ref<'violations' | 'pengawas' | 'kebijakan'>('violations')
+const activeSubNav = useQueryRef('sub', 'violations', ['violations', 'pengawas', 'kebijakan'] as const)
 const isFreezeModalOpen = ref(false)
 
 const cbt = useAdminCbtData('cbt')

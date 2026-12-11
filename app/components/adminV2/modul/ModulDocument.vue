@@ -8,6 +8,7 @@ import {
 import { unduhDocxModul, unduhPdfModul } from '~/utils/modulCetak'
 
 const props = defineProps<{ id: string; jenjang: 'SMP' | 'SMK'; role: PeranModul }>()
+const kembaliPersis = useKembaliPersis('/adminV2/modul-ajar')
 const store = useModulPembelajaran()
 const { penulisAktifId, guruDaftar } = store
 
@@ -47,7 +48,7 @@ const unduhDocx = async () => {
 
 <template>
   <div>
-    <NuxtLink to="/adminV2/modul-ajar" class="text-[12.5px] font-medium text-blue-700">← Kembali ke daftar modul</NuxtLink>
+    <button type="button" class="text-[12.5px] font-medium text-blue-700" @click="kembaliPersis()">← Kembali ke daftar modul</button>
 
     <div v-if="!modul" class="mt-4 bg-white border border-slate-200 rounded-2xl px-5 py-10 text-center text-[13px] text-slate-400">Memuat dokumen modul…</div>
 

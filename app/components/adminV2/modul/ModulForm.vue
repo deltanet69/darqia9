@@ -7,6 +7,7 @@ import {
 } from '~/composables/useModulPembelajaran'
 
 const props = defineProps<{ id?: string; jenjang: 'SMP' | 'SMK'; role: PeranModul }>()
+const kembaliPersis = useKembaliPersis('/adminV2/modul-ajar')
 const store = useModulPembelajaran()
 const { guruDaftar, mapelDaftar, penulisAktifId, pesan } = store
 const rbac = useRbac()
@@ -129,7 +130,7 @@ const simpan = async (kumpulkan: boolean) => {
 
 <template>
   <div>
-    <NuxtLink to="/adminV2/modul-ajar" class="text-[12.5px] font-medium text-blue-700">← Kembali ke daftar modul</NuxtLink>
+    <button type="button" class="text-[12.5px] font-medium text-blue-700" @click="kembaliPersis()">← Kembali ke daftar modul</button>
 
     <div v-if="ditolak" class="mt-4 bg-white border border-slate-200 rounded-2xl px-5 py-10 text-center">
       <div class="text-[14px] font-medium text-slate-700">{{ id ? 'Modul tidak bisa disunting' : 'Tidak bisa membuat modul' }}</div>

@@ -15,7 +15,7 @@ const props = defineProps<{ jenjang: 'SMP' | 'SMK' }>()
 const store = useJadwalPelajaran()
 const bolehKelola = useRbac().adalahSuperadmin
 
-const mode = ref<'kelas' | 'guru'>('kelas')
+const mode = useQueryRef('mode', 'kelas', ['kelas', 'guru'] as const)
 const modeTerlihat = useRbac().jagaSubmenu('Jadwal Pelajaran', [{ id: 'kelas' as const }, { id: 'guru' as const }], mode)
 const bolehMode = (id: string) => modeTerlihat.value.some(t => t.id === id)
 const tahunDipilih = ref('')

@@ -14,7 +14,7 @@ type Informasi = { id: string; jenjang: Jenjang; judul: string; isi: string; tar
 type Kategori = { id: string; jenjang: Jenjang; nama: string }
 
 const grade = useAdminGrade()
-const tab = ref<'berita'|'banner'|'informasi'|'kategori'|'brosur'>('berita')
+const tab = useQueryRef('tab', 'berita', ['berita', 'banner', 'informasi', 'kategori', 'brosur'] as const)
 const tabTerlihat = useRbac().jagaSubmenu('Konten Website', [{ id: 'berita' as const, label: 'Berita & Artikel' }, { id: 'kategori' as const, label: 'Kategori' }, { id: 'banner' as const, label: 'Popup Banner' }, { id: 'informasi' as const, label: 'Berita & Informasi' }, { id: 'brosur' as const, label: 'Brosur SPMB' }], tab)
 const query = ref('')
 const statusFilter = ref<'Semua'|StatusBerita>('Semua')

@@ -144,7 +144,7 @@ const ABSENSI_TABS: AbsensiTabItem[] = [
   { id: 'detail', label: 'Log Presensi Siswa', icon: 'users' }
 ]
 
-const activeSubmenu = ref<AbsensiSubmenuId>('overview')
+const activeSubmenu = useQueryRef<AbsensiSubmenuId>('tab', 'overview', ['overview', 'rombel', 'detail'])
 const tabTerlihat = useRbac().jagaSubmenu('Absensi Siswa', ABSENSI_TABS, activeSubmenu)
 
 // Computed Rombel Breakdown & Recent RFID Taps
@@ -197,9 +197,6 @@ const terapkanTautanHalaman = () => {
   if (tingkatQ && TINGKAT_PER_JENJANG[jenjangAktif].includes(tingkatQ)) {
     setupTingkatAktif.value = tingkatQ
     if (halamanQ === 'A' || halamanQ === 'B') setupHalamanAktif.value = halamanQ as 'A' | 'B'
-    activeSubmenu.value = 'rombel'
-  } else if (String(q.tab || '') === 'rombel') {
-    activeSubmenu.value = 'rombel'
   }
 }
 watch(() => routeAbsensi.query, terapkanTautanHalaman)

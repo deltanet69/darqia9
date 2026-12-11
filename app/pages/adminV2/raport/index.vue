@@ -63,7 +63,7 @@ const selectedClass = ref('all')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
 const activePreviewStudent = ref<RaportSiswa | null>(null)
-const tampilan = ref<'daftar' | 'leger'>('daftar')
+const tampilan = useQueryRef('tampilan', 'daftar', ['daftar', 'leger'] as const)
 const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId === selectedClass.value))
 
 // Data asli: rombel, siswa aktif, dan nilai dari buku Agenda Mengajar (lihat raportCore.ts).

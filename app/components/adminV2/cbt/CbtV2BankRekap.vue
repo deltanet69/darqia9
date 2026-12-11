@@ -19,7 +19,7 @@ const emit = defineEmits<{ (e: 'toast', msg: string): void }>()
 
 const client = useSupabaseClient()
 const label = computed(() => props.source === 'ujian_harian' ? 'LMS' : 'CBT')
-const tab = ref<'guru' | 'mapel'>('guru')
+const tab = useQueryRef('rekapTab', 'guru', ['guru', 'mapel'] as const)
 const hanyaKosong = ref(false)
 const urut = ref<'sedikit' | 'banyak'>('sedikit')
 const mengirim = ref(false)

@@ -240,7 +240,8 @@ const remove = async () => {
   list.value = list.value.filter(entry => entry.id !== id.value)
   router.push('/adminV2/konten')
 }
-const cancel = () => isNew.value ? router.push('/adminV2/konten') : isEditing.value = false
+const kembaliPersis = useKembaliPersis('/adminV2/konten')
+const cancel = () => isNew.value ? kembaliPersis() : isEditing.value = false
 const formatDate = (value: string) => value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', ...(value.includes('T') ? { timeStyle: 'short' } : {}) }).format(new Date(value.includes('T') ? value : `${value}T00:00:00`)) : 'Belum ditentukan'
 </script>
 
@@ -271,7 +272,7 @@ const formatDate = (value: string) => value ? new Intl.DateTimeFormat('id-ID', {
 
       <section v-if="!isNew&&!item&&!memuatKonten" class="panel p-10 text-center">
         <h2 class="font-bold">Konten tidak ditemukan</h2>
-        <button class="mt-4 text-sm font-bold text-[#1B5FD9]" @click="router.push('/adminV2/konten')">Kembali ke daftar</button>
+        <button class="mt-4 text-sm font-bold text-[#1B5FD9]" @click="kembaliPersis()">Kembali ke daftar</button>
       </section>
 
       <form v-else-if="isEditing" @submit.prevent="save">

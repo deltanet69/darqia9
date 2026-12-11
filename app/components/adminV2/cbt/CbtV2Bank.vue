@@ -30,8 +30,31 @@ const emit = defineEmits<{
   (e: 'detail-change', value: boolean): void
 }>()
 
-// Navigation & Filters: 'classes' | 'subjects' | 'detail' | 'form'
-const bankMode = ref<'subjects' | 'detail' | 'form'>('subjects')
+// Navigation & Filters: 'subjects' | 'detail' | 'form' — detail disimpan
+// di URL (?paket=) agar Back kembali ke daftar persis; form tetap state draf.
+const routeBank = useRoute()
+const riwayatBank = useRiwayatTampilan()
+const formTerbuka = ref(false)
+const selectedPkgId = computed<string | null>({
+  get: () => typeof routeBank.query.paket === 'string' ? routeBank.query.paket : null,
+  set: (v) => riwayatBank.ganti({ paket: v || undefined })
+})
+const bankMode = computed<'subjects' | 'detail' | 'form'>({
+  get: () => formTerbuka.value ? 'form' : selectedPkgId.value ? 'detail' : 'subjects',
+  set: (mode) => {
+    if (mode === 'form') { formTerbuka.value = true; return }
+    const dariForm = formTerbuka.value
+    formTerbuka.value = false
+    if (mode === 'subjects' && selectedPkgId.value) {
+      if (dariForm) riwayatBank.ganti({ paket: undefined, bankTab: undefined })
+      else riwayatBank.kembali({ paket: undefined, bankTab: undefined })
+    }
+  }
+})
+const bukaDetailBank = (pkgId: string) => {
+  formTerbuka.value = false
+  riwayatBank.dorong({ paket: pkgId, bankTab: undefined })
+}
 watch(bankMode, mode => emit('detail-change', mode !== 'subjects'))
 // Tombol kembali di halaman induk: dari form/detail kembali ke daftar paket.
 const kembali = () => {
@@ -44,7 +67,6 @@ const isSaving = ref(false)
 const loadingBank = ref(false)
 const detailError = ref('')
 const selectedClass = ref('')
-const selectedPkgId = ref<string | null>(null)
 const searchQuery = ref('')
 const activeFormat = ref<'all' | 'PG' | 'Isian' | 'Esai' | 'Interaktif'>('all')
 
@@ -280,8 +302,7 @@ const muatIsiBank = async (pkgId: string): Promise<BankPackage | null> => {
 
 const openPackageDetail = async (pkgId: string) => {
   if (!currentGradePackages.value.some(pkg => pkg.id === pkgId)) return
-  selectedPkgId.value = pkgId
-  bankMode.value = 'detail'
+  bukaDetailBank(pkgId)
   activeFormat.value = 'all'
   try { await muatIsiBank(pkgId) } catch (err) { emit('toast', err instanceof Error ? err.message : 'Isi bank soal gagal dimuat.') }
 }
@@ -338,7 +359,7 @@ const startEditPackage = async (pkg: BankPackage) => {
 }
 
 // Kisi-kisi AI: dibuat otomatis setelah bank disimpan (hanya bila masih kosong), atau dibuat ulang lewat tombol.
-const detailTab = ref<'soal' | 'kisi'>('soal')
+const detailTab = useQueryRef('bankTab', 'soal', ['soal', 'kisi'] as const)
 const kisiStatus = ref<Record<string, 'memuat' | string>>({})
 const muatKisiKisi = async (bankId: string, mode: 'otomatis' | 'ulang') => {
   if (kisiStatus.value[bankId] === 'memuat') return
@@ -362,9 +383,8 @@ const handleSavePackage = async (updatedPkg: BankPackage) => {
     if (!subjectsForClass(updatedPkg.classroom).includes(updatedPkg.subject)) throw new Error('Mata pelajaran tidak tersedia pada kelas yang dipilih.')
     const updated = { ...updatedPkg, code: isEditingForm.value ? updatedPkg.code : `BANK-${props.grade}-${crypto.randomUUID().slice(0, 8).toUpperCase()}` }
     const savedId = await cbtData.saveBankPackage(updated, props.grade)
-    selectedPkgId.value = savedId
     selectedClass.value = updatedPkg.classroom
-    bankMode.value = 'detail'
+    bukaDetailBank(savedId)
     formDraft.value = null
     clearFormDraft()
     emit('toast', `Bank soal ${updatedPkg.name} berhasil disimpan.`)
@@ -591,10 +611,10 @@ const confirmImport = async () => {
       }
     }
     if (savedFirst) {
-      selectedPkgId.value = savedFirst
       selectedClass.value = preview.classrooms.find(classroom => !gagal.some(item => item.startsWith(`${classroom}:`))) ?? preview.classroom
       activeFormat.value = 'all'
-      bankMode.value = preview.classrooms.length === 1 ? 'detail' : 'subjects'
+      if (preview.classrooms.length === 1) bukaDetailBank(savedFirst)
+      else bankMode.value = 'subjects'
       emit('toast', `${preview.questionCount} butir soal masuk ke Bank Soal (${ringkas.join('; ')}).`)
     }
     if (gagal.length) {

@@ -15,7 +15,7 @@ const emit = defineEmits<{ buka: [nis: string] }>()
 const grade = useAdminGrade()
 const router = useRouter()
 const K = useKeuangan()
-const tab = ref<'overview' | 'data' | 'kode' | 'cutoff' | 'riwayat'>('overview')
+const tab = useQueryRef('tab', 'overview', ['overview', 'data', 'kode', 'cutoff', 'riwayat'] as const)
 
 // Submenu TABS: Senada dan identik 1:1 dengan standar Manajemen CBT, Absensi, & AdminV2
 const TABS = [

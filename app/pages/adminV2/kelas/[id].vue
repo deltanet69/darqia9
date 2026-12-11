@@ -113,7 +113,8 @@ const triggerToast = (msg: string) => {
 
 // 6 Submenus (Sesuai docs/Admin Portal/manajemen kelas/kelasdetail.md)
 export type DetailSubmenuId = 'overview' | 'siswa' | 'absensi' | 'jadwal' | 'nilai' | 'ekskul' | 'ujian'
-const activeSubmenu = ref<DetailSubmenuId>('overview')
+const activeSubmenu = useQueryRef<DetailSubmenuId>('tab', 'overview', ['overview', 'siswa', 'absensi', 'jadwal', 'nilai', 'ekskul', 'ujian'])
+const kembaliPersis = useKembaliPersis('/adminV2/kelas')
 
 // Daftar siswa rombel: query ringan per kelas (bukan halaman listing Data Siswa), di-cache per kelas
 // agar kunjungan ulang langsung tampil lalu disegarkan di latar belakang.
@@ -409,13 +410,14 @@ onMounted(async () => {
       <div class="bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <NuxtLink
-              to="/adminV2/kelas"
+            <button
+              type="button"
               class="inline-flex items-center gap-1.5 text-xs font-bold text-[#667085] hover:text-[#1B5FD9] transition mb-2"
+              @click="kembaliPersis()"
             >
               <AdminV2Icon name="back" :size="13" />
               <span>Kembali ke Manajemen Kelas</span>
-            </NuxtLink>
+            </button>
 
             <div class="flex items-center gap-3 flex-wrap">
               <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#101828]">

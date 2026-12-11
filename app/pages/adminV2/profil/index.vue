@@ -45,7 +45,7 @@ const jenjang = computed<'smp' | 'smk'>({
   set: value => { grade.value = value.toUpperCase() as 'SMP' | 'SMK' }
 })
 const isProfileTab = (value: unknown): value is ProfileTabKey => ['overview', 'dataprofil', 'aplikasi', 'pengaturan'].includes(value as ProfileTabKey)
-const activeTab = ref<ProfileTabKey>(isProfileTab(route.query.tab) ? route.query.tab : 'overview')
+const activeTab = useQueryRef<ProfileTabKey>('tab', 'overview', ['overview', 'dataprofil', 'aplikasi', 'pengaturan'])
 const themeOpen = ref<boolean>(false)
 const isEditing = ref<boolean>(false)
 const isSaving = ref<boolean>(false)

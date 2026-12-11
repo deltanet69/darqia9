@@ -13,7 +13,7 @@ const client = useSupabaseClient()
 interface Orang { id: string; nama: string; identitas: string; keterangan: string }
 interface Kartu { id: string; uid: string; student_id: string | null; teacher_id: string | null; active: boolean; created_at: string }
 
-const tab = ref<'siswa' | 'guru'>('siswa')
+const tab = useQueryRef('tab', 'siswa', ['siswa', 'guru'] as const)
 const siswaList = ref<Orang[]>([])
 const guruList = ref<Orang[]>([])
 const kartuList = ref<Kartu[]>([])

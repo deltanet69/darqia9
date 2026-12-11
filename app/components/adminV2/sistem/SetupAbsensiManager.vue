@@ -97,7 +97,7 @@ onMounted(muatSemua)
 watch(jenjang, muatSemua)
 
 // ===== Pengaturan global: on/off fitur + NFC guru + geolokasi =====
-const tabAtur = ref<'umum' | 'siswa' | 'guru'>('umum')
+const tabAtur = useQueryRef('tab', 'umum', ['umum', 'siswa', 'guru'] as const)
 const aturStore = useAbsensiPengaturan()
 const atur = aturStore.pengaturan
 const menyimpanAtur = ref(false)

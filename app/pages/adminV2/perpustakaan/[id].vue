@@ -13,6 +13,7 @@ import { useAdminPerpus } from '~/composables/useAdminPerpus'
 import { useRbac } from '~/composables/useRbac'
 import { formDariBuku, formKosong, opsiUnik, type FormBuku } from '~/composables/perpusAdminCore'
 import { kompresSampul } from '~/composables/perpusKompres'
+const kembaliPersis = useKembaliPersis('/adminV2/perpustakaan')
 
 // Halaman tambah (/adminV2/perpustakaan/baru) dan ubah/hapus (/adminV2/perpustakaan/<id>) satu buku.
 definePageMeta({ layout: false })
@@ -156,7 +157,7 @@ const kartu = 'bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs
     <main class="max-w-[1100px] mx-auto px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6 space-y-4 sm:space-y-6">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <NuxtLink to="/adminV2/perpustakaan" class="text-xs font-bold text-[#1B5FD9] hover:underline">&lsaquo; Kembali ke daftar buku</NuxtLink>
+          <button type="button" class="text-xs font-bold text-[#1B5FD9] hover:underline" @click="kembaliPersis()">&lsaquo; Kembali ke daftar buku</button>
           <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight mt-1">{{ baru ? 'Tambah Buku' : (buku?.judul || 'Detail Buku') }}</h1>
           <p class="text-xs sm:text-sm text-[#667085] mt-0.5 font-medium">Data ini yang dilihat siswa di aplikasi Perpustakaan Digital.</p>
         </div>
@@ -223,7 +224,7 @@ const kartu = 'bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs
               <button v-if="bisaHapus" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold text-[#B42318] bg-[#FEF3F2] hover:bg-[#FEE4E2] transition cursor-pointer" :disabled="proses" @click="hapus">Hapus buku</button>
             </div>
             <div class="flex items-center gap-2.5">
-              <NuxtLink to="/adminV2/perpustakaan" class="px-4 py-2.5 rounded-xl text-xs font-bold text-[#667085] hover:bg-white transition">Batal</NuxtLink>
+              <button type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold text-[#667085] hover:bg-white transition" @click="kembaliPersis()">Batal</button>
               <button v-if="bisaSimpan" type="submit" class="px-6 py-2.5 rounded-xl text-xs font-bold text-white bg-[#1B5FD9] hover:bg-[#154EBC] transition shadow-xs cursor-pointer disabled:opacity-50" :disabled="proses">{{ proses ? 'Menyimpan…' : baru ? 'Tambahkan ke Katalog' : 'Simpan Perubahan' }}</button>
             </div>
           </div>
