@@ -28,11 +28,14 @@ cek('terkunci pelanggaran ke-1/ke-2 tetap eligible, label menyebut ke berapa', (
   assert.equal(h2.label, 'Terkunci pelanggaran ke-2 · 9/40 terjawab')
   assert.equal(h2.eligible, true)
 })
-cek('pelanggaran ke-3 tidak boleh susulan', () => {
-  const h = kategoriSusulan({ status: 'Terkunci', progress: 20, total: 40, pelanggaran: [{ ke: 1, terkunci: false }, { ke: 2, terkunci: false }, { ke: 3, terkunci: true }] })
-  assert.equal(h.kategori, 'dilarang')
-  assert.equal(h.label, 'Terkunci pelanggaran ke-3 — tidak boleh susulan')
-  assert.equal(h.eligible, false)
+cek('terkumpul paksa pelanggaran ke-3 eligible dicentang susulan', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 20, total: 40, pelanggaran: [{ ke: 1, terkunci: false }, { ke: 2, terkunci: false }, { ke: 3, terkunci: true }] })
+  assert.equal(h.kategori, 'terkumpul-paksa')
+  assert.equal(h.label, 'Terkumpul paksa pelanggaran ke-3 · 20/40 terjawab')
+  assert.equal(h.eligible, true)
+  const h2 = kategoriSusulan({ status: 'terkunci', progress: 20, total: 55, pelanggaranTerbesar: 3, terkunciKe: 3 })
+  assert.equal(h2.kategori, 'terkumpul-paksa')
+  assert.equal(h2.eligible, true)
 })
 cek('sudah selesai tidak eligible', () => {
   const h = kategoriSusulan({ status: 'Selesai', progress: 40, total: 40, pelanggaran: [] })
@@ -65,9 +68,31 @@ cek('status mentah RPC: belum_mulai, berlangsung sebagian, terkunci ke-2', () =>
   assert.equal(h.label, 'Terkunci pelanggaran ke-2 · 20/55 terjawab')
   assert.equal(h.eligible, true)
 })
-cek('remedial tapi pelanggaran ke-3 tetap dilarang', () => {
+cek('remedial pelanggaran ke-3 tetap eligible (terkumpul paksa)', () => {
   const h = kategoriSusulan({ status: 'selesai', progress: 40, total: 40, nilai: 40, kkm: 77, menunggu: 0, pelanggaranTerbesar: 3 })
-  assert.equal(h.kategori, 'dilarang')
+  assert.equal(h.kategori, 'terkumpul-paksa')
+  assert.equal(h.eligible, true)
+})
+cek('selesai 47/55 nilai tuntas pelanggaran ke-2 eligible (kasus Callysta)', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 47, total: 55, nilai: 80, kkm: 75, menunggu: 0, pelanggaranTerbesar: 2, terkunciKe: 0 })
+  assert.equal(h.kategori, 'belum-lengkap')
+  assert.equal(h.label, 'Sudah terkumpul · jawaban belum lengkap · 47/55 terjawab')
+  assert.equal(h.eligible, true)
+})
+cek('selesai lengkap tuntas tidak eligible', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 55, total: 55, nilai: 90, kkm: 75, menunggu: 0 })
+  assert.equal(h.kategori, 'selesai')
+  assert.equal(h.eligible, false)
+})
+cek('selesai belum lengkap ada esai menunggu koreksi tetap eligible', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 47, total: 55, nilai: 80, kkm: 75, menunggu: 2 })
+  assert.equal(h.kategori, 'belum-lengkap')
+  assert.equal(h.label, 'Sudah terkumpul · jawaban belum lengkap · 47/55 terjawab · 2 esai menunggu koreksi')
+  assert.equal(h.eligible, true)
+})
+cek('selesai lengkap esai menunggu koreksi tidak eligible', () => {
+  const h = kategoriSusulan({ status: 'selesai', progress: 55, total: 55, nilai: 80, kkm: 75, menunggu: 2 })
+  assert.equal(h.kategori, 'perlu-koreksi')
   assert.equal(h.eligible, false)
 })
 

@@ -549,7 +549,8 @@ const simpanSusulan = async () => {
 // Ujian Susulan (migrasi 0149+0150): tombol di header Daftar Ujian. Susunan modal dari user:
 // 1 set waktu susulan, 2 pilih kelas, 3 pilih mapel, 4 pilih list siswa (mapel tidak menumpuk).
 // Hanya yang dicentang bisa masuk jendela susulan; jadwal asli tidak diubah, jawaban dilanjutkan.
-// Pelanggaran ke-3 tidak boleh susulan (checkbox nonaktif di sini, ditolak juga di server).
+// Aturan 11 Des: semua yang belum menyelesaikan ujian boleh dicentang, termasuk sudah
+// terkumpul tapi jawaban belum utuh dan terkumpul paksa pelanggaran ke-3 (SQL 0153).
 // Load ringan: membuka modal 0 request, memilih kelas tepat 1 RPC agregat per kelas,
 // memilih mapel 0 request (filter baris yang sudah kembali).
 const susulanOpen = ref(false)
@@ -589,14 +590,15 @@ const susulanTerpilihMapelLain = computed(() => {
 })
 // Chip ringkasan mengikuti mapel terpilih saja, agar angka tidak tercampur total kelas.
 const susulanChip = computed(() => {
-  const n = { belumUjian: 0, belumLengkap: 0, remedial: 0, terkunci: 0, perluKoreksi: 0 }
+  const n = { belumUjian: 0, belumLengkap: 0, remedial: 0, terkunci: 0, terkumpulPaksa: 0, perluKoreksi: 0 }
   for (const s of susulanBarisTampil.value) {
     const k = kategoriBaris(s).kategori
     if (k === 'belum-ujian') n.belumUjian++
     else if (k === 'belum-lengkap') n.belumLengkap++
     else if (k === 'remedial') n.remedial++
     else if (k === 'perlu-koreksi') n.perluKoreksi++
-    else if (k === 'terkunci' || k === 'dilarang') n.terkunci++
+    else if (k === 'terkunci') n.terkunci++
+    else if (k === 'terkumpul-paksa') n.terkumpulPaksa++
   }
   return n
 })
@@ -1128,6 +1130,7 @@ const removeSchedule = async (exam: ExamItem) => {
                 <span v-if="susulanChip.belumLengkap" class="rounded-full bg-[#FFF4E0] px-2.5 py-1 text-[#9A5B00]">Belum lengkap {{ susulanChip.belumLengkap }}</span>
                 <span v-if="susulanChip.remedial" class="rounded-full bg-[#FDECEC] px-2.5 py-1 text-[#B42318]">Remedial {{ susulanChip.remedial }}</span>
                 <span v-if="susulanChip.terkunci" class="rounded-full bg-[#F1F3F7] px-2.5 py-1 text-[#475467]">Terkunci {{ susulanChip.terkunci }}</span>
+                <span v-if="susulanChip.terkumpulPaksa" class="rounded-full bg-[#FDECEC] px-2.5 py-1 text-[#B42318]">Terkumpul paksa {{ susulanChip.terkumpulPaksa }}</span>
                 <span v-if="susulanChip.perluKoreksi" class="rounded-full bg-[#F3EFFF] px-2.5 py-1 text-[#5B3FA8]">Perlu koreksi {{ susulanChip.perluKoreksi }}</span>
               </div>
               <label class="flex items-center gap-2.5 text-xs font-semibold text-[#344054] cursor-pointer">
@@ -1156,7 +1159,7 @@ const removeSchedule = async (exam: ExamItem) => {
                         <span class="block truncate text-sm font-medium text-[#101828]">{{ s.nama }} <span class="text-xs font-normal text-[#98A2B3]">{{ s.nis }}</span></span>
                         <span
                           class="block text-xs font-medium"
-                          :class="kategoriBaris(s).kategori === 'dilarang' || kategoriBaris(s).kategori === 'remedial' ? 'text-[#B42318]' : kategoriBaris(s).kategori === 'terkunci' || kategoriBaris(s).kategori === 'belum-lengkap' ? 'text-[#9A5B00]' : 'text-[#667085]'"
+                          :class="kategoriBaris(s).kategori === 'terkumpul-paksa' || kategoriBaris(s).kategori === 'remedial' ? 'text-[#B42318]' : kategoriBaris(s).kategori === 'terkunci' || kategoriBaris(s).kategori === 'belum-lengkap' ? 'text-[#9A5B00]' : 'text-[#667085]'"
                         >{{ kategoriBaris(s).label }}</span>
                         <span v-if="s.susulanMulai && s.susulanSelesai" class="block text-xs font-medium text-[#1B5FD9]">
                           Sudah terjadwal susulan: {{ fmtJadwalSusulan(s.susulanMulai) }}–{{ fmtJadwalSusulan(s.susulanSelesai) }}
@@ -1169,7 +1172,7 @@ const removeSchedule = async (exam: ExamItem) => {
             </template>
           </div>
           <p class="text-[11px] leading-relaxed text-[#667085]">
-            Jawaban tersimpan dilanjutkan, jadwal asli ujian tidak diubah. Siswa remedial dibuka lagi dan nilai barunya menimpa saat mengumpulkan ulang. Terkunci pelanggaran ke-3 tidak boleh susulan.
+            Jawaban tersimpan dilanjutkan, jadwal asli ujian tidak diubah. Siswa yang sudah terkumpul dibuka lagi dan nilai barunya menimpa saat mengumpulkan ulang, termasuk yang terkumpul paksa pelanggaran ke-3.
           </p>
           <div class="flex items-center justify-end gap-2">
             <button type="button" class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-semibold text-[#344054] hover:bg-[#F3F5F9]" @click="susulanOpen = false">Batal</button>

@@ -1319,7 +1319,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     await load(true)
   }
 
-  // Daftar susulan/remedial satu kelas: TEPAT 1 request RPC agregat (migrasi 0150), tanpa
+  // Daftar susulan/remedial satu kelas: TEPAT 1 request RPC agregat (migrasi 0153), tanpa
   // loadMonitoring per ujian dan tanpa menarik baris jawaban ke klien. Hanya siswa yang perlu
   // susulan/remedial yang kembali dari database.
   const daftarSusulanKelas = async (classId: string): Promise<BarisSusulanKelas[]> => {
@@ -1328,16 +1328,18 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const { data, error } = await client.rpc('cbt_admin_daftar_susulan', { p_class_id: classId })
     if (error) {
       throw new Error(/cbt_admin_daftar_susulan|schema cache|does not exist/i.test(error.message)
-        ? 'Daftar susulan belum aktif di database. Jalankan migrasi 0150_daftar_susulan_remedial.sql di Supabase SQL Editor.'
+        ? 'Daftar susulan belum aktif di database. Jalankan migrasi 0153_susulan_belum_selesai.sql di Supabase SQL Editor.'
         : error.message)
     }
     return (Array.isArray(data) ? data : []) as BarisSusulanKelas[]
   }
 
-  // Susulan per siswa dicentang (migrasi 0149+0150): hanya penugasan terpilih yang diberi jendela
-  // susulan, boleh lintas mapel dalam satu kelas; jadwal asli ujian tidak diubah. Server menolak
-  // batch bila ada siswa selesai tuntas, esai menunggu koreksi, atau terkunci pelanggaran ke-3.
-  // Siswa remedial (selesai, nilai < KKM) dibuka lagi oleh server. Mengembalikan jumlah terjadwal.
+  // Susulan per siswa dicentang (migrasi 0149+0153): hanya penugasan terpilih yang diberi jendela
+  // susulan, boleh lintas mapel dalam satu kelas; jadwal asli ujian tidak diubah. Yang boleh:
+  // seluruh siswa yang belum menyelesaikan ujian (belum ikut, jawaban belum utuh walau sudah
+  // terkumpul, remedial, terkunci 1-2, terkumpul paksa ke-3). Server menolak batch bila ada
+  // siswa selesai lengkap tuntas atau selesai lengkap menunggu koreksi esai.
+  // Siswa selesai yang dijadwalkan dibuka lagi oleh server. Mengembalikan jumlah terjadwal.
   const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date): Promise<number> => {
     wajibKelolaUjian('ubah')
     if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
@@ -1353,7 +1355,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     })
     if (error) {
       throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist/i.test(error.message)
-        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql lalu 0150_daftar_susulan_remedial.sql di Supabase SQL Editor.'
+        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql lalu 0153_susulan_belum_selesai.sql di Supabase SQL Editor.'
         : error.message)
     }
     cacheMonitoring.clear()
