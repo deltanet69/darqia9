@@ -133,6 +133,12 @@ export interface BarisJadwalSusulan {
   susulanMulai: string
   susulanSelesai: string
   namaSiswa: string
+  // Ruang + pengawas susulan (migrasi 0154), diset sekali per jadwal susulan untuk
+  // semua siswa tercentang. Jadwal lama sebelum 0154 kosong: tetap tampil di timetable.
+  susulanRoomId?: string | null
+  namaRuang?: string | null
+  susulanSupervisorId?: string | null
+  namaPengawas?: string | null
 }
 
 export interface EntriJadwalSusulan {
@@ -143,6 +149,10 @@ export interface EntriJadwalSusulan {
   selesai: string
   jumlah: number
   namaSiswa: string[]
+  roomId: string
+  namaRuang: string
+  supervisorId: string
+  namaPengawas: string
   // Penugasan siswa pemilik jendela ini: sasaran tepat Ubah/Hapus susulan.
   // Hanya jendela susulan penugasan ini yang disentuh, ujian aslinya tidak.
   assignmentIds: string[]
@@ -152,7 +162,7 @@ export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalS
   const entri = new Map<string, EntriJadwalSusulan>()
   for (const b of baris) {
     if (!b.examId || !b.susulanMulai || !b.susulanSelesai) continue
-    const key = `${b.examId}::${b.susulanMulai}::${b.susulanSelesai}`
+    const key = `${b.examId}::${b.susulanMulai}::${b.susulanSelesai}::${b.susulanRoomId ?? ''}::${b.susulanSupervisorId ?? ''}`
     const ada = entri.get(key)
     if (ada) {
       ada.jumlah++
@@ -163,6 +173,8 @@ export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalS
       entri.set(key, {
         key, examId: b.examId, classId: b.classId ?? '', mulai: b.susulanMulai, selesai: b.susulanSelesai,
         jumlah: 1, namaSiswa: b.namaSiswa ? [b.namaSiswa] : [],
+        roomId: b.susulanRoomId ?? '', namaRuang: b.namaRuang ?? '',
+        supervisorId: b.susulanSupervisorId ?? '', namaPengawas: b.namaPengawas ?? '',
         assignmentIds: b.assignmentId ? [b.assignmentId] : []
       })
     }
@@ -171,6 +183,37 @@ export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalS
   for (const e of hasil) e.namaSiswa.sort((a, b) => a.localeCompare(b, 'id-ID'))
   hasil.sort((a, b) => a.mulai.localeCompare(b.mulai) || a.examId.localeCompare(b.examId))
   return hasil
+}
+
+// Pewarisan pengawas susulan: bila ruang yang dipilih sudah punya jadwal susulan lain
+// pada jendela beririsan yang ber-pengawas (mis. X AK sudah dibuat, lalu XI TSM menyusul
+// di ruang + jendela sama), pengawasnya diwarisi otomatis — operator tidak set ulang.
+// Sumbernya baris susulan mendatang yang sudah termuat untuk timetable (tanpa query
+// tambahan). abaikanAssignmentIds = penugasan entri sendiri saat mode Ubah, agar
+// pewarisan tidak bentrok/terpicu oleh jadwalnya sendiri.
+export interface PengawasWarisanSusulan {
+  supervisorId: string
+  namaPengawas: string
+}
+
+export function pengawasWarisanSusulan(
+  baris: BarisJadwalSusulan[],
+  roomId: string,
+  mulai: string,
+  selesai: string,
+  abaikanAssignmentIds: string[] = []
+): PengawasWarisanSusulan | null {
+  if (!roomId || !mulai || !selesai) return null
+  const mulaiMs = Date.parse(mulai)
+  const selesaiMs = Date.parse(selesai)
+  if (!Number.isFinite(mulaiMs) || !Number.isFinite(selesaiMs) || selesaiMs <= mulaiMs) return null
+  const abaikan = new Set(abaikanAssignmentIds)
+  const cocok = baris
+    .filter(b => b.susulanRoomId === roomId && b.susulanSupervisorId && !abaikan.has(b.assignmentId)
+      && Date.parse(b.susulanMulai) < selesaiMs && mulaiMs < Date.parse(b.susulanSelesai))
+    .sort((a, b) => a.susulanMulai.localeCompare(b.susulanMulai))
+  const pertama = cocok[0]
+  return pertama ? { supervisorId: pertama.susulanSupervisorId!, namaPengawas: pertama.namaPengawas ?? '' } : null
 }
 
 export function statusJadwalSusulan(mulai: string, selesai: string, sekarangMs: number): 'Terjadwal' | 'Berlangsung' | 'Selesai' {

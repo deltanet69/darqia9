@@ -86,6 +86,14 @@ export interface BarisSusulanKelas {
   susulanSelesai: string | null
 }
 
+// Opsi dropdown ruang ujian susulan (migrasi 0154): id/nama/periode saja.
+export interface OpsiRuangSusulan {
+  id: string
+  name: string
+  grade: string
+  periode: string
+}
+
 export interface CbtTeacher {
   id: string
   nip: string
@@ -1340,7 +1348,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // terkumpul, remedial, terkunci 1-2, terkumpul paksa ke-3). Server menolak batch bila ada
   // siswa selesai lengkap tuntas atau selesai lengkap menunggu koreksi esai.
   // Siswa selesai yang dijadwalkan dibuka lagi oleh server. Mengembalikan jumlah terjadwal.
-  const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date): Promise<number> => {
+  // Ruang wajib; pengawas boleh null HANYA bila ruang+jendela beririsan sudah punya
+  // pengawas susulan — server mewarisinya (0154). Pengawas berbeda untuk ruang+jendela
+  // yang sama ditolak server dengan menyebut nama pengawas terjadwal.
+  const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date, roomId: string, supervisorId: string | null): Promise<number> => {
     wajibKelolaUjian('ubah')
     if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
     if (!assignmentIds.length) throw new Error('Pilih minimal satu siswa untuk dijadwalkan susulan.')
@@ -1350,12 +1361,14 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (sampai.getTime() <= Date.now()) {
       throw new Error('Jam selesai susulan harus setelah jam sekarang.')
     }
+    if (!roomId) throw new Error('Pilih ruang ujian susulan dulu (langkah 5).')
     const { data, error } = await client.rpc('cbt_admin_jadwal_susulan', {
-      p_assignment_ids: assignmentIds, p_mulai: mulai.toISOString(), p_selesai: sampai.toISOString()
+      p_assignment_ids: assignmentIds, p_mulai: mulai.toISOString(), p_selesai: sampai.toISOString(),
+      p_room_id: roomId, p_supervisor_id: supervisorId || null
     })
     if (error) {
-      throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist/i.test(error.message)
-        ? 'Fitur susulan per siswa belum aktif di database. Jalankan migrasi 0149_susulan_per_siswa.sql lalu 0153_susulan_belum_selesai.sql di Supabase SQL Editor.'
+      throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist|p_room_id|p_supervisor_id/i.test(error.message)
+        ? 'Ruang & pengawas susulan belum aktif di database. Jalankan migrasi 0154_ruang_pengawas_susulan.sql di Supabase SQL Editor, lalu simpan lagi.'
         : error.message)
     }
     cacheMonitoring.clear()
@@ -1369,25 +1382,59 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // kosong agar daftar ujian tetap jalan tanpa entri susulan.
   const jadwalSusulanMendatang = async (): Promise<BarisJadwalSusulan[]> => {
     if (source !== 'cbt') return []
-    const { data, error } = await client
+    // Tetap tepat 1 query: ruang/pengawas (0154) ikut sebagai embed nama + id-nya
+    // (id untuk mode Ubah + pewarisan pengawas di modal, tanpa query tambahan).
+    const ambil = (kolom: string) => client
       .from('exam_assignments')
-      .select('id, exam_id, susulan_mulai, susulan_selesai, students(name, class_id)')
+      .select(kolom)
       .not('susulan_mulai', 'is', null)
       .gte('susulan_selesai', new Date().toISOString())
       .order('susulan_mulai')
       .limit(1000)
+    let { data, error } = await ambil('id, exam_id, susulan_mulai, susulan_selesai, susulan_room_id, susulan_supervisor_id, students(name, class_id), ruang:exam_rooms!susulan_room_id(name), pengawas:teachers!susulan_supervisor_id(name)')
+    if (error && /susulan_room_id|susulan_supervisor_id|exam_rooms|teachers/i.test(error.message)) {
+      // Sebelum 0154 jalan: kolom ruang/pengawas belum ada, ulangi query lama agar
+      // entri susulan tetap tampil di timetable (tanpa ruang/pengawas).
+      ;({ data, error } = await ambil('id, exam_id, susulan_mulai, susulan_selesai, students(name, class_id)'))
+    }
     if (error) return []
     return (data ?? []).map((row: any) => {
       const siswa = Array.isArray(row.students) ? row.students[0] : row.students
+      const ruang = Array.isArray(row.ruang) ? row.ruang[0] : row.ruang
+      const pengawas = Array.isArray(row.pengawas) ? row.pengawas[0] : row.pengawas
       return {
         assignmentId: row.id,
         examId: row.exam_id,
         classId: siswa?.class_id ?? '',
         susulanMulai: row.susulan_mulai,
         susulanSelesai: row.susulan_selesai,
-        namaSiswa: siswa?.name ?? ''
+        namaSiswa: siswa?.name ?? '',
+        susulanRoomId: row.susulan_room_id ?? null,
+        namaRuang: ruang?.name ?? null,
+        susulanSupervisorId: row.susulan_supervisor_id ?? null,
+        namaPengawas: pengawas?.name ?? null
       }
     })
+  }
+
+  // Opsi ruang susulan: tepat 1 query kecil saat modal susulan pertama dibuka per
+  // jenjang (ruang aktif jenjang itu, kolom id/nama/periode), lalu cache selama
+  // halaman hidup. Guru pengawas memakai daftar guru yang sudah termuat di halaman.
+  const ruangSusulanCache = useState<Record<string, OpsiRuangSusulan[]>>('cbt-ruang-susulan', () => ({}))
+  const opsiRuangSusulan = async (grade: string): Promise<OpsiRuangSusulan[]> => {
+    if (source !== 'cbt') return []
+    const cache = ruangSusulanCache.value[grade]
+    if (cache) return cache
+    const { data, error } = await client
+      .from('exam_rooms')
+      .select('id, name, grade, periode')
+      .eq('grade', grade)
+      .is('deleted_at', null)
+      .order('name')
+    if (error) throw new Error(error.message)
+    const hasil = (data ?? []) as OpsiRuangSusulan[]
+    ruangSusulanCache.value = { ...ruangSusulanCache.value, [grade]: hasil }
+    return hasil
   }
 
   // Batalkan jendela susulan penugasan terpilih (migrasi 0151): server HANYA mengosongkan
@@ -1516,6 +1563,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     daftarSusulanKelas,
     jadwalSusulanSiswa,
     jadwalSusulanMendatang,
+    opsiRuangSusulan,
     hapusSusulanSiswa,
     deleteExam,
     saveClass,

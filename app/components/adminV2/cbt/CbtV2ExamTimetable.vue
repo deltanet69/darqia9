@@ -107,7 +107,13 @@ const ringkasHariLabel = (mapelCount: number, sesiCount: number) =>
 const lastEndText = (day: ExamDaySchedule) =>
   day.slots.reduce((best, s) => (s.endMs > best.endMs ? s : best), day.slots[0]!).selesai
 
-const kunciKartu = (e: ExamItem) => e.susulan ? `${e.id}::susulan::${e.susulan.mulai}` : e.id
+const kunciKartu = (e: ExamItem) => e.susulan ? `${e.id}::susulan::${e.susulan.mulai}::${e.susulan.roomId}::${e.susulan.supervisorId}` : e.id
+// Ruang + pengawas susulan (0154); jadwal lama tanpa ruang tidak menampilkan baris ini.
+const ringkasRuangSusulan = (e: ExamItem) => {
+  if (!e.susulan || (!e.susulan.namaRuang && !e.susulan.namaPengawas)) return ''
+  return [e.susulan.namaRuang, e.susulan.namaPengawas ? `Pengawas ${e.susulan.namaPengawas}` : '']
+    .filter(Boolean).join(' · ')
+}
 const ringkasSiswaSusulan = (e: ExamItem) => {
   if (!e.susulan) return ''
   const nama = e.susulan.namaSiswa
@@ -230,6 +236,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                           {{ e.name }} &middot; {{ formatSoalLabel(e) }} &middot; {{ e.duration }} menit<template v-if="e.tugasKe"> &middot; Nilai Tugas ke-{{ e.tugasKe }}</template>
                         </p>
                         <p v-if="e.susulan" class="mt-0.5 break-words text-[11px] font-medium text-amber-700">{{ ringkasSiswaSusulan(e) }}</p>
+                        <p v-if="ringkasRuangSusulan(e)" class="mt-0.5 break-words text-[11px] font-medium text-slate-500">{{ ringkasRuangSusulan(e) }}</p>
                       </div>
                       <button
                         v-if="!e.susulan && tampilRingkasRuang(e)"
@@ -339,6 +346,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             {{ extraDetail(e, mapel) }}
                           </p>
                           <p v-if="e.susulan" class="break-words text-[11px] font-medium text-amber-700">{{ ringkasSiswaSusulan(e) }}</p>
+                          <p v-if="ringkasRuangSusulan(e)" class="break-words text-[11px] font-medium text-slate-500">{{ ringkasRuangSusulan(e) }}</p>
 
                           <!-- Ruang / Pengawas / Peserta -->
                           <button

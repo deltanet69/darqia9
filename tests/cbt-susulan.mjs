@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, pengawasWarisanSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -159,6 +159,50 @@ cek('status entri susulan: terjadwal sebelum mulai, berlangsung di jendela, sele
   assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T12:00:00Z')), 'Terjadwal')
   assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T13:30:00Z')), 'Berlangsung')
   assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T15:00:00Z')), 'Selesai')
+})
+
+cek('entri jadwal susulan memisahkan ruang/pengawas berbeda, jadwal lama tanpa ruang tetap tampil', () => {
+  const dasar = { examId: 'e1', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z' }
+  const entri = kelompokJadwalSusulan([
+    { ...dasar, assignmentId: 'a1', namaSiswa: 'Ani', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' },
+    { ...dasar, assignmentId: 'a2', namaSiswa: 'Budi', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' },
+    { ...dasar, assignmentId: 'a3', namaSiswa: 'Citra', susulanRoomId: 'r2', namaRuang: 'Ruang 02', susulanSupervisorId: 'g2', namaPengawas: 'Guru Dua' },
+    { ...dasar, assignmentId: 'a4', namaSiswa: 'Dedi' }
+  ])
+  assert.equal(entri.length, 3)
+  assert.deepEqual(entri.map(e => [e.roomId, e.namaRuang, e.supervisorId, e.namaPengawas, e.jumlah]), [
+    ['r1', 'Ruang 01', 'g1', 'Guru Satu', 2],
+    ['r2', 'Ruang 02', 'g2', 'Guru Dua', 1],
+    ['', '', '', '', 1]
+  ])
+})
+
+cek('pewarisan pengawas: ruang+jendela beririsan mewarisi, ruang/jendela lain tidak', () => {
+  const baris = [
+    { assignmentId: 'a1', examId: 'e1', classId: 'x-ak', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ani', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' },
+    { assignmentId: 'a2', examId: 'e2', classId: 'xi-tsm', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Budi', susulanRoomId: 'r2', namaRuang: 'Ruang 02', susulanSupervisorId: 'g2', namaPengawas: 'Guru Dua' }
+  ]
+  // XI TSM menyusul di ruang yang sama, jendela sama persis: warisi Guru Satu.
+  assert.deepEqual(
+    pengawasWarisanSusulan(baris, 'r1', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z'),
+    { supervisorId: 'g1', namaPengawas: 'Guru Satu' })
+  // Beririsan sebagian tetap warisi.
+  assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T14:00:00.000Z', '2026-12-11T15:00:00.000Z')?.supervisorId, 'g1')
+  // Jendela sesudahnya (tidak beririsan) dan ruang tanpa pengawas: tidak warisi.
+  assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T14:15:00.000Z', '2026-12-11T15:30:00.000Z'), null)
+  assert.equal(pengawasWarisanSusulan(baris, 'r9', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z'), null)
+  assert.equal(pengawasWarisanSusulan(baris, '', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z'), null)
+})
+
+cek('pewarisan pengawas mode ubah: entri sendiri dikecualikan, entri kelas lain tetap mewarisi', () => {
+  const baris = [
+    { assignmentId: 'a1', examId: 'e1', classId: 'x-ak', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ani', susulanRoomId: 'r1', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' },
+    { assignmentId: 'a2', examId: 'e2', classId: 'xi-tsm', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Budi', susulanRoomId: 'r1', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' }
+  ]
+  // Ubah entri X AK saja (a1 dikecualikan): tetap warisi dari XI TSM di ruang sama.
+  assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1'])?.supervisorId, 'g1')
+  // Semua baris ruang itu milik entri sendiri: tidak ada pewarisan dari diri sendiri.
+  assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1', 'a2']), null)
 })
 
 console.log(`\n${lulus} tes lulus`)
