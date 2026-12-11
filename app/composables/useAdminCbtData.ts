@@ -24,6 +24,7 @@ const questionRequests = new Map<AssessmentSource, Promise<void>>()
 const bankDetailRequests = new Map<string, Promise<BankPackage | null>>()
 const bankListRequests = new Map<string, Promise<void>>()
 const indeksRequests = new Map<AssessmentSource, Promise<void>>()
+const nilaiRequests = new Map<string, Promise<unknown>>()
 // Cache detail ujian per id: membuka detail mapel yang sama lagi tidak memicu query ulang selama masih segar.
 const cacheMonitoring = new Map<string, { at: number, data: LiveStudent[] }>()
 // Nama + NIS siswa jarang berubah: disimpan sekali, polling pelanggaran cukup satu query ringan.
@@ -753,36 +754,57 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // Nilai Siswa: nilai asli per penugasan (rumus sama dengan hasil di aplikasi siswa, migrasi 0089).
   // Diunduh per potongan 15 ujian (2 berjalan bersamaan) dan ditampilkan progresif lewat onChunk:
   // satu RPC untuk seluruh ujian se-jenjang membuat database menghitung semua jawaban sekaligus
-  // dalam satu permintaan raksasa (rawan timeout & layar kosong lama). Hasil utuh di-cache 60 detik
-  // agar pindah tab/rombel tidak mengunduh ulang; paksa = lewati cache (mis. sesudah koreksi esai).
-  const cacheNilai = useState<Record<string, { pada: number, baris: NilaiPenugasan[] }>>(`${stateKey}-cache-nilai`, () => ({}))
-  const loadNilai = async (
+  // dalam satu permintaan raksasa (rawan timeout & layar kosong lama).
+  // Cache per ujian di useState (bertahan lintas pindah tab/modul, tanpa batas waktu selama
+  // sesi halaman admin yang sama): ujian yang sudah berhasil dimuat tidak diunduh ulang;
+  // daftar ujian berubah pun hanya ujian baru yang diunduh. paksa = unduh ulang ujian yang
+  // diminta saja (mis. sesudah koreksi esai), cache ujian lain tetap utuh. Ujian tanpa
+  // penugasan tersimpan sebagai daftar kosong agar tidak diunduh ulang. Potongan yang gagal
+  // tidak masuk cache, jadi kunjungan berikutnya mencoba lagi potongan itu saja.
+  const cacheNilai = useState<Record<string, NilaiPenugasan[]>>(`${stateKey}-cache-nilai`, () => ({}))
+  const loadNilai = (
     examIds: string[],
     opsi: { paksa?: boolean, onChunk?: (baris: NilaiPenugasan[]) => void } = {}
   ): Promise<NilaiPenugasan[]> => {
-    if (!examIds.length) return []
-    const kunci = [...examIds].sort().join(',')
-    const tersimpan = cacheNilai.value[kunci]
-    if (!opsi.paksa && tersimpan && Date.now() - tersimpan.pada < 60_000) return tersimpan.baris
-    if (opsi.paksa) cacheNilai.value = {}
-    const potongan: string[][] = []
-    for (let i = 0; i < examIds.length; i += 15) potongan.push(examIds.slice(i, i + 15))
-    const hasil: NilaiPenugasan[] = []
-    let berikutnya = 0
-    const pekerja = async () => {
-      while (berikutnya < potongan.length) {
-        const ids = potongan[berikutnya++]!
-        const { data, error: e } = await client.rpc('cbt_rekap_nilai', { p_source: source, p_exam_ids: ids })
-        if (e) throw new Error(/cbt_rekap_nilai/.test(e.message) ? 'Jalankan migrasi 0089_rekap_nilai_admin.sql di Supabase SQL Editor.' : e.message)
-        const baris = (data ?? []) as NilaiPenugasan[]
-        hasil.push(...baris)
-        opsi.onChunk?.(baris)
+    if (!examIds.length) return Promise.resolve([])
+    const perlu = opsi.paksa ? examIds : examIds.filter(id => !(id in cacheNilai.value))
+    if (!perlu.length) return Promise.resolve(examIds.flatMap(id => cacheNilai.value[id] ?? []))
+    // Permintaan yang sama sedang berjalan (pindah tab sebelum selesai, lalu kembali):
+    // pakai permintaan itu, jangan unduh dobel.
+    const kunciPermintaan = `${source}:${opsi.paksa ? 'paksa:' : ''}${[...perlu].sort().join(',')}`
+    const sedang = import.meta.client === false ? undefined : nilaiRequests.get(kunciPermintaan)
+    if (sedang) return sedang as Promise<NilaiPenugasan[]>
+    const permintaan = (async (): Promise<NilaiPenugasan[]> => {
+      const potongan: string[][] = []
+      for (let i = 0; i < perlu.length; i += 15) potongan.push(perlu.slice(i, i + 15))
+      let berikutnya = 0
+      const pekerja = async () => {
+        while (berikutnya < potongan.length) {
+          const ids = potongan[berikutnya++]!
+          const { data, error: e } = await client.rpc('cbt_rekap_nilai', { p_source: source, p_exam_ids: ids })
+          if (e) throw new Error(/cbt_rekap_nilai/.test(e.message) ? 'Jalankan migrasi 0089_rekap_nilai_admin.sql di Supabase SQL Editor.' : e.message)
+          const baris = (data ?? []) as NilaiPenugasan[]
+          const perUjian: Record<string, NilaiPenugasan[]> = {}
+          for (const id of ids) perUjian[id] = []
+          for (const b of baris) (perUjian[b.examId] ??= []).push(b)
+          cacheNilai.value = { ...cacheNilai.value, ...perUjian }
+          opsi.onChunk?.(baris)
+        }
       }
+      await Promise.all([pekerja(), pekerja()])
+      return examIds.flatMap(id => cacheNilai.value[id] ?? [])
+    })()
+    if (import.meta.client !== false) {
+      nilaiRequests.set(kunciPermintaan, permintaan)
+      permintaan.then(
+        () => nilaiRequests.delete(kunciPermintaan),
+        () => nilaiRequests.delete(kunciPermintaan)
+      )
     }
-    await Promise.all([pekerja(), pekerja()])
-    cacheNilai.value = { ...cacheNilai.value, [kunci]: { pada: Date.now(), baris: hasil } }
-    return hasil
+    return permintaan
   }
+  // Semua ujian ini sudah ada di cache sesi: tab Nilai bisa tampil tanpa indikator memuat.
+  const nilaiSudahDimuat = (examIds: string[]) => examIds.length > 0 && examIds.every(id => id in cacheNilai.value)
 
   const loadEsai = async (assignmentId: string): Promise<EsaiKoreksi[]> => {
     const { data, error: e } = await client.rpc('cbt_esai_penugasan', { p_source: source, p_assignment_id: assignmentId })
@@ -1622,6 +1644,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     muatIdSoalUjian,
     loadPelanggaranRombel,
     loadNilai,
+    nilaiSudahDimuat,
     loadEsai,
     koreksiEsai,
     pulihkanUjian,

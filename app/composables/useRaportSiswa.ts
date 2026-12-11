@@ -1,6 +1,7 @@
 import { ambilSemua } from './useAbsensiData'
 import { rentangSemester, susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
+import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -32,7 +33,7 @@ export const useRaportSiswa = () => {
 
   // Daftar rombel + jumlah siswa saja (ringan): halaman Raport membuka satu rombel dulu,
   // data nilai se-jenjang baru diunduh bila user memilih Semua Rombel.
-  const muatKelas = async (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> => {
+  const muatKelasBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> => {
     const kelas = await ambilKelas(grade, tahunAjaran)
     if (!kelas.length) return kelas
     const baris = await ambilSemua((dari, sampai) => client.from('students')
@@ -43,7 +44,7 @@ export const useRaportSiswa = () => {
   }
 
   // kelasId terisi = unduh data nilai rombel itu saja; kosong = seluruh jenjang (Semua Rombel).
-  const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> => {
+  const muatBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> => {
     const kelas = await ambilKelas(grade, tahunAjaran, kelasId)
     if (!kelas.length) return { kelas: [], siswa: [] }
     const kelasIds = kelas.map(k => k.id)
@@ -186,5 +187,18 @@ export const useRaportSiswa = () => {
     return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
   }
 
-  return { muat, muatKelas }
+  // Cache sesi (raportCache.ts): cakupan yang sudah berhasil dimuat tidak diunduh ulang
+  // saat pindah tab/modul lalu kembali, tanpa batas waktu selama halaman admin yang sama.
+  // Jenjang/tahun/semester/rombel yang belum pernah dimuat tetap diunduh; mutasi dari sesi
+  // ini menginvalidasi lewat invalidasiCache; F5 selalu mengambil data segar.
+  const muatKelas = (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> =>
+    cacheKelasRaport.ambil(kunciKelasRaport(grade, tahunAjaran), () => muatKelasBaru(grade, tahunAjaran))
+  const muat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> =>
+    cacheSiswaRaport.ambil(kunciSiswaRaport(grade, tahunAjaran, semester, kelasId), () => muatBaru(grade, tahunAjaran, semester, kelasId))
+  const kelasSudahDimuat = (grade: 'SMP' | 'SMK', tahunAjaran: string) =>
+    cacheKelasRaport.punya(kunciKelasRaport(grade, tahunAjaran))
+  const sudahDimuat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null) =>
+    cacheSiswaRaport.punya(kunciSiswaRaport(grade, tahunAjaran, semester, kelasId))
+
+  return { muat, muatKelas, kelasSudahDimuat, sudahDimuat, invalidasiCache: invalidasiCacheRaport }
 }

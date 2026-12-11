@@ -76,8 +76,12 @@ const muat = async () => {
   if (memuat.value) { if (kunci !== kunciMuat) muatUlangTertunda = true; return }
   if (!ids.length) { rows.value = []; return }
   kunciMuat = kunci
-  memuat.value = true
-  rows.value = []
+  // Sudah pernah berhasil dimuat di sesi ini: tampil dari cache, tanpa indikator memuat
+  // dan tanpa mengosongkan baris yang sedang tampil.
+  if (!cbtData.nilaiSudahDimuat(ids)) {
+    memuat.value = true
+    rows.value = []
+  }
   try {
     rows.value = await cbtData.loadNilai(ids, {
       onChunk: (baris) => { if (kunciMuat === kunci) rows.value = [...rows.value, ...baris] }

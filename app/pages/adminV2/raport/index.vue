@@ -13,6 +13,7 @@ import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.v
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import type { RaportSiswa } from '~/composables/raportCore'
+import { kunciSiswaRaport } from '~/composables/raportCache'
 import { tanggalWib } from '~/composables/dashboardCore'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
@@ -60,7 +61,9 @@ const triggerToast = (msg: string) => {
 
 // Filter State (Berdasarkan Kelas). Bawaan satu rombel pertama agar data nilai yang
 // diunduh hanya rombel yang dibuka; Semua Rombel mengunduh se-jenjang saat dipilih.
-const selectedClass = ref('')
+// Rombel + semester disimpan di useState agar pindah tab/modul lalu kembali membuka
+// cakupan yang sama dari cache sesi, bukan memuat ulang dari awal.
+const selectedClass = useState('raport-rombel', () => '')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
 const activePreviewStudent = ref<RaportSiswa | null>(null)
@@ -69,39 +72,33 @@ const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId ===
 
 // Data asli: rombel, siswa aktif, dan nilai dari buku Agenda Mengajar (lihat raportCore.ts).
 const { tahun } = useTahunAjaran()
-const semester = ref<1 | 2>(Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
+const semester = useState<1 | 2>('raport-semester', () => Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
 const raport = useRaportSiswa()
 const classes = ref<{ id: string, name: string, waliId: string, jumlah?: number }[]>([])
 const reportStudents = ref<RaportSiswa[]>([])
 const loading = ref(false)
 const loadError = ref('')
-// Cache per cakupan (jenjang+tahun+semester+rombel) selama halaman dibuka: bolak-balik
-// rombel tidak mengunduh ulang data nilai. Muat ulang halaman selalu mengambil data segar.
-const cacheSiswa = new Map<string, RaportSiswa[]>()
-let kunciKelas = ''
 
+// Data nilai di-cache per cakupan (jenjang+tahun+semester+rombel) di cache sesi
+// (raportCache.ts, di luar komponen): pindah tab/modul lalu kembali tampil dari cache
+// tanpa unduh ulang dan tanpa indikator memuat. Cakupan baru tetap diunduh; muat ulang
+// halaman browser (F5) selalu mengambil data segar.
 let loadNo = 0
 const loadReports = async () => {
   const no = ++loadNo
-  loading.value = true
   loadError.value = ''
+  if (!raport.kelasSudahDimuat(grade.value, tahun.value)) loading.value = true
   try {
-    const kk = `${grade.value}:${tahun.value}`
-    if (kk !== kunciKelas) {
-      const daftar = await raport.muatKelas(grade.value, tahun.value)
-      if (no !== loadNo) return
-      kunciKelas = kk
-      classes.value = daftar
-      if (selectedClass.value !== 'all' && !daftar.some(k => k.id === selectedClass.value)) {
-        selectedClass.value = daftar[0]?.id ?? 'all'
-      }
-    }
-    const kunci = `${kk}:${semester.value}:${selectedClass.value}`
-    const tersimpan = cacheSiswa.get(kunci)
-    if (tersimpan) { reportStudents.value = tersimpan; return }
-    const res = await raport.muat(grade.value, tahun.value, semester.value, selectedClass.value === 'all' ? null : selectedClass.value)
+    const daftar = await raport.muatKelas(grade.value, tahun.value)
     if (no !== loadNo) return
-    cacheSiswa.set(kunci, res.siswa)
+    classes.value = daftar
+    if (selectedClass.value !== 'all' && !daftar.some(k => k.id === selectedClass.value)) {
+      selectedClass.value = daftar[0]?.id ?? 'all'
+    }
+    const kelasId = selectedClass.value === 'all' ? null : selectedClass.value
+    if (!raport.sudahDimuat(grade.value, tahun.value, semester.value, kelasId)) loading.value = true
+    const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId)
+    if (no !== loadNo) return
     reportStudents.value = res.siswa
   } catch (e: any) {
     if (no !== loadNo) return
@@ -110,6 +107,13 @@ const loadReports = async () => {
   } finally {
     if (no === loadNo) loading.value = false
   }
+}
+
+// Edit di Leger memperbarui objek siswa rombel ini di tempat (cache rombel tetap segar);
+// cakupan lain yang sudah terunduh (Semua Rombel, semester lain) diinvalidasi agar
+// dimuat ulang saat dibuka, bukan menampilkan nilai lama.
+const legerBerubah = () => {
+  raport.invalidasiCache(kunciSiswaRaport(grade.value, tahun.value, semester.value, selectedClass.value))
 }
 
 const pilihKelas = (id: string) => {
@@ -386,6 +390,7 @@ const handleSelectModule = (title: string) => {
           :class-name="selectedClassName"
           :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
           @toast="triggerToast"
+          @berubah="legerBerubah"
         />
         <RaportLegerSmk
           v-else
@@ -395,6 +400,7 @@ const handleSelectModule = (title: string) => {
           :class-name="selectedClassName"
           :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
           @toast="triggerToast"
+          @berubah="legerBerubah"
         />
       </template>
 

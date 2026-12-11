@@ -12,7 +12,7 @@ const props = defineProps<{
   /** teachers.id wali kelas rombel ini (untuk izin ubah nilai manual). */
   waliId: string
 }>()
-const emit = defineEmits<{ toast: [pesan: string] }>()
+const emit = defineEmits<{ toast: [pesan: string], berubah: [] }>()
 
 // Tabel raport (0126/0127) belum ada di tipe Database proyek; klien tanpa tipe tabel.
 const supabase = useSupabaseClient<any>()
@@ -94,6 +94,7 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
   ringkasNilai(s)
   peringkatRombel(props.students)
+  emit('berubah')
   emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.`
     : isian ? `Nilai ${m.mapel} ${s.name} dikosongkan.` : `Nilai ${m.mapel} ${s.name} kembali otomatis.`)
 }
@@ -112,6 +113,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       : 'Keputusan gagal disimpan: ' + r.error.message)
     return
   }
+  emit('berubah')
   emit('toast', `Keputusan ${s.name} tersimpan.`)
 }
 </script>

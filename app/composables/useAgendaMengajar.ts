@@ -1,3 +1,5 @@
+import { invalidasiCacheRaport } from './raportCache.ts'
+
 export type AgendaTab = 'pertemuan' | 'tugas' | 'ujian' | 'rekap'
 export type AgendaMode = 'sementara' | 'akhir'
 export type AttendanceStatus = 'H' | 'S' | 'I' | 'A'
@@ -204,6 +206,7 @@ export const useAgendaMengajar = () => {
       updated_by: requireUserId()
     }, { onConflict: 'buku_id,pertemuan_ke' })
     if (error) throw error
+    invalidasiCacheRaport()
   }
 
   const saveAttendance = async (
@@ -220,6 +223,7 @@ export const useAgendaMengajar = () => {
         .eq('pertemuan_ke', meetingNumber)
         .eq('siswa_id', studentId)
       if (error) throw error
+      invalidasiCacheRaport()
       return
     }
 
@@ -232,6 +236,7 @@ export const useAgendaMengajar = () => {
     }, { onConflict: 'buku_id,pertemuan_ke,siswa_id' }).select('id')
     if (error) throw error
     if (!data?.length) throw new Error('Kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+    invalidasiCacheRaport()
   }
 
   // Nilai manual adalah lapisan penyesuaian di atas nilai awal CBT/LMS: baris sumber tidak dihapus
@@ -258,6 +263,7 @@ export const useAgendaMengajar = () => {
         const { data, error } = await request.select('id')
         if (error) throw error
         if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+        invalidasiCacheRaport()
         return
       }
       if (asal?.sumber_exam_id || asal?.sumber_ujian_id) {
@@ -272,6 +278,7 @@ export const useAgendaMengajar = () => {
       request = number === null ? request.is('nomor', null) : request.eq('nomor', number)
       const { error } = await request
       if (error) throw error
+      invalidasiCacheRaport()
       return
     }
 
@@ -295,6 +302,7 @@ export const useAgendaMengajar = () => {
     }
     if (error) throw error
     if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+    invalidasiCacheRaport()
   }
 
   // Pengaturan mulai hitung kehadiran per buku (0146). Sebelum SQL dijalankan panggilan ini gagal
@@ -307,6 +315,7 @@ export const useAgendaMengajar = () => {
       .select('id')
     if (error) throw error
     if (!data?.length) throw new Error('Pengaturan kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
+    invalidasiCacheRaport()
   }
 
   const loadIntegrityReport = async () => {
