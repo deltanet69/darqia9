@@ -213,7 +213,7 @@ const entriSusulan = computed<ExamItem[]>(() => {
       duration: Math.max(1, Math.round((selesaiMs - mulaiMs) / 60_000)),
       participants: entri.jumlah,
       status: statusJadwalSusulan(entri.mulai, entri.selesai, sekarang),
-      susulan: { mulai: entri.mulai, selesai: entri.selesai, jumlah: entri.jumlah, namaSiswa: entri.namaSiswa, assignmentIds: entri.assignmentIds, classId: entri.classId || asli.classId || '', roomId: entri.roomId, namaRuang: entri.namaRuang, supervisorId: entri.supervisorId, namaPengawas: entri.namaPengawas }
+      susulan: { mulai: entri.mulai, selesai: entri.selesai, jumlah: entri.jumlah, namaSiswa: entri.namaSiswa, assignmentIds: entri.assignmentIds, classId: entri.classId || asli.classId || '', ruangan: entri.ruangan }
     })
   }
   return hasil
@@ -222,7 +222,7 @@ const entriSusulan = computed<ExamItem[]>(() => {
 const entriSusulanTampil = computed(() => entriSusulan.value.filter(e => {
   if (statusFilter.value !== 'semua' && statusKey(e) !== statusFilter.value) return false
   const q = searchQuery.value.trim().toLowerCase()
-  if (q && !(e.name + ' ' + e.subject + ' ' + e.classroom + ' ' + (e.susulan?.namaRuang ?? '') + ' ' + (e.susulan?.namaPengawas ?? '')).toLowerCase().includes(q)) return false
+  if (q && !(e.name + ' ' + e.subject + ' ' + e.classroom + ' ' + (e.susulan?.ruangan.map(r => r.namaRuang + ' ' + r.namaPengawas).join(' ') ?? '')).toLowerCase().includes(q)) return false
   return true
 }))
 
@@ -574,7 +574,7 @@ const susulanPengawasPerRuang = ref<Record<string, string>>({})
 // Mode ubah dari entri time table: penugasan yang semula terjadwal pada jendela itu.
 // Simpan hanya menyentuh jendela susulan penugasan (jadwal RPC + hapus RPC 0151);
 // baris ujian asli, jawaban, dan nilai tidak pernah diubah dari sini.
-const susulanEdit = ref<{ assignmentIds: string[], subject: string, roomId: string, namaRuang: string, supervisorId: string } | null>(null)
+const susulanEdit = ref<{ assignmentIds: string[], subject: string } | null>(null)
 const kategoriBaris = (s: BarisSusulanKelas) => kategoriSusulan({
   status: s.status, progress: s.terjawab, total: s.totalSoal,
   pelanggaranTerbesar: s.pelanggaranTerbesar, terkunciKe: s.terkunciKe,
@@ -608,8 +608,12 @@ const susulanBarisTerpilih = computed(() => {
   const ketemu = new Set(baris.map(s => s.assignmentId))
   const edit = susulanEdit.value
   if (edit) {
+    const terjadwal = new Map(jadwalSusulanRows.value.map(r => [r.assignmentId, r]))
     for (const id of susulanTerpilih.value) {
-      if (!ketemu.has(id)) baris.push({ assignmentId: id, nama: '', roomId: edit.roomId || null, roomName: edit.namaRuang || null })
+      if (!ketemu.has(id)) {
+        const r = terjadwal.get(id)
+        baris.push({ assignmentId: id, nama: '', roomId: r?.susulanRoomId || null, roomName: r?.namaRuang || null })
+      }
     }
   }
   return baris
@@ -685,9 +689,7 @@ const togglePilihSemuaSusulan = (el: HTMLInputElement) => {
 const bukaUbahSusulan = async (exam: ExamItem) => {
   if (!exam.susulan || susulanLoading.value) return
   susulanEdit.value = {
-    assignmentIds: [...exam.susulan.assignmentIds], subject: exam.subject,
-    roomId: exam.susulan.roomId || '', namaRuang: exam.susulan.namaRuang || '',
-    supervisorId: exam.susulan.supervisorId || ''
+    assignmentIds: [...exam.susulan.assignmentIds], subject: exam.subject
   }
   susulanSiswaMulai.value = localDateTime(new Date(exam.susulan.mulai))
   susulanSiswaSampai.value = localDateTime(new Date(exam.susulan.selesai))
@@ -695,9 +697,8 @@ const bukaUbahSusulan = async (exam: ExamItem) => {
   susulanMapelId.value = exam.id
   susulanTerpilih.value = [...exam.susulan.assignmentIds]
   // Ruang otomatis dari siswa; pengawas per ruang terisi awal dari entri ini.
-  susulanPengawasPerRuang.value = exam.susulan.roomId && exam.susulan.supervisorId
-    ? { [exam.susulan.roomId]: exam.susulan.supervisorId }
-    : {}
+  susulanPengawasPerRuang.value = Object.fromEntries(
+    exam.susulan.ruangan.filter(r => r.roomId && r.supervisorId).map(r => [r.roomId, r.supervisorId]))
   susulanList.value = []
   susulanOpen.value = true
   if (!susulanKelasId.value) return

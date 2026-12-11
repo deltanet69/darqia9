@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import type { ExamItem } from './cbtV2Data'
+import { hitungBerlangsungTimetable, ringkasRuangPengawasSusulan } from '~/utils/cbtSusulan'
 import {
   buildTimetableDays,
   formatSoalLabel,
@@ -55,7 +56,8 @@ const toggleAll = () => {
   for (const k of activeGroupKeys.value) map[k] = next
   expandedGroups.value = map
 }
-const liveCount = (exams: ExamItem[]) => exams.filter(e => e.status === 'Berlangsung').length
+// Susulan dihitung per sesi, bukan per rombel/ruang (satu sesi = 1 berlangsung).
+const liveCount = (exams: ExamItem[]) => hitungBerlangsungTimetable(exams)
 
 const statusKey = (status: ExamItem['status']) =>
   status === 'Berlangsung' ? 'berlangsung' : status === 'Selesai' ? 'selesai' : 'siap'
@@ -107,13 +109,9 @@ const ringkasHariLabel = (mapelCount: number, sesiCount: number) =>
 const lastEndText = (day: ExamDaySchedule) =>
   day.slots.reduce((best, s) => (s.endMs > best.endMs ? s : best), day.slots[0]!).selesai
 
-const kunciKartu = (e: ExamItem) => e.susulan ? `${e.id}::susulan::${e.susulan.mulai}::${e.susulan.roomId}::${e.susulan.supervisorId}` : e.id
+const kunciKartu = (e: ExamItem) => e.susulan ? `${e.id}::susulan::${e.susulan.mulai}::${e.susulan.selesai}` : e.id
 // Ruang + pengawas susulan (0154); jadwal lama tanpa ruang tidak menampilkan baris ini.
-const ringkasRuangSusulan = (e: ExamItem) => {
-  if (!e.susulan || (!e.susulan.namaRuang && !e.susulan.namaPengawas)) return ''
-  return [e.susulan.namaRuang, e.susulan.namaPengawas ? `Pengawas ${e.susulan.namaPengawas}` : '']
-    .filter(Boolean).join(' · ')
-}
+const ringkasRuangSusulan = (e: ExamItem) => e.susulan ? ringkasRuangPengawasSusulan(e.susulan.ruangan) : ''
 const ringkasSiswaSusulan = (e: ExamItem) => {
   if (!e.susulan) return ''
   const nama = e.susulan.namaSiswa

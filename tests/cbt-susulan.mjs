@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { barisMapelSusulan, grupRuangSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, pengawasWarisanSusulan, rencanaPengawasRuangSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, grupRuangSusulan, hitungBerlangsungTimetable, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, pengawasWarisanSusulan, rencanaPengawasRuangSusulan, ringkasRuangPengawasSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -161,7 +161,7 @@ cek('status entri susulan: terjadwal sebelum mulai, berlangsung di jendela, sele
   assert.equal(statusJadwalSusulan(mulai, selesai, ms('2026-12-11T15:00:00Z')), 'Selesai')
 })
 
-cek('entri jadwal susulan memisahkan ruang/pengawas berbeda, jadwal lama tanpa ruang tetap tampil', () => {
+cek('entri jadwal susulan: banyak ruang satu kelas satu jendela = 1 kartu rombel, ruang diringkas', () => {
   const dasar = { examId: 'e1', classId: 'k1', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z' }
   const entri = kelompokJadwalSusulan([
     { ...dasar, assignmentId: 'a1', namaSiswa: 'Ani', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' },
@@ -169,12 +169,31 @@ cek('entri jadwal susulan memisahkan ruang/pengawas berbeda, jadwal lama tanpa r
     { ...dasar, assignmentId: 'a3', namaSiswa: 'Citra', susulanRoomId: 'r2', namaRuang: 'Ruang 02', susulanSupervisorId: 'g2', namaPengawas: 'Guru Dua' },
     { ...dasar, assignmentId: 'a4', namaSiswa: 'Dedi' }
   ])
-  assert.equal(entri.length, 3)
-  assert.deepEqual(entri.map(e => [e.roomId, e.namaRuang, e.supervisorId, e.namaPengawas, e.jumlah]), [
-    ['r1', 'Ruang 01', 'g1', 'Guru Satu', 2],
-    ['r2', 'Ruang 02', 'g2', 'Guru Dua', 1],
-    ['', '', '', '', 1]
+  assert.equal(entri.length, 1)
+  assert.equal(entri[0].jumlah, 4)
+  assert.deepEqual([...entri[0].assignmentIds].sort(), ['a1', 'a2', 'a3', 'a4'])
+  assert.deepEqual(entri[0].ruangan.map(r => [r.namaRuang, r.namaPengawas, r.jumlah]), [
+    ['Ruang 01', 'Guru Satu', 2],
+    ['Ruang 02', 'Guru Dua', 1]
   ])
+  assert.equal(ringkasRuangPengawasSusulan(entri[0].ruangan), '2 ruang \\u00b7 Ruang 01, Ruang 02 \\u00b7 2 pengawas')
+  assert.equal(ringkasRuangPengawasSusulan(entri[0].ruangan.slice(0, 1)), 'Ruang 01 \\u00b7 Pengawas Guru Satu')
+})
+
+cek('entri jadwal susulan: dua kelas jendela sama = 2 rombel, hitungan berlangsung 1 sesi', () => {
+  const dasar = { susulanMulai: '2026-12-11T02:50:00.000Z', susulanSelesai: '2026-12-11T03:50:00.000Z' }
+  const baris = []
+  // Pola screenshot: satu kelas tersebar belasan ruang, kelas lain menyusul.
+  for (let i = 1; i <= 17; i++) {
+    baris.push({ ...dasar, assignmentId: `x${i}`, examId: 'bi-xak', classId: 'x-ak', namaSiswa: `Siswa ${i}`, susulanRoomId: `r${i}`, namaRuang: `Ruang ${String(i).padStart(2, '0')}`, susulanSupervisorId: `g${i}`, namaPengawas: `Guru ${i}` })
+  }
+  baris.push({ ...dasar, assignmentId: 't1', examId: 'bi-xtkj1', classId: 'x-tkj1', namaSiswa: 'Tania', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru 1' })
+  const entri = kelompokJadwalSusulan(baris)
+  assert.equal(entri.length, 2)
+  assert.deepEqual(entri.map(e => [e.classId, e.jumlah, e.ruangan.length]), [['x-ak', 17, 17], ['x-tkj1', 1, 1]])
+  const kartu = entri.map(e => ({ status: 'Berlangsung', susulan: { mulai: e.mulai, selesai: e.selesai } }))
+  assert.equal(hitungBerlangsungTimetable(kartu), 1)
+  assert.equal(hitungBerlangsungTimetable([...kartu, { status: 'Berlangsung' }]), 2)
 })
 
 cek('pewarisan pengawas: ruang+jendela beririsan mewarisi, ruang/jendela lain tidak', () => {

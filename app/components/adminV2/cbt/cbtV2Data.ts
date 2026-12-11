@@ -63,7 +63,7 @@ export interface ExamItem {
   // Entri time table hasil jendela susulan per siswa (bukan ujian baru): startsAt/duration
   // mengikuti jendela susulan, id tetap ujian aslinya agar Detail membuka monitoring ujian itu.
   // assignmentIds + classId: sasaran tepat Ubah/Hapus jendela susulan entri ini.
-  susulan?: { mulai: string, selesai: string, jumlah: number, namaSiswa: string[], assignmentIds: string[], classId: string, roomId: string, namaRuang: string, supervisorId: string, namaPengawas: string }
+  susulan?: { mulai: string, selesai: string, jumlah: number, namaSiswa: string[], assignmentIds: string[], classId: string, ruangan: { roomId: string, namaRuang: string, supervisorId: string, namaPengawas: string, jumlah: number }[] }
   jenis?: 'akhir' | 'tengah_semester' | 'harian' | 'pr'
   tugasKe?: number | null // LMS: masuk Nilai Tugas ke-N di Agenda Mengajar (migrasi 0090)
 }

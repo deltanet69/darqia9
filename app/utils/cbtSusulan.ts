@@ -142,6 +142,14 @@ export interface BarisJadwalSusulan {
   namaPengawas?: string | null
 }
 
+export interface RuangEntriJadwalSusulan {
+  roomId: string
+  namaRuang: string
+  supervisorId: string
+  namaPengawas: string
+  jumlah: number
+}
+
 export interface EntriJadwalSusulan {
   key: string
   examId: string
@@ -150,40 +158,78 @@ export interface EntriJadwalSusulan {
   selesai: string
   jumlah: number
   namaSiswa: string[]
-  roomId: string
-  namaRuang: string
-  supervisorId: string
-  namaPengawas: string
+  // Ruang+pengawas diringkas di dalam kartu rombel, BUKAN kartu per ruang:
+  // satu kelas susulannya tersebar di banyak ruang ujian siswa, memisahkannya
+  // membuat timetable membludak (193 kartu untuk satu sesi Bahasa Inggris).
+  ruangan: RuangEntriJadwalSusulan[]
   // Penugasan siswa pemilik jendela ini: sasaran tepat Ubah/Hapus susulan.
   // Hanya jendela susulan penugasan ini yang disentuh, ujian aslinya tidak.
   assignmentIds: string[]
 }
 
+// Satu entri per ujian (rombel) + jendela susulan, sama seperti ujian reguler:
+// sesi mapel yang sama berisi kartu per rombel, bukan per ruang/per siswa.
 export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalSusulan[] {
   const entri = new Map<string, EntriJadwalSusulan>()
   for (const b of baris) {
     if (!b.examId || !b.susulanMulai || !b.susulanSelesai) continue
-    const key = `${b.examId}::${b.susulanMulai}::${b.susulanSelesai}::${b.susulanRoomId ?? ''}::${b.susulanSupervisorId ?? ''}`
-    const ada = entri.get(key)
-    if (ada) {
-      ada.jumlah++
-      if (b.namaSiswa) ada.namaSiswa.push(b.namaSiswa)
-      if (b.assignmentId) ada.assignmentIds.push(b.assignmentId)
-      if (!ada.classId && b.classId) ada.classId = b.classId
-    } else {
-      entri.set(key, {
+    const key = `${b.examId}::${b.classId ?? ''}::${b.susulanMulai}::${b.susulanSelesai}`
+    let ada = entri.get(key)
+    if (!ada) {
+      ada = {
         key, examId: b.examId, classId: b.classId ?? '', mulai: b.susulanMulai, selesai: b.susulanSelesai,
-        jumlah: 1, namaSiswa: b.namaSiswa ? [b.namaSiswa] : [],
-        roomId: b.susulanRoomId ?? '', namaRuang: b.namaRuang ?? '',
-        supervisorId: b.susulanSupervisorId ?? '', namaPengawas: b.namaPengawas ?? '',
-        assignmentIds: b.assignmentId ? [b.assignmentId] : []
-      })
+        jumlah: 0, namaSiswa: [], ruangan: [], assignmentIds: []
+      }
+      entri.set(key, ada)
+    }
+    ada.jumlah++
+    if (b.namaSiswa) ada.namaSiswa.push(b.namaSiswa)
+    if (b.assignmentId) ada.assignmentIds.push(b.assignmentId)
+    const roomId = b.susulanRoomId ?? ''
+    const supervisorId = b.susulanSupervisorId ?? ''
+    if (roomId || supervisorId) {
+      const ruang = ada.ruangan.find(r => r.roomId === roomId && r.supervisorId === supervisorId)
+      if (ruang) ruang.jumlah++
+      else ada.ruangan.push({ roomId, namaRuang: b.namaRuang ?? '', supervisorId, namaPengawas: b.namaPengawas ?? '', jumlah: 1 })
     }
   }
   const hasil = [...entri.values()]
-  for (const e of hasil) e.namaSiswa.sort((a, b) => a.localeCompare(b, 'id-ID'))
+  for (const e of hasil) {
+    e.namaSiswa.sort((a, b) => a.localeCompare(b, 'id-ID'))
+    e.ruangan.sort((a, b) => a.namaRuang.localeCompare(b.namaRuang, 'id-ID', { numeric: true }))
+  }
   hasil.sort((a, b) => a.mulai.localeCompare(b.mulai) || a.examId.localeCompare(b.examId))
   return hasil
+}
+
+// Ringkasan ruang+pengawas satu kartu rombel susulan, tanpa kartu per ruang.
+export function ringkasRuangPengawasSusulan(ruangan: RuangEntriJadwalSusulan[]): string {
+  const beruang = ruangan.filter(r => r.namaRuang)
+  const pengawas = [...new Set(ruangan.map(r => r.namaPengawas).filter(Boolean))]
+  if (!beruang.length) return pengawas.length ? `Pengawas ${pengawas.join(', ')}` : ''
+  if (beruang.length === 1) {
+    const r = beruang[0]!
+    return r.namaPengawas ? `${r.namaRuang} \\u00b7 Pengawas ${r.namaPengawas}` : r.namaRuang
+  }
+  const contoh = beruang.slice(0, 3).map(r => r.namaRuang).join(', ')
+  const sisa = beruang.length > 3 ? '\\u2026' : ''
+  return `${beruang.length} ruang \\u00b7 ${contoh}${sisa}`
+    + (pengawas.length ? ` \\u00b7 ${pengawas.length} pengawas` : '')
+}
+
+// Hitungan "berlangsung" header mapel: ujian reguler per rombel, susulan per
+// SESI (satu jendela susulan mapel yang sama = 1, walau banyak rombel/ruang).
+export function hitungBerlangsungTimetable(
+  exams: { status: string, susulan?: { mulai: string, selesai: string } | null }[]
+): number {
+  let reguler = 0
+  const sesiSusulan = new Set<string>()
+  for (const e of exams) {
+    if (e.status !== 'Berlangsung') continue
+    if (e.susulan) sesiSusulan.add(`${e.susulan.mulai}::${e.susulan.selesai}`)
+    else reguler++
+  }
+  return reguler + sesiSusulan.size
 }
 
 // Pewarisan pengawas susulan: bila ruang otomatis siswa sudah punya jadwal susulan lain
