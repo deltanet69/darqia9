@@ -120,6 +120,16 @@ cek('selesai dan akun terkunci tidak berubah oleh jadwal susulan', () => {
   assert.equal(keadaanUjian(ujian({ statusSiswa: 'selesai' }), ms('2026-12-10T13:05:00Z')), 'selesai')
   assert.equal(keadaanUjian(ujian({ statusSiswa: 'terkunci' }), ms('2026-12-10T13:05:00Z')), 'akun-terkunci')
 })
+cek('terkumpul paksa ke-3 yang dibuka server (0156) bisa masuk susulan', () => {
+  // Kontrak 0156: assign/repair mengubah selesai/terkunci ke-3 menjadi
+  // berlangsung + submitted_at kosong + pelanggaran lama dipulihkan, sehingga
+  // di mata siswa keadaannya berjalan/dibuka, bukan selesai/akun-terkunci.
+  const dibuka = ujian({ statusSiswa: 'berlangsung', dikumpulkan: null })
+  assert.equal(keadaanUjian(dibuka, ms('2026-12-10T13:05:00Z')), 'berjalan')
+  assert.equal(bisaDibuka(keadaanUjian(dibuka, ms('2026-12-10T13:05:00Z'))), true)
+  assert.equal(bisaDibuka(keadaanUjian(ujian({ statusSiswa: 'selesai' }), ms('2026-12-10T13:05:00Z'))), false)
+  assert.equal(bisaDibuka(keadaanUjian(ujian({ statusSiswa: 'terkunci' }), ms('2026-12-10T13:05:00Z'))), false)
+})
 cek('tanpa jadwal susulan perilaku lama tetap', () => {
   assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null }), ms('2026-12-10T10:00:00Z')), 'lewat')
   assert.equal(keadaanUjian(ujian({ susulanMulai: null, susulanSelesai: null, statusSiswa: 'berlangsung' }), ms('2026-12-10T10:00:00Z')), 'berjalan')
