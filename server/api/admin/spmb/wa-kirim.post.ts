@@ -23,6 +23,8 @@ export default defineEventHandler(async (event) => {
   if (!nomor) {
     return { ok: false, keadaan: 'nomor_tidak_valid', pesan: `Nomor WA wali (${r.o_hp || 'kosong'}) tidak valid.` }
   }
-  const hasil = await kirimWaOpenwa(event, nomor, renderWaSpmb(r), `${r.id}:${r.status.replace(/\s+/g, '-')}`)
+  // Kunci idempotensi menyertakan nomor tujuan: nomor WA yang baru diperbaiki
+  // admin tetap menerima kirim ulang, tidak tertahan dedupe kiriman ke nomor lama.
+  const hasil = await kirimWaOpenwa(event, nomor, renderWaSpmb(r), `${r.id}:${r.status.replace(/\s+/g, '-')}:${nomor}`)
   return { ...hasil, tujuan: nomor }
 })

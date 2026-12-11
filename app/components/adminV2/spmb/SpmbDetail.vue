@@ -343,7 +343,8 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
             </p>
             <button type="button" class="min-h-11 w-full rounded-xl bg-gradient-to-r from-[#079455] to-[#027A48] text-sm font-bold text-white shadow-lg shadow-emerald-600/25 transition hover:brightness-110 active:scale-[0.99]" @click="emit('wa', x.id)">Kirim Notifikasi WA ke Wali</button>
             <p class="text-xs leading-relaxed text-slate-400">Mengirim status terakhir ({{ x.status }}) ke nomor WA wali {{ x.o_hp }} melalui nomor WhatsApp sekolah. Setiap perubahan status di atas juga mengirim notifikasi ini otomatis.</p>
-            <button v-if="x.via === 'Manual'" type="button" class="min-h-11 w-full rounded-xl border border-slate-300 text-sm font-semibold text-slate-600 transition hover:border-slate-400 hover:text-slate-800 active:scale-[0.99]" @click="emit('ubah', x.id)">Ubah Data</button>
+            <button type="button" class="min-h-11 w-full rounded-xl border border-slate-300 text-sm font-semibold text-slate-600 transition hover:border-slate-400 hover:text-slate-800 active:scale-[0.99]" @click="emit('ubah', x.id)">Ubah Data Pendaftar</button>
+            <p class="text-xs leading-relaxed text-slate-400">Admin dapat memperbaiki data yang salah isi, termasuk nomor WA wali. Setelah disimpan, kirim ulang notifikasi WA ke nomor yang benar.</p>
             <button type="button" class="min-h-11 w-full rounded-xl text-sm font-semibold text-[#B42318] transition hover:bg-red-50 active:scale-[0.99]" @click="emit('hapus', x.id)">Hapus (soft delete)</button>
           </div>
         </section>

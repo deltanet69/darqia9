@@ -48,7 +48,7 @@ const f = reactive<SpmbInputManual & { bayar: 'sudah' | 'belum' }>({
 })
 
 const galat = ref('')
-const judul = computed(() => (props.record ? 'Ubah Pendaftaran Manual' : 'Tambah Pendaftaran Manual'))
+const judul = computed(() => (props.record ? 'Ubah Data Pendaftar' : 'Tambah Pendaftaran Manual'))
 
 const berkasBukti = ref<File | null>(null)
 function onBukti(e: Event) {
@@ -69,7 +69,7 @@ function hpSaja(field: 's_hp' | 'o_hp' | 'ot_hp') {
 }
 
 function simpan() {
-  galat.value = validasiManual(f, props.jenjang, props.records, props.record?.id || '')
+  galat.value = validasiManual(f, props.jenjang, props.records, props.record?.id || '', !props.record)
   if (galat.value) {
     window.scrollTo({ top: 0, behavior: 'smooth' })
     return
@@ -132,7 +132,7 @@ const inputKelas = 'min-h-11 w-full rounded-lg border border-[#D0D5DD] bg-white 
       Kembali ke daftar pendaftar
     </button>
     <h2 class="mt-3 text-xl font-semibold tracking-tight">{{ judul }}</h2>
-    <p class="mt-1 text-sm text-[#667085]">Untuk wali yang mendaftar langsung ke sekolah. Data masuk ke daftar &amp; kuota yang sama dengan pendaftaran online.</p>
+    <p class="mt-1 text-sm text-[#667085]">{{ record ? 'Perbaiki data yang salah isi, misalnya nomor WA wali agar notifikasi terkirim ke nomor yang benar. ID pendaftaran dan status tidak berubah.' : 'Untuk wali yang mendaftar langsung ke sekolah. Data masuk ke daftar & kuota yang sama dengan pendaftaran online.' }}</p>
 
     <div v-if="galat" class="mt-4 rounded-lg border border-[#FECDCA] bg-[#FEF3F2] px-4 py-3 text-sm text-[#B42318]">{{ galat }}</div>
 

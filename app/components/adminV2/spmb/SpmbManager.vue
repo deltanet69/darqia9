@@ -145,12 +145,25 @@ async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
     } catch { /* nama berkas tetap tercatat dari formulir */ }
   }
   const i = admin.records.value.findIndex(r => r.id === record.id)
+  const waBerubah = i >= 0 && admin.records.value[i]!.o_hp !== record.o_hp
   if (i >= 0) admin.records.value[i] = record
   else admin.records.value.push(record)
   admin.simpan()
-  void admin.simpanRecordDb(record)
-  toast(i >= 0 ? `Data ${record.s_nama} diperbarui.` : `Pendaftaran manual ${record.s_nama} tersimpan dengan ID ${record.id}.`)
-  tampilan.value = 'daftar'
+  const tersimpanDb = await admin.simpanRecordDb(record)
+  if (!tersimpanDb) {
+    toast(`Data ${record.s_nama} belum tersimpan ke database. Periksa koneksi lalu simpan lagi.`, 'failed')
+    return
+  }
+  if (i >= 0) {
+    toast(waBerubah
+      ? `Nomor WA wali ${record.s_nama} diperbarui ke ${record.o_hp}. Kirim ulang notifikasi WA dari tombol di bawah.`
+      : `Data ${record.s_nama} diperbarui.`)
+    pilihanId.value = record.id
+    tampilan.value = 'detail'
+  } else {
+    toast(`Pendaftaran manual ${record.s_nama} tersimpan dengan ID ${record.id}.`)
+    tampilan.value = 'daftar'
+  }
 }
 
 // Wizard manual menyimpan langsung ke database; daftar dimuat ulang dari sana.
@@ -376,6 +389,7 @@ function eksporCsv() {
                       <button type="button" class="ml-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100" @click="pulihkan(r.id)">Pulihkan</button>
                     </template>
                     <template v-else>
+                      <button type="button" class="ml-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200" @click="bukaFormulir(r.id)">Edit</button>
                       <button type="button" class="ml-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r)">Kirim WA</button>
                       <button type="button" class="ml-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-50" @click="hapus(r.id)">Hapus</button>
                     </template>
@@ -408,6 +422,7 @@ function eksporCsv() {
                   <button type="button" class="min-h-10 flex-1 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100" @click="pulihkan(r.id)">Pulihkan</button>
                 </template>
                 <template v-else>
+                  <button type="button" class="min-h-10 flex-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-200" @click="bukaFormulir(r.id)">Edit</button>
                   <button type="button" class="min-h-10 flex-1 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r)">Kirim WA</button>
                   <button type="button" class="min-h-10 rounded-xl px-3 text-sm font-bold text-red-600 transition hover:bg-red-50" @click="hapus(r.id)">Hapus</button>
                 </template>

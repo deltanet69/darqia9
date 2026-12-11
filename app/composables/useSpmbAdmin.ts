@@ -391,7 +391,7 @@ export interface SpmbInputManual {
 const emailOk = (v: string) => !v || v === '-' || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 
 /** Validasi input manual — aturan yang sama dengan formulir publik + keunikan NISN per jenjang. */
-export function validasiManual(input: SpmbInputManual, key: SpmbJenjangKey, records: SpmbAdminRecord[], abaikanId = ''): string {
+export function validasiManual(input: SpmbInputManual, key: SpmbJenjangKey, records: SpmbAdminRecord[], abaikanId = '', buktiWajib = true): string {
   if (!input.s_nama.trim()) return 'Nama lengkap siswa wajib diisi.'
   if (!/^\d{10}$/.test(input.s_nisn)) return 'NISN harus tepat 10 digit angka.'
   const duplikat = records.some(r => !r.deleted && r.id !== abaikanId && jenjangKeyDari(r) === key && r.s_nisn === input.s_nisn)
@@ -413,7 +413,7 @@ export function validasiManual(input: SpmbInputManual, key: SpmbJenjangKey, reco
   if (input.ot_nik && !/^\d{16}$/.test(input.ot_nik)) return 'NIK orang tua kandung harus tepat 16 digit angka bila diisi.'
   if (input.ot_hp && !/^08\d{7,12}$/.test(input.ot_hp)) return 'No. HP/WA orang tua kandung tidak valid bila diisi.'
   if (!emailOk(input.ot_email)) return 'Email orang tua kandung tidak valid.'
-  if (!input.bukti) return 'Bukti pembayaran wajib diupload untuk semua metode pembayaran (untuk tunai di sekolah: foto kwitansi dari TU).'
+  if (buktiWajib && !input.bukti) return 'Bukti pembayaran wajib diupload untuk semua metode pembayaran (untuk tunai di sekolah: foto kwitansi dari TU).'
   return ''
 }
 
@@ -518,12 +518,19 @@ export function useSpmbAdmin() {
   }
 
   // Tulis satu record ke database (insert bila baru, update bila sudah ada).
-  async function simpanRecordDb(r: SpmbAdminRecord) {
+  // Mengembalikan true hanya bila database benar-benar menerima tulisan.
+  async function simpanRecordDb(r: SpmbAdminRecord): Promise<boolean> {
     try {
       const supabase = useSupabaseClient()
       const { error } = await supabase.from('spmb_registrations').upsert(recordKeRow(r), { onConflict: 'id' })
-      if (error) console.warn('SPMB admin: gagal menulis ke database.', error.message)
-    } catch { /* abaikan — data tetap tersimpan lokal */ }
+      if (error) {
+        console.warn('SPMB admin: gagal menulis ke database.', error.message)
+        return false
+      }
+      return true
+    } catch {
+      return false
+    }
   }
 
   function simpan() {
