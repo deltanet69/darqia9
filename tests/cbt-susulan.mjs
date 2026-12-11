@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, pengawasWarisanSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, grupRuangSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, pengawasWarisanSusulan, rencanaPengawasRuangSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -203,6 +203,60 @@ cek('pewarisan pengawas mode ubah: entri sendiri dikecualikan, entri kelas lain 
   assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1'])?.supervisorId, 'g1')
   // Semua baris ruang itu milik entri sendiri: tidak ada pewarisan dari diri sendiri.
   assert.equal(pengawasWarisanSusulan(baris, 'r1', '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1', 'a2']), null)
+})
+
+cek('grup ruang otomatis: siswa dikelompokkan per ruang ujiannya, tanpa ruang terakhir', () => {
+  const grup = grupRuangSusulan([
+    { assignmentId: 'a1', nama: 'Ahmad', roomId: 'r3', roomName: 'Ruang 03' },
+    { assignmentId: 'a2', nama: 'Budi', roomId: 'r1', roomName: 'Ruang 01' },
+    { assignmentId: 'a3', nama: 'Citra', roomId: 'r3', roomName: 'Ruang 03' },
+    { assignmentId: 'a4', nama: 'Dedi', roomId: null, roomName: null }
+  ])
+  assert.deepEqual(grup.map(g => [g.roomId, g.namaRuang, g.jumlah, g.namaSiswa]), [
+    ['r1', 'Ruang 01', 1, ['Budi']],
+    ['r3', 'Ruang 03', 2, ['Ahmad', 'Citra']],
+    ['', 'Belum ada ruang', 1, ['Dedi']]
+  ])
+  assert.deepEqual(grup[1].assignmentIds, ['a1', 'a3'])
+  assert.deepEqual(grupRuangSusulan([]), [])
+})
+
+cek('rencana pengawas per ruang: warisan hanya ruang+jam beririsan, ruang lain tetap diset', () => {
+  const terpilih = [
+    { assignmentId: 'a1', nama: 'Ahmad', roomId: 'r3', roomName: 'Ruang 03' },
+    { assignmentId: 'a2', nama: 'Budi', roomId: 'r1', roomName: 'Ruang 01' },
+    { assignmentId: 'a3', nama: 'Dedi', roomId: null, roomName: null }
+  ]
+  const jadwal = [
+    { assignmentId: 'x1', examId: 'e9', classId: 'xi-tsm', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Eka', susulanRoomId: 'r3', namaRuang: 'Ruang 03', susulanSupervisorId: 'g3', namaPengawas: 'Guru Tiga' },
+    { assignmentId: 'x2', examId: 'e9', classId: 'xi-tsm', susulanMulai: '2026-12-11T15:00:00.000Z', susulanSelesai: '2026-12-11T16:15:00.000Z', namaSiswa: 'Fajar', susulanRoomId: 'r1', namaRuang: 'Ruang 01', susulanSupervisorId: 'g1', namaPengawas: 'Guru Satu' }
+  ]
+  const rencana = rencanaPengawasRuangSusulan(terpilih, jadwal, '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z')
+  assert.deepEqual(rencana.map(g => [g.namaRuang, g.warisan?.supervisorId ?? null]), [
+    ['Ruang 01', null],
+    ['Ruang 03', 'g3'],
+    ['Belum ada ruang', null]
+  ])
+  // Payload: satu entri per ruang, warisan supervisorId null, tanpa ruang tidak dikirim.
+  assert.deepEqual(payloadPengawasPerRuangSusulan(rencana, { r1: 'g9', r3: 'g8' }), [
+    { roomId: 'r1', supervisorId: 'g9' },
+    { roomId: 'r3', supervisorId: null }
+  ])
+  // Belum dipilih: supervisorId null (validasi klien menolak sebelum RPC).
+  assert.deepEqual(payloadPengawasPerRuangSusulan(rencana, {}), [
+    { roomId: 'r1', supervisorId: null },
+    { roomId: 'r3', supervisorId: null }
+  ])
+})
+
+cek('rencana pengawas mode ubah: entri sendiri tidak mewarisi dari dirinya', () => {
+  const terpilih = [{ assignmentId: 'a1', nama: 'Ahmad', roomId: 'r3', roomName: 'Ruang 03' }]
+  const jadwal = [
+    { assignmentId: 'a1', examId: 'e1', classId: 'x-ak', susulanMulai: '2026-12-11T13:00:00.000Z', susulanSelesai: '2026-12-11T14:15:00.000Z', namaSiswa: 'Ahmad', susulanRoomId: 'r3', susulanSupervisorId: 'g3', namaPengawas: 'Guru Tiga' }
+  ]
+  const rencana = rencanaPengawasRuangSusulan(terpilih, jadwal, '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1'])
+  assert.equal(rencana[0].warisan, null)
+  assert.deepEqual(payloadPengawasPerRuangSusulan(rencana, { r3: 'g3' }), [{ roomId: 'r3', supervisorId: 'g3' }])
 })
 
 console.log(`\n${lulus} tes lulus`)

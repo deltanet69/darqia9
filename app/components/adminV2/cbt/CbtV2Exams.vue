@@ -9,8 +9,8 @@ import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
 import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
 import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
-import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, pengawasWarisanSusulan, statusJadwalSusulan, type BarisJadwalSusulan } from '~/utils/cbtSusulan'
-import { useAdminCbtData, type AssessmentSource, type BarisSusulanKelas, type OpsiRuangSusulan } from '~/composables/useAdminCbtData'
+import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, rencanaPengawasRuangSusulan, statusJadwalSusulan, type BarisJadwalSusulan } from '~/utils/cbtSusulan'
+import { useAdminCbtData, type AssessmentSource, type BarisSusulanKelas } from '~/composables/useAdminCbtData'
 
 interface Props {
   grade: GradeType
@@ -550,13 +550,15 @@ const simpanSusulan = async () => {
 // Hanya yang dicentang bisa masuk jendela susulan; jadwal asli tidak diubah, jawaban dilanjutkan.
 // Aturan 11 Des: semua yang belum menyelesaikan ujian boleh dicentang, termasuk sudah
 // terkumpul tapi jawaban belum utuh dan terkumpul paksa pelanggaran ke-3 (SQL 0153).
-// Langkah 5 ruang & pengawas (0154): diset SEKALI per jadwal, berlaku semua siswa
-// tercentang. Bila ruang+jendela beririsan sudah punya pengawas susulan (mis. X AK
-// sudah dibuat, XI TSM menyusul di ruang sama), pengawas terwarisi otomatis dari
-// data susulan mendatang yang sudah termuat — tanpa query tambahan.
-// Load ringan: membuka modal pertama kali tepat 1 query kecil opsi ruang (cache
-// sesudahnya; guru dari daftar yang sudah termuat), memilih kelas tepat 1 RPC
-// agregat per kelas, memilih mapel/ruang/pengawas 0 request.
+// Langkah 5 pengawas per ruang susulan (0155): ruang TIDAK dipilih manual — otomatis
+// dari ruang ujian tiap siswa tercentang (Ahmad di Ruang 03 -> susulan Ruang 03).
+// Siswa tercentang dikelompokkan per ruang otomatisnya, pengawas diset SEKALI per
+// ruang. Bila ruang+jendela beririsan sudah punya pengawas susulan (mis. X AK sudah
+// dibuat, XI TSM menyusul di ruang sama), pengawas terwarisi otomatis dari data
+// susulan mendatang yang sudah termuat — tanpa query tambahan.
+// Load ringan: membuka modal 0 request, memilih kelas tepat 1 RPC agregat per kelas
+// (ruang tiap siswa ikut di barisnya; guru dari daftar yang sudah termuat), memilih
+// mapel/centang siswa/pengawas 0 request, simpan tepat 1 RPC.
 const susulanOpen = ref(false)
 const susulanKelasId = ref('')
 const susulanMapelId = ref('')
@@ -566,34 +568,13 @@ const susulanSiswaSaving = ref(false)
 const susulanTerpilih = ref<string[]>([])
 const susulanSiswaMulai = ref('')
 const susulanSiswaSampai = ref('')
-const susulanRoomId = ref('')
-const susulanSupervisorId = ref('')
-const susulanRuangOpsi = ref<OpsiRuangSusulan[]>([])
-const susulanRuangLoading = ref(false)
-const muatRuangSusulan = async () => {
-  if (susulanRuangOpsi.value.length || susulanRuangLoading.value) return
-  susulanRuangLoading.value = true
-  try {
-    susulanRuangOpsi.value = await cbtData.opsiRuangSusulan(props.grade)
-  } catch (e: any) {
-    emit('toast', e instanceof Error ? e.message : 'Daftar ruang ujian gagal dimuat.')
-  } finally { susulanRuangLoading.value = false }
-}
-// Pengawas warisan ruang+jendela ini (entri sendiri dikecualikan saat mode Ubah).
-const susulanPengawasWarisan = computed(() => {
-  const mulai = new Date(susulanSiswaMulai.value)
-  const sampai = new Date(susulanSiswaSampai.value)
-  if (!Number.isFinite(mulai.getTime()) || !Number.isFinite(sampai.getTime())) return null
-  return pengawasWarisanSusulan(
-    jadwalSusulanRows.value, susulanRoomId.value,
-    mulai.toISOString(), sampai.toISOString(),
-    susulanEdit.value?.assignmentIds ?? []
-  )
-})
+// Pilihan guru pengawas per ruang otomatis (roomId -> teacherId), dari daftar guru
+// yang sudah termuat di halaman — 0 request tambahan.
+const susulanPengawasPerRuang = ref<Record<string, string>>({})
 // Mode ubah dari entri time table: penugasan yang semula terjadwal pada jendela itu.
 // Simpan hanya menyentuh jendela susulan penugasan (jadwal RPC + hapus RPC 0151);
 // baris ujian asli, jawaban, dan nilai tidak pernah diubah dari sini.
-const susulanEdit = ref<{ assignmentIds: string[], subject: string } | null>(null)
+const susulanEdit = ref<{ assignmentIds: string[], subject: string, roomId: string, namaRuang: string, supervisorId: string } | null>(null)
 const kategoriBaris = (s: BarisSusulanKelas) => kategoriSusulan({
   status: s.status, progress: s.terjawab, total: s.totalSoal,
   pelanggaranTerbesar: s.pelanggaranTerbesar, terkunciKe: s.terkunciKe,
@@ -616,6 +597,36 @@ const susulanTerpilihMapelLain = computed(() => {
   const tampil = new Set(susulanBarisTampil.value.map(s => s.assignmentId))
   return susulanTerpilih.value.filter(id => !tampil.has(id)).length
 })
+// Baris siswa tercentang (semua mapel) untuk grup ruang otomatis langkah 5. Mode
+// Ubah: penugasan entri yang tidak ada lagi di daftar kelas memakai ruang entri itu
+// (ruang susulan terjadwalnya), agar pengawas per ruang tetap terisi awal.
+const susulanBarisTerpilih = computed(() => {
+  const terpilih = new Set(susulanTerpilih.value)
+  const baris = susulanList.value
+    .filter(s => terpilih.has(s.assignmentId))
+    .map(s => ({ assignmentId: s.assignmentId, nama: s.nama, roomId: s.roomId, roomName: s.roomName }))
+  const ketemu = new Set(baris.map(s => s.assignmentId))
+  const edit = susulanEdit.value
+  if (edit) {
+    for (const id of susulanTerpilih.value) {
+      if (!ketemu.has(id)) baris.push({ assignmentId: id, nama: '', roomId: edit.roomId || null, roomName: edit.namaRuang || null })
+    }
+  }
+  return baris
+})
+// Grup ruang otomatis + pengawas warisan per ruang (entri sendiri dikecualikan saat
+// mode Ubah). Murni dari data termuat: daftar kelas + susulan mendatang timetable.
+const susulanRencanaRuang = computed(() => {
+  const mulai = new Date(susulanSiswaMulai.value)
+  const sampai = new Date(susulanSiswaSampai.value)
+  const valid = Number.isFinite(mulai.getTime()) && Number.isFinite(sampai.getTime())
+  return rencanaPengawasRuangSusulan(
+    susulanBarisTerpilih.value, jadwalSusulanRows.value,
+    valid ? mulai.toISOString() : '', valid ? sampai.toISOString() : '',
+    susulanEdit.value?.assignmentIds ?? []
+  )
+})
+const susulanTanpaRuang = computed(() => susulanRencanaRuang.value.find(g => !g.roomId) ?? null)
 // Chip ringkasan mengikuti mapel terpilih saja, agar angka tidak tercampur total kelas.
 const susulanChip = computed(() => {
   const n = { belumUjian: 0, belumLengkap: 0, remedial: 0, terkunci: 0, terkumpulPaksa: 0, perluKoreksi: 0 }
@@ -640,9 +651,7 @@ const bukaUjianSusulan = () => {
   susulanMapelId.value = ''
   susulanList.value = []
   susulanTerpilih.value = []
-  susulanRoomId.value = ''
-  susulanSupervisorId.value = ''
-  void muatRuangSusulan()
+  susulanPengawasPerRuang.value = {}
   const mulai = new Date()
   mulai.setHours(20, 0, 0, 0)
   if (mulai.getTime() <= Date.now()) mulai.setTime(Date.now())
@@ -655,6 +664,7 @@ const pilihKelasSusulan = async () => {
   susulanList.value = []
   susulanMapelId.value = ''
   susulanTerpilih.value = []
+  susulanPengawasPerRuang.value = {}
   if (!susulanKelasId.value) return
   susulanLoading.value = true
   try {
@@ -674,18 +684,22 @@ const togglePilihSemuaSusulan = (el: HTMLInputElement) => {
 // entri itu. Load ringan sama seperti alur buat: tepat 1 RPC daftar kelas.
 const bukaUbahSusulan = async (exam: ExamItem) => {
   if (!exam.susulan || susulanLoading.value) return
-  susulanEdit.value = { assignmentIds: [...exam.susulan.assignmentIds], subject: exam.subject }
+  susulanEdit.value = {
+    assignmentIds: [...exam.susulan.assignmentIds], subject: exam.subject,
+    roomId: exam.susulan.roomId || '', namaRuang: exam.susulan.namaRuang || '',
+    supervisorId: exam.susulan.supervisorId || ''
+  }
   susulanSiswaMulai.value = localDateTime(new Date(exam.susulan.mulai))
   susulanSiswaSampai.value = localDateTime(new Date(exam.susulan.selesai))
   susulanKelasId.value = exam.susulan.classId || exam.classId || ''
   susulanMapelId.value = exam.id
   susulanTerpilih.value = [...exam.susulan.assignmentIds]
-  // Ruang/pengawas entri terisi awal; bisa diganti sekali untuk semua siswa entri.
-  susulanRoomId.value = exam.susulan.roomId || ''
-  susulanSupervisorId.value = exam.susulan.supervisorId || ''
+  // Ruang otomatis dari siswa; pengawas per ruang terisi awal dari entri ini.
+  susulanPengawasPerRuang.value = exam.susulan.roomId && exam.susulan.supervisorId
+    ? { [exam.susulan.roomId]: exam.susulan.supervisorId }
+    : {}
   susulanList.value = []
   susulanOpen.value = true
-  void muatRuangSusulan()
   if (!susulanKelasId.value) return
   susulanLoading.value = true
   try {
@@ -725,12 +739,16 @@ const simpanSusulanSiswa = async () => {
     return
   }
   if (sampai.getTime() <= Date.now()) { emit('toast', 'Jam selesai susulan harus setelah jam sekarang.'); return }
-  if (susulanTerpilih.value.length && !susulanRoomId.value) {
-    emit('toast', 'Pilih ruang ujian susulan dulu (langkah 5 · Ruang & pengawas susulan).')
+  if (susulanTerpilih.value.length && susulanTanpaRuang.value) {
+    const g = susulanTanpaRuang.value
+    const nama = g.namaSiswa.slice(0, 5).join(', ')
+    const sisa = g.jumlah - Math.min(g.namaSiswa.length, 5)
+    emit('toast', `${g.jumlah} siswa tercentang belum ada ruang ujian${nama ? ` (${nama}${sisa > 0 ? `, dan ${sisa} lainnya` : ''})` : ''}. Masukkan siswa tersebut ke ruang ujian dulu, lalu jadwalkan susulan lagi — ruang susulan otomatis mengikuti ruang ujian siswa.`)
     return
   }
-  if (susulanTerpilih.value.length && !susulanPengawasWarisan.value && !susulanSupervisorId.value) {
-    emit('toast', 'Pilih guru pengawas susulan dulu (langkah 5 · Ruang & pengawas susulan), agar tidak ada susulan tanpa pengawas.')
+  const ruangBelumPengawas = susulanRencanaRuang.value.filter(g => g.roomId && !g.warisan && !susulanPengawasPerRuang.value[g.roomId])
+  if (susulanTerpilih.value.length && ruangBelumPengawas.length) {
+    emit('toast', `Pilih guru pengawas untuk ${ruangBelumPengawas.map(g => g.namaRuang).join(', ')} dulu (langkah 5 · Pengawas per ruang susulan), agar tidak ada susulan tanpa pengawas.`)
     return
   }
   susulanSiswaSaving.value = true
@@ -742,21 +760,24 @@ const simpanSusulanSiswa = async () => {
       ? susulanEdit.value.assignmentIds.filter(id => !susulanTerpilih.value.includes(id))
       : []
     if (dilepas.length) await cbtData.hapusSusulanSiswa(dilepas)
-    // Ada pengawas warisan: kirim null, server mewarisi pengawas ruang+jendela itu.
+    // Pengawas per ruang otomatis; ruang ber-warisan dikirim supervisorId null,
+    // server mewarisi pengawas ruang+jendela itu dan menurunkan ruang tiap siswa.
     const jumlah = susulanTerpilih.value.length
       ? await cbtData.jadwalSusulanSiswa(
-          susulanTerpilih.value, mulai, sampai, susulanRoomId.value,
-          susulanPengawasWarisan.value ? null : susulanSupervisorId.value
+          susulanTerpilih.value, mulai, sampai,
+          payloadPengawasPerRuangSusulan(susulanRencanaRuang.value, susulanPengawasPerRuang.value)
         )
       : 0
     const modeUbah = !!susulanEdit.value
+    const ringkasRuang = susulanRencanaRuang.value.filter(g => g.roomId).map(g => {
+      const namaPengawas = g.warisan?.namaPengawas
+        || pengawasOpsi.value.find(t => t.id === susulanPengawasPerRuang.value[g.roomId])?.name || ''
+      return `${g.namaRuang} ${g.jumlah} siswa${namaPengawas ? `, pengawas ${namaPengawas}` : ''}`
+    }).join('; ')
+    const ruangPengawas = ringkasRuang ? ` · ${ringkasRuang}` : ''
     susulanOpen.value = false
     susulanEdit.value = null
     void muatJadwalSusulan() // entri susulan langsung ter-update di time table, tanpa load penuh
-    const namaRuang = susulanRuangOpsi.value.find(r => r.id === susulanRoomId.value)?.name ?? ''
-    const namaPengawas = susulanPengawasWarisan.value?.namaPengawas
-      || pengawasOpsi.value.find(t => t.id === susulanSupervisorId.value)?.name || ''
-    const ruangPengawas = namaRuang ? ` di ${namaRuang}${namaPengawas ? `, pengawas ${namaPengawas}` : ''}` : ''
     emit('toast', modeUbah
       ? `Perubahan Ujian Susulan kelas ${kelas} tersimpan: ${jumlah} siswa terjadwal ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}${ruangPengawas}${dilepas.length ? `, ${dilepas.length} siswa dibatalkan susulannya` : ''}. Ujian asli dan jawaban siswa tidak berubah.`
       : `${jumlah} siswa kelas ${kelas} terjadwal susulan ${fmtJadwalSusulan(mulai.toISOString())}–${fmtJadwalSusulan(sampai.toISOString())}${ruangPengawas}. Hanya siswa terpilih yang bisa masuk.`)
@@ -1118,7 +1139,7 @@ const removeSchedule = async (exam: ExamItem) => {
       </div>
     </Teleport>
 
-    <!-- POPUP UJIAN SUSULAN: 1 set waktu -> 2 pilih kelas -> 3 pilih mapel -> 4 pilih list siswa -> 5 ruang & pengawas -->
+    <!-- POPUP UJIAN SUSULAN: 1 set waktu -> 2 pilih kelas -> 3 pilih mapel -> 4 pilih list siswa -> 5 pengawas per ruang otomatis -->
     <Teleport to="body">
       <div
         v-if="susulanOpen"
@@ -1212,6 +1233,7 @@ const removeSchedule = async (exam: ExamItem) => {
                           class="block text-xs font-medium"
                           :class="kategoriBaris(s).kategori === 'terkumpul-paksa' || kategoriBaris(s).kategori === 'remedial' ? 'text-[#B42318]' : kategoriBaris(s).kategori === 'terkunci' || kategoriBaris(s).kategori === 'belum-lengkap' ? 'text-[#9A5B00]' : 'text-[#667085]'"
                         >{{ kategoriBaris(s).label }}</span>
+                        <span class="block text-xs font-medium" :class="s.roomId ? 'text-[#667085]' : 'text-[#B42318]'">{{ s.roomName || (s.roomId ? 'Ruang ujian' : 'Belum ada ruang') }}</span>
                         <span v-if="s.susulanMulai && s.susulanSelesai" class="block text-xs font-medium text-[#1B5FD9]">
                           Sudah terjadwal susulan: {{ fmtJadwalSusulan(s.susulanMulai) }}–{{ fmtJadwalSusulan(s.susulanSelesai) }}
                         </span>
@@ -1223,35 +1245,35 @@ const removeSchedule = async (exam: ExamItem) => {
             </template>
           </div>
           <div class="space-y-2.5">
-            <span class="block text-xs font-semibold text-[#344054]">5 · Ruang &amp; pengawas susulan</span>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label class="block space-y-1.5 min-w-0">
-                <span class="text-xs font-medium text-[#667085]">Ruang ujian</span>
-                <select
-                  v-model="susulanRoomId"
-                  class="w-full min-w-0 min-h-11 border border-[#E7EBF2] rounded-xl px-3 text-sm font-medium text-[#101828] bg-white outline-none focus:border-[#1B5FD9] disabled:opacity-60"
-                  :disabled="susulanRuangLoading"
-                >
-                  <option value="">{{ susulanRuangLoading ? 'Memuat ruang…' : '— Pilih ruang —' }}</option>
-                  <option v-for="r in susulanRuangOpsi" :key="r.id" :value="r.id">{{ r.name }} · {{ r.periode }}</option>
-                </select>
-              </label>
-              <div class="min-w-0 space-y-1.5">
-                <span class="block text-xs font-medium text-[#667085]">Guru pengawas</span>
-                <p v-if="susulanPengawasWarisan" class="flex min-h-11 items-center rounded-xl border border-[#B9D1F9] bg-[#F5F9FF] px-3 text-sm font-medium text-[#101828]">
-                  Pengawas: {{ susulanPengawasWarisan.namaPengawas || 'sudah terjadwal' }} · sudah terjadwal di ruang ini
+            <span class="block text-xs font-semibold text-[#344054]">5 · Pengawas per ruang susulan</span>
+            <p v-if="!susulanTerpilih.length" class="text-xs font-medium text-[#667085]">Centang siswa dulu — ruang susulan otomatis mengikuti ruang ujian tiap siswa, lalu pengawas diset sekali per ruang.</p>
+            <div v-else class="space-y-2">
+              <div
+                v-for="g in susulanRencanaRuang"
+                :key="g.roomId || 'tanpa-ruang'"
+                class="rounded-2xl border p-3 space-y-2"
+                :class="g.roomId ? 'border-[#E7EBF2]' : 'border-[#F5C6C0] bg-[#FEF3F2]'"
+              >
+                <p class="text-sm font-medium text-[#101828]">{{ g.namaRuang }} <span class="text-xs font-normal text-[#667085]">· {{ g.jumlah }} siswa</span></p>
+                <p v-if="!g.roomId" class="text-xs font-medium text-[#B42318]">
+                  {{ g.namaSiswa.join(', ') }} belum dimasukkan ke ruang ujian. Masukkan siswa tersebut ke ruang ujian dulu — susulan tidak bisa disimpan sebelum ada ruangnya.
+                </p>
+                <p v-else-if="g.warisan" class="flex min-h-11 items-center rounded-xl border border-[#B9D1F9] bg-[#F5F9FF] px-3 text-sm font-medium text-[#101828]">
+                  Pengawas: {{ g.warisan.namaPengawas || 'sudah terjadwal' }} · sudah terjadwal di ruang ini
                 </p>
                 <select
                   v-else
-                  v-model="susulanSupervisorId"
+                  :value="susulanPengawasPerRuang[g.roomId] ?? ''"
+                  @change="susulanPengawasPerRuang[g.roomId] = ($event.target as HTMLSelectElement).value"
                   class="w-full min-w-0 min-h-11 border border-[#E7EBF2] rounded-xl px-3 text-sm font-medium text-[#101828] bg-white outline-none focus:border-[#1B5FD9]"
+                  :aria-label="`Guru pengawas ${g.namaRuang}`"
                 >
-                  <option value="">— Pilih pengawas —</option>
+                  <option value="">— Pilih pengawas {{ g.namaRuang }} —</option>
                   <option v-for="t in pengawasOpsi" :key="t.id" :value="t.id">{{ t.name }}</option>
                 </select>
               </div>
             </div>
-            <p class="text-[11px] font-medium text-[#667085]">Ruang dan pengawas diset sekali untuk semua siswa tercentang. Bila ruang ini pada jam beririsan sudah ada pengawas susulan, pengawasnya terisi otomatis.</p>
+            <p class="text-[11px] font-medium text-[#667085]">Ruang otomatis dari ruang ujian tiap siswa, tidak dipilih manual. Pengawas diset sekali untuk semua siswa di ruang itu; bila ruang pada jam beririsan sudah ada pengawas susulan, pengawasnya terisi otomatis.</p>
           </div>
           <p class="text-[11px] leading-relaxed text-[#667085]">
             Jawaban tersimpan dilanjutkan, jadwal asli ujian tidak diubah. Siswa yang sudah terkumpul dibuka lagi dan nilai barunya menimpa saat mengumpulkan ulang, termasuk yang terkumpul paksa pelanggaran ke-3.

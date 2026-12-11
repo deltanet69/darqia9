@@ -133,8 +133,9 @@ export interface BarisJadwalSusulan {
   susulanMulai: string
   susulanSelesai: string
   namaSiswa: string
-  // Ruang + pengawas susulan (migrasi 0154), diset sekali per jadwal susulan untuk
-  // semua siswa tercentang. Jadwal lama sebelum 0154 kosong: tetap tampil di timetable.
+  // Ruang + pengawas susulan: ruang otomatis dari ruang ujian siswa (0155),
+  // pengawas diset sekali per ruang. Jadwal lama sebelum 0154 kosong: tetap
+  // tampil di timetable.
   susulanRoomId?: string | null
   namaRuang?: string | null
   susulanSupervisorId?: string | null
@@ -185,7 +186,7 @@ export function kelompokJadwalSusulan(baris: BarisJadwalSusulan[]): EntriJadwalS
   return hasil
 }
 
-// Pewarisan pengawas susulan: bila ruang yang dipilih sudah punya jadwal susulan lain
+// Pewarisan pengawas susulan: bila ruang otomatis siswa sudah punya jadwal susulan lain
 // pada jendela beririsan yang ber-pengawas (mis. X AK sudah dibuat, lalu XI TSM menyusul
 // di ruang + jendela sama), pengawasnya diwarisi otomatis — operator tidak set ulang.
 // Sumbernya baris susulan mendatang yang sudah termuat untuk timetable (tanpa query
@@ -214,6 +215,94 @@ export function pengawasWarisanSusulan(
     .sort((a, b) => a.susulanMulai.localeCompare(b.susulanMulai))
   const pertama = cocok[0]
   return pertama ? { supervisorId: pertama.susulanSupervisorId!, namaPengawas: pertama.namaPengawas ?? '' } : null
+}
+
+// Grup ruang otomatis siswa tercentang (0155): ruang susulan TIDAK dipilih manual —
+// mengikuti ruang ujian tiap siswa (roomId/roomName dari RPC daftar susulan).
+// Ahmad di Ruang 03 -> susulannya di Ruang 03. Siswa tanpa ruang masuk grup
+// "Belum ada ruang" (roomId '') agar jelas dan simpan bisa ditolak di klien;
+// server juga menolak. Grup tanpa ruang selalu terakhir.
+export interface SiswaRuangSusulan {
+  assignmentId: string
+  nama?: string
+  roomId?: string | null
+  roomName?: string | null
+}
+
+export interface GrupRuangSusulan {
+  roomId: string // '' = belum ada ruang
+  namaRuang: string
+  jumlah: number
+  assignmentIds: string[]
+  namaSiswa: string[]
+}
+
+export function grupRuangSusulan(siswa: SiswaRuangSusulan[]): GrupRuangSusulan[] {
+  const grup = new Map<string, GrupRuangSusulan>()
+  for (const s of siswa) {
+    const roomId = s.roomId ?? ''
+    const ada = grup.get(roomId)
+    if (ada) {
+      ada.jumlah++
+      if (s.assignmentId) ada.assignmentIds.push(s.assignmentId)
+      if (s.nama) ada.namaSiswa.push(s.nama)
+      if (roomId && ada.namaRuang === 'Ruang ujian' && s.roomName) ada.namaRuang = s.roomName
+    } else {
+      grup.set(roomId, {
+        roomId,
+        namaRuang: roomId ? (s.roomName || 'Ruang ujian') : 'Belum ada ruang',
+        jumlah: 1,
+        assignmentIds: s.assignmentId ? [s.assignmentId] : [],
+        namaSiswa: s.nama ? [s.nama] : []
+      })
+    }
+  }
+  const hasil = [...grup.values()]
+  for (const g of hasil) g.namaSiswa.sort((a, b) => a.localeCompare(b, 'id-ID'))
+  hasil.sort((a, b) => (a.roomId ? 0 : 1) - (b.roomId ? 0 : 1)
+    || a.namaRuang.localeCompare(b.namaRuang, 'id-ID') || a.roomId.localeCompare(b.roomId))
+  return hasil
+}
+
+// Rencana pengawas per ruang: grup ruang otomatis + pengawas warisan per ruang
+// (ruang+jam beririsan yang sudah ber-pengawas susulan tidak perlu diset lagi).
+// Sumber pewarisan baris susulan mendatang yang sudah termuat — tanpa query tambahan.
+export interface RencanaPengawasRuangSusulan extends GrupRuangSusulan {
+  warisan: PengawasWarisanSusulan | null
+}
+
+export function rencanaPengawasRuangSusulan(
+  siswaTerpilih: SiswaRuangSusulan[],
+  barisJadwal: BarisJadwalSusulan[],
+  mulai: string,
+  selesai: string,
+  abaikanAssignmentIds: string[] = []
+): RencanaPengawasRuangSusulan[] {
+  return grupRuangSusulan(siswaTerpilih).map(g => ({
+    ...g,
+    warisan: g.roomId
+      ? pengawasWarisanSusulan(barisJadwal, g.roomId, mulai, selesai, abaikanAssignmentIds)
+      : null
+  }))
+}
+
+// Payload p_pengawas_per_ruang RPC jadwal susulan (0155): satu entri per ruang
+// otomatis. Ruang ber-warisan dikirim supervisorId null agar server mewarisi
+// pengawas terjadwalnya; grup tanpa ruang tidak pernah dikirim (simpan ditolak
+// sebelum RPC). Klien tidak mengirim ruang per siswa — server menurunkan ruang
+// dari ruang ujian tiap siswa.
+export interface PengawasPerRuangSusulan {
+  roomId: string
+  supervisorId: string | null
+}
+
+export function payloadPengawasPerRuangSusulan(
+  rencana: RencanaPengawasRuangSusulan[],
+  pilihan: Record<string, string | undefined>
+): PengawasPerRuangSusulan[] {
+  return rencana
+    .filter(g => g.roomId)
+    .map(g => ({ roomId: g.roomId, supervisorId: g.warisan ? null : (pilihan[g.roomId] || null) }))
 }
 
 export function statusJadwalSusulan(mulai: string, selesai: string, sekarangMs: number): 'Terjadwal' | 'Berlangsung' | 'Selesai' {

@@ -5,7 +5,7 @@ import type { AksiRbac } from './rbacCore'
 import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
-import type { BarisJadwalSusulan } from '~/utils/cbtSusulan'
+import type { BarisJadwalSusulan, PengawasPerRuangSusulan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
 export interface EsaiKoreksi {
@@ -64,8 +64,10 @@ export interface CbtClass {
   teacherNip: string
 }
 
-// Satu baris daftar susulan/remedial satu kelas (RPC cbt_admin_daftar_susulan, migrasi 0150).
+// Satu baris daftar susulan/remedial satu kelas (RPC cbt_admin_daftar_susulan).
 // Agregat dihitung di database; klien hanya menerima siswa yang perlu susulan/remedial.
+// roomId/roomName = ruang ujian siswa itu (0155): ruang susulan otomatis mengikuti
+// ruang tersebut, null bila siswa belum dimasukkan ke ruang ujian.
 export interface BarisSusulanKelas {
   assignmentId: string
   examId: string
@@ -84,14 +86,8 @@ export interface BarisSusulanKelas {
   terkunciKe: number
   susulanMulai: string | null
   susulanSelesai: string | null
-}
-
-// Opsi dropdown ruang ujian susulan (migrasi 0154): id/nama/periode saja.
-export interface OpsiRuangSusulan {
-  id: string
-  name: string
-  grade: string
-  periode: string
+  roomId: string | null
+  roomName: string | null
 }
 
 export interface CbtTeacher {
@@ -1327,19 +1323,26 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     await load(true)
   }
 
-  // Daftar susulan/remedial satu kelas: TEPAT 1 request RPC agregat (migrasi 0153), tanpa
+  // Daftar susulan/remedial satu kelas: TEPAT 1 request RPC agregat, tanpa
   // loadMonitoring per ujian dan tanpa menarik baris jawaban ke klien. Hanya siswa yang perlu
-  // susulan/remedial yang kembali dari database.
+  // susulan/remedial yang kembali dari database, lengkap dengan ruang ujian tiap siswa
+  // (roomId/roomName, 0155) untuk grup ruang otomatis — tanpa query ruang terpisah.
   const daftarSusulanKelas = async (classId: string): Promise<BarisSusulanKelas[]> => {
     wajibKelolaUjian('ubah')
     if (source !== 'cbt') throw new Error('Ujian susulan hanya untuk ujian CBT.')
     const { data, error } = await client.rpc('cbt_admin_daftar_susulan', { p_class_id: classId })
     if (error) {
       throw new Error(/cbt_admin_daftar_susulan|schema cache|does not exist/i.test(error.message)
-        ? 'Daftar susulan belum aktif di database. Jalankan migrasi 0153_susulan_belum_selesai.sql di Supabase SQL Editor.'
+        ? 'Ruang otomatis susulan belum aktif di database. Jalankan migrasi 0155 di Supabase SQL Editor, lalu coba lagi.'
         : error.message)
     }
-    return (Array.isArray(data) ? data : []) as BarisSusulanKelas[]
+    const baris = (Array.isArray(data) ? data : []) as BarisSusulanKelas[]
+    // RPC versi lama (sebelum 0155) tidak mengembalikan roomId sama sekali: jangan
+    // tampilkan semua siswa sebagai "Belum ada ruang", minta migrasi 0155 dijalankan.
+    if (baris.length && !('roomId' in baris[0])) {
+      throw new Error('Ruang otomatis susulan belum aktif di database. Jalankan migrasi 0155 di Supabase SQL Editor, lalu coba lagi.')
+    }
+    return baris.map(b => ({ ...b, roomId: b.roomId ?? null, roomName: b.roomName ?? null }))
   }
 
   // Susulan per siswa dicentang (migrasi 0149+0153): hanya penugasan terpilih yang diberi jendela
@@ -1348,10 +1351,12 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // terkumpul, remedial, terkunci 1-2, terkumpul paksa ke-3). Server menolak batch bila ada
   // siswa selesai lengkap tuntas atau selesai lengkap menunggu koreksi esai.
   // Siswa selesai yang dijadwalkan dibuka lagi oleh server. Mengembalikan jumlah terjadwal.
-  // Ruang wajib; pengawas boleh null HANYA bila ruang+jendela beririsan sudah punya
-  // pengawas susulan — server mewarisinya (0154). Pengawas berbeda untuk ruang+jendela
-  // yang sama ditolak server dengan menyebut nama pengawas terjadwal.
-  const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date, roomId: string, supervisorId: string | null): Promise<number> => {
+  // Ruang susulan otomatis dari ruang ujian tiap siswa — server yang menurunkan ruangnya
+  // (0155), klien hanya mengirim pengawas per ruang [{roomId, supervisorId}]. supervisorId
+  // boleh null HANYA bila ruang+jendela beririsan sudah punya pengawas susulan — server
+  // mewarisinya. Pengawas berbeda untuk ruang+jendela yang sama ditolak server dengan
+  // menyebut nama pengawas terjadwal; siswa tanpa ruang juga ditolak server.
+  const jadwalSusulanSiswa = async (assignmentIds: string[], mulai: Date, sampai: Date, pengawasPerRuang: PengawasPerRuangSusulan[]): Promise<number> => {
     wajibKelolaUjian('ubah')
     if (source !== 'cbt') throw new Error('Susulan per siswa hanya untuk ujian CBT.')
     if (!assignmentIds.length) throw new Error('Pilih minimal satu siswa untuk dijadwalkan susulan.')
@@ -1361,14 +1366,16 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (sampai.getTime() <= Date.now()) {
       throw new Error('Jam selesai susulan harus setelah jam sekarang.')
     }
-    if (!roomId) throw new Error('Pilih ruang ujian susulan dulu (langkah 5).')
+    if (!pengawasPerRuang.length || pengawasPerRuang.some(p => !p.roomId)) {
+      throw new Error('Siswa tercentang belum ada ruang ujian. Masukkan siswa tersebut ke ruang ujian dulu, lalu jadwalkan susulan lagi.')
+    }
     const { data, error } = await client.rpc('cbt_admin_jadwal_susulan', {
       p_assignment_ids: assignmentIds, p_mulai: mulai.toISOString(), p_selesai: sampai.toISOString(),
-      p_room_id: roomId, p_supervisor_id: supervisorId || null
+      p_pengawas_per_ruang: pengawasPerRuang.map(p => ({ roomId: p.roomId, supervisorId: p.supervisorId || null }))
     })
     if (error) {
-      throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist|p_room_id|p_supervisor_id/i.test(error.message)
-        ? 'Ruang & pengawas susulan belum aktif di database. Jalankan migrasi 0154_ruang_pengawas_susulan.sql di Supabase SQL Editor, lalu simpan lagi.'
+      throw new Error(/cbt_admin_jadwal_susulan|schema cache|does not exist|p_pengawas_per_ruang|p_room_id|p_supervisor_id/i.test(error.message)
+        ? 'Ruang otomatis & pengawas per ruang susulan belum aktif di database. Jalankan migrasi 0155 di Supabase SQL Editor, lalu simpan lagi.'
         : error.message)
     }
     cacheMonitoring.clear()
@@ -1415,26 +1422,6 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         namaPengawas: pengawas?.name ?? null
       }
     })
-  }
-
-  // Opsi ruang susulan: tepat 1 query kecil saat modal susulan pertama dibuka per
-  // jenjang (ruang aktif jenjang itu, kolom id/nama/periode), lalu cache selama
-  // halaman hidup. Guru pengawas memakai daftar guru yang sudah termuat di halaman.
-  const ruangSusulanCache = useState<Record<string, OpsiRuangSusulan[]>>('cbt-ruang-susulan', () => ({}))
-  const opsiRuangSusulan = async (grade: string): Promise<OpsiRuangSusulan[]> => {
-    if (source !== 'cbt') return []
-    const cache = ruangSusulanCache.value[grade]
-    if (cache) return cache
-    const { data, error } = await client
-      .from('exam_rooms')
-      .select('id, name, grade, periode')
-      .eq('grade', grade)
-      .is('deleted_at', null)
-      .order('name')
-    if (error) throw new Error(error.message)
-    const hasil = (data ?? []) as OpsiRuangSusulan[]
-    ruangSusulanCache.value = { ...ruangSusulanCache.value, [grade]: hasil }
-    return hasil
   }
 
   // Batalkan jendela susulan penugasan terpilih (migrasi 0151): server HANYA mengosongkan
@@ -1563,7 +1550,6 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     daftarSusulanKelas,
     jadwalSusulanSiswa,
     jadwalSusulanMendatang,
-    opsiRuangSusulan,
     hapusSusulanSiswa,
     deleteExam,
     saveClass,
