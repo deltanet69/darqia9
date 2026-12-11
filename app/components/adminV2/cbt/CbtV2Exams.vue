@@ -7,10 +7,11 @@ import AdminV2Icon from '../AdminV2Icon.vue'
 import CbtV2ExamDetail from './CbtV2ExamDetail.vue'
 import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
 import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
+import CbtV2SusulanTambahan from './CbtV2SusulanTambahan.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
 import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
 import { barisMapelSusulan, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, rencanaPengawasRuangSusulan, statusJadwalSusulan, type BarisJadwalSusulan } from '~/utils/cbtSusulan'
-import { useAdminCbtData, type AssessmentSource, type BarisSusulanKelas } from '~/composables/useAdminCbtData'
+import { useAdminCbtData, type AssessmentSource, type BarisSusulanKelas, type SesiSusulanTambahan } from '~/composables/useAdminCbtData'
 
 interface Props {
   grade: GradeType
@@ -29,6 +30,14 @@ const bolehHapus = computed(() => cbtData.bolehKelolaUjian('hapus'))
 const lms = computed(() => props.source === 'ujian_harian')
 const bolehUjianIni = (e: ExamItem) => cbtData.bolehUjianKelas(e.classId, e.subjectId)
 const bulkOpen = ref(false)
+const menuBuatOpen = ref(false)
+const tambahanOpen = ref(false)
+const sesiTambahanEdit = ref<SesiSusulanTambahan | null>(null)
+const bukaTambahan = (sesi: SesiSusulanTambahan | null = null) => {
+  menuBuatOpen.value = false
+  sesiTambahanEdit.value = sesi
+  tambahanOpen.value = true
+}
 const bulkKelas = ref('')
 // CBT: buat ujian selalu lewat form mapel + banyak kelas (bisa satu kelas). LMS: wizard per kelas.
 const bukaBuat = (kelas?: { id: string, classroom: string } | null) => {
@@ -191,9 +200,15 @@ const filteredRombelGroups = computed(() => {
 // dimuat dengan 1 query kecil (tanpa jawaban, tanpa auto-refresh). Kartu ujian aslinya di
 // jadwal lama tidak berubah; entri susulan tampil pada tanggal/jam jendelanya sendiri.
 const jadwalSusulanRows = ref<BarisJadwalSusulan[]>([])
+const sesiTambahanRows = ref<SesiSusulanTambahan[]>([])
 const muatJadwalSusulan = async () => {
   if (lms.value) return
-  jadwalSusulanRows.value = await cbtData.jadwalSusulanMendatang()
+  const [jadwal, tambahan] = await Promise.all([
+    cbtData.jadwalSusulanMendatang(),
+    cbtData.daftarSusulanTambahan(props.grade)
+  ])
+  jadwalSusulanRows.value = jadwal
+  sesiTambahanRows.value = tambahan
 }
 onMounted(() => { void muatJadwalSusulan() })
 const entriSusulan = computed<ExamItem[]>(() => {
@@ -226,9 +241,68 @@ const entriSusulanTampil = computed(() => entriSusulan.value.filter(e => {
   return true
 }))
 
+// Entri slot Ujian Susulan Tambahan: satu entri per slot jam per hari (bukan per
+// ruang/rombel/siswa), mapel gabungan chip panitia, pengawas standby tampil di kartu.
+const entriTambahan = computed<ExamItem[]>(() => {
+  if (lms.value) return []
+  const sekarang = Date.now()
+  const hasil: ExamItem[] = []
+  for (const sesi of sesiTambahanRows.value) {
+    for (const slot of sesi.slots) {
+      const mulaiMs = Date.parse(slot.mulai)
+      const selesaiMs = Date.parse(slot.selesai)
+      if (!Number.isFinite(mulaiMs) || !Number.isFinite(selesaiMs)) continue
+      const mapel = slot.subjects.map(x => x.name)
+      hasil.push({
+        id: `tambahan-${slot.id}`,
+        subjectId: `tambahan-${slot.id}`,
+        startsAt: slot.mulai,
+        name: sesi.nama,
+        subject: mapel.join(' · ') || 'Susulan Tambahan',
+        classroom: `Jam ${slot.jam}`,
+        grade: props.grade,
+        date: '', time: '',
+        duration: Math.max(1, Math.round((selesaiMs - mulaiMs) / 60_000)),
+        participants: slot.jumlahKlaim,
+        status: statusJadwalSusulan(slot.mulai, slot.selesai, sekarang),
+        average: 0, kkm: 75, token: '', collected: 0, doing: slot.jumlahKlaim,
+        violations: 0,
+        supervisor: slot.supervisorName ?? '',
+        supervisorId: slot.supervisorId ?? undefined,
+        susulanTambahan: {
+          sesiId: sesi.id, slotId: slot.id, jam: slot.jam,
+          mulai: slot.mulai, selesai: slot.selesai, mapel, jumlahKlaim: slot.jumlahKlaim
+        }
+      })
+    }
+  }
+  return hasil.filter(e => {
+    if (statusFilter.value !== 'semua' && statusKey(e) !== statusFilter.value) return false
+    const q = searchQuery.value.trim().toLowerCase()
+    if (q && !(e.name + ' ' + e.subject + ' ' + e.classroom + ' ' + e.supervisor).toLowerCase().includes(q)) return false
+    return true
+  })
+})
+const ubahSesiTambahan = (exam: ExamItem) => {
+  const sesi = sesiTambahanRows.value.find(x => x.id === exam.susulanTambahan?.sesiId)
+  if (sesi) bukaTambahan(sesi)
+}
+const hapusSesiTambahan = async (exam: ExamItem) => {
+  const sesi = sesiTambahanRows.value.find(x => x.id === exam.susulanTambahan?.sesiId)
+  if (!sesi) return
+  if (!confirm(`Hapus sesi ${sesi.nama} (${sesi.slots.length} slot jam)?\n\nSiswa yang sudah mengklaim slot dilepas jadwal susulannya dan status asalnya dikembalikan. Ujian asli dan jawaban siswa tidak berubah.`)) return
+  try {
+    await cbtData.hapusSusulanTambahan(sesi.id)
+    void muatJadwalSusulan()
+    emit('toast', `Sesi ${sesi.nama} dihapus. Ujian asli dan jawaban siswa tidak berubah.`)
+  } catch (e: any) {
+    emit('toast', e instanceof Error ? e.message : 'Sesi susulan tambahan gagal dihapus.')
+  }
+}
+
 // Sumber data untuk Time Table: mengikuti rombel aktif (jika sedang dibuka) atau filter jurusan pada tampilan semua rombel.
 const timetableExams = computed(() => {
-  const gabungan = [...filteredExams.value, ...entriSusulanTampil.value]
+  const gabungan = [...filteredExams.value, ...entriSusulanTampil.value, ...entriTambahan.value]
   if (rombelDetail.value) return gabungan.filter(x => x.classId === rombelDetail.value!.id)
   if (selectedMajor.value === 'Semua') return gabungan
   const needle = selectedMajor.value.toUpperCase()
@@ -863,18 +937,39 @@ const removeSchedule = async (exam: ExamItem) => {
             <span>Buat Ujian Banyak Kelas</span>
           </button>
 
-          <button
-            v-if="!lms && bolehKelola"
-            type="button"
-            class="px-4 py-2.5 rounded-xl bg-[#FFFBF2] border border-[#F3D9AE] hover:border-[#E5A33D] text-[#9A5B00] text-xs font-bold transition-all shadow-2xs inline-flex items-center gap-1.5 cursor-pointer active:scale-95"
-            @click="bukaUjianSusulan"
-          >
-            <AdminV2Icon name="clock" :size="13" />
-            <span>Ujian Susulan</span>
-          </button>
+          <!-- CBT: Buat Ujian membuka 3 pilihan (baru / susulan / susulan tambahan). -->
+          <div v-if="!lms && (bolehBuat || bolehKelola)" class="relative">
+            <button
+              type="button"
+              class="px-5 py-2.5 rounded-xl bg-[#101828] hover:bg-black text-white text-xs font-bold transition-all shadow-sm inline-flex items-center gap-2 cursor-pointer active:scale-95"
+              aria-haspopup="menu" :aria-expanded="menuBuatOpen"
+              @click="menuBuatOpen = !menuBuatOpen" @keydown.esc="menuBuatOpen = false"
+            >
+              <AdminV2Icon name="plus" :size="14" />
+              <span>{{ rombelDetail ? 'Tambah Ujian' : 'Buat Ujian' }}</span>
+              <AdminV2Icon name="chev" :size="13" />
+            </button>
+            <template v-if="menuBuatOpen">
+              <button type="button" class="fixed inset-0 z-30 cursor-default" aria-label="Tutup menu Buat Ujian" @click="menuBuatOpen = false" />
+              <div class="absolute right-0 z-40 mt-2 w-[min(320px,86vw)] rounded-2xl border border-[#E7EBF2] bg-white p-1.5 shadow-xl" role="menu">
+                <button v-if="bolehBuat" type="button" role="menuitem" class="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-[#F3F5F9] cursor-pointer" @click="menuBuatOpen = false; bukaBuat(rombelDetail)">
+                  <b class="block text-[13px] font-bold text-slate-900">Buat Ujian Baru</b>
+                  <span class="block text-[11px] font-medium text-slate-500">Seperti sekarang — ujian reguler per kelas + mapel</span>
+                </button>
+                <button v-if="bolehKelola" type="button" role="menuitem" class="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-[#FFFBF2] cursor-pointer" @click="menuBuatOpen = false; bukaUjianSusulan()">
+                  <b class="block text-[13px] font-bold text-slate-900">Buat Ujian Susulan</b>
+                  <span class="block text-[11px] font-medium text-slate-500">Seperti sekarang — per kelas, ruang mengikuti ruang siswa</span>
+                </button>
+                <button v-if="bolehKelola" type="button" role="menuitem" class="block w-full rounded-xl px-3 py-2.5 text-left hover:bg-[#EFF6FF] cursor-pointer" @click="bukaTambahan()">
+                  <b class="block text-[13px] font-bold text-[#1B5FD9]">Buat Ujian Susulan Tambahan</b>
+                  <span class="block text-[11px] font-medium text-slate-500">Senin &amp; Selasa Jam 1/2/3 — mapel tiap jam ditentukan panitia, tanpa ruang</span>
+                </button>
+              </div>
+            </template>
+          </div>
 
           <button
-            v-if="bolehBuat"
+            v-if="lms && bolehBuat"
             type="button"
             class="px-5 py-2.5 rounded-xl bg-[#101828] hover:bg-black text-white text-xs font-bold transition-all shadow-sm inline-flex items-center gap-2 cursor-pointer active:scale-95"
             @click="bukaBuat(rombelDetail)"
@@ -1096,6 +1191,8 @@ const removeSchedule = async (exam: ExamItem) => {
         @susulan="bukaSusulan($event)"
         @edit-susulan="bukaUbahSusulan($event)"
         @remove-susulan="hapusEntriSusulan($event)"
+        @edit-tambahan="ubahSesiTambahan($event)"
+        @remove-tambahan="hapusSesiTambahan($event)"
         @remove="removeSchedule($event)"
         @open-rooms="ruangPengawasExam = $event"
       />
@@ -1541,6 +1638,11 @@ const removeSchedule = async (exam: ExamItem) => {
     </Teleport>
 
     <CbtV2ExamBulk v-if="bulkOpen" :grade="grade" :source="source ?? 'cbt'" :class-id="bulkKelas" @close="bulkOpen = false" @toast="emit('toast', $event)" />
+
+    <CbtV2SusulanTambahan
+      v-if="tambahanOpen" :grade="grade" :sesi-awal="sesiTambahanEdit"
+      @close="tambahanOpen = false" @toast="emit('toast', $event)" @saved="muatJadwalSusulan"
+    />
 
     <CbtV2RombelViolations
       v-if="kueri('pelanggaran') && rombelDetail"

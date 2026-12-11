@@ -28,6 +28,8 @@ const emit = defineEmits<{
   (e: 'susulan', exam: ExamItem): void
   (e: 'edit-susulan', exam: ExamItem): void
   (e: 'remove-susulan', exam: ExamItem): void
+  (e: 'edit-tambahan', exam: ExamItem): void
+  (e: 'remove-tambahan', exam: ExamItem): void
   (e: 'remove', exam: ExamItem): void
   (e: 'open-rooms', exam: ExamItem): void
 }>()
@@ -67,7 +69,7 @@ const statusLabel = (status: ExamItem['status']) =>
 
 // Entri susulan sebelum jendelanya mulai berlabel Terjadwal (bukan Siap Tayang).
 const statusLabelKartu = (e: ExamItem) =>
-  e.susulan && e.status === 'Terjadwal' ? 'Terjadwal' : statusLabel(e.status)
+  (e.susulan || e.susulanTambahan) && e.status === 'Terjadwal' ? 'Terjadwal' : statusLabel(e.status)
 
 const statusPillClass = (status: ExamItem['status']) => {
   const key = statusKey(status)
@@ -109,7 +111,7 @@ const ringkasHariLabel = (mapelCount: number, sesiCount: number) =>
 const lastEndText = (day: ExamDaySchedule) =>
   day.slots.reduce((best, s) => (s.endMs > best.endMs ? s : best), day.slots[0]!).selesai
 
-const kunciKartu = (e: ExamItem) => e.susulan ? `${e.id}::susulan::${e.susulan.mulai}::${e.susulan.selesai}` : e.id
+const kunciKartu = (e: ExamItem) => e.susulanTambahan ? `tambahan::${e.susulanTambahan.slotId}` : e.susulan ? `${e.id}::susulan::${e.susulan.mulai}::${e.susulan.selesai}` : e.id
 // Ruang + pengawas susulan (0154); jadwal lama tanpa ruang tidak menampilkan baris ini.
 const ringkasRuangSusulan = (e: ExamItem) => e.susulan ? ringkasRuangPengawasSusulan(e.susulan.ruangan) : ''
 const ringkasSiswaSusulan = (e: ExamItem) => {
@@ -119,6 +121,9 @@ const ringkasSiswaSusulan = (e: ExamItem) => {
   return `${e.susulan.jumlah} siswa terjadwal${daftar}`
 }
 
+const ringkasTambahan = (e: ExamItem) => e.susulanTambahan
+  ? `${e.name} · Jam ${e.susulanTambahan.jam} · ${e.susulanTambahan.jumlahKlaim} siswa sudah masuk · tanpa ruang`
+  : ''
 const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
   !mapel.sameExamName ? e.name : '',
   !mapel.sameSoalLabel ? formatSoalLabel(e) : '',
@@ -229,15 +234,17 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                         <div class="flex flex-wrap items-center gap-2">
                           <b class="break-words text-sm font-bold text-slate-900">{{ e.subject }}</b>
                           <span v-if="e.susulan" class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">Ujian Susulan</span>
+                          <span v-if="e.susulanTambahan" class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#12459B]">Ujian Susulan Tambahan</span>
                         </div>
                         <p class="mt-0.5 break-words text-[11px] font-medium text-slate-500">
                           {{ e.name }} &middot; {{ formatSoalLabel(e) }} &middot; {{ e.duration }} menit<template v-if="e.tugasKe"> &middot; Nilai Tugas ke-{{ e.tugasKe }}</template>
                         </p>
                         <p v-if="e.susulan" class="mt-0.5 break-words text-[11px] font-medium text-amber-700">{{ ringkasSiswaSusulan(e) }}</p>
+                        <p v-if="e.susulanTambahan" class="mt-0.5 break-words text-[11px] font-medium text-[#12459B]">{{ ringkasTambahan(e) }}</p>
                         <p v-if="ringkasRuangSusulan(e)" class="mt-0.5 break-words text-[11px] font-medium text-slate-500">{{ ringkasRuangSusulan(e) }}</p>
                       </div>
                       <button
-                        v-if="!e.susulan && tampilRingkasRuang(e)"
+                        v-if="!e.susulan && !e.susulanTambahan && tampilRingkasRuang(e)"
                         type="button"
                         class="flex items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-[#E8F0FE] cursor-pointer"
                         :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
@@ -248,18 +255,20 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                       </button>
                       <div v-else-if="!e.susulan" class="flex items-center gap-2">
                         <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#E8F0FE] text-[10px] font-bold text-[#12459B]">{{ inisialNama(e.supervisor) }}</span>
-                        <span class="text-xs"><b class="block font-semibold text-slate-800">{{ e.supervisor || 'Belum ditentukan' }}</b><span class="text-[11px] text-slate-400">Pengawas &middot; {{ e.participants }} siswa</span></span>
+                        <span class="text-xs"><b class="block font-semibold text-slate-800">{{ e.supervisor || 'Belum ditentukan' }}</b><span class="text-[11px] text-slate-400">{{ e.susulanTambahan ? 'Pengawas standby' : 'Pengawas' }} &middot; {{ e.participants }} siswa{{ e.susulanTambahan ? ' masuk' : '' }}</span></span>
                       </div>
                       <span class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold" :class="statusPillClass(e.status)">
                         <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(e.status)" />{{ statusLabelKartu(e) }}
                       </span>
                       <div class="flex items-center gap-2">
-                        <button type="button" class="min-h-8 rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
+                        <button v-if="!e.susulanTambahan" type="button" class="min-h-8 rounded-lg bg-blue-50 border border-blue-200/80 px-3 py-1 text-xs font-bold text-blue-700 hover:bg-blue-600 hover:text-white transition-colors cursor-pointer" @click="emit('detail', e.id)">Detail</button>
                         <button v-if="e.susulan && bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit-susulan', e)">Ubah</button>
                         <button v-if="e.susulan && bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove-susulan', e)">Hapus</button>
-                        <button v-if="!e.susulan && bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
-                        <button v-if="!e.susulan && bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'" type="button" class="min-h-8 px-1.5 text-xs font-bold text-[#B54708] hover:underline cursor-pointer" @click="emit('susulan', e)">Jam Tambahan</button>
-                        <button v-if="!e.susulan && bolehHapus && bolehUjianIni(e)" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
+                        <button v-if="e.susulanTambahan && bolehKelola" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit-tambahan', e)">Ubah Sesi</button>
+                        <button v-if="e.susulanTambahan && bolehKelola" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove-tambahan', e)">Hapus Sesi</button>
+                        <button v-if="!e.susulan && !e.susulanTambahan && bolehKelola && bolehUjianIni(e)" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit', e)">Ubah</button>
+                        <button v-if="!e.susulan && !e.susulanTambahan && bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'" type="button" class="min-h-8 px-1.5 text-xs font-bold text-[#B54708] hover:underline cursor-pointer" @click="emit('susulan', e)">Jam Tambahan</button>
+                        <button v-if="!e.susulan && !e.susulanTambahan && bolehHapus && bolehUjianIni(e)" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove', e)">Hapus</button>
                       </div>
                     </div>
                   </article>
@@ -287,6 +296,10 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700"
                           >Ujian Susulan</span>
                           <span
+                            v-if="mapel.exams.some(e => e.susulanTambahan)"
+                            class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#12459B]"
+                          >Ujian Susulan Tambahan</span>
+                          <span
                             v-if="liveCount(mapel.exams) > 0"
                             class="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-bold text-emerald-700"
                           >
@@ -304,7 +317,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                           ? 'border-[#1B5FD9] bg-[#E8F0FE] text-[#12459B]'
                           : 'border-[#E7EBF2] bg-[#F7F9FC] text-[#0A2A5C]'"
                       >
-                        <span>{{ mapel.exams.length }} rombel</span>
+                        <span>{{ mapel.exams.some(e => e.susulanTambahan) ? '1 slot' : `${mapel.exams.length} rombel` }}</span>
                         <AdminV2Icon
                           name="chev"
                           :size="13"
@@ -330,6 +343,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             <span class="flex min-w-0 flex-wrap items-center gap-2">
                               <b class="break-words text-[15px] font-extrabold tracking-tight text-slate-900">{{ e.classroom }}</b>
                               <span v-if="e.susulan" class="inline-flex items-center rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-700">Ujian Susulan</span>
+                          <span v-if="e.susulanTambahan" class="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[10.5px] font-semibold text-[#12459B]">Ujian Susulan Tambahan</span>
                             </span>
                             <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10.5px] font-bold" :class="statusPillClass(e.status)">
                               <span class="h-1.5 w-1.5 rounded-full" :class="statusDotClass(e.status)" />{{ statusLabelKartu(e) }}
@@ -344,11 +358,12 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             {{ extraDetail(e, mapel) }}
                           </p>
                           <p v-if="e.susulan" class="break-words text-[11px] font-medium text-amber-700">{{ ringkasSiswaSusulan(e) }}</p>
+                          <p v-if="e.susulanTambahan" class="break-words text-[11px] font-medium text-[#12459B]">{{ ringkasTambahan(e) }}</p>
                           <p v-if="ringkasRuangSusulan(e)" class="break-words text-[11px] font-medium text-slate-500">{{ ringkasRuangSusulan(e) }}</p>
 
                           <!-- Ruang / Pengawas / Peserta -->
                           <button
-                            v-if="!e.susulan && tampilRingkasRuang(e)"
+                            v-if="!e.susulan && !e.susulanTambahan && tampilRingkasRuang(e)"
                             type="button"
                             class="-mx-1.5 flex w-[calc(100%+0.75rem)] items-center gap-2 rounded-lg px-1.5 py-1 text-left transition-colors hover:bg-[#E8F0FE] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B5FD9]/40"
                             :aria-label="`Lihat rincian ruang dan pengawas ${e.subject} ${e.classroom}`"
@@ -364,7 +379,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[#E8F0FE] text-[10px] font-bold text-[#12459B]">{{ inisialNama(e.supervisor) }}</span>
                             <span class="min-w-0 text-xs">
                               <b class="block truncate font-semibold text-slate-800">{{ e.supervisor || 'Belum ditentukan' }}</b>
-                              <span class="text-[11px] text-slate-400">Pengawas &middot; {{ e.participants }} siswa</span>
+                              <span class="text-[11px] text-slate-400">{{ e.susulanTambahan ? 'Pengawas standby' : 'Pengawas' }} &middot; {{ e.participants }} siswa{{ e.susulanTambahan ? ' masuk' : '' }}</span>
                             </span>
                           </div>
                         </div>
@@ -372,6 +387,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                         <!-- Aksi Kartu -->
                         <div class="flex items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
                           <button
+                            v-if="!e.susulanTambahan"
                             type="button"
                             class="min-h-8 rounded-lg border border-blue-200/80 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-700 transition-colors hover:bg-blue-600 hover:text-white cursor-pointer"
                             @click="emit('detail', e.id)"
@@ -395,8 +411,10 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                             >
                               Hapus
                             </button>
+                            <button v-if="e.susulanTambahan && bolehKelola" type="button" class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer" @click="emit('edit-tambahan', e)">Ubah Sesi</button>
+                            <button v-if="e.susulanTambahan && bolehKelola" type="button" class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer" @click="emit('remove-tambahan', e)">Hapus Sesi</button>
                             <button
-                              v-if="!e.susulan && bolehKelola && bolehUjianIni(e)"
+                              v-if="!e.susulan && !e.susulanTambahan && bolehKelola && bolehUjianIni(e)"
                               type="button"
                               class="min-h-8 px-1.5 text-xs font-bold text-slate-600 hover:text-[#1B5FD9] hover:underline cursor-pointer"
                               @click="emit('edit', e)"
@@ -404,7 +422,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                               Ubah
                             </button>
                             <button
-                              v-if="!e.susulan && bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'"
+                              v-if="!e.susulan && !e.susulanTambahan && bolehKelola && bolehUjianIni(e) && e.status !== 'Terjadwal'"
                               type="button"
                               class="min-h-8 px-1.5 text-xs font-bold text-[#B54708] hover:underline cursor-pointer"
                               @click="emit('susulan', e)"
@@ -412,7 +430,7 @@ const extraDetail = (e: ExamItem, mapel: ExamSubjectGroup) => [
                               Jam Tambahan
                             </button>
                             <button
-                              v-if="!e.susulan && bolehHapus && bolehUjianIni(e)"
+                              v-if="!e.susulan && !e.susulanTambahan && bolehHapus && bolehUjianIni(e)"
                               type="button"
                               class="min-h-8 rounded-md px-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50 hover:underline cursor-pointer"
                               @click="emit('remove', e)"

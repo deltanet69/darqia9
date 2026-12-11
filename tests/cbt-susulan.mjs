@@ -1,7 +1,7 @@
 // Uji kategorisasi susulan per siswa + keadaan jadwal susulan siswa.
 // Jalankan: node --experimental-strip-types tests/cbt-susulan.mjs
 import assert from 'node:assert/strict'
-import { barisMapelSusulan, grupRuangSusulan, hitungBerlangsungTimetable, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, pengawasWarisanSusulan, rencanaPengawasRuangSusulan, ringkasRuangPengawasSusulan, statusJadwalSusulan } from '../app/utils/cbtSusulan.ts'
+import { barisMapelSusulan, grupRuangSusulan, hitungBerlangsungTimetable, kategoriSusulan, kelompokJadwalSusulan, opsiMapelSusulan, payloadPengawasPerRuangSusulan, pengawasWarisanSusulan, rencanaPengawasRuangSusulan, ringkasRuangPengawasSusulan, statusJadwalSusulan, validasiSlotSusulanTambahan, keadaanSlotTambahan, bisaKlaimSlotTambahan } from '../app/utils/cbtSusulan.ts'
 import { bisaDibuka, keadaanUjian } from '../app/utils/cbtSiswaJadwal.ts'
 
 let lulus = 0
@@ -286,6 +286,33 @@ cek('rencana pengawas mode ubah: entri sendiri tidak mewarisi dari dirinya', () 
   const rencana = rencanaPengawasRuangSusulan(terpilih, jadwal, '2026-12-11T13:00:00.000Z', '2026-12-11T14:15:00.000Z', ['a1'])
   assert.equal(rencana[0].warisan, null)
   assert.deepEqual(payloadPengawasPerRuangSusulan(rencana, { r3: 'g3' }), [{ roomId: 'r3', supervisorId: 'g3' }])
+})
+
+
+cek('susulan tambahan: validasi slot panitia (mapel wajib, pengawas wajib, tidak beririsan)', () => {
+  const dasar = { jam: 1, mulai: '2026-12-14T00:30:00.000Z', selesai: '2026-12-14T02:00:00.000Z', supervisorId: 'g1', subjectIds: ['s1'] }
+  assert.equal(validasiSlotSusulanTambahan([dasar]), null)
+  assert.match(validasiSlotSusulanTambahan([{ ...dasar, subjectIds: [] }]), /Mapel Jam 1 wajib/)
+  assert.match(validasiSlotSusulanTambahan([{ ...dasar, supervisorId: '' }]), /Pengawas standby Jam 1 wajib/)
+  assert.match(validasiSlotSusulanTambahan([{ ...dasar, selesai: dasar.mulai }]), /setelah jam mulainya/)
+  assert.match(validasiSlotSusulanTambahan([dasar, { ...dasar, jam: 2, mulai: '2026-12-14T01:00:00.000Z', selesai: '2026-12-14T03:00:00.000Z' }]), /tidak boleh beririsan/)
+  assert.equal(validasiSlotSusulanTambahan([dasar, { ...dasar, jam: 2, mulai: '2026-12-14T02:15:00.000Z', selesai: '2026-12-14T03:45:00.000Z' }]), null)
+})
+
+cek('susulan tambahan: klaim hanya slot berlangsung, mapel belum tuntas, satu ujian per slot', () => {
+  const t = Date.parse('2026-12-14T01:00:00.000Z')
+  assert.equal(keadaanSlotTambahan('2026-12-14T00:30:00.000Z', '2026-12-14T02:00:00.000Z', t), 'berlangsung')
+  assert.equal(keadaanSlotTambahan('2026-12-14T02:15:00.000Z', '2026-12-14T03:45:00.000Z', t), 'belum')
+  assert.equal(bisaKlaimSlotTambahan({ keadaan: 'berlangsung', eligible: true, sudahKlaimIni: false, sudahKlaimLain: false }), true)
+  // Sudah tuntas di mapel panitia jam itu: tidak bisa masuk.
+  assert.equal(bisaKlaimSlotTambahan({ keadaan: 'berlangsung', eligible: false, sudahKlaimIni: false, sudahKlaimLain: false }), false)
+  // Sudah ambil ujian lain di slot yang sama: tertutup.
+  assert.equal(bisaKlaimSlotTambahan({ keadaan: 'berlangsung', eligible: true, sudahKlaimIni: false, sudahKlaimLain: true }), false)
+  // Terkumpul paksa ke-3 eligible (kategoriSusulan) dan bisa klaim saat slot jalan.
+  const paksa = kategoriSusulan({ status: 'selesai', progress: 30, total: 55, pelanggaranTerbesar: 3 })
+  assert.equal(paksa.eligible, true)
+  assert.equal(bisaKlaimSlotTambahan({ keadaan: 'berlangsung', eligible: paksa.eligible, sudahKlaimIni: false, sudahKlaimLain: false }), true)
+  assert.equal(bisaKlaimSlotTambahan({ keadaan: 'belum', eligible: true, sudahKlaimIni: false, sudahKlaimLain: false }), false)
 })
 
 console.log(`\n${lulus} tes lulus`)

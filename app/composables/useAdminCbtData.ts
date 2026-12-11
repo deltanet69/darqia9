@@ -5,7 +5,7 @@ import type { AksiRbac } from './rbacCore'
 import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
-import type { BarisJadwalSusulan, PengawasPerRuangSusulan } from '~/utils/cbtSusulan'
+import type { BarisJadwalSusulan, PengawasPerRuangSusulan, SlotSusulanTambahan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
 export interface EsaiKoreksi {
@@ -88,6 +88,25 @@ export interface BarisSusulanKelas {
   susulanSelesai: string | null
   roomId: string | null
   roomName: string | null
+}
+
+// Sesi Ujian Susulan Tambahan (0157): Senin/Selasa Jam 1-3, mapel per slot
+// ditentukan panitia, pengawas standby per slot, tanpa ruang.
+export interface SlotSesiSusulanTambahan {
+  id: string
+  jam: number
+  mulai: string
+  selesai: string
+  supervisorId: string | null
+  supervisorName: string | null
+  subjects: { id: string, name: string }[]
+  jumlahKlaim: number
+}
+export interface SesiSusulanTambahan {
+  id: string
+  nama: string
+  grade: GradeType
+  slots: SlotSesiSusulanTambahan[]
 }
 
 export interface CbtTeacher {
@@ -1469,6 +1488,47 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return typeof data === 'number' ? data : assignmentIds.length
   }
 
+  // --- Ujian Susulan Tambahan (0157) ---
+  const galatTambahan = (pesan: string) =>
+    /susulan_tambahan|schema cache|does not exist/i.test(pesan)
+      ? 'Ujian Susulan Tambahan belum aktif di database. Jalankan migrasi 0157_susulan_tambahan.sql di Supabase SQL Editor (sesudah 0156), lalu coba lagi.'
+      : pesan
+
+  // Daftar sesi+slot mendatang untuk timetable: 1 RPC kecil. Sebelum 0157 jalan
+  // kembalikan kosong agar Daftar Ujian tetap normal.
+  const daftarSusulanTambahan = async (grade: GradeType): Promise<SesiSusulanTambahan[]> => {
+    if (source !== 'cbt') return []
+    const { data, error } = await client.rpc('cbt_admin_daftar_susulan_tambahan', { p_grade: grade })
+    if (error) return []
+    return (Array.isArray(data) ? data : []) as SesiSusulanTambahan[]
+  }
+
+  const simpanSusulanTambahan = async (input: {
+    id?: string | null, nama: string, grade: GradeType, slots: SlotSusulanTambahan[]
+  }): Promise<string> => {
+    wajibKelolaUjian('ubah')
+    if (source !== 'cbt') throw new Error('Ujian susulan tambahan hanya untuk ujian CBT.')
+    const { data, error } = await client.rpc('cbt_admin_simpan_susulan_tambahan', {
+      p_sesi_id: input.id || null, p_nama: input.nama, p_grade: input.grade,
+      p_slots: input.slots.map(sl => ({
+        id: sl.id || null, jam: sl.jam, mulai: sl.mulai, selesai: sl.selesai,
+        supervisorId: sl.supervisorId, subjectIds: sl.subjectIds
+      }))
+    })
+    if (error) throw new Error(galatTambahan(error.message))
+    cacheMonitoring.clear()
+    return String(data ?? '')
+  }
+
+  const hapusSusulanTambahan = async (sesiId: string): Promise<number> => {
+    wajibKelolaUjian('ubah')
+    if (source !== 'cbt') throw new Error('Ujian susulan tambahan hanya untuk ujian CBT.')
+    const { data, error } = await client.rpc('cbt_admin_hapus_susulan_tambahan', { p_sesi_id: sesiId })
+    if (error) throw new Error(galatTambahan(error.message))
+    cacheMonitoring.clear()
+    return typeof data === 'number' ? data : 0
+  }
+
   const deleteExam = async (id: string) => {
     wajibKelolaUjian('hapus')
     const ujian = exams.value.find(item => item.id === id)
@@ -1577,6 +1637,9 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     jadwalSusulanSiswa,
     jadwalSusulanMendatang,
     hapusSusulanSiswa,
+    daftarSusulanTambahan,
+    simpanSusulanTambahan,
+    hapusSusulanTambahan,
     deleteExam,
     saveClass,
     archiveClass,

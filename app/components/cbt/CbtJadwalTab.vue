@@ -6,6 +6,9 @@
       <p class="text-xs sm:text-sm text-slate-600 mt-1 font-medium">Jadwal dapat dilihat kapan saja. {{ aktif === 'uji' ? 'Pengujian dapat dimulai kapan saja, tanpa terikat jadwal ujian.' : 'Sesi ujian hanya dapat dimulai tepat saat waktu pelaksanaan tiba.' }}</p>
     </div>
 
+    <!-- Slot Susulan Tambahan panitia (0157), tampil hanya bila ada sesi untuk siswa ini -->
+    <CbtSusulanTambahan :ujian="ujian" :now="now" @buka="emit('buka', $event)" />
+
     <!-- Tab Switcher PTS / PAS / Harian (3 Kolom Pasti Pas, Anti-Overlapping) -->
     <div class="bg-slate-200/90 p-1.5 rounded-2xl grid gap-1.5 shadow-inner" :class="jenisTab.length > 3 ? 'grid-cols-4' : 'grid-cols-3'" role="tablist" aria-label="Kategori jenis ujian">
       <button
@@ -133,6 +136,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import CbtSusulanTambahan from './CbtSusulanTambahan.vue'
 import {
   KEADAAN_INFO, bisaDibuka, hariPanjang, jamWib, kelompokPerHari, keadaanUjian,
   type JenisUjian, type UjianSiswa

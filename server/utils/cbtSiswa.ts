@@ -16,6 +16,8 @@ export interface BodySiswa {
   grade: 'SMP' | 'SMK'
   source?: 'cbt' | 'ujian_harian'
   examId?: string
+  slotId?: string
+  assignmentId?: string
   jawaban?: unknown[]
   jenis?: string
   kode?: string
@@ -38,6 +40,12 @@ export async function bacaBodySiswa(event: H3Event, perluUjian = false): Promise
     if (!['cbt', 'ujian_harian'].includes(b?.source) || typeof b?.examId !== 'string' || !UUID.test(b.examId)) throw salah('Data ujian tidak valid.')
     hasil.source = b!.source
     hasil.examId = b!.examId
+  }
+  if (b?.slotId !== undefined || b?.assignmentId !== undefined) {
+    if (typeof b?.slotId !== 'string' || !UUID.test(b.slotId)
+      || typeof b?.assignmentId !== 'string' || !UUID.test(b.assignmentId)) throw salah('Data slot susulan tambahan tidak valid.')
+    hasil.slotId = b.slotId
+    hasil.assignmentId = b.assignmentId
   }
   if (b?.jawaban !== undefined) {
     if (!Array.isArray(b.jawaban) || b.jawaban.length > 300) throw salah('Data jawaban tidak valid.')

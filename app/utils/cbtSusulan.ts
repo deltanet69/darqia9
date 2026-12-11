@@ -220,13 +220,14 @@ export function ringkasRuangPengawasSusulan(ruangan: RuangEntriJadwalSusulan[]):
 // Hitungan "berlangsung" header mapel: ujian reguler per rombel, susulan per
 // SESI (satu jendela susulan mapel yang sama = 1, walau banyak rombel/ruang).
 export function hitungBerlangsungTimetable(
-  exams: { status: string, susulan?: { mulai: string, selesai: string } | null }[]
+  exams: { status: string, susulan?: { mulai: string, selesai: string } | null, susulanTambahan?: { slotId: string } | null }[]
 ): number {
   let reguler = 0
   const sesiSusulan = new Set<string>()
   for (const e of exams) {
     if (e.status !== 'Berlangsung') continue
-    if (e.susulan) sesiSusulan.add(`${e.susulan.mulai}::${e.susulan.selesai}`)
+    if (e.susulanTambahan) sesiSusulan.add(`tambahan::${e.susulanTambahan.slotId}`)
+    else if (e.susulan) sesiSusulan.add(`${e.susulan.mulai}::${e.susulan.selesai}`)
     else reguler++
   }
   return reguler + sesiSusulan.size
@@ -358,4 +359,55 @@ export function statusJadwalSusulan(mulai: string, selesai: string, sekarangMs: 
   if (sekarangMs < mulaiMs) return 'Terjadwal'
   if (sekarangMs <= selesaiMs) return 'Berlangsung'
   return 'Selesai'
+}
+
+// --- Ujian Susulan Tambahan (0157): sesi Senin/Selasa Jam 1-3, mapel tiap jam
+// ditentukan panitia, tidak terikat ruang/jadwal ujian asli. ---
+export interface SlotSusulanTambahan {
+  id?: string
+  jam: number
+  mulai: string // ISO
+  selesai: string // ISO
+  supervisorId: string
+  subjectIds: string[]
+}
+
+export function validasiSlotSusulanTambahan(slots: SlotSusulanTambahan[]): string | null {
+  if (!slots.length || slots.length > 6) return 'Sesi susulan tambahan harus berisi 1 sampai 6 slot jam.'
+  for (const s of slots) {
+    if (![1, 2, 3].includes(s.jam)) return 'Jam slot susulan tambahan harus Jam 1, 2, atau 3.'
+    const mulai = Date.parse(s.mulai)
+    const selesai = Date.parse(s.selesai)
+    if (!Number.isFinite(mulai) || !Number.isFinite(selesai) || selesai <= mulai) {
+      return `Jam selesai Jam ${s.jam} harus setelah jam mulainya.`
+    }
+    if (!s.supervisorId) return `Pengawas standby Jam ${s.jam} wajib dipilih.`
+    if (!s.subjectIds.length) return `Mapel Jam ${s.jam} wajib ditentukan panitia (minimal satu mapel).`
+  }
+  const urut = [...slots].sort((a, b) => Date.parse(a.mulai) - Date.parse(b.mulai))
+  for (let i = 1; i < urut.length; i++) {
+    if (Date.parse(urut[i].mulai) < Date.parse(urut[i - 1].selesai)) {
+      return 'Slot jam dalam satu sesi susulan tambahan tidak boleh beririsan.'
+    }
+  }
+  return null
+}
+
+export type KeadaanSlotTambahan = 'belum' | 'berlangsung' | 'lewat'
+export function keadaanSlotTambahan(mulai: string, selesai: string, sekarang: number): KeadaanSlotTambahan {
+  if (sekarang < Date.parse(mulai)) return 'belum'
+  if (sekarang >= Date.parse(selesai)) return 'lewat'
+  return 'berlangsung'
+}
+
+// Siswa hanya masuk mapel yang panitia jadwalkan di slot aktif dan hanya bila
+// belum tuntas di mapel itu; satu ujian per slot (sudah klaim mapel lain = tutup).
+export function bisaKlaimSlotTambahan(input: {
+  keadaan: KeadaanSlotTambahan
+  eligible: boolean
+  sudahKlaimIni: boolean
+  sudahKlaimLain: boolean
+}): boolean {
+  if (input.sudahKlaimIni) return input.keadaan === 'berlangsung'
+  return input.keadaan === 'berlangsung' && input.eligible && !input.sudahKlaimLain
 }
