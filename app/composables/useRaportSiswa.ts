@@ -15,15 +15,36 @@ export const useRaportSiswa = () => {
       ambilSemua((dari, sampai) => client.from(tabel as any).select(kolom).in('buku_id', ids).order('id').range(dari, sampai))
     ))).flat()
 
-  const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2): Promise<{ kelas: { id: string; name: string; waliId: string }[]; siswa: RaportSiswa[] }> => {
-    const kelasRes = await client.from('classes')
+  type KelasRaport = { id: string; name: string; wali: string; waliId: string; waliNomor: string; jumlah?: number }
+
+  const ambilKelas = async (grade: 'SMP' | 'SMK', tahunAjaran: string, kelasId?: string | null): Promise<KelasRaport[]> => {
+    let q = client.from('classes')
       .select('id, name, homeroom_teacher_id, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
       .eq('grade', grade).eq('academic_year', tahunAjaran).eq('active', true).order('name')
+    if (kelasId) q = q.eq('id', kelasId)
+    const kelasRes = await q
     if (kelasRes.error) throw kelasRes.error
-    const kelas = ((kelasRes.data ?? []) as any[]).map(k => ({
+    return ((kelasRes.data ?? []) as any[]).map(k => ({
       id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string, waliId: (k.homeroom_teacher_id ?? '') as string,
       waliNomor: (k.wali?.nuptk ? `NUPTK. ${k.wali.nuptk}` : k.wali?.nip ? `NIP. ${k.wali.nip}` : '') as string
     }))
+  }
+
+  // Daftar rombel + jumlah siswa saja (ringan): halaman Raport membuka satu rombel dulu,
+  // data nilai se-jenjang baru diunduh bila user memilih Semua Rombel.
+  const muatKelas = async (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> => {
+    const kelas = await ambilKelas(grade, tahunAjaran)
+    if (!kelas.length) return kelas
+    const baris = await ambilSemua((dari, sampai) => client.from('students')
+      .select('id, class_id').in('class_id', kelas.map(k => k.id)).eq('active', true).order('id').range(dari, sampai))
+    const jumlah = new Map<string, number>()
+    for (const s of baris as any[]) jumlah.set(s.class_id, (jumlah.get(s.class_id) ?? 0) + 1)
+    return kelas.map(k => ({ ...k, jumlah: jumlah.get(k.id) ?? 0 }))
+  }
+
+  // kelasId terisi = unduh data nilai rombel itu saja; kosong = seluruh jenjang (Semua Rombel).
+  const muat = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> => {
+    const kelas = await ambilKelas(grade, tahunAjaran, kelasId)
     if (!kelas.length) return { kelas: [], siswa: [] }
     const kelasIds = kelas.map(k => k.id)
 
@@ -121,19 +142,22 @@ export const useRaportSiswa = () => {
       })
     }
 
+    const idSiswa = siswa.map((x: any) => x.id as string)
     const [pertemuanMentah, kehadiranMentah, nilaiMentah, absenHarian] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
-      // Presensi harian (gerbang/manual) semester ini; baris soft delete (0105) diabaikan.
-      ambilSemua((d, s) => client.from('attendance')
-        .select('student_id, status')
-        .not('student_id', 'is', null).in('status', ['sakit', 'izin', 'alpa']).is('deleted_at', null)
-        .gte('attendance_date', dari).lte('attendance_date', sampai).order('id').range(d, s))
+      // Presensi harian (gerbang/manual) semester ini, hanya siswa rombel/jenjang yang dimuat
+      // (sebelumnya seluruh siswa kedua jenjang); baris soft delete (0105) diabaikan.
+      (async () => (await Promise.all(potong(idSiswa).map(ids =>
+        ambilSemua((d, s) => client.from('attendance')
+          .select('student_id, status')
+          .in('student_id', ids).in('status', ['sakit', 'izin', 'alpa']).is('deleted_at', null)
+          .gte('attendance_date', dari).lte('attendance_date', sampai).order('id').range(d, s))
+      ))).flat())()
     ])
 
     // Nilai ekskul (0125) & Ket. Naik/Lulus (0126): bila migrasinya belum dijalankan, raport tetap tampil tanpa data itu.
-    const idSiswa = siswa.map((x: any) => x.id as string)
     const ambilOpsional = async (tabel: string, kolom: string, saring: (q: any) => any) =>
       (await Promise.all(potong(idSiswa).map(async ids => {
         const r = await saring(client.from(tabel as any).select(kolom).in('student_id', ids))
@@ -142,8 +166,12 @@ export const useRaportSiswa = () => {
     const [ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler] = await Promise.all([
       ambilOpsional('nilai_ekskul', 'student_id, nama, nilai, urutan', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)),
       ambilOpsional('raport_keputusan', 'student_id, keputusan', q => q.eq('tahun_ajaran', tahunAjaran)),
-      // Nilai manual Leger (0127); disaring per siswa, buku semester lain diabaikan susunRaport.
-      ambilOpsional('raport_nilai_manual', 'student_id, buku_id, nilai', q => q),
+      // Nilai manual Leger (0127); disaring per buku semester ini saja, bukan seluruh riwayat siswa.
+      (async () => (await Promise.all(potong(bukuIds).map(async ids => {
+        if (!ids.length) return [] as any[]
+        const r = await client.from('raport_nilai_manual' as any).select('student_id, buku_id, nilai').in('buku_id', ids)
+        return (r.error ? [] : r.data ?? []) as any[]
+      }))).flat())(),
       // Nilai Ujian Praktik SMK (0128).
       grade === 'SMK' ? ambilOpsional('raport_ujian_praktik', 'student_id, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       // Nilai Mulok SMK (0131).
@@ -158,5 +186,5 @@ export const useRaportSiswa = () => {
     return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
   }
 
-  return { muat }
+  return { muat, muatKelas }
 }

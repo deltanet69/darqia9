@@ -58,8 +58,9 @@ const triggerToast = (msg: string) => {
   }, 2600)
 }
 
-// Filter State (Berdasarkan Kelas)
-const selectedClass = ref('all')
+// Filter State (Berdasarkan Kelas). Bawaan satu rombel pertama agar data nilai yang
+// diunduh hanya rombel yang dibuka; Semua Rombel mengunduh se-jenjang saat dipilih.
+const selectedClass = ref('')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
 const activePreviewStudent = ref<RaportSiswa | null>(null)
@@ -70,10 +71,14 @@ const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId ===
 const { tahun } = useTahunAjaran()
 const semester = ref<1 | 2>(Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
 const raport = useRaportSiswa()
-const classes = ref<{ id: string, name: string, waliId: string }[]>([])
+const classes = ref<{ id: string, name: string, waliId: string, jumlah?: number }[]>([])
 const reportStudents = ref<RaportSiswa[]>([])
 const loading = ref(false)
 const loadError = ref('')
+// Cache per cakupan (jenjang+tahun+semester+rombel) selama halaman dibuka: bolak-balik
+// rombel tidak mengunduh ulang data nilai. Muat ulang halaman selalu mengambil data segar.
+const cacheSiswa = new Map<string, RaportSiswa[]>()
+let kunciKelas = ''
 
 let loadNo = 0
 const loadReports = async () => {
@@ -81,14 +86,25 @@ const loadReports = async () => {
   loading.value = true
   loadError.value = ''
   try {
-    const res = await raport.muat(grade.value, tahun.value, semester.value)
+    const kk = `${grade.value}:${tahun.value}`
+    if (kk !== kunciKelas) {
+      const daftar = await raport.muatKelas(grade.value, tahun.value)
+      if (no !== loadNo) return
+      kunciKelas = kk
+      classes.value = daftar
+      if (selectedClass.value !== 'all' && !daftar.some(k => k.id === selectedClass.value)) {
+        selectedClass.value = daftar[0]?.id ?? 'all'
+      }
+    }
+    const kunci = `${kk}:${semester.value}:${selectedClass.value}`
+    const tersimpan = cacheSiswa.get(kunci)
+    if (tersimpan) { reportStudents.value = tersimpan; return }
+    const res = await raport.muat(grade.value, tahun.value, semester.value, selectedClass.value === 'all' ? null : selectedClass.value)
     if (no !== loadNo) return
-    classes.value = res.kelas
+    cacheSiswa.set(kunci, res.siswa)
     reportStudents.value = res.siswa
-    if (selectedClass.value !== 'all' && !res.kelas.some(k => k.id === selectedClass.value)) selectedClass.value = 'all'
   } catch (e: any) {
     if (no !== loadNo) return
-    classes.value = []
     reportStudents.value = []
     loadError.value = 'Data rapor gagal dimuat: ' + (e?.message || 'periksa koneksi.')
   } finally {
@@ -96,17 +112,19 @@ const loadReports = async () => {
   }
 }
 
+const pilihKelas = (id: string) => {
+  if (selectedClass.value === id) return
+  selectedClass.value = id
+  void loadReports()
+}
+
 onMounted(loadReports)
 watch([grade, tahun, semester], () => { void loadReports() })
 
 // Class Pill Options with Count
 const classPills = computed(() => [
-  { label: 'Semua Rombel', value: 'all', count: reportStudents.value.length },
-  ...classes.value.map(c => ({
-    label: c.name,
-    value: c.id,
-    count: reportStudents.value.filter(s => s.classId === c.id).length
-  }))
+  { label: 'Semua Rombel', value: 'all', count: classes.value.reduce((n, c) => n + (c.jumlah ?? 0), 0) },
+  ...classes.value.map(c => ({ label: c.name, value: c.id, count: c.jumlah ?? 0 }))
 ])
 
 // Filtered List
@@ -132,6 +150,7 @@ const openPreview = (s: RaportSiswa) => {
 }
 
 const handleBulkPrint = () => {
+  if (loading.value) { triggerToast('Data rapor masih dimuat, tunggu sebentar.'); return }
   triggerToast('Mempersiapkan dokumen cetak masal rapor siswa...')
   setTimeout(() => {
     window.print()
@@ -255,7 +274,7 @@ const handleSelectModule = (title: string) => {
           :class="selectedClass === pill.value
             ? 'bg-[#101828] text-white shadow-xs'
             : 'text-[#475467] hover:text-[#101828] hover:bg-[#F8FAFC] font-semibold'"
-          @click="selectedClass = pill.value"
+          @click="pilihKelas(pill.value)"
         >
           <span>{{ pill.label }}</span>
           <span
@@ -309,8 +328,9 @@ const handleSelectModule = (title: string) => {
         </div>
 
         <select
-          v-model="selectedClass"
+          :value="selectedClass"
           class="w-full sm:w-48 px-3.5 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl outline-none focus:bg-white focus:border-[#1B5FD9] font-bold text-[#344054] cursor-pointer"
+          @change="pilihKelas(($event.target as HTMLSelectElement).value)"
         >
           <option value="all">Semua Rombel</option>
           <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
@@ -352,7 +372,10 @@ const handleSelectModule = (title: string) => {
       </div>
 
       <template v-if="tampilan === 'leger'">
-        <p v-if="selectedClass === 'all'" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
+        <p v-if="loading" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
+          Memuat data nilai rombel…
+        </p>
+        <p v-else-if="selectedClass === 'all'" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
           Pilih satu rombel untuk menampilkan leger.
         </p>
         <RaportLegerSmp

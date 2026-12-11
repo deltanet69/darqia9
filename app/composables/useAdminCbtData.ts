@@ -732,11 +732,37 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }
 
   // Nilai Siswa: nilai asli per penugasan (rumus sama dengan hasil di aplikasi siswa, migrasi 0089).
-  const loadNilai = async (examIds: string[]): Promise<NilaiPenugasan[]> => {
+  // Diunduh per potongan 15 ujian (2 berjalan bersamaan) dan ditampilkan progresif lewat onChunk:
+  // satu RPC untuk seluruh ujian se-jenjang membuat database menghitung semua jawaban sekaligus
+  // dalam satu permintaan raksasa (rawan timeout & layar kosong lama). Hasil utuh di-cache 60 detik
+  // agar pindah tab/rombel tidak mengunduh ulang; paksa = lewati cache (mis. sesudah koreksi esai).
+  const cacheNilai = useState<Record<string, { pada: number, baris: NilaiPenugasan[] }>>(`${stateKey}-cache-nilai`, () => ({}))
+  const loadNilai = async (
+    examIds: string[],
+    opsi: { paksa?: boolean, onChunk?: (baris: NilaiPenugasan[]) => void } = {}
+  ): Promise<NilaiPenugasan[]> => {
     if (!examIds.length) return []
-    const { data, error: e } = await client.rpc('cbt_rekap_nilai', { p_source: source, p_exam_ids: examIds })
-    if (e) throw new Error(/cbt_rekap_nilai/.test(e.message) ? 'Jalankan migrasi 0089_rekap_nilai_admin.sql di Supabase SQL Editor.' : e.message)
-    return (data ?? []) as NilaiPenugasan[]
+    const kunci = [...examIds].sort().join(',')
+    const tersimpan = cacheNilai.value[kunci]
+    if (!opsi.paksa && tersimpan && Date.now() - tersimpan.pada < 60_000) return tersimpan.baris
+    if (opsi.paksa) cacheNilai.value = {}
+    const potongan: string[][] = []
+    for (let i = 0; i < examIds.length; i += 15) potongan.push(examIds.slice(i, i + 15))
+    const hasil: NilaiPenugasan[] = []
+    let berikutnya = 0
+    const pekerja = async () => {
+      while (berikutnya < potongan.length) {
+        const ids = potongan[berikutnya++]!
+        const { data, error: e } = await client.rpc('cbt_rekap_nilai', { p_source: source, p_exam_ids: ids })
+        if (e) throw new Error(/cbt_rekap_nilai/.test(e.message) ? 'Jalankan migrasi 0089_rekap_nilai_admin.sql di Supabase SQL Editor.' : e.message)
+        const baris = (data ?? []) as NilaiPenugasan[]
+        hasil.push(...baris)
+        opsi.onChunk?.(baris)
+      }
+    }
+    await Promise.all([pekerja(), pekerja()])
+    cacheNilai.value = { ...cacheNilai.value, [kunci]: { pada: Date.now(), baris: hasil } }
+    return hasil
   }
 
   const loadEsai = async (assignmentId: string): Promise<EsaiKoreksi[]> => {

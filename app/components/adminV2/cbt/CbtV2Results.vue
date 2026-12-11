@@ -66,16 +66,28 @@ const baris = computed<Baris[]>(() => rows.value.flatMap((r) => {
   return exam ? [{ ...r, exam, label: statusNilai(r, exam.kkm, exam.status === 'Selesai') }] : []
 }))
 
+// Nilai diunduh per potongan ujian dan kartu rombel terisi progresif; ekspor CSV
+// dikunci selama unduhan berjalan agar file tidak kepotong sebagian.
+let kunciMuat = ''
+let muatUlangTertunda = false
 const muat = async () => {
-  if (memuat.value) return
+  const ids = exams.value.map(e => e.id)
+  const kunci = ids.join(',')
+  if (memuat.value) { if (kunci !== kunciMuat) muatUlangTertunda = true; return }
+  if (!ids.length) { rows.value = []; return }
+  kunciMuat = kunci
   memuat.value = true
+  rows.value = []
   try {
-    rows.value = await cbtData.loadNilai(exams.value.map(e => e.id))
+    rows.value = await cbtData.loadNilai(ids, {
+      onChunk: (baris) => { if (kunciMuat === kunci) rows.value = [...rows.value, ...baris] }
+    })
     galat.value = ''
   } catch (e: any) {
     galat.value = e?.message ?? 'Nilai siswa gagal dimuat.'
   } finally {
     memuat.value = false
+    if (muatUlangTertunda) { muatUlangTertunda = false; void muat() }
   }
 }
 
@@ -148,7 +160,11 @@ const saveEssayGrading = async () => {
   menyimpan.value = true
   try {
     for (const e of ubah) await cbtData.koreksiEsai(s.id, e.questionId, e.input! / 100)
-    await muat()
+    // Segarkan ujian siswa ini saja, bukan mengunduh ulang nilai se-jenjang.
+    if (ubah.length) {
+      const segar = await cbtData.loadNilai([s.examId], { paksa: true })
+      rows.value = [...rows.value.filter(r => r.examId !== s.examId), ...segar]
+    }
     emit('toast', ubah.length ? 'Nilai esai tersimpan.' : 'Tidak ada perubahan nilai.')
     riwayatHasil.ganti({ hasil: 'students' })
   } catch (e: any) {
@@ -160,6 +176,7 @@ const saveEssayGrading = async () => {
 
 const csvSel = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
 const exportCsv = (classId: string | null) => {
+  if (memuat.value) { emit('toast', 'Nilai masih dimuat, ekspor tunggu sampai selesai agar CSV tidak kepotong.'); return }
   const list = classId ? baris.value.filter(b => b.exam.classId === classId) : baris.value
   const rows = list.map((s, i) => [
     i + 1,
@@ -205,15 +222,17 @@ const exportCsv = (classId: string | null) => {
         </div>
         <button
           type="button"
-          class="px-4 py-2.5 rounded-full border border-[#E7EBF2] bg-white text-xs font-extrabold text-[#344054] hover:bg-[#F3F5F9] transition shadow-xs inline-flex items-center gap-1.5"
+          class="px-4 py-2.5 rounded-full border border-[#E7EBF2] bg-white text-xs font-extrabold text-[#344054] hover:bg-[#F3F5F9] transition shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-wait"
+          :disabled="memuat"
           @click="exportCsv(null)"
         >
           <AdminV2Icon name="download" :size="14" />
-          <span>Ekspor CSV</span>
+          <span>{{ memuat ? 'Memuat nilai…' : 'Ekspor CSV' }}</span>
         </button>
       </div>
 
       <p v-if="galat" class="p-3 rounded-xl bg-[#FDECEA] text-[#C43232] text-xs font-bold">{{ galat }}</p>
+      <p v-else-if="memuat" class="text-xs font-semibold text-[#667085]">Mengunduh data nilai per rombel… kartu terisi bertahap, ekspor CSV aktif setelah selesai.</p>
       <p v-else-if="!classGroups.length" class="p-6 rounded-2xl border border-[#E7EBF2] bg-white text-center text-xs text-[#667085]">
         {{ cbtData.loading.value || memuat ? 'Memuat nilai siswa...' : 'Belum ada ujian pada jenjang ini.' }}
       </p>
@@ -296,11 +315,12 @@ const exportCsv = (classId: string | null) => {
         </div>
         <button
           type="button"
-          class="px-4 py-2 rounded-full border border-[#E7EBF2] bg-white text-xs font-extrabold text-[#344054] hover:bg-[#F3F5F9] transition shadow-xs inline-flex items-center gap-1.5"
+          class="px-4 py-2 rounded-full border border-[#E7EBF2] bg-white text-xs font-extrabold text-[#344054] hover:bg-[#F3F5F9] transition shadow-xs inline-flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-wait"
+          :disabled="memuat"
           @click="exportCsv(selectedClassId)"
         >
           <AdminV2Icon name="download" :size="14" />
-          <span>Ekspor CSV</span>
+          <span>{{ memuat ? 'Memuat nilai…' : 'Ekspor CSV' }}</span>
         </button>
       </div>
 
