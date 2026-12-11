@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import { useQueryRef, useRiwayatTampilan } from '~/composables/useQueryRef'
 import SpmbDetail from '~/components/adminV2/spmb/SpmbDetail.vue'
-import SpmbForm from '~/components/adminV2/spmb/SpmbForm.vue'
+import SpmbFormEdit from '~/components/adminV2/spmb/SpmbFormEdit.vue'
 import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
 import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
 import SpmbPlacement from '~/components/adminV2/spmb/SpmbPlacement.vue'
@@ -175,6 +175,19 @@ async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
   }
 }
 
+// Wizard edit menyimpan langsung ke database; daftar dimuat ulang dari sana,
+// lalu kembali ke detail agar notifikasi WA bisa dikirim ulang.
+function editSelesai(waBerubah: boolean) {
+  const id = editId.value
+  const nama = untukEdit.value?.s_nama || ''
+  admin.termuat.value = false
+  admin.muat()
+  toast(waBerubah
+    ? `Nomor WA penerima notifikasi ${nama} diperbarui. Kirim ulang notifikasi WA dari tombol di bawah.`
+    : `Data ${nama} diperbarui.`)
+  riwayat.ganti({ detail: id, edit: undefined, form: undefined })
+}
+
 // Wizard manual menyimpan langsung ke database; daftar dimuat ulang dari sana.
 function manualSelesai(reg: { id: string, s_nama: string }) {
   admin.termuat.value = false
@@ -274,12 +287,12 @@ function eksporCsv() {
       @selesai="manualSelesai"
       @batal="kembaliFormulir"
     />
-    <SpmbForm
+    <SpmbFormEdit
       v-else-if="tampilan === 'formulir' && untukEdit"
+      :key="untukEdit.id"
       :jenjang="jenjang"
       :record="untukEdit"
-      :records="aktif"
-      @simpan="simpanFormulir"
+      @selesai="editSelesai"
       @batal="kembaliFormulir"
     />
 
