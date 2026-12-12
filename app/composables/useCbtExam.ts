@@ -718,10 +718,10 @@ export const useCbtExam = () => {
   let sedangKirim = false
   const antrePelanggaran: string[] = []
   const jawabanBerubah = (semua = false) => {
-    const daftar: Array<{ q: string; a: unknown; d: boolean }> = []
+    const daftar: Array<{ q: string; a: unknown; d: boolean; t: string }> = []
     questions.value.forEach((q, i) => {
       if (!q.id || !adaJawaban(i)) return
-      if (semua || terkirim.get(q.id) !== tandaJawaban(i)) daftar.push({ q: q.id, a: answers[i], d: flags.has(i) })
+      if (semua || terkirim.get(q.id) !== tandaJawaban(i)) daftar.push({ q: q.id, a: answers[i], d: flags.has(i), t: tandaJawaban(i) })
     })
     return daftar
   }
@@ -755,10 +755,9 @@ export const useCbtExam = () => {
       const res = await $fetch<any>(`${api.value}/simpan`, { method: 'POST', body: { ...kunciDasar(), jawaban: daftar } })
       // Jam server yang menentukan: jam HP yang dimundurkan tidak bisa memperpanjang waktu.
       if (res?.waktuHabis) { autoSubmit(); return }
-      for (const item of daftar) {
-        const i = questions.value.findIndex(q => q.id === item.q)
-        if (i >= 0) terkirim.set(item.q, tandaJawaban(i))
-      }
+      // Tandai persis versi yang terkirim: jawaban yang diubah siswa selagi
+      // request ini terbang tidak boleh ikut teranggap sudah tersimpan.
+      for (const item of daftar) terkirim.set(item.q, item.t)
     } catch { /* jaringan lemot: dicoba lagi di denyut berikutnya; cadangan di perangkat tetap ada */ }
     finally { sedangKirim = false }
   }
@@ -980,7 +979,7 @@ export const useCbtExam = () => {
       // membesar + acak, bukan modal yang di-tap siswa berulang (37 rb 503/jam pada 7 Des).
       for (let coba = 0; ; coba++) {
         try {
-          hasil.value = await $fetch<any>(`${api.value}/kumpulkan`, { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah(true) } })
+          hasil.value = await $fetch<any>(`${api.value}/kumpulkan`, { method: 'POST', body: { ...kunciDasar(), jawaban: jawabanBerubah() } })
           break
         } catch (e: any) {
           const kode = e?.statusCode ?? e?.data?.statusCode ?? e?.response?.status

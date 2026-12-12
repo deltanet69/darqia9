@@ -21,7 +21,7 @@ export const RBAC_MODUL: string[] = [
   'Master Mapel', 'Raport Siswa', 'Data Guru & Staff', 'Absensi Guru', 'Jadwal Mengajar',
   'Agenda Mengajar', 'Modul Pembelajaran', 'Keuangan Sekolah', 'Tabungan Siswa',
   'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital',
-  'Manajemen User', 'Hak Akses (RBAC)', 'Log Aktivitas', 'Pengaturan', 'Tiketing'
+  'Manajemen User', 'Hak Akses (RBAC)', 'Log Aktivitas', 'Monitoring Database', 'Pengaturan', 'Tiketing'
 ]
 
 export interface SubModulRbac { kunci: string; label: string }
@@ -306,6 +306,7 @@ const JUDUL_KE_MODUL: Record<string, string | null> = {
   'manajemen user': 'Manajemen User',
   'hak akses (rbac)': 'Hak Akses (RBAC)',
   'log aktivitas': 'Log Aktivitas',
+  'monitoring database': 'Monitoring Database',
   'pengaturan': 'Pengaturan',
   'tiketing': 'Tiketing',
   'profil saya': null
@@ -339,6 +340,7 @@ const PATH_KE_MODUL: Array<[string, string | null]> = [
   ['/adminv2/users', 'Manajemen User'],
   ['/adminv2/rbac', 'Hak Akses (RBAC)'],
   ['/adminv2/log-aktivitas', 'Log Aktivitas'],
+  ['/adminv2/monitoring-database', 'Monitoring Database'],
   ['/adminv2/tiketing', 'Tiketing'],
   ['/adminv2/profil', null],
   ['/adminv2/profile', null]
