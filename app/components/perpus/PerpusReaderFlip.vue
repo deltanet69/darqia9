@@ -173,21 +173,29 @@ const klikDua = () => {
 
 // ----- mode scroll: muat malas + penanda halaman aktif -----
 let pengamat: IntersectionObserver | null = null
-let timerSpy: ReturnType<typeof setTimeout> | undefined
+let dariSpy = -1 // halaman hasil spy sendiri: jangan di-scrollIntoView lagi (itu yang bikin meluncur sampai akhir)
+let spyJalan = false
 function pasangPengamat() {
   pengamat?.disconnect()
   if (props.mode !== 'scroll' || !gulirEl.value) return
   pengamat = new IntersectionObserver((entri) => {
-    for (const en of entri) {
-      const i = Number((en.target as HTMLElement).dataset.i)
-      if (en.isIntersecting) muatGambar(i)
-      if (en.intersectionRatio > 0.45 && i !== props.i) {
-        clearTimeout(timerSpy)
-        timerSpy = setTimeout(() => emit('ke', i), 250)
-      }
-    }
-  }, { root: gulirEl.value, rootMargin: '900px 0px', threshold: [0, 0.5] })
+    for (const en of entri) if (en.isIntersecting) muatGambar(Number((en.target as HTMLElement).dataset.i))
+  }, { root: gulirEl.value, rootMargin: '900px 0px' })
   gulirEl.value.querySelectorAll('[data-i]').forEach(el => pengamat!.observe(el))
+}
+const saatGulir = () => {
+  if (spyJalan || !gulirEl.value) return
+  spyJalan = true
+  requestAnimationFrame(() => {
+    spyJalan = false
+    const g = gulirEl.value
+    if (!g || props.mode !== 'scroll') return
+    const pertama = g.querySelector('[data-i]') as HTMLElement | null
+    if (!pertama) return
+    const tinggi = pertama.offsetHeight + 22 // tinggi halaman + jarak antar halaman
+    const i = Math.max(0, Math.min(props.n - 1, Math.floor((g.scrollTop + 140) / tinggi)))
+    if (i !== props.i) { dariSpy = i; emit('ke', i) }
+  })
 }
 watch(() => props.mode, async (m) => {
   zoom.value = 1; pan.x = 0; pan.y = 0
@@ -197,6 +205,7 @@ watch(() => props.mode, async (m) => {
   } else { pengamat?.disconnect(); segarkan() }
 })
 watch(() => props.i, (i) => {
+  if (i === dariSpy) { dariSpy = -1; return }
   if (props.mode === 'scroll' && gulirEl.value) {
     const el = gulirEl.value.querySelector(`[data-i="${i}"]`)
     const r = el?.getBoundingClientRect(), g = gulirEl.value.getBoundingClientRect()
@@ -220,7 +229,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   window.removeEventListener('resize', ukurLayar)
-  ro?.disconnect(); pengamat?.disconnect(); clearTimeout(timerSpy)
+  ro?.disconnect(); pengamat?.disconnect()
   urls.forEach(u => URL.revokeObjectURL(u))
 })
 </script>
@@ -231,7 +240,7 @@ onBeforeUnmount(() => {
       <div ref="bukuEl" class="flip-buku" :style="{ width: ukuranBuku.w + 'px', height: ukuranBuku.h + 'px' }"
         @pointerdown="tunjukMulai" @pointermove="tunjukGerak" @pointerup="tunjukAkhir" @pointercancel="tunjukAkhir" @dblclick="klikDua">
         <div class="flip-spread">
-          <div v-for="(hal, sisi) in tampil" :key="sisi" class="flip-slot" :class="{ kosong: hal === null }">
+          <div v-for="(hal, sisi) in tampil" v-show="duaHalaman || hal !== null" :key="sisi" class="flip-slot" :class="{ kosong: hal === null }">
             <div v-if="hal !== null" class="flip-hal" :class="sisi === 0 ? 'kiri' : 'kanan'">
               <img v-if="urls.get(hal)" :src="urls.get(hal)" :alt="`Halaman ${hal + 1}`" draggable="false" @load="saatGambarMuat">
               <div v-else class="flip-muat">{{ gagal.has(hal) ? 'Halaman gagal dimuat' : 'Memuat halaman…' }}</div>
@@ -259,7 +268,7 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <div v-else ref="gulirEl" class="flip-gulir">
+  <div v-else ref="gulirEl" class="flip-gulir" @scroll.passive="saatGulir">
     <div class="flip-gulir-kolom">
       <div v-for="k in n" :key="k - 1" class="flip-gulir-hal" :data-i="k - 1" :style="{ aspectRatio: String(aspek) }">
         <img v-if="urls.get(k - 1)" :src="urls.get(k - 1)" :alt="`Halaman ${k}`" loading="lazy" @load="saatGambarMuat">
