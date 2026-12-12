@@ -1,12 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import { useQueryRef, useRiwayatTampilan } from '~/composables/useQueryRef'
 import SpmbDetail from '~/components/adminV2/spmb/SpmbDetail.vue'
 import SpmbFormEdit from '~/components/adminV2/spmb/SpmbFormEdit.vue'
 import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
 import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
-import SpmbPlacement from '~/components/adminV2/spmb/SpmbPlacement.vue'
 import SpmbWaPanel from '~/components/adminV2/spmb/SpmbWaPanel.vue'
 import SpmbExcelModal from '~/components/adminV2/spmb/SpmbExcelModal.vue'
 import {
@@ -34,12 +32,35 @@ const pilihanId = computed(() => typeof route.query.detail === 'string' ? route.
 const editId = computed(() => typeof route.query.edit === 'string' ? route.query.edit : '')
 const formManual = computed(() => route.query.form === 'manual')
 const tampilan = computed<Tampilan>(() => (editId.value || formManual.value ? 'formulir' : pilihanId.value ? 'detail' : 'daftar'))
-const tabSpmb = [
-  { id: 'pendaftar', label: 'Pendaftar', icon: 'users' },
-  { id: 'alur', label: 'Tes & Kelulusan', icon: 'check' },
-  { id: 'penempatan', label: 'Penempatan Kelas', icon: 'bldg' }
-] as const
-const tabAktif = useQueryRef('tab', 'pendaftar', tabSpmb.map(t => t.id))
+// Satu navigasi: stepper 5 langkah. Tab lama (?tab=) dipertahankan sebagai
+// state internal + kompatibilitas tautan lama, tapi tidak lagi ditampilkan.
+const tabAktif = useQueryRef('tab', 'pendaftar', ['pendaftar', 'alur', 'penempatan'] as const)
+const langkahQ = useQueryRef('langkah', '1', ['1', '2', '3', '4', '5'] as const)
+const LANGKAH_SPMB = [
+  { n: 1, judul: 'Pendaftar', sub: 'data & berkas' },
+  { n: 2, judul: 'Notifikasi WA', sub: 'pengingat ke wali' },
+  { n: 3, judul: 'Tes & Wawancara', sub: 'jadwal · soal · hasil' },
+  { n: 4, judul: 'Keputusan', sub: 'lulus / tidak' },
+  { n: 5, judul: 'Siswa SPMB', sub: 'NIS sementara · penempatan' }
+]
+const langkahAktif = computed(() => tabAktif.value === 'pendaftar' ? 1 : tabAktif.value === 'penempatan' ? 5 : Math.max(1, Number(langkahQ.value)))
+const router = useRouter()
+function keLangkah(n: number) {
+  const q = { ...route.query }
+  if (n === 1) { delete q.tab; delete q.langkah; delete q.bagian }
+  else {
+    q.tab = 'alur'; q.langkah = String(n)
+    if (n !== 5) delete q.bagian
+  }
+  void router.push({ query: q })
+}
+// Tautan lama: ?tab=penempatan -> langkah 5 bagian penempatan;
+// ?tab=alur&langkah=1 -> langkah 1 (daftar pendaftar utama).
+watch([tabAktif, langkahQ], ([tab, langkah]) => {
+  if (tab === 'penempatan') void router.replace({ query: { ...route.query, tab: 'alur', langkah: '5', bagian: 'penempatan' } })
+  else if (tab === 'alur' && langkah === '1') void router.replace({ query: { ...route.query, tab: undefined, langkah: undefined, bagian: undefined } })
+}, { immediate: true })
+const menuLainnya = ref(false)
 const sampahQ = useQueryRef('sampah', '0', ['0', '1'])
 const tampilSampah = computed(() => sampahQ.value === '1')
 const filterStatus = ref('Semua')
@@ -271,7 +292,7 @@ function eksporCsv() {
 </script>
 
 <template>
-  <div class="space-y-5">
+  <div class="space-y-4">
     <SpmbDetail
       v-if="tampilan === 'detail' && pilihan"
       :record="pilihan"
@@ -297,43 +318,47 @@ function eksporCsv() {
     />
 
     <template v-else>
-      <div class="flex flex-wrap items-end justify-between gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 class="text-2xl font-black tracking-tight text-slate-900">Manajemen SPMB</h1>
-          <p class="mt-1 text-sm text-slate-500">Pendaftar online &amp; manual · Tahun Ajaran {{ SPMB_TAHUN_AJARAN }} · {{ jenjang === 'SMK' ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam' }}</p>
+          <h1 class="text-[22px] font-bold tracking-tight text-slate-900">Manajemen SPMB</h1>
+          <p class="mt-0.5 text-[13px] text-slate-500">{{ jenjang === 'SMK' ? 'SMK IT Attaqwa 9' : 'SMP IT Bina Cendekia Assalam' }} · Tahun Ajaran {{ SPMB_TAHUN_AJARAN }}</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button type="button" class="inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-semibold shadow-sm transition" :class="tampilSampah ? 'border-red-300 bg-red-50 text-red-700 ring-4 ring-red-100' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-800'" @click="toggleSampah">{{ tampilSampah ? '← Daftar Pendaftar' : 'Sampah' }} <span class="ml-1.5 rounded-full bg-red-50 px-2 py-0.5 text-xs font-bold text-red-600 ring-1 ring-red-100">{{ sampah.length }}</span></button>
-          <button type="button" class="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800" @click="eksporCsv">Ekspor CSV</button>
-          <button type="button" class="inline-flex min-h-11 items-center rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-600 shadow-sm transition hover:border-slate-300 hover:text-slate-800" @click="excelBuka = true">Impor / Ekspor Excel</button>
-          <button type="button" class="inline-flex min-h-11 items-center rounded-full bg-gradient-to-r from-[#1B5FD9] to-[#175CD3] px-4 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:brightness-110 active:scale-[0.99]" @click="bukaFormulir()">+ Tambah Manual</button>
+        <div class="flex flex-wrap items-center gap-2">
+          <SpmbWaPanel />
+          <div class="relative">
+            <button type="button" class="inline-flex min-h-10 items-center rounded-lg px-3 text-[13px] font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" :aria-expanded="menuLainnya" @click="menuLainnya = !menuLainnya">Lainnya ▾</button>
+            <div v-if="menuLainnya" class="absolute right-0 z-40 mt-1 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+              <button type="button" class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] text-slate-700 transition hover:bg-slate-50" @click="menuLainnya = false; keLangkah(1); toggleSampah()">{{ tampilSampah ? '← Daftar Pendaftar' : 'Sampah' }} <span class="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-600">{{ sampah.length }}</span></button>
+              <button type="button" class="block w-full rounded-lg px-3 py-2 text-left text-[13px] text-slate-700 transition hover:bg-slate-50" @click="menuLainnya = false; eksporCsv()">Ekspor CSV</button>
+              <button type="button" class="block w-full rounded-lg px-3 py-2 text-left text-[13px] text-slate-700 transition hover:bg-slate-50" @click="menuLainnya = false; excelBuka = true">Impor / Ekspor Excel</button>
+            </div>
+          </div>
+          <button v-if="langkahAktif === 1" type="button" class="inline-flex min-h-10 items-center rounded-lg bg-[#1B5FD9] px-4 text-[13px] font-semibold text-white transition hover:bg-[#175CD3]" @click="bukaFormulir()">+ Tambah Manual</button>
         </div>
       </div>
 
       <SpmbExcelModal :open="excelBuka" :jenjang="jenjang" @close="excelBuka = false" @selesai="toast" />
-      <SpmbWaPanel />
 
-      <div class="overflow-x-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
-        <nav class="inline-flex min-w-max items-center gap-1 rounded-2xl border border-[#E7EBF2] bg-[#EFF2F7] p-1.5" role="tablist" aria-label="Navigasi Manajemen SPMB">
-          <button
-            v-for="t in tabSpmb" :key="t.id" type="button" role="tab"
-            class="inline-flex cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] transition-all sm:px-4"
-            :class="tabAktif === t.id ? 'bg-white font-bold text-[#101828] shadow-[0_1px_4px_rgba(16,24,40,0.12)]' : 'font-semibold text-[#667085] hover:text-[#101828]'"
-            :aria-selected="tabAktif === t.id"
-            @click="tabAktif = t.id"
-          >
-            <AdminV2Icon :name="t.icon" :size="15" :class="tabAktif === t.id ? (jenjang === 'SMP' ? 'text-[#16A34A]' : 'text-[#1B5FD9]') : 'text-[#667085]'" />
-            <span>{{ t.label }}</span>
-            <span v-if="t.id === 'penempatan' && belumDitempatkan" class="rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-700">{{ belumDitempatkan }} menunggu</span>
-          </button>
-        </nav>
-      </div>
+      <nav class="flex min-w-0 overflow-x-auto rounded-xl border border-slate-200 bg-white" aria-label="Langkah Manajemen SPMB">
+        <button
+          v-for="s in LANGKAH_SPMB" :key="s.n" type="button"
+          class="flex flex-1 items-center gap-2.5 whitespace-nowrap border-b-2 px-4 py-3 text-left transition"
+          :class="[langkahAktif === s.n ? 'border-[#1B5FD9] bg-blue-50/70' : 'border-transparent hover:bg-slate-50', s.n > 1 ? 'border-l border-l-slate-100' : '']"
+          :aria-current="langkahAktif === s.n ? 'step' : undefined"
+          @click="keLangkah(s.n)"
+        >
+          <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs font-semibold" :class="langkahAktif === s.n ? 'bg-[#1B5FD9] text-white' : 'border border-slate-200 text-slate-500'">{{ s.n }}</span>
+          <span class="min-w-0">
+            <span class="block text-[13.5px] font-semibold text-slate-800">{{ s.judul }}<span v-if="s.n === 5 && belumDitempatkan" class="ml-1.5 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-700">{{ belumDitempatkan }} menunggu</span></span>
+            <span class="hidden text-[11.5px] font-normal text-slate-500 lg:block">{{ s.sub }}</span>
+          </span>
+        </button>
+      </nav>
 
       <SpmbFlow v-if="tabAktif === 'alur'" :jenjang="jenjang" @toast="toast" @detail="bukaDetailDariFlow" />
-        <SpmbPlacement v-if="tabAktif === 'penempatan'" :jenjang="jenjang" @toast="toast" />
 
       <template v-if="tabAktif === 'pendaftar'">
-        <div class="rounded-3xl border border-slate-200/70 bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
+        <div class="rounded-2xl border border-slate-200 bg-white p-5">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p class="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-400">Kuota {{ jenjang }} · {{ SPMB_TAHUN_AJARAN }}</p>
@@ -348,12 +373,12 @@ function eksporCsv() {
           <p class="mt-2.5 text-xs text-slate-400">Total pendaftar {{ aktif.length }} — Online {{ aktif.filter(r => r.via === 'Online').length }} · Manual {{ aktif.filter(r => r.via === 'Manual').length }}. Kuota berlaku gabungan untuk pendaftaran online dan manual.</p>
         </div>
 
-        <div v-if="tampilSampah" class="flex flex-wrap items-center justify-between gap-2 rounded-3xl border border-red-200 bg-red-50 px-5 py-3.5">
+        <div v-if="tampilSampah" class="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-red-200 bg-red-50 px-5 py-3.5">
           <p class="text-sm font-semibold text-red-700">Mode Sampah — menampilkan {{ sampah.length }} data yang dihapus (soft delete). Data di sini tidak terhitung dalam kuota &amp; statistik.</p>
           <button type="button" class="rounded-full bg-white px-3.5 py-1.5 text-[13px] font-bold text-red-700 ring-1 ring-red-200 transition hover:bg-red-100" @click="toggleSampah">Kembali ke daftar pendaftar</button>
         </div>
 
-        <div ref="tabelEl" class="overflow-hidden rounded-3xl border border-slate-200/70 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.05),0_16px_40px_-24px_rgba(16,24,40,0.25)]">
+        <div ref="tabelEl" class="overflow-hidden rounded-2xl border border-slate-200 bg-white">
           <div class="space-y-3 border-b border-slate-100 p-4">
             <div class="grid grid-cols-2 gap-2 lg:grid-cols-[1fr_auto_auto_auto]">
               <div class="relative col-span-2 lg:col-span-1">

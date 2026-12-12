@@ -32,16 +32,16 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
 
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
-    <h2 class="text-[17px] font-semibold">Langkah 4 — Hasil Tes &amp; Keputusan</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Di sini nilai tes dan nilai wawancara digabung. Sistem memberi saran otomatis (Lulus bila nilai tes mencapai KKM dan rata-rata skor baca Qur'an, wawancara siswa, dan wawancara orang tua minimal 60), tapi keputusan akhir tetap petugas. Daftar ini berisi semua anak yang sudah tes. Skor 75 ke atas: klik Terima untuk langsung mencatatnya sebagai Siswa SPMB. Skor di bawah 75: klik Tidak Lulus &amp; Kabari. Lalu Kirim WA Hasil untuk mengabari orang tuanya — semua tercatat rapi di rekap.</p>
+    <h2 class="text-[17px] font-semibold">Keputusan</h2>
+    <p class="mt-1 text-[13.5px] text-slate-500">Nilai tes + wawancara digabung jadi saran sistem (tes mencapai KKM dan rata-rata skor wawancara minimal 60), keputusan akhir tetap petugas. Skor 75 ke atas bisa langsung diterima sebagai Siswa SPMB.</p>
 
-    <div class="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+    <div class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
       <p class="font-semibold">Orang tua melihat hasil di mana?</p>
       <p class="mt-1">Di halaman hasil resmi sekolah, dengan memasukkan NISN anak — tapi hanya setelah petugas menayangkannya di bawah ini, supaya tidak ada hasil yang bocor sebelum semua keputusan selesai. WA hasil tetap dikirim sebagai kabar pertama.</p>
       <p class="mt-2">Alamat: <span class="font-mono text-[13px]">spmb.{{ domain }}.sch.id/hasil/&lt;no-pendaftaran&gt;</span></p>
       <div v-for="g in flow.gelombangList" :key="g.gelombang" class="mt-2 flex flex-wrap items-center gap-2">
         <span class="font-semibold">{{ g.label }}</span>
-        <span class="text-xs text-blue-800">(berlaku untuk SMP &amp; SMK)</span>
+        <span class="text-xs text-slate-500">(berlaku untuk SMP &amp; SMK)</span>
         <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="g.publikasi ? pill.ok : pill.warn">{{ g.publikasi ? 'Sudah Ditayangkan' : 'Belum Ditayangkan' }}</span>
         <button
           type="button"

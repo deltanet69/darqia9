@@ -41,8 +41,8 @@ async function simpanNis(b: Baris) {
 
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
-    <h2 class="text-[17px] font-semibold">Langkah 5 — Siswa SPMB</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Daftar ini hanya berisi anak yang keputusannya Lulus. Centang lalu klik tombolnya — anak langsung tercatat sebagai Siswa SPMB dengan NIS sementara, lengkap dengan data orang tuanya. NIS sementara dipakai kasir untuk mencatat pembayaran administrasi. Portal Orang Tua terbuka penuh setelah administrasi Tahap 1 (tagihan Tingkat 1) lunas. Siswa SPMB tidak masuk rombel Manajemen Kelas; NIS resmi ditetapkan di tabel ini saat tahun ajaran dimulai, lalu rombel diatur lewat Manajemen Kelas.</p>
+    <h2 class="text-[17px] font-semibold">Siswa SPMB</h2>
+    <p class="mt-1 text-[13.5px] text-slate-500">Hanya anak berkeputusan Lulus. Centang lalu catat — anak jadi Siswa SPMB dengan NIS sementara untuk pembayaran administrasi. NIS resmi dan rombel diatur saat tahun ajaran dimulai.</p>
 
     <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
       <table class="tabel-kartu w-full min-w-[1000px] text-left text-sm font-normal">

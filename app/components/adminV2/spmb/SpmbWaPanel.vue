@@ -56,13 +56,13 @@ onBeforeUnmount(() => { if (pewaktu) clearInterval(pewaktu) })
   <div class="flex flex-wrap items-center gap-3">
     <button
       type="button"
-      class="inline-flex min-h-9 items-center gap-2 rounded-full px-3.5 text-sm font-semibold ring-1 transition disabled:opacity-60"
-      :class="tersambung ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : sudahDicek ? 'bg-red-50 text-red-700 ring-red-200' : 'bg-slate-100 text-slate-500 ring-slate-200'"
+      class="inline-flex min-h-10 items-center gap-2 rounded-lg px-2.5 text-[13px] font-medium transition disabled:opacity-60"
+      :class="tersambung ? 'text-slate-500 hover:bg-slate-100' : sudahDicek ? 'text-red-700 hover:bg-red-50' : 'text-slate-500 hover:bg-slate-100'"
       :title="galat || 'Klik untuk memeriksa ulang'"
       :disabled="memuat"
       @click="muatStatus"
     >
-      <span class="h-2.5 w-2.5 rounded-full" :class="[tersambung ? 'bg-emerald-500' : sudahDicek ? 'bg-red-500' : 'animate-pulse bg-slate-400']" />
+      <span class="h-2 w-2 flex-none rounded-full" :class="[tersambung ? 'bg-emerald-500' : sudahDicek ? 'bg-red-500' : 'animate-pulse bg-slate-400']" />
       {{ tersambung ? `WhatsApp tersambung${status?.nomor ? ` · ${status.nomor}` : ''}` : sudahDicek ? 'WhatsApp terputus' : 'Memeriksa WhatsApp…' }}
     </button>
     <!-- Kode QR hanya muncul saat terputus, supaya sesi bisa ditautkan ulang tanpa panel besar. -->

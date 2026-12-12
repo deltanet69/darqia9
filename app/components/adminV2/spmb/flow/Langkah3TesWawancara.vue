@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
@@ -25,7 +25,7 @@ const pill = {
   mut: 'bg-slate-100 text-slate-500',
   blue: 'bg-blue-50 text-blue-700'
 }
-const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm'
+const input = 'mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-blue-400 focus:ring-4 focus:ring-blue-50'
 
 const onImpor = async (e: Event) => {
   const el = e.target as HTMLInputElement
@@ -47,6 +47,27 @@ const filterW = ref<'semua' | 'Perencanaan' | 'Terjadwal' | 'Selesai'>('semua')
 const barisWawancara = computed(() => props.flow.baris.filter(b =>
   filterW.value === 'semua' || props.flow.statusWawancara(b) === filterW.value
 ))
+// Gelombang ditampilkan sebagai baris ringkasan; form hanya terbuka satu.
+const gelTerbuka = ref<number | null>(null)
+// Gelombang yang baru ditambah langsung terbuka formnya.
+watch(() => props.flow.gelombangList.length, (baru, lama) => {
+  if (baru > lama) gelTerbuka.value = props.flow.gelombangList[baru - 1]?.gelombang ?? null
+})
+const metaGel = (g: { gelombang: number, label: string }) => {
+  const f = props.flow.formGel[g.gelombang]
+  if (!f) return g.label
+  const tgl = f.tes_local ? new Date(f.tes_local).toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'jadwal belum diatur'
+  return `${tgl} · ${f.durasi} menit · KKM ${f.kkm} · ${f.jumlah_soal} soal`
+}
+const statusGel = (g: { gelombang: number }) => {
+  const f = props.flow.formGel[g.gelombang]
+  if (!f?.tes_local) return { teks: 'Belum diatur', kelas: pill.warn }
+  const mulai = new Date(f.tes_local).getTime()
+  const kini = Date.now()
+  if (kini < mulai) return { teks: 'Belum mulai', kelas: pill.warn }
+  if (kini <= mulai + (f.durasi || 0) * 60000) return { teks: 'Berlangsung', kelas: pill.ok }
+  return { teks: 'Selesai', kelas: pill.mut }
+}
 const ringkasWawancara = computed(() => ({
   Perencanaan: props.flow.baris.filter(b => props.flow.statusWawancara(b) === 'Perencanaan').length,
   Terjadwal: props.flow.baris.filter(b => props.flow.statusWawancara(b) === 'Terjadwal').length,
@@ -56,43 +77,48 @@ const ringkasWawancara = computed(() => ({
 
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
-    <h2 class="text-[17px] font-semibold">Langkah 3 — Tes &amp; Wawancara</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Empat bagian: atur jadwal tes, isi Bank Soal SPMB, nilai tes siswa masuk otomatis dari tes online, lalu catat skor baca Qur'an dan wawancara. Siswa masuk dengan nomor pendaftaran dan token di kartu tes: login dibuka 10 menit sebelum jam tes, soal baru tampil saat jam tes dimulai.</p>
+    <h2 class="text-[17px] font-semibold">Tes &amp; Wawancara</h2>
+    <p class="mt-1 text-[13.5px] text-slate-500">Siswa masuk dengan nomor pendaftaran dan token di kartu tes. Login dibuka 10 menit sebelum jam tes, soal tampil saat jam tes dimulai.</p>
 
-    <div class="mt-4 flex flex-wrap gap-1.5">
+    <div class="mt-3 flex flex-wrap items-center gap-1 border-b border-slate-200">
       <button
         v-for="t in SUB_LIST" :key="t.k" type="button"
-        class="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
-        :class="sub === t.k ? 'bg-[#123A7D] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
+        class="-mb-px border-b-2 px-3.5 py-2 text-[13.5px] transition"
+        :class="sub === t.k ? 'border-[#1B5FD9] font-semibold text-[#1B5FD9]' : 'border-transparent font-medium text-slate-500 hover:text-slate-800'"
         @click="sub = t.k"
       >{{ t.l }}</button>
+      <button v-if="sub === 'jadwal'" type="button" class="ml-auto mb-1.5 rounded-lg bg-[#1B5FD9] px-3.5 py-2 text-[13px] font-semibold text-white transition hover:bg-[#175CD3]" @click="flow.tambahGelombang()">+ Gelombang</button>
     </div>
 
     <!-- Jadwal Tes -->
-    <div v-if="sub === 'jadwal'" class="mt-4">
-      <div class="grid items-start gap-4 xl:grid-cols-2">
-        <div v-for="g in flow.gelombangList" :key="g.gelombang" class="rounded-xl border border-slate-200 p-4">
-          <template v-if="flow.formGel[g.gelombang]">
-            <h3 class="text-sm font-semibold">{{ g.label }}</h3>
-            <div class="mt-3 grid gap-3 sm:grid-cols-2">
+    <div v-if="sub === 'jadwal'" class="mt-1">
+      <div v-for="g in flow.gelombangList" :key="g.gelombang" class="border-b border-slate-100">
+        <button type="button" class="flex w-full min-w-0 items-center gap-3 py-3.5 text-left" :aria-expanded="gelTerbuka === g.gelombang" @click="gelTerbuka = gelTerbuka === g.gelombang ? null : g.gelombang">
+          <span class="whitespace-nowrap text-[14.5px] font-semibold text-slate-800">{{ g.label }}</span>
+          <span class="min-w-0 truncate text-[13px] text-slate-500">{{ metaGel(g) }}</span>
+          <span class="ml-auto flex-none whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="statusGel(g).kelas">{{ statusGel(g).teks }}</span>
+          <span class="flex-none text-slate-400 transition" :class="gelTerbuka === g.gelombang ? 'rotate-180' : ''">▾</span>
+        </button>
+        <div v-if="gelTerbuka === g.gelombang && flow.formGel[g.gelombang]" class="pb-5">
+            <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               <div>
-                <label class="text-sm" :for="`gel-nama-${g.gelombang}`">Nama Gelombang</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-nama-${g.gelombang}`">Nama Gelombang</label>
                 <input :id="`gel-nama-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.label" :class="input">
               </div>
               <div>
-                <label class="text-sm" :for="`gel-tes-${g.gelombang}`">Tanggal &amp; Jam Tes</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-tes-${g.gelombang}`">Tanggal &amp; Jam Tes</label>
                 <input :id="`gel-tes-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.tes_local" type="datetime-local" :class="input">
               </div>
               <div>
-                <label class="text-sm" :for="`gel-durasi-${g.gelombang}`">Durasi Tes (menit)</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-durasi-${g.gelombang}`">Durasi Tes (menit)</label>
                 <input :id="`gel-durasi-${g.gelombang}`" v-model.number="flow.formGel[g.gelombang]!.durasi" type="number" min="5" max="600" :class="input">
               </div>
               <div>
-                <label class="text-sm" :for="`gel-kkm-${g.gelombang}`">Nilai Minimal Lulus (KKM)</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-kkm-${g.gelombang}`">Nilai Minimal Lulus (KKM)</label>
                 <input :id="`gel-kkm-${g.gelombang}`" v-model.number="flow.formGel[g.gelombang]!.kkm" type="number" min="0" max="100" :class="input">
               </div>
               <div>
-                <label class="text-sm" :for="`gel-jml-${g.gelombang}`">Jumlah Soal Tampil per Siswa</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-jml-${g.gelombang}`">Jumlah Soal Tampil per Siswa</label>
                 <input :id="`gel-jml-${g.gelombang}`" v-model.number="flow.formGel[g.gelombang]!.jumlah_soal" type="number" min="1" max="100" :class="input">
               </div>
               <label class="flex items-center gap-2 pt-6 text-sm">
@@ -100,17 +126,20 @@ const ringkasWawancara = computed(() => ({
                 Acak soal tiap siswa (set soal berbeda)
               </label>
               <div>
-                <label class="text-sm" :for="`gel-waw-${g.gelombang}`">Tanggal Wawancara Orang Tua</label>
+                <label class="text-[13px] text-slate-500" :for="`gel-waw-${g.gelombang}`">Tanggal Wawancara Orang Tua</label>
                 <input :id="`gel-waw-${g.gelombang}`" v-model="flow.formGel[g.gelombang]!.wawancara_tgl" type="date" :class="input">
               </div>
             </div>
-            <p class="mt-3 text-xs text-slate-400">Login siswa dibuka 10 menit sebelum jam tes; soal terbuka saat jam tes dimulai dan tertutup saat durasi habis.</p>
-            <button type="button" class="mt-3 rounded-lg bg-[#2563EB] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.simpanGelombang(g)">Simpan Jadwal {{ g.label }}</button>
-          </template>
+            <div class="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs text-slate-400">Login dibuka 10 menit sebelum jam tes; soal tertutup saat durasi habis.</p>
+              <div class="flex gap-2">
+                <button type="button" class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-50" @click="gelTerbuka = null">Tutup</button>
+                <button type="button" class="rounded-lg bg-[#1B5FD9] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#175CD3]" @click="flow.simpanGelombang(g)">Simpan jadwal</button>
+              </div>
+            </div>
         </div>
       </div>
-      <p v-if="!flow.gelombangList.length" class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Belum ada gelombang. Klik tombol di bawah untuk menambahkan.</p>
-      <button type="button" class="mt-3 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.tambahGelombang()">+ Tambah Gelombang</button>
+      <p v-if="!flow.gelombangList.length" class="px-4 py-8 text-center text-sm text-slate-400">Belum ada gelombang. Klik + Gelombang untuk menambahkan.</p>
     </div>
 
     <!-- Bank Soal SPMB -->
@@ -184,7 +213,7 @@ const ringkasWawancara = computed(() => ({
 
     <!-- Hasil Tes -->
     <div v-else-if="sub === 'hasiltes'" class="mt-4">
-      <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+      <div class="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
         <p class="font-semibold">Hasil Tes</p>
         <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Siswa yang lulus tes (skor minimal 75) bisa langsung diterima sebagai siswa dan dikabari lewat WA dari tabel ini, tanpa pindah menu. Tombol Kirim Link Tes memasukkan pesan berisi link tes dan kartu tes anak ke antrean WA; token tes ada di kartu tes.</p>
       </div>
@@ -233,7 +262,7 @@ const ringkasWawancara = computed(() => ({
 
     <!-- Wawancara -->
     <div v-else class="mt-4">
-      <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+      <div class="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
         <p class="font-semibold">Tes Baca Qur'an &amp; Wawancara</p>
         <p class="mt-1">Alurnya tiga tahap: <b>1 Perencanaan</b> (tanggal wawancara gelombang belum diatur di Jadwal Tes) → <b>2 Terjadwal</b> (tanggal sudah diatur) → <b>3 Selesai</b> (tiga skor terisi, status naik sendiri). Semua perubahan tersimpan otomatis, tidak perlu tombol Simpan. Skor hanya terlihat oleh manajemen sekolah, tidak tampil di halaman orang tua.</p>
       </div>
@@ -250,14 +279,6 @@ const ringkasWawancara = computed(() => ({
           <span class="block text-lg font-bold text-emerald-700">{{ ringkasWawancara.Selesai }}</span>
           <span class="text-xs font-medium text-slate-500">3 · Sudah Wawancara</span>
         </button>
-      </div>
-      <div class="mt-3 flex flex-wrap gap-1.5">
-        <button
-          v-for="f in [{ k: 'semua', l: 'Semua' }, { k: 'Perencanaan', l: 'Perencanaan' }, { k: 'Terjadwal', l: 'Terjadwal' }, { k: 'Selesai', l: 'Sudah Wawancara' }]" :key="f.k" type="button"
-          class="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
-          :class="filterW === f.k ? 'bg-[#123A7D] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'"
-          @click="filterW = f.k as typeof filterW"
-        >{{ f.l }}</button>
       </div>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
         <table class="tabel-kartu w-full min-w-[1100px] text-left text-sm font-normal">

@@ -36,8 +36,8 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
 
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
-    <h2 class="text-[17px] font-semibold">Langkah 2 — Kirim Notifikasi WhatsApp</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Pilih template pesan, tulis isinya, lalu centang wali yang mau dikirimi — bisa satu orang atau banyak sekaligus. Pesan dikirim satu per satu dengan jeda acak 15–30 detik supaya nomor sekolah aman dari banned WhatsApp. Antrean hanya berjalan pukul 06.00–21.00 WIB.</p>
+    <h2 class="text-[17px] font-semibold">Notifikasi WhatsApp</h2>
+    <p class="mt-1 text-[13.5px] text-slate-500">Pilih template, centang wali yang mau dikirimi. Pesan terkirim satu per satu (jeda 15–30 detik, pukul 06.00–21.00 WIB) supaya nomor sekolah aman dari banned.</p>
 
     <!-- (a) template -->
     <p class="mt-5 text-sm font-semibold">1) Pilih Template Pesan <span class="font-normal text-slate-500">— dibuat &amp; disimpan oleh admin sendiri</span></p>
@@ -57,7 +57,7 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
       </button>
       <button type="button" class="rounded-xl border border-dashed border-slate-300 px-3 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50" @click="flow.tplBaru()">+ Buat Template Baru</button>
     </div>
-    <p class="mt-2 text-xs text-slate-400">Template bertanda Sistem dipakai otomatis oleh tombol-tombol di Langkah 3 &amp; 4 (kirim link tes, kabar hasil) — isinya tetap boleh diubah di sini.</p>
+    <p class="mt-2 text-xs text-slate-400">Template bertanda Sistem dipakai otomatis oleh tombol-tombol di Tes &amp; Wawancara dan Keputusan (kirim link tes, kabar hasil) — isinya tetap boleh diubah di sini.</p>
 
     <!-- (a) isi pesan -->
     <p class="mt-5 text-sm font-semibold">2) Isi Pesan <span class="font-normal text-slate-500">— klik tombol kode untuk menyisipkan data otomatis</span></p>
