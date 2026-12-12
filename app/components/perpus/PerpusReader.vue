@@ -2,8 +2,9 @@
 import { usePerpus } from '~/composables/usePerpus'
 import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 
-// Pembaca teks: server mengekstrak teks halaman PDF (/api/perpus/teks), klien hanya menerima paragraf beberapa halaman
-// sekali jalan dan memuat halaman berikutnya di latar. Tandai kalimat dan catatan disimpan sebagai potongan teks per halaman.
+// Pembaca buku tiga mode: Flip & Scroll menampilkan halaman asli sebagai gambar dari server (tabel/rumus utuh),
+// Teks menampilkan paragraf hasil ekstraksi server (/api/perpus/teks) untuk ditandai/dicatati.
+// Berkas PDF tidak pernah dikirim ke klien di mode mana pun.
 const P = usePerpus()
 const W = P.W
 const rd = P.reader.value!
@@ -29,6 +30,16 @@ const halFav = computed(() => W.value.hal.some(x => x.id === rd.id && x.i === i.
 const marks = computed(() => W.value.tandai.map((x, idx) => ({ ...x, idx })).filter(x => x.id === rd.id && x.i === i.value))
 const sudahAdaTandai = computed(() => W.value.tandai.length > 0)
 const petunjukTampil = ref(true)
+type ModeBaca = 'flip' | 'scroll' | 'teks'
+const mode = ref<ModeBaca>('flip')
+const flipRef = ref<{ maju: () => void, mundur: () => void }>()
+const menuSembunyi = ref(false)
+const halFavSemua = computed(() => W.value.hal.filter(x => x.id === rd.id).map(x => x.i))
+const aturMode = (m: ModeBaca) => {
+  mode.value = m; menuSembunyi.value = false; sel.value = null
+  try { localStorage.setItem('perpus-mode-baca', m) } catch { /* abaikan */ }
+  if (m === 'teks') siapkan()
+}
 let timerPetunjuk: ReturnType<typeof setTimeout>
 
 // Paragraf halaman aktif dipecah di tempat teks tandai ditemukan (satu tandai = satu paragraf).
@@ -68,6 +79,10 @@ const siapkan = () => {
 onMounted(async () => {
   document.body.style.overflow = 'hidden'
   try {
+    const m = localStorage.getItem('perpus-mode-baca')
+    if (m === 'flip' || m === 'scroll' || m === 'teks') mode.value = m
+  } catch { /* abaikan */ }
+  try {
     await muat(Math.max(0, i.value), true)
     i.value = Math.min(Math.max(i.value, 0), n.value - 1)
     P.catatBuka(rd.id)
@@ -90,6 +105,13 @@ onBeforeUnmount(() => {
 
 async function ganti(baru: number, arah?: 'maju' | 'mundur') {
   if (status.value !== 'siap' || baru < 0 || baru >= n.value || baru === i.value) return
+  if (mode.value !== 'teks') {
+    anim.value = arah || (baru < i.value ? 'mundur' : 'maju')
+    i.value = baru; sel.value = null
+    P.catatBaca(rd.id, baru, n.value)
+    siapkan()
+    return
+  }
   if (!hal[baru]) {
     await muat(baru).catch(() => {})
     if (!hal[baru]) { P.toast('Halaman belum bisa dimuat. Coba lagi.'); return }
@@ -144,7 +166,7 @@ const markPilih = computed(() => (sel.value?.jenis === 'mark' ? W.value.tandai[s
 
 // ----- gestur -----
 let tx: number | null = null
-const sentuhMulai = (e: TouchEvent) => { tx = e.touches[0]!.clientX }
+const sentuhMulai = (e: TouchEvent) => { tx = mode.value === 'teks' ? e.touches[0]!.clientX : null }
 const sentuhAkhir = (e: TouchEvent) => {
   const dx = tx === null ? 0 : e.changedTouches[0]!.clientX - tx
   const pilih = getSelection() && !getSelection()!.isCollapsed
@@ -153,9 +175,9 @@ const sentuhAkhir = (e: TouchEvent) => {
 }
 const tombol = (e: KeyboardEvent) => {
   if ((e.target as HTMLElement).matches('textarea,input')) return
-  if (e.key === 'ArrowRight') ganti(i.value + 1)
-  else if (e.key === 'ArrowLeft') ganti(i.value - 1)
-  else if (e.key === 'Escape') { if (panel.value) panel.value = null; else tutup() }
+  if (e.key === 'ArrowRight') { if (mode.value === 'flip') flipRef.value?.maju(); else ganti(i.value + 1) }
+  else if (e.key === 'ArrowLeft') { if (mode.value === 'flip') flipRef.value?.mundur(); else ganti(i.value - 1) }
+  else if (e.key === 'Escape') { if (panel.value) panel.value = null; else if (menuSembunyi.value) menuSembunyi.value = false; else tutup() }
 }
 onMounted(() => document.addEventListener('keydown', tombol))
 onBeforeUnmount(() => document.removeEventListener('keydown', tombol))
@@ -163,19 +185,29 @@ const tutup = () => { P.tutupReader() }
 </script>
 
 <template>
-  <div class="reader" :class="W.tema === 'terang' ? '' : W.tema" :style="{ '--fs': W.fs + 'px' }">
+  <div class="reader" :class="[W.tema === 'terang' ? '' : W.tema, 'mode-' + mode, { 'menu-sembunyi': menuSembunyi }]" :style="{ '--fs': W.fs + 'px' }">
     <div class="r-top">
       <button class="ibtn" aria-label="Tutup buku" @click="tutup"><PerpusIkon n="kembali" /></button>
       <div class="t"><b>{{ b.judul }}</b><span class="num">{{ n ? `Halaman ${i + 1} dari ${n}` : 'Memuat…' }}</span></div>
+      <nav class="r-mode" aria-label="Mode membaca">
+        <button :class="{ on: mode === 'flip' }" @click="aturMode('flip')">Flip</button>
+        <button :class="{ on: mode === 'scroll' }" @click="aturMode('scroll')">Scroll</button>
+        <button :class="{ on: mode === 'teks' }" @click="aturMode('teks')">Teks</button>
+      </nav>
       <button class="ibtn" :class="{ on: halFav }" :aria-label="halFav ? 'Hapus favorit halaman' : 'Jadikan halaman favorit'" :aria-pressed="halFav" @click="alihFavHal"><PerpusIkon n="koleksi" /></button>
+      <button class="ibtn" aria-label="Cari di dalam buku" @click="panel = 'cari'"><PerpusIkon n="cari" /></button>
       <button class="ibtn" aria-label="Ukuran dan tampilan huruf" @click="pop = !pop"><PerpusIkon n="aa" /></button>
-      <button class="ibtn" aria-label="Daftar isi, tandai, catatan, rangkuman" @click="panel = 'isi'"><PerpusIkon n="daftar" /></button>
+      <button class="ibtn" aria-label="Daftar isi, halaman, tandai, catatan, rangkuman" @click="panel = 'isi'"><PerpusIkon n="daftar" /></button>
     </div>
 
-    <div ref="body" class="r-body" @touchstart.passive="sentuhMulai" @touchend.passive="sentuhAkhir" @click="sel?.jenis === 'baru' && (sel = null)">
+    <div v-if="status !== 'siap'" class="r-body">
       <div v-if="status === 'muat'" class="kosong"><b>Membuka buku…</b>Mohon tunggu sebentar.</div>
-      <div v-else-if="status === 'galat'" class="kosong"><b>Buku belum bisa dibuka</b>{{ galatTeks }}</div>
-      <article v-else :key="i + '-' + anim" ref="wrap" class="page teks" :class="{ mundur: anim === 'mundur', diam: !anim }">
+      <div v-else class="kosong"><b>Buku belum bisa dibuka</b>{{ galatTeks }}</div>
+    </div>
+    <PerpusReaderFlip v-else-if="mode !== 'teks'" ref="flipRef" :b="b" :i="i" :n="n" :mode="mode" :fav="halFavSemua"
+      @ke="(k) => ganti(k)" @tengah="menuSembunyi = !menuSembunyi" />
+    <div v-else ref="body" class="r-body" @touchstart.passive="sentuhMulai" @touchend.passive="sentuhAkhir" @click="sel?.jenis === 'baru' && (sel = null)">
+      <article :key="i + '-' + anim" ref="wrap" class="page teks" :class="{ mundur: anim === 'mundur', diam: !anim }">
         <template v-for="(p, k) in paragraf" :key="k">
           <h2 v-if="p.judul" dir="auto">{{ p.segs.map(x => x.t).join('') }}</h2>
           <p v-else dir="auto"><template v-for="(sg, j) in p.segs" :key="j"><mark v-if="sg.m !== undefined" :class="{ cat: W.tandai[sg.m]?.cat }" @click.stop="sel = { jenis: 'mark', idx: sg.m }">{{ sg.t }}</mark><template v-else>{{ sg.t }}</template></template></p>
@@ -193,12 +225,16 @@ const tutup = () => { P.tutupReader() }
         <div class="xs"><button class="btn btn-w btn-s" @click="tulisCatatan">{{ markPilih.cat ? 'Ubah catatan' : 'Tambah catatan' }}</button><button class="btn btn-s" style="color:#fff;background:rgba(255,255,255,.14)" @click="hapusTandai(sel.idx)">Hapus tandai</button><button class="btn btn-s" style="color:#fff;background:rgba(255,255,255,.14)" @click="sel = null">Tutup</button></div>
       </div>
     </div>
-    <div v-if="petunjukTampil && !sudahAdaTandai && status === 'siap'" class="hint">Tahan atau seret pada kalimat untuk menandai</div>
+    <div v-if="petunjukTampil && status === 'siap' && (mode === 'flip' || !sudahAdaTandai)" class="hint">{{ mode === 'flip' ? 'Seret halaman untuk membalik · ketuk tengah untuk sembunyikan menu' : mode === 'scroll' ? 'Gulir ke bawah untuk lanjut membaca' : 'Tahan atau seret pada kalimat untuk menandai' }}</div>
 
     <div class="r-bot">
-      <button class="btn btn-l" :disabled="i === 0" aria-label="Halaman sebelumnya" @click="ganti(i - 1)"><PerpusIkon n="kembali" /></button>
-      <div><div class="bar"><span :style="{ width: (n ? (i + 1) / n * 100 : 0) + '%' }" /></div><small class="num">Halaman {{ i + 1 }} dari {{ n || '…' }}</small></div>
-      <button class="btn btn-p" :disabled="!n || i >= n - 1" aria-label="Halaman berikutnya" @click="ganti(i + 1)"><PerpusIkon n="maju" /></button>
+      <button class="btn btn-l" :disabled="i === 0" aria-label="Halaman sebelumnya" @click="mode === 'flip' ? flipRef?.mundur() : ganti(i - 1)"><PerpusIkon n="kembali" /></button>
+      <div>
+        <input class="r-slider" type="range" min="0" :max="Math.max(0, n - 1)" step="1" :value="i" aria-label="Lompat ke halaman"
+          :style="{ '--isi': (n > 1 ? i / (n - 1) * 100 : 0) + '%' }" @change="ganti(Number(($event.target as HTMLInputElement).value))">
+        <small class="num">Halaman {{ i + 1 }} dari {{ n || '…' }}</small>
+      </div>
+      <button class="btn btn-p" :disabled="!n || i >= n - 1" aria-label="Halaman berikutnya" @click="mode === 'flip' ? flipRef?.maju() : ganti(i + 1)"><PerpusIkon n="maju" /></button>
     </div>
 
     <div v-if="pop" id="r-pop">

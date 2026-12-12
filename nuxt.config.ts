@@ -80,6 +80,10 @@ export default defineNuxtConfig({
         for (const d of ['cmaps', 'standard_fonts']) {
           cpSync(join(nitro.options.rootDir, 'node_modules/pdfjs-dist', d), join(nitro.options.output.serverDir, 'node_modules/pdfjs-dist', d), { recursive: true })
         }
+        // @napi-rs/canvas (render gambar halaman Perpus) berisi biner native per platform: salin utuh agar ada di .output
+        try {
+          cpSync(join(nitro.options.rootDir, 'node_modules/@napi-rs'), join(nitro.options.output.serverDir, 'node_modules/@napi-rs'), { recursive: true })
+        } catch { /* tidak ada di mesin ini: render halaman akan gagal, ekstrak teks tetap jalan */ }
       })
     }
   },
