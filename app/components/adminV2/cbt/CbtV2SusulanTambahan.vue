@@ -81,7 +81,7 @@ const namaMapel = (id: string) => mapelOpsi.value.find(s => s.id === id)?.name
   ?? props.sesiAwal?.slots.flatMap(sl => sl.subjects).find(s => s.id === id)?.name ?? id
 const pengawasOpsi = computed(() => {
   const cocok = cbtData.teachers.value.filter(t => t.grade === props.grade || t.grade === 'Yayasan')
-  return (cocok.length ? cocok : cbtData.teachers.value)
+  return (cocok.length > 1 ? cocok : cbtData.teachers.value)
     .slice().sort((a, b) => a.name.localeCompare(b.name))
 })
 
