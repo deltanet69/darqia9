@@ -56,7 +56,7 @@ const bisaMasuk = (slot: SlotSiswa, m: MapelSlot) => bisaKlaimSlotTambahan({
   keadaan: keadaan(slot),
   eligible: m.stat.eligible,
   sudahKlaimIni: m.sudahKlaim,
-  sudahKlaimLain: slot.mapel.some(x => x.sudahKlaim && x.assignmentId !== m.assignmentId)
+  sudahKlaimLain: false
 })
 const tampil = computed(() => slots.value.length > 0)
 
