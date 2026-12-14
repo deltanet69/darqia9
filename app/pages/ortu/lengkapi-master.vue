@@ -130,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import SekolahAsalPilih from '~/components/SekolahAsalPilih.vue'
 import type { MasterDataOrtu } from '~/types/ortu'
 import { FIELD_WAJIB_MASTER, kekuranganMaster, tinggalDenganOrtu } from '~/utils/dataMasterSiswa'
 

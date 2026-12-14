@@ -48,3 +48,18 @@ export const tahunAngkatanOtomatis = (grade: string, kelas?: string) => {
   const dasar = grade === 'SMK' ? 10 : 7
   return String(tingkat >= dasar ? taMulai - (tingkat - dasar) : taMulai)
 }
+
+// classes.major di data nyata berisi varian rombel ("TKJ 2", "AK", "TSM"),
+// sedangkan opsi dropdown jurusan memakai kode resmi (TKJ/AKL/TBSM).
+// Normalisasi agar jurusan tampil; fallback turunkan dari nama rombel.
+export const normalisasiJurusan = (nilai?: string, namaKelas?: string): string => {
+  const peta: Record<string, string> = {
+    TKJ: 'TKJ', AK: 'AKL', AKL: 'AKL', TSM: 'TBSM', TBSM: 'TBSM',
+    OTKP: 'OTKP', DKV: 'DKV', TKR: 'TKR', MM: 'DKV'
+  }
+  const dari = (teks?: string) => {
+    const m = (teks || '').toUpperCase().match(/\b(TKJ|AKL|AK|TBSM|TSM|OTKP|DKV|TKR|MM)\b/)
+    return m ? peta[m[1]] : ''
+  }
+  return dari(nilai) || dari(namaKelas)
+}

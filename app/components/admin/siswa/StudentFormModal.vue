@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, reactive, watch, computed, onBeforeUnmount } from 'vue'
 import AdminIcon from '~/components/admin/AdminIcon.vue'
+import SekolahAsalPilih from '~/components/SekolahAsalPilih.vue'
 import type { StudentItem } from '~/composables/useAdminStudents'
-import { parentGroups, pendidikanOptions, pekerjaanOptions, penghasilanOptions, studentFormSections, tahunAngkatanOtomatis } from './studentFormFields'
+import { parentGroups, pendidikanOptions, pekerjaanOptions, penghasilanOptions, studentFormSections, tahunAngkatanOtomatis, normalisasiJurusan } from './studentFormFields'
 
 const props = withDefaults(defineProps<{
   isOpen: boolean
@@ -52,7 +53,7 @@ const sekolahAsal = computed({
 })
 // Jurusan mengikuti rombel terpilih; tahun angkatan terisi otomatis bila kosong.
 watch(() => form.className, (kelas) => {
-  const jurusan = kelas ? props.classMajors[kelas] : ''
+  const jurusan = normalisasiJurusan(kelas ? props.classMajors[kelas] : '', kelas)
   if (jurusan) form.major = jurusan
 })
 
@@ -80,7 +81,7 @@ watch(
       provinsi: form.province || '', kabupaten_kota: form.city || '', kecamatan: form.district || '',
       desa_kelurahan: form.village || '', kode_pos: form.postalCode || ''
     })
-    if (!form.major && form.className && props.classMajors[form.className]) form.major = props.classMajors[form.className]
+    form.major = normalisasiJurusan(form.major || (form.className ? props.classMajors[form.className] : ''), form.className) || form.major
     if (!form.entryYear) form.entryYear = tahunAngkatanOtomatis(props.grade, form.className)
     if (props.mode === 'add' && !form.id && form.nis) {
       form.id = `${props.grade}-${form.nis}`
