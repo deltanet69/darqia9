@@ -49,7 +49,10 @@ export default defineEventHandler(async (event) => {
     }
   ]
   if (!tinggalDenganOrtu(nilai.living_type) || wali.nama) {
-    ortu.push({ student_id: sesi.studentId, relationship: 'wali', name: wali.nama, nik: wali.nik || null, phone: wali.phone || null })
+    ortu.push({
+      student_id: sesi.studentId, relationship: 'wali', name: wali.nama, nik: wali.nik || null, phone: wali.phone || null,
+      education: nilai.guardian_education || null, occupation: nilai.guardian_job || null, income: nilai.guardian_income || null
+    })
   }
   await db.from('student_parents').upsert(ortu, { onConflict: 'student_id,relationship' })
 

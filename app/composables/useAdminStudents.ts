@@ -1,6 +1,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
-import { kekuranganMaster } from '~/utils/dataMasterSiswa'
+import { KOLOM_BARU_0163, KOLOM_BARU_0164, kekuranganMaster } from '~/utils/dataMasterSiswa'
 
 export interface StudentItem {
   id: string
@@ -29,6 +29,21 @@ export interface StudentItem {
   prevSchoolNpsn?: string
   prevSchoolAddress?: string
   prevSchoolManual?: boolean
+  childStatus?: string
+  shirtSize?: string
+  spmbMajor?: string
+  guardianSource?: string
+  notificationRecipient?: string
+  prevSchoolNsm?: string
+  prevSchoolLevel?: string
+  prevSchoolStatus?: string
+  prevSchoolVillage?: string
+  prevSchoolDistrict?: string
+  prevSchoolCity?: string
+  prevSchoolProvince?: string
+  prevSchoolPostalCode?: string
+  spmbRegistrationId?: string
+  documents?: Record<string, string> | null
   masterKurang?: string[]
   livingType?: string
   transportation?: string
@@ -41,6 +56,16 @@ export interface StudentItem {
   fatherNik?: string
   fatherPhone?: string
   fatherEmail?: string
+  fatherRelation?: string
+  fatherFamilyCardNumber?: string
+  fatherBirthPlace?: string
+  fatherBirthDate?: string
+  fatherAddress?: string
+  fatherVillage?: string
+  fatherDistrict?: string
+  fatherCity?: string
+  fatherProvince?: string
+  fatherPostalCode?: string
   motherName: string
   motherBirthYear?: string
   motherEducation?: string
@@ -49,6 +74,33 @@ export interface StudentItem {
   motherNik?: string
   motherPhone?: string
   motherEmail?: string
+  motherRelation?: string
+  motherFamilyCardNumber?: string
+  motherBirthPlace?: string
+  motherBirthDate?: string
+  motherAddress?: string
+  motherVillage?: string
+  motherDistrict?: string
+  motherCity?: string
+  motherProvince?: string
+  motherPostalCode?: string
+  guardianName?: string
+  guardianRelation?: string
+  guardianNik?: string
+  guardianFamilyCardNumber?: string
+  guardianBirthPlace?: string
+  guardianBirthDate?: string
+  guardianEmail?: string
+  guardianPhone?: string
+  guardianEducation?: string
+  guardianJob?: string
+  guardianIncome?: string
+  guardianAddress?: string
+  guardianVillage?: string
+  guardianDistrict?: string
+  guardianCity?: string
+  guardianProvince?: string
+  guardianPostalCode?: string
   prevSchool?: string
   prevDiplomaNo?: string
   birthOrder?: number
@@ -110,12 +162,16 @@ const EMPTY_SUMMARY: StudentSummary = { total: 0, boys: 0, girls: 0, activeCount
 
 // Kolom daftar: yang tampil di tabel/kartu + kolom wajib master untuk badge
 // Lengkap/Belum lengkap (tetap paginasi ringan). Detail/formulir mengambil baris lengkap.
-const KOLOM_BARU_0163 = ['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual']
+// Kolom 0164 yang wajib master ikut daftar (badge kelengkapan); sisanya hanya baris lengkap.
+const KOLOM_WAJIB_0164 = ['child_status', 'shirt_size', 'father_relation', 'father_family_card_number', 'father_birth_place', 'father_birth_date', 'mother_relation', 'mother_family_card_number', 'mother_birth_place', 'mother_birth_date']
 const LIST_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, phone, father_name, father_nik, father_birth_year, father_education, father_job, father_income, father_phone, mother_name, mother_nik, mother_birth_year, mother_education, mother_job, mother_income, mother_phone, previous_school, birth_order, siblings_count, student_status, active, attendance_pct, rfid_cards(uid, active)'
 const FULL_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, transportation, phone, father_name, father_birth_year, father_education, father_job, father_income, father_nik, father_phone, father_email, mother_name, mother_birth_year, mother_education, mother_job, mother_income, mother_nik, mother_phone, mother_email, previous_school, previous_diploma_number, birth_order, siblings_count, weight_kg, height_cm, head_circumference_cm, distance_km, hobby, ambition, entry_date, student_status, active, attendance_pct, entry_year, notes, rfid_cards(uid, active)'
-// Migrasi 0163 belum jalan: buang kolom barunya dari daftar select agar tidak error.
-const tanpaKolomBaru = (kolom: string) => kolom.split(', ').filter(k => !KOLOM_BARU_0163.includes(k)).join(', ')
-const denganKolomBaru = (kolom: string) => kolom + ', ' + KOLOM_BARU_0163.join(', ')
+// Migrasi 0163/0164 belum jalan: kolom barunya hanya ikut select/payload bila
+// probe membuktikan ada di DB (bertoleransi bertingkat, pola 0163 diperluas).
+interface KolomBaruAda { ada0163: boolean, ada0164: boolean }
+const kolomSelect = (kolom: string, ada: KolomBaruAda, penuh = false) => kolom
+  + (ada.ada0163 ? ', ' + KOLOM_BARU_0163.join(', ') : '')
+  + (ada.ada0164 ? ', ' + (penuh ? KOLOM_BARU_0164 : KOLOM_WAJIB_0164).join(', ') : '')
 
 export const STUDENT_CSV_HEADERS = ['NIS', 'NISN', 'NIK', 'NoKK', 'Nama', 'Gender', 'Jenjang', 'Kelas', 'Jurusan', 'TempatLahir', 'TanggalLahir', 'Agama', 'Alamat', 'RT', 'RW', 'Kelurahan', 'Kecamatan', 'Kota', 'JenisTinggal', 'Transportasi', 'NoHPSiswa', 'NamaAyah', 'NIKAyah', 'TahunLahirAyah', 'PendidikanAyah', 'PekerjaanAyah', 'PenghasilanAyah', 'NoHPAyah', 'NamaIbu', 'NIKIbu', 'TahunLahirIbu', 'PendidikanIbu', 'PekerjaanIbu', 'PenghasilanIbu', 'NoHPIbu', 'SekolahAsal', 'NoIjazah', 'AnakKe', 'JmlSaudara', 'TinggiBadan', 'BeratBadan', 'LingkarKepala', 'JarakKM', 'Hobi', 'CitaCita', 'Status', 'RFID_UID', 'Presensi', 'TahunAngkatan', 'TanggalMasuk', 'Catatan']
 
@@ -160,14 +216,32 @@ export const useAdminStudents = () => {
       province: row.province ?? '', postalCode: row.postal_code ?? '', email: row.email ?? '',
       prevSchoolNpsn: row.previous_school_npsn ?? '', prevSchoolAddress: row.previous_school_address ?? '',
       prevSchoolManual: !!row.previous_school_manual,
+      childStatus: row.child_status ?? '', shirtSize: row.shirt_size ?? '', spmbMajor: row.spmb_major ?? '',
+      guardianSource: row.guardian_source ?? '', notificationRecipient: row.notification_recipient ?? '',
+      prevSchoolNsm: row.previous_school_nsm ?? '', prevSchoolLevel: row.previous_school_level ?? '',
+      prevSchoolStatus: row.previous_school_status ?? '', prevSchoolVillage: row.previous_school_village ?? '',
+      prevSchoolDistrict: row.previous_school_district ?? '', prevSchoolCity: row.previous_school_city ?? '',
+      prevSchoolProvince: row.previous_school_province ?? '', prevSchoolPostalCode: row.previous_school_postal_code ?? '',
+      spmbRegistrationId: row.spmb_registration_id ?? '', documents: row.documents ?? null,
       masterKurang: kekuranganMaster(row, { kolomAda: Object.keys(row) }),
       livingType: row.living_type ?? '', transportation: row.transportation ?? '', phone: row.phone ?? '',
       fatherName: row.father_name ?? '', fatherBirthYear: row.father_birth_year ? String(row.father_birth_year) : '',
       fatherEducation: row.father_education ?? '', fatherJob: row.father_job ?? '',
       fatherIncome: row.father_income ?? '', fatherNik: row.father_nik ?? '', fatherPhone: row.father_phone ?? '', fatherEmail: row.father_email ?? '',
+      fatherRelation: row.father_relation ?? '', fatherFamilyCardNumber: row.father_family_card_number ?? '', fatherBirthPlace: row.father_birth_place ?? '', fatherBirthDate: row.father_birth_date ?? '', fatherAddress: row.father_address ?? '', fatherVillage: row.father_village ?? '', fatherDistrict: row.father_district ?? '', fatherCity: row.father_city ?? '', fatherProvince: row.father_province ?? '', fatherPostalCode: row.father_postal_code ?? '',
       motherName: row.mother_name ?? '', motherBirthYear: row.mother_birth_year ? String(row.mother_birth_year) : '',
       motherEducation: row.mother_education ?? '', motherJob: row.mother_job ?? '',
       motherIncome: row.mother_income ?? '', motherNik: row.mother_nik ?? '', motherPhone: row.mother_phone ?? '', motherEmail: row.mother_email ?? '',
+      motherRelation: row.mother_relation ?? '', motherFamilyCardNumber: row.mother_family_card_number ?? '', motherBirthPlace: row.mother_birth_place ?? '', motherBirthDate: row.mother_birth_date ?? '', motherAddress: row.mother_address ?? '', motherVillage: row.mother_village ?? '', motherDistrict: row.mother_district ?? '', motherCity: row.mother_city ?? '', motherProvince: row.mother_province ?? '', motherPostalCode: row.mother_postal_code ?? '',
+      guardianName: row.guardian_name ?? '', guardianRelation: row.guardian_relation ?? '',
+      guardianNik: row.guardian_nik ?? '', guardianFamilyCardNumber: row.guardian_family_card_number ?? '',
+      guardianBirthPlace: row.guardian_birth_place ?? '', guardianBirthDate: row.guardian_birth_date ?? '',
+      guardianEmail: row.guardian_email ?? '', guardianPhone: row.guardian_phone ?? '',
+      guardianEducation: row.guardian_education ?? '', guardianJob: row.guardian_job ?? '',
+      guardianIncome: row.guardian_income ?? '', guardianAddress: row.guardian_address ?? '',
+      guardianVillage: row.guardian_village ?? '', guardianDistrict: row.guardian_district ?? '',
+      guardianCity: row.guardian_city ?? '', guardianProvince: row.guardian_province ?? '',
+      guardianPostalCode: row.guardian_postal_code ?? '',
       prevSchool: row.previous_school ?? '', prevDiplomaNo: row.previous_diploma_number ?? '',
       birthOrder: row.birth_order ?? undefined, siblingsCount: row.siblings_count ?? undefined,
       weight: row.weight_kg ?? undefined, height: row.height_cm ?? undefined,
@@ -186,20 +260,47 @@ export const useAdminStudents = () => {
     return classes.value.find(item => item.grade === level && item.name.trim().toLocaleLowerCase('id-ID') === target)
   }
 
-  // Kolom migrasi 0163 hanya ikut payload bila sudah ada di DB (probe sekali).
-  let kolomBaruAda: boolean | null = null
-  const cekKolomBaru = async () => {
+  // Kolom migrasi 0163/0164 hanya ikut select/payload bila sudah ada di DB (probe sekali per migrasi).
+  let kolomBaruAda: KolomBaruAda | null = null
+  const cekKolomBaru = async (): Promise<KolomBaruAda> => {
     if (kolomBaruAda === null) {
-      const { error } = await supabase.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1)
-      kolomBaruAda = !error
+      const [a, b] = await Promise.all([
+        supabase.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1),
+        supabase.from('students').select(KOLOM_BARU_0164.join(', ')).limit(1)
+      ])
+      kolomBaruAda = { ada0163: !a.error, ada0164: !b.error }
     }
     return kolomBaruAda
   }
-  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, sertakanBaru = false) => ({
-    ...(sertakanBaru ? {
+  const blokPayload = (data: Partial<StudentItem>, awal: 'father' | 'mother' | 'guardian') => Object.fromEntries(
+    [['relation', 'Relation'], ['family_card_number', 'FamilyCardNumber'], ['birth_place', 'BirthPlace'],
+     ['birth_date', 'BirthDate'], ['address', 'Address'], ['village', 'Village'], ['district', 'District'],
+     ['city', 'City'], ['province', 'Province'], ['postal_code', 'PostalCode']]
+      .map(([kolom, camel]) => [`${awal}_${kolom}`, textOrNull((data as any)[awal + camel])])
+  )
+  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, ada: KolomBaruAda = { ada0163: false, ada0164: false }) => ({
+    ...(ada.ada0163 ? {
       province: textOrNull(data.province), postal_code: textOrNull(data.postalCode), email: textOrNull(data.email),
       previous_school_npsn: textOrNull(data.prevSchoolNpsn), previous_school_address: textOrNull(data.prevSchoolAddress),
       previous_school_manual: !!data.prevSchoolManual
+    } : {}),
+    ...(ada.ada0164 ? {
+      child_status: textOrNull(data.childStatus), shirt_size: textOrNull(data.shirtSize),
+      spmb_major: textOrNull(data.spmbMajor), guardian_source: textOrNull(data.guardianSource),
+      notification_recipient: textOrNull(data.notificationRecipient),
+      previous_school_nsm: textOrNull(data.prevSchoolNsm), previous_school_level: textOrNull(data.prevSchoolLevel),
+      previous_school_status: textOrNull(data.prevSchoolStatus), previous_school_village: textOrNull(data.prevSchoolVillage),
+      previous_school_district: textOrNull(data.prevSchoolDistrict), previous_school_city: textOrNull(data.prevSchoolCity),
+      previous_school_province: textOrNull(data.prevSchoolProvince), previous_school_postal_code: textOrNull(data.prevSchoolPostalCode),
+      ...blokPayload(data, 'father'), ...blokPayload(data, 'mother'),
+      guardian_name: textOrNull(data.guardianName), guardian_relation: textOrNull(data.guardianRelation),
+      guardian_nik: textOrNull(data.guardianNik), guardian_email: textOrNull(data.guardianEmail),
+      guardian_phone: textOrNull(data.guardianPhone), guardian_education: textOrNull(data.guardianEducation),
+      guardian_job: textOrNull(data.guardianJob), guardian_income: textOrNull(data.guardianIncome),
+      ...blokPayload(data, 'guardian'),
+      // Referensi SPMB/dokumen tidak diedit form: hanya ikut bila memang ada nilainya.
+      ...(data.spmbRegistrationId ? { spmb_registration_id: data.spmbRegistrationId } : {}),
+      ...(data.documents ? { documents: data.documents } : {})
     } : {}),
     nis: textOrNull(data.nis), nisn: clean(data.nisn), nik: textOrNull(data.nik),
     family_card_number: textOrNull(data.noKk), name: clean(data.name), gender: data.gender ?? 'L',
@@ -209,10 +310,10 @@ export const useAdminStudents = () => {
     village: textOrNull(data.village), district: textOrNull(data.district), city: textOrNull(data.city),
     living_type: textOrNull(data.livingType), transportation: textOrNull(data.transportation),
     phone: textOrNull(data.phone), father_name: textOrNull(data.fatherName),
-    father_birth_year: numberOrNull(data.fatherBirthYear), father_education: textOrNull(data.fatherEducation),
+    father_birth_year: Number(String(data.fatherBirthDate || '').slice(0, 4)) || numberOrNull(data.fatherBirthYear), father_education: textOrNull(data.fatherEducation),
     father_job: textOrNull(data.fatherJob), father_income: textOrNull(data.fatherIncome),
     father_nik: textOrNull(data.fatherNik), father_phone: textOrNull(data.fatherPhone), father_email: textOrNull(data.fatherEmail),
-    mother_name: textOrNull(data.motherName), mother_birth_year: numberOrNull(data.motherBirthYear),
+    mother_name: textOrNull(data.motherName), mother_birth_year: Number(String(data.motherBirthDate || '').slice(0, 4)) || numberOrNull(data.motherBirthYear),
     mother_education: textOrNull(data.motherEducation), mother_job: textOrNull(data.motherJob),
     mother_income: textOrNull(data.motherIncome), mother_nik: textOrNull(data.motherNik),
     mother_phone: textOrNull(data.motherPhone), mother_email: textOrNull(data.motherEmail), previous_school: textOrNull(data.prevSchool),
@@ -284,7 +385,7 @@ export const useAdminStudents = () => {
       let rfidIds: string[] | null = null
       if (selectedRfid.value !== 'all') rfidIds = await getRfidIds()
       // Calon Siswa SPMB hanya tampil di section Siswa SPMB, bukan di Data Siswa.
-      const kolomList = (await cekKolomBaru()) ? denganKolomBaru(LIST_COLUMNS) : LIST_COLUMNS
+      const kolomList = kolomSelect(LIST_COLUMNS, await cekKolomBaru())
       let query: any = supabase.from('students').select(kolomList, { count: 'exact' })
         .eq('grade', level).neq('student_status', 'Calon Siswa').order('name')
       const keyword = clean(searchQuery.value).replace(/[,%_()]/g, ' ')
@@ -357,7 +458,7 @@ export const useAdminStudents = () => {
 
   // Baris lengkap (semua kolom detail) diambil per siswa saat dibutuhkan, bukan di daftar.
   const fetchFullStudent = async (id: string) => {
-    let result = await supabase.from('students').select(denganKolomBaru(FULL_COLUMNS)).eq('id', id).maybeSingle()
+    let result = await supabase.from('students').select(kolomSelect(FULL_COLUMNS, await cekKolomBaru(), true)).eq('id', id).maybeSingle()
     if (result.error) result = await supabase.from('students').select(FULL_COLUMNS).eq('id', id).maybeSingle()
     return result.error || !result.data ? null : mapRow(result.data)
   }
@@ -662,7 +763,7 @@ export const useAdminStudents = () => {
   }
   const exportStudentsCsv = async (targetGrade?: 'SMP' | 'SMK') => {
     const level = targetGrade ?? grade.value
-    let result = await supabase.from('students').select(denganKolomBaru(FULL_COLUMNS)).eq('grade', level).order('name')
+    let result = await supabase.from('students').select(kolomSelect(FULL_COLUMNS, await cekKolomBaru(), true)).eq('grade', level).order('name')
     if (result.error) result = await supabase.from('students').select(FULL_COLUMNS).eq('grade', level).order('name')
     if (result.error) {
       error.value = 'Ekspor data siswa gagal: ' + result.error.message

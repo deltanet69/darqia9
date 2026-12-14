@@ -11,6 +11,7 @@ export interface MasterDataOrtu {
   kurang: string[]
   konflik: Array<{ field: string, label: string, master: string, spmb: string }>
   kolomBaruAda: boolean
+  kolom0164Ada: boolean
 }
 
 export type StatusPresensi = 'tepat' | 'terlambat' | 'alpa' | 'izin' | 'sakit'

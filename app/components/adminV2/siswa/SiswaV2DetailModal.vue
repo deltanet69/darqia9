@@ -157,6 +157,9 @@ const statusChipClass = (status: string): string => {
             <span class="text-[#667085] font-semibold">Alamat</span>
             <span class="font-bold text-[#101828] text-right max-w-[300px] truncate">{{ student.address }}</span>
           </div>
+          <div v-if="student.childStatus" class="flex items-center justify-between py-2.5"><span class="text-[#667085] font-semibold">Status Anak</span><span class="font-bold text-[#101828]">{{ student.childStatus }}</span></div>
+          <div v-if="student.shirtSize" class="flex items-center justify-between py-2.5"><span class="text-[#667085] font-semibold">Ukuran Baju</span><span class="font-bold text-[#101828]">{{ student.shirtSize }}</span></div>
+          <div v-if="student.notificationRecipient" class="flex items-center justify-between py-2.5"><span class="text-[#667085] font-semibold">Penerima Notifikasi WA</span><span class="font-bold text-[#101828]">{{ student.notificationRecipient }}</span></div>
           <div class="flex items-center justify-between py-2.5">
             <span class="text-[#667085] font-semibold">No. HP / WA</span>
             <span class="font-bold text-[#101828]">{{ student.phone }}</span>
@@ -172,6 +175,7 @@ const statusChipClass = (status: string): string => {
               <span class="text-[#667085] font-semibold">Nama</span>
               <span class="font-bold text-[#101828]">{{ student.father }}</span>
             </div>
+            <div v-if="student.fatherDetail" class="py-1.5 border-b border-[#EFF2F7] text-[#344054]">{{ student.fatherDetail }}</div>
             <div class="flex items-center justify-between py-1.5 pt-2">
               <span class="text-[#667085] font-semibold">Kontak WA</span>
               <div class="flex items-center gap-2">
@@ -196,6 +200,7 @@ const statusChipClass = (status: string): string => {
               <span class="text-[#667085] font-semibold">Nama</span>
               <span class="font-bold text-[#101828]">{{ student.mother }}</span>
             </div>
+            <div v-if="student.motherDetail" class="py-1.5 border-b border-[#EFF2F7] text-[#344054]">{{ student.motherDetail }}</div>
             <div class="flex items-center justify-between py-1.5 pt-2">
               <span class="text-[#667085] font-semibold">Kontak WA</span>
               <div class="flex items-center gap-2">
@@ -211,6 +216,11 @@ const statusChipClass = (status: string): string => {
                 </a>
               </div>
             </div>
+          </div>
+          <div v-if="student.guardian" class="bg-[#F8FAFD] border border-[#E7EBF2] rounded-2xl p-3.5">
+            <div class="text-[12.5px] font-extrabold text-[#101828] mb-2">Wali</div>
+            <div class="flex items-center justify-between py-1.5"><span class="text-[#667085] font-semibold">Nama</span><span class="font-bold text-[#101828]">{{ student.guardian }}</span></div>
+            <div v-if="student.guardianDetail" class="py-1.5 text-[#344054]">{{ student.guardianDetail }}</div>
           </div>
         </div>
 
@@ -232,9 +242,10 @@ const statusChipClass = (status: string): string => {
             <span class="text-[#667085] font-semibold">Tahun Masuk</span>
             <span class="font-bold text-[#101828]">{{ student.entryYear }}</span>
           </div>
+          <div v-if="student.spmbMajor" class="flex items-center justify-between py-2.5"><span class="text-[#667085] font-semibold">Jurusan Pilihan SPMB</span><span class="font-bold text-[#101828]">{{ student.spmbMajor }}</span></div>
           <div class="flex items-center justify-between py-2.5">
             <span class="text-[#667085] font-semibold">Sekolah Asal</span>
-            <span class="font-bold text-[#101828]">{{ student.prevSchool }}</span>
+            <span class="font-bold text-[#101828] text-right">{{ student.prevSchool }}<span v-if="student.prevSchoolDetail" class="block text-[11px] font-semibold text-[#667085]">{{ student.prevSchoolDetail }}</span></span>
           </div>
           <div class="flex items-center justify-between py-2.5">
             <span class="text-[#667085] font-semibold">Kehadiran</span>

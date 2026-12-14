@@ -1,7 +1,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { jenjangKeyDariJenjang, nisSementaraDariId, ortuSiswaDariReg } from '../../../../utils/spmbFlow'
-import { calonDariSpmb, selaraskanMasterDariSpmb } from '../../../../../app/utils/dataMasterSiswa'
+import { KOLOM_BARU_0163, KOLOM_BARU_0164, calonDariSpmb, selaraskanMasterDariSpmb } from '../../../../../app/utils/dataMasterSiswa'
 
 // POST /api/admin/spmb/flow/penempatan
 // Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data di tabel
@@ -34,12 +34,15 @@ export default defineEventHandler(async (event) => {
   }
   const { data: regs } = await admin.from('spmb_registrations').select('*').in('id', regIds)
 
-  // Kolom provinsi/kode pos (migrasi 0163) mungkin belum ada: patch/insert hanya
-  // menyertakan kolom yang benar-benar ada agar penempatan tidak gagal.
-  const { error: eKolomBaru } = await admin.from('students').select('province, postal_code, email, previous_school_npsn, previous_school_address, previous_school_manual').limit(1)
-  const kolomAda = eKolomBaru ? undefined : null // null = semua kolom calon boleh dipakai
+  // Kolom migrasi 0163/0164 mungkin belum ada: patch/insert hanya menyertakan
+  // kolom yang benar-benar ada (probe per migrasi) agar penempatan tidak gagal.
+  const [{ error: e0163 }, { error: e0164 }] = await Promise.all([
+    admin.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1),
+    admin.from('students').select(KOLOM_BARU_0164.join(', ')).limit(1)
+  ])
+  const kolomBelumAda = [...(e0163 ? KOLOM_BARU_0163 : []), ...(e0164 ? KOLOM_BARU_0164 : [])]
   const saringKolom = (obj: Record<string, unknown>) => Object.fromEntries(
-    Object.entries(obj).filter(([k, v]) => v !== null && v !== undefined && v !== '' && (kolomAda === null || !['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual'].includes(k)))
+    Object.entries(obj).filter(([k, v]) => v !== null && v !== undefined && v !== '' && !kolomBelumAda.includes(k))
   )
   // Isi field master yang kosong dari SPMB (master dipertahankan, kontak terbaru).
   // Dipakai untuk siswa tertaut lama maupun yang sudah pernah ditempatkan, agar
@@ -47,9 +50,7 @@ export default defineEventHandler(async (event) => {
   const selaraskanSiswa = async (studentId: string, reg: any) => {
     const { data: baris } = await admin.from('students').select('*').eq('id', studentId).maybeSingle()
     if (!baris) return
-    const { patch } = selaraskanMasterDariSpmb(baris, reg, {
-      kolomAda: kolomAda === null ? undefined : Object.keys(baris)
-    })
+    const { patch } = selaraskanMasterDariSpmb(baris, reg, { kolomAda: Object.keys(baris) })
     if (Object.keys(patch).length) await admin.from('students').update(patch).eq('id', studentId)
     const ortu = ortuSiswaDariReg(reg, studentId)
     if (ortu.length) await admin.from('student_parents').upsert(ortu, { onConflict: 'student_id,relationship', ignoreDuplicates: true })

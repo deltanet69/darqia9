@@ -8,7 +8,7 @@ import { catatLogServer } from './catatLogServer'
 import { muatTagihanOrtu } from './ortuData'
 import { statusTahap1 } from '../../app/composables/keuanganCore'
 import { KOLOM_LENGKAP, kekuranganSpmb } from '../../app/utils/spmbLengkap'
-import { KOLOM_MASTER, kekuranganMaster, tinggalDenganOrtu } from '../../app/utils/dataMasterSiswa'
+import { KOLOM_BARU_0163, KOLOM_BARU_0164, KOLOM_MASTER, kekuranganMaster, tinggalDenganOrtu } from '../../app/utils/dataMasterSiswa'
 
 export const COOKIE_ORTU = 'ortu_sesi'
 const UMUR_DETIK = 12 * 3600
@@ -56,16 +56,18 @@ export interface SesiOrtu {
   kekuranganMaster: string[]
 }
 
-// Satu baris siswa kolom wajib master saja. Toleran migrasi 0163 belum jalan:
-// bila kolom province/postal_code belum ada, ulangi tanpa keduanya (provinsi/kode
-// pos lalu tidak diwajibkan sampai migrasinya dijalankan user).
+// Satu baris siswa kolom wajib master saja. Toleran migrasi 0163/0164 belum
+// jalan: turun bertingkat — tanpa kolom 0164, lalu tanpa 0163+0164 (field baru
+// lalu tidak diwajibkan sampai migrasinya dijalankan user).
 export async function muatBarisMaster(db: any, studentId: string): Promise<{ siswa: any, kolomAda: string[] }> {
-  let { data, error } = await db.from('students').select(KOLOM_MASTER).eq('id', studentId).maybeSingle()
-  if (error) {
-    const tanpaBaru = KOLOM_MASTER.split(', ').filter(k => !['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual'].includes(k)).join(', ')
-    ;({ data, error } = await db.from('students').select(tanpaBaru).eq('id', studentId).maybeSingle())
+  const semua = KOLOM_MASTER.split(', ')
+  const tingkat = [semua, semua.filter(k => !KOLOM_BARU_0164.includes(k)),
+    semua.filter(k => !KOLOM_BARU_0164.includes(k) && !KOLOM_BARU_0163.includes(k))]
+  for (const kolom of tingkat) {
+    const { data, error } = await db.from('students').select(kolom.join(', ')).eq('id', studentId).maybeSingle()
+    if (!error) return { siswa: data ?? null, kolomAda: data ? Object.keys(data) : [] }
   }
-  return { siswa: data ?? null, kolomAda: data ? Object.keys(data) : [] }
+  return { siswa: null, kolomAda: [] }
 }
 
 // Status yang tidak digerbang lengkapi data master (sudah bukan siswa berjalan).
@@ -120,7 +122,7 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     if (siswa.living_type && !tinggalDenganOrtu(siswa.living_type)) {
       const { data: wali } = await db.from('student_parents').select('name, nik, phone')
         .eq('student_id', siswa.id).eq('relationship', 'wali').maybeSingle()
-      kurang = kekuranganMaster(siswa, { kolomAda, wali: wali ?? null })
+      kurang = kekuranganMaster(siswa, { kolomAda, wali: wali ?? (siswa.guardian_name ? {} : null) })
     }
     sesi.kekuranganMaster = kurang
     sesi.wajibLengkapiMaster = kurang.length > 0

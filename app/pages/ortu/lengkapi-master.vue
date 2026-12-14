@@ -87,6 +87,9 @@
               <span v-else class="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-600">wajib dilengkapi</span>
             </span>
             <SekolahAsalPilih v-model="sekolahAsal" :jenjang="sesi?.jenjang === 'SMP' ? 'smp' : 'smk'" />
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <OrtuMasterField v-for="f in SEKOLAH_ASAL_FIELDS" :key="f.kunci" :id="`master-${f.kunci}`" v-model="form[f.kunci]" :label="f.label" :sumber="data?.sumber[f.kunci]" :wajib="false" :inputmode="f.inputmode" :maxlength="f.maxlength" />
+            </div>
           </div>
           <div v-if="langkah === 1" class="mt-5">
             <SpmbWilayahPilih :alamat="alamatWilayah" kelas-input="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100" kode-pos-edit />
@@ -132,7 +135,7 @@
 <script setup lang="ts">
 import SekolahAsalPilih from '~/components/SekolahAsalPilih.vue'
 import type { MasterDataOrtu } from '~/types/ortu'
-import { FIELD_WAJIB_MASTER, kekuranganMaster, tinggalDenganOrtu } from '~/utils/dataMasterSiswa'
+import { FIELD_WAJIB_MASTER, KOLOM_BARU_0164, kekuranganMaster, tinggalDenganOrtu } from '~/utils/dataMasterSiswa'
 
 // Gerbang lengkapi data master: siswa existing (akun dibagikan awal semester 2) dan
 // siswa SPMB yang sudah di-assign ke kelas tahun ajaran baru wajib mengisi lengkap
@@ -179,17 +182,44 @@ interface FieldForm {
   inputmode?: string, maxlength?: number, placeholder?: string, hint?: string
   opsi?: Array<{ nilai: string, label: string }>
 }
-const ortuField = (awal: 'father' | 'mother', sebutan: string): FieldForm[] => [
-  { kunci: `${awal}_name`, label: `Nama lengkap ${sebutan}`, full: true },
-  { kunci: `${awal}_nik`, label: `NIK ${sebutan}`, inputmode: 'numeric', maxlength: 16, placeholder: '16 digit' },
-  { kunci: `${awal}_birth_year`, label: `Tahun lahir ${sebutan}`, inputmode: 'numeric', maxlength: 4, placeholder: 'mis. 1985' },
-  { kunci: `${awal}_education`, label: 'Pendidikan terakhir', opsi: PENDIDIKAN },
-  { kunci: `${awal}_job`, label: 'Pekerjaan', placeholder: sebutan === 'ayah' ? 'mis. Karyawan swasta' : 'mis. Ibu rumah tangga' },
-  { kunci: `${awal}_income`, label: 'Penghasilan per bulan', opsi: PENGHASILAN },
-  { kunci: `${awal}_phone`, label: `No. HP/WA ${sebutan}`, inputmode: 'tel', placeholder: '08xxxxxxxxxx' },
-  { kunci: `${awal}_email`, label: `Email ${sebutan}`, wajib: false, type: 'email' }
+const HUBUNGAN: Record<string, string[]> = {
+  father: ['Ayah Kandung', 'Ayah Tiri'], mother: ['Ibu Kandung', 'Ibu Tiri'],
+  guardian: ['Kakek', 'Nenek', 'Paman', 'Bibi', 'Kakak', 'Saudara Lainnya', 'Lainnya']
+}
+// Blok ayah/ibu/wali lengkap (0164). Alamat+wilayah ortu/wali opsional di
+// gerbang (alamat rumah siswa sudah wajib) tapi tampil & tersimpan.
+const ortuField = (awal: 'father' | 'mother' | 'guardian', sebutan: string, wajib = true): FieldForm[] => [
+  { kunci: `${awal}_name`, label: `Nama lengkap ${sebutan}`, full: true, wajib },
+  { kunci: `${awal}_relation`, label: `Hubungan ${sebutan} dengan siswa`, wajib, opsi: HUBUNGAN[awal].map(n => ({ nilai: n, label: n })) },
+  { kunci: `${awal}_nik`, label: `NIK ${sebutan}`, wajib, inputmode: 'numeric', maxlength: 16, placeholder: '16 digit' },
+  { kunci: `${awal}_family_card_number`, label: `No. KK ${sebutan}`, wajib, inputmode: 'numeric', maxlength: 16, placeholder: '16 digit' },
+  { kunci: `${awal}_birth_place`, label: `Tempat lahir ${sebutan}`, wajib },
+  { kunci: `${awal}_birth_date`, label: `Tanggal lahir ${sebutan}`, wajib, type: 'date' },
+  ...(awal === 'guardian' ? [] : [{ kunci: `${awal}_birth_year`, label: `Tahun lahir ${sebutan}`, inputmode: 'numeric', maxlength: 4, placeholder: 'mis. 1985' } as FieldForm]),
+  { kunci: `${awal}_education`, label: 'Pendidikan terakhir', wajib, opsi: PENDIDIKAN },
+  { kunci: `${awal}_job`, label: 'Pekerjaan', wajib, placeholder: sebutan === 'ayah' ? 'mis. Karyawan swasta' : sebutan === 'ibu' ? 'mis. Ibu rumah tangga' : 'mis. Wirausaha' },
+  { kunci: `${awal}_income`, label: 'Penghasilan per bulan', wajib, opsi: PENGHASILAN },
+  { kunci: `${awal}_phone`, label: `No. HP/WA ${sebutan}`, wajib, inputmode: 'tel', placeholder: '08xxxxxxxxxx' },
+  { kunci: `${awal}_email`, label: `Email ${sebutan}`, wajib: false, type: 'email' },
+  { kunci: `${awal}_address`, label: `Alamat ${sebutan} (jalan, nomor rumah)`, wajib: false, full: true, hint: 'Boleh dikosongkan bila sama dengan alamat siswa.' },
+  { kunci: `${awal}_village`, label: 'Desa/Kelurahan', wajib: false },
+  { kunci: `${awal}_district`, label: 'Kecamatan', wajib: false },
+  { kunci: `${awal}_city`, label: 'Kabupaten/Kota', wajib: false },
+  { kunci: `${awal}_province`, label: 'Provinsi', wajib: false },
+  { kunci: `${awal}_postal_code`, label: 'Kode pos', wajib: false, inputmode: 'numeric', maxlength: 5 }
 ]
 
+// Wilayah/identitas sekolah asal dari SPMB: tampil dari prefill, bisa dibetulkan, opsional di gerbang.
+const SEKOLAH_ASAL_FIELDS: FieldForm[] = [
+  { kunci: 'previous_school_nsm', label: 'NSM sekolah asal', wajib: false },
+  { kunci: 'previous_school_level', label: 'Jenjang sekolah asal', wajib: false },
+  { kunci: 'previous_school_status', label: 'Status sekolah asal (Negeri/Swasta)', wajib: false },
+  { kunci: 'previous_school_village', label: 'Desa/Kelurahan sekolah asal', wajib: false },
+  { kunci: 'previous_school_district', label: 'Kecamatan sekolah asal', wajib: false },
+  { kunci: 'previous_school_city', label: 'Kabupaten/Kota sekolah asal', wajib: false },
+  { kunci: 'previous_school_province', label: 'Provinsi sekolah asal', wajib: false },
+  { kunci: 'previous_school_postal_code', label: 'Kode pos sekolah asal', wajib: false, inputmode: 'numeric', maxlength: 5 }
+]
 const FIELDS: FieldForm[][] = [
   [
     { kunci: 'name', label: 'Nama lengkap', full: true },
@@ -200,6 +230,8 @@ const FIELDS: FieldForm[][] = [
     { kunci: 'nik', label: 'NIK siswa', inputmode: 'numeric', maxlength: 16, placeholder: '16 digit sesuai KK' },
     { kunci: 'family_card_number', label: 'No. Kartu Keluarga', inputmode: 'numeric', maxlength: 16, placeholder: '16 digit' },
     { kunci: 'religion', label: 'Agama', opsi: AGAMA },
+    { kunci: 'child_status', label: 'Status anak', opsi: ['Anak Kandung', 'Anak Tiri'].map(n => ({ nilai: n, label: n })) },
+    { kunci: 'shirt_size', label: 'Ukuran baju', opsi: ['S', 'M', 'L', 'XL', '2XL', '3XL'].map(n => ({ nilai: n, label: n })) },
     { kunci: 'birth_order', label: 'Anak ke-', inputmode: 'numeric', placeholder: 'mis. 2' },
     { kunci: 'siblings_count', label: 'dari berapa bersaudara', inputmode: 'numeric', placeholder: 'mis. 3' },
     { kunci: 'phone', label: 'No. HP/WA siswa', wajib: false, inputmode: 'tel' },
@@ -223,12 +255,8 @@ const FIELDS: FieldForm[][] = [
   ortuField('father', 'ayah'),
   [
     ...ortuField('mother', 'ibu'),
-    { kunci: 'wali_nama', label: 'Nama wali', wajib: false },
-    { kunci: 'wali_hubungan', label: 'Hubungan dengan siswa', wajib: false },
-    { kunci: 'wali_nik', label: 'NIK wali', wajib: false, inputmode: 'numeric', maxlength: 16 },
-    { kunci: 'wali_phone', label: 'No. HP/WA wali (notifikasi)', wajib: false, inputmode: 'tel' },
-    { kunci: 'wali_email', label: 'Email wali', wajib: false, type: 'email' },
-    { kunci: 'wali_alamat', label: 'Alamat wali', wajib: false }
+    // Wali lengkap tersimpan awet ke guardian_* (bukan lagi wali_* yang hilang).
+    ...ortuField('guardian', 'wali', false)
   ]
 ]
 const fieldLangkah = computed(() => FIELDS[langkah.value] || [])
@@ -260,19 +288,24 @@ const sekolahAsal = computed({
 })
 
 const waliWajib = computed(() => !!form.living_type && !tinggalDenganOrtu(form.living_type))
-const kolomAda = computed(() => data?.kolomBaruAda
-  ? undefined
-  : FIELD_WAJIB_MASTER.map(([k]) => k).filter(k => k !== 'province' && k !== 'postal_code'))
+const kolomAda = computed(() => {
+  if (data?.kolomBaruAda && data?.kolom0164Ada) return undefined
+  return FIELD_WAJIB_MASTER.map(([k]) => k).filter(k =>
+    (data?.kolomBaruAda || (k !== 'province' && k !== 'postal_code'))
+    && (data?.kolom0164Ada || !KOLOM_BARU_0164.includes(k)))
+})
 const kurang = computed(() => {
   const hasil = kekuranganMaster(form, {
     kolomAda: kolomAda.value,
-    wali: waliWajib.value ? { name: form.wali_nama, nik: form.wali_nik, phone: form.wali_phone } : undefined
+    wali: waliWajib.value ? { name: form.guardian_name, hubungan: form.guardian_relation, nik: form.guardian_nik, phone: form.guardian_phone } : undefined
   })
   if (form.previous_school_manual && !String(form.previous_school_address || '').trim()) hasil.push('Alamat sekolah asal (isi manual)')
   if (form.previous_school_npsn && !/^\d{8}$/.test(String(form.previous_school_npsn))) hasil.push('NPSN sekolah asal')
   return hasil
 })
-const totalWajib = computed(() => FIELD_WAJIB_MASTER.length - (data?.kolomBaruAda ? 0 : 2) + (waliWajib.value ? 3 : 0))
+const totalWajib = computed(() => FIELD_WAJIB_MASTER.filter(([k]) =>
+  (data?.kolomBaruAda || (k !== 'province' && k !== 'postal_code'))
+  && (data?.kolom0164Ada || !KOLOM_BARU_0164.includes(k))).length + (waliWajib.value ? 4 : 0))
 const persen = computed(() => Math.max(0, Math.min(100, Math.round((totalWajib.value - kurang.value.length) / totalWajib.value * 100))))
 
 const labelDari = new Map(FIELD_WAJIB_MASTER)
@@ -280,9 +313,10 @@ const galatField = (f: FieldForm) => {
   if (!dicoba.value) return ''
   const label = labelDari.get(f.kunci)
   if (label && kurang.value.includes(label)) return `${f.label} wajib diisi dengan benar.`
-  if (waliWajib.value && f.kunci === 'wali_nama' && kurang.value.includes('Nama wali')) return 'Nama wali wajib diisi.'
-  if (waliWajib.value && f.kunci === 'wali_nik' && kurang.value.includes('NIK wali')) return 'NIK wali harus 16 digit.'
-  if (waliWajib.value && f.kunci === 'wali_phone' && kurang.value.includes('No. HP/WA wali')) return 'No. HP/WA wali wajib diisi dengan benar.'
+  if (waliWajib.value && f.kunci === 'guardian_name' && kurang.value.includes('Nama wali')) return 'Nama wali wajib diisi.'
+  if (waliWajib.value && f.kunci === 'guardian_relation' && kurang.value.includes('Hubungan wali dengan siswa')) return 'Hubungan wali wajib dipilih.'
+  if (waliWajib.value && f.kunci === 'guardian_nik' && kurang.value.includes('NIK wali')) return 'NIK wali harus 16 digit.'
+  if (waliWajib.value && f.kunci === 'guardian_phone' && kurang.value.includes('No. HP/WA wali')) return 'No. HP/WA wali wajib diisi dengan benar.'
   return ''
 }
 
@@ -297,8 +331,9 @@ const ringkasan = computed(() => {
     ['Nama siswa', 'name'], ['NISN', 'nisn'], ['NIK siswa', 'nik'], ['No. KK', 'family_card_number'],
     ['Agama', 'religion'], ['Alamat', 'address'], ['Desa/Kelurahan', 'village'], ['Kecamatan', 'district'],
     ['Kota/Kabupaten', 'city'], ['Tinggal dengan', 'living_type'],
+    ['Status anak', 'child_status'], ['Ukuran baju', 'shirt_size'], ['Sekolah asal', 'previous_school'],
     ['Nama ayah', 'father_name'], ['NIK ayah', 'father_nik'], ['Nama ibu', 'mother_name'], ['NIK ibu', 'mother_nik'],
-    ['Nama wali', 'wali_nama'], ['HP wali (notifikasi)', 'wali_phone']
+    ['Nama wali', 'guardian_name'], ['Hubungan wali', 'guardian_relation'], ['HP wali (notifikasi)', 'guardian_phone']
   ]
   return baris.map(([label, k]) => ({ label, nilai: tampil(k) }))
 })
@@ -324,7 +359,7 @@ const lanjut = async () => {
     dicoba.value = true
     const kunciLangkah = new Set(fieldLangkah.value.map(f => f.kunci))
     const labelLangkah = new Set(FIELD_WAJIB_MASTER.filter(([k]) => kunciLangkah.has(k)).map(([, l]) => l))
-    if (langkah.value === 3 && waliWajib.value) ['Nama wali', 'NIK wali', 'No. HP/WA wali'].forEach(l => labelLangkah.add(l))
+    if (langkah.value === 3 && waliWajib.value) ['Nama wali', 'Hubungan wali dengan siswa', 'NIK wali', 'No. HP/WA wali'].forEach(l => labelLangkah.add(l))
     if (langkah.value === 0) ['Sekolah asal', 'Alamat sekolah asal (isi manual)', 'NPSN sekolah asal'].forEach(l => labelLangkah.add(l))
     if (langkah.value === 1) ['Desa/Kelurahan', 'Kecamatan', 'Kota/Kabupaten', 'Provinsi', 'Kode pos'].forEach(l => labelLangkah.add(l))
     const belum = kurang.value.filter(l => labelLangkah.has(l))

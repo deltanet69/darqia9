@@ -21,6 +21,16 @@ export interface Student {
   prevSchool: string
   entryYear: string
   level: 'smk' | 'smp'
+  // Field master dari SPMB (0164), tampil di detail bila terisi.
+  childStatus?: string
+  shirtSize?: string
+  spmbMajor?: string
+  notificationRecipient?: string
+  prevSchoolDetail?: string
+  fatherDetail?: string
+  motherDetail?: string
+  guardian?: string
+  guardianDetail?: string
 }
 
 export interface SiswaFilter {

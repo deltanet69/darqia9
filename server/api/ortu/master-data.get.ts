@@ -45,13 +45,21 @@ export default defineEventHandler(async (event): Promise<MasterDataOrtu> => {
   }
 
   const waliSpmb = reg ? ortuDari(reg, 'wali') : null
+  // guardian_* master (0164) sumber utama; student_parents/SPMB pengisi kosong.
+  // Patch selaras di atas sudah mengisi guardian_* kosong dari SPMB bila kolom ada.
   const wali = {
-    wali_nama: waliDb?.name || waliSpmb?.nama || '',
-    wali_hubungan: waliSpmb?.hubungan || (waliDb ? 'Wali' : ''),
-    wali_nik: waliDb?.nik || waliSpmb?.nik || '',
-    wali_phone: waliDb?.phone || waliSpmb?.wa || '',
-    wali_email: waliSpmb?.email || '',
-    wali_alamat: waliSpmb?.alamat || ''
+    wali_nama: form.guardian_name || waliDb?.name || waliSpmb?.nama || '',
+    wali_hubungan: form.guardian_relation || waliSpmb?.hubungan || (waliDb ? 'Wali' : ''),
+    wali_nik: form.guardian_nik || waliDb?.nik || waliSpmb?.nik || '',
+    wali_phone: form.guardian_phone || waliDb?.phone || waliSpmb?.wa || '',
+    wali_email: form.guardian_email || waliSpmb?.email || '',
+    wali_alamat: form.guardian_address || waliSpmb?.alamat || ''
+  }
+  // Alias wali_* -> guardian_* agar form portal menampilkan nilai yang sama.
+  for (const [g, w] of [['guardian_name', 'wali_nama'], ['guardian_relation', 'wali_hubungan'],
+    ['guardian_nik', 'wali_nik'], ['guardian_phone', 'wali_phone'],
+    ['guardian_email', 'wali_email'], ['guardian_address', 'wali_alamat']] as const) {
+    if (!form[g] && wali[w]) form[g] = wali[w]
   }
   if (waliSpmb && !waliDb) for (const k of Object.keys(wali)) if (wali[k as keyof typeof wali]) sumber[k] = 'spmb'
 
@@ -69,6 +77,7 @@ export default defineEventHandler(async (event): Promise<MasterDataOrtu> => {
     sumber,
     kurang,
     konflik,
-    kolomBaruAda: kolomAda.includes('province') && kolomAda.includes('postal_code')
+    kolomBaruAda: kolomAda.includes('province') && kolomAda.includes('postal_code'),
+    kolom0164Ada: kolomAda.includes('child_status')
   }
 })
