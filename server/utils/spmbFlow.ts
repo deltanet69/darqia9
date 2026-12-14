@@ -3,7 +3,7 @@
 // Dipakai endpoint admin (server/api/admin/spmb/flow/*) dan endpoint
 // publik tes/hasil (server/api/spmb/tes*, hasil*).
 import { nomorWa62 } from './spmbWaTemplate.ts'
-import { rekomendasiKelulusan, soalPerMapel } from '../../app/utils/spmbFlowCore.ts'
+import { fungsiWaDariLabel, rekomendasiKelulusan, soalPerMapel } from '../../app/utils/spmbFlowCore.ts'
 
 export type JenjangKey = 'SMP' | 'SMK'
 
@@ -207,10 +207,47 @@ export function nisBerikutnyaFlow(ada: Array<{ jenjang: string, nis: string | nu
 /** NIS sementara calon siswa SPMB, diturunkan dari ID pendaftaran: 'SPMB27-SMP-AB12CD' -> 'SPMB27AB12CD'. Diganti NIS resmi saat tahun ajaran dimulai. */
 export const nisSementaraDariId = (idPendaftaran: string): string => String(idPendaftaran || '').replace(/[^0-9A-Za-z]/g, '')
 
+export interface OpsiAntreWa {
+  fungsi?: string
+  templateKunci?: string
+  sumber?: string
+  batchId?: string | null
+  dikirimOleh?: string | null
+  ulangDari?: number | null
+}
+
+const KOLOM_LOG_BARU = ['fungsi', 'template_kunci', 'sumber', 'batch_id', 'dikirim_oleh', 'ulang_dari'] as const
+
+/**
+ * Insert satu baris wa_outbox toleran migrasi: coba kolom lengkap dulu,
+ * bila kolom log terstruktur (0165) dan/atau lampiran (0130) belum ada
+ * (PGRST204), ulangi tanpa kolom yang belum ada. Kode tetap jalan sebelum
+ * migrasi dijalankan; metadata menyusul terisi sesudahnya.
+ */
+export async function insertWaOutbox(admin: any, baris: Record<string, unknown>): Promise<{ error: any }> {
+  const tanpaBaru = { ...baris }
+  for (const k of KOLOM_LOG_BARU) delete tanpaBaru[k]
+  const tanpaLampiran = { ...tanpaBaru }
+  delete tanpaLampiran.lampiran
+  const metaTanpaLampiran = { ...baris }
+  delete metaTanpaLampiran.lampiran
+  const percobaan = [baris, metaTanpaLampiran, tanpaBaru, tanpaLampiran]
+    .filter((b, i, a) => i === 0 || JSON.stringify(b) !== JSON.stringify(a[i - 1]))
+  let hasil: { error: any } = { error: null }
+  for (const b of percobaan) {
+    hasil = await admin.from('wa_outbox').insert(b)
+    if ((hasil.error as { code?: string } | null)?.code !== 'PGRST204') break
+  }
+  return hasil
+}
+
 /**
  * Masukkan satu pesan WA ke antrean wa_outbox (dikirim worker dengan
  * jeda anti-ban). Mengembalikan keadaan: 'antre' | 'sudah_antre' |
  * 'tanpa_nomor' | 'belum_aktif' | 'gagal'.
+ * Nomor tidak valid tetap dicatat sebagai baris gagal (dedupe unik per
+ * percobaan, supaya kirim ulang sesudah nomor diperbaiki tidak tertahan)
+ * agar tidak ada notifikasi yang hilang diam-diam dari log.
  */
 export async function antrikanWaFlow(
   admin: any,
@@ -218,23 +255,45 @@ export async function antrikanWaFlow(
   labelStatus: string,
   isi: string,
   dedupeKey: string,
-  lampiran?: string | null
+  lampiran?: string | null,
+  opsi?: OpsiAntreWa
 ): Promise<string> {
+  const petakan = fungsiWaDariLabel(labelStatus, opsi?.templateKunci)
+  const meta = {
+    fungsi: opsi?.fungsi || petakan.fungsi,
+    template_kunci: opsi?.templateKunci || petakan.templateKunci,
+    sumber: opsi?.sumber || null,
+    batch_id: opsi?.batchId || null,
+    dikirim_oleh: opsi?.dikirimOleh || null,
+    ulang_dari: opsi?.ulangDari ?? null
+  }
   const nomor = nomorWa62(r.o_hp || '')
-  if (!nomor) return 'tanpa_nomor'
-  const baris = {
+  if (!nomor) {
+    const mentah = String(r.o_hp || '').replace(/\D/g, '').slice(0, 20)
+    await insertWaOutbox(admin, {
+      reg_id: r.id,
+      jenjang: r.jenjang,
+      status: labelStatus,
+      tujuan: mentah || '-',
+      isi,
+      dedupe_key: `${dedupeKey}:tanpa-nomor:${Date.now()}`.replace(/[^\x21-\x7E]/g, '-').slice(0, 255),
+      keadaan: 'gagal',
+      galat: `Nomor WA wali tidak valid (${String(r.o_hp || '').trim().slice(0, 20) || 'kosong'}). Perbaiki nomor di data pendaftar lalu kirim ulang.`,
+      ...meta
+    }).catch(() => null)
+    return 'tanpa_nomor'
+  }
+  const baris: Record<string, unknown> = {
     reg_id: r.id,
     jenjang: r.jenjang,
     status: labelStatus,
     tujuan: nomor,
     isi,
-    dedupe_key: dedupeKey.replace(/[^\x21-\x7E]/g, '-').slice(0, 255)
+    dedupe_key: dedupeKey.replace(/[^\x21-\x7E]/g, '-').slice(0, 255),
+    ...meta,
+    ...(lampiran ? { lampiran } : {})
   }
-  let { error } = await admin.from('wa_outbox').insert(lampiran ? { ...baris, lampiran } : baris)
-  // Kolom lampiran belum ada (migrasi 0130 belum dijalankan): kirim teks saja.
-  if (lampiran && (error as { code?: string } | null)?.code === 'PGRST204') {
-    ({ error } = await admin.from('wa_outbox').insert(baris))
-  }
+  const { error } = await insertWaOutbox(admin, baris)
   if (!error) return 'antre'
   if ((error as { code?: string }).code === '23505') return 'sudah_antre'
   if ((error as { code?: string }).code === '42P01') return 'belum_aktif'

@@ -218,21 +218,25 @@ function manualSelesai(reg: { id: string, s_nama: string }) {
 }
 
 const waMengirim = ref(false)
-async function kirimWa(r: SpmbAdminRecord) {
+// WA status masuk satu antrean wa_outbox (tercatat di Log WA Langkah 2),
+// terkirim bergiliran jeda 15-30 detik pukul 06.00-21.00 WIB.
+// ulang=true untuk tombol manual Kirim WA (kirim ulang); ubah status otomatis
+// tidak mengulang status yang sama ke nomor yang sama.
+async function kirimWa(r: SpmbAdminRecord, ulang = false) {
   if (waMengirim.value) return
   waMengirim.value = true
   try {
-    const hasil = await $fetch<{ ok: boolean; pesan: string }>('/api/admin/spmb/wa-kirim', { method: 'POST', body: { id: r.id } })
-    toast(hasil.ok ? `WhatsApp terkirim ke wali ${r.s_nama}.` : `WhatsApp tidak terkirim — ${hasil.pesan}`, hasil.ok ? 'success' : 'failed')
+    const hasil = await $fetch<{ ok: boolean; pesan: string }>('/api/admin/spmb/wa-kirim', { method: 'POST', body: { id: r.id, ulang } })
+    toast(hasil.pesan, hasil.ok ? 'success' : 'failed')
   } catch (e: any) {
-    toast(`WhatsApp tidak terkirim — ${e?.data?.statusMessage || 'gateway WhatsApp bermasalah.'}`, 'failed')
+    toast(`Notifikasi WA gagal diantrekan — ${e?.data?.statusMessage || 'server bermasalah.'}`, 'failed')
   } finally {
     waMengirim.value = false
   }
 }
 function kirimWaId(id: string) {
   const r = admin.records.value.find(x => x.id === id)
-  if (r) void kirimWa(r)
+  if (r) void kirimWa(r, true)
 }
 
 async function ubahStatus(id: string, status: SpmbStatus) {
@@ -437,7 +441,7 @@ function eksporCsv() {
                     </template>
                     <template v-else>
                       <button type="button" class="ml-1.5 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-200" @click="bukaFormulir(r.id)">Edit</button>
-                      <button type="button" class="ml-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r)">Kirim WA</button>
+                      <button type="button" class="ml-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r, true)">Kirim WA</button>
                       <button type="button" class="ml-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-red-600 transition hover:bg-red-50" @click="hapus(r.id)">Hapus</button>
                     </template>
                   </td>
@@ -470,7 +474,7 @@ function eksporCsv() {
                 </template>
                 <template v-else>
                   <button type="button" class="min-h-10 flex-1 rounded-xl bg-slate-100 px-3 text-sm font-bold text-slate-700 transition hover:bg-slate-200" @click="bukaFormulir(r.id)">Edit</button>
-                  <button type="button" class="min-h-10 flex-1 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r)">Kirim WA</button>
+                  <button type="button" class="min-h-10 flex-1 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-700 transition hover:bg-emerald-100" @click="kirimWa(r, true)">Kirim WA</button>
                   <button type="button" class="min-h-10 rounded-xl px-3 text-sm font-bold text-red-600 transition hover:bg-red-50" @click="hapus(r.id)">Hapus</button>
                 </template>
               </div>

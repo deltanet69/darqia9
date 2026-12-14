@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
-import { JENIS_TEMPLATE, TAG_AKSES, TAG_TEMPLATE, type SpmbFlow, type Tpl } from '~/composables/useSpmbFlow'
+import { JENIS_TEMPLATE, TAG_AKSES, TAG_TEMPLATE, type SpmbFlow, type Tpl, type WaLogRow } from '~/composables/useSpmbFlow'
+import { FUNGSI_WA, dalamJamKirim, estimasiKirimWa, labelSumberWa, penjelasanGalatWa } from '~/utils/spmbFlowCore'
 
-// Langkah 2 — Kirim Notifikasi WhatsApp: template, pilih penerima, antrean kirim.
-defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
+// Langkah 2 — Kirim Notifikasi WhatsApp: template, pilih penerima, log & antrean kirim.
+const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
+const flow = props.flow
+onMounted(() => { void flow.muatLog() })
 
 const isiEl = ref<HTMLTextAreaElement | null>(null)
 
@@ -30,6 +33,22 @@ const pill = {
 }
 const pillAntrean = (k: string) => k === 'terkirim' ? pill.ok : k === 'gagal' ? pill.bad : k === 'batal' ? pill.mut : pill.warn
 const labelAntrean = (k: string) => k === 'terkirim' ? 'Terkirim' : k === 'gagal' ? 'Gagal' : k === 'batal' ? 'Dibatalkan' : 'Dalam Antrean'
+const TAB_LOG = [
+  { id: 'antre', l: 'Antrean' }, { id: 'semua', l: 'Semua Log' },
+  { id: 'terkirim', l: 'Terkirim' }, { id: 'gagal', l: 'Gagal' }
+] as const
+const hitungTab = (id: string) => {
+  const r = flow.logRingkas
+  if (!r) return 0
+  return id === 'semua' ? r.total : (r as any)[id] || 0
+}
+let cariTimer: ReturnType<typeof setTimeout> | undefined
+const ketikCari = (v: string) => {
+  clearTimeout(cariTimer)
+  cariTimer = setTimeout(() => flow.cariLog(v), 400)
+}
+const sumberBaris = (r: WaLogRow) => [labelSumberWa(r.sumber), r.dikirimOleh].filter(Boolean).join(' · ')
+const hitungSegmen = (rows: WaLogRow[], keadaan: string) => rows.filter(r => r.keadaan === keadaan).length
 const ringkasJenis = (perJenis?: Record<string, number>) =>
   Object.entries(perJenis || {}).map(([label, n]) => `${label} ${n}×`).join(' · ')
 </script>
@@ -159,22 +178,107 @@ const ringkasJenis = (perJenis?: Record<string, number>) =>
       </p>
     </div>
 
-    <!-- (e) antrean -->
-    <div class="mt-5 rounded-xl border border-slate-200">
-      <div class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-        <h3 class="text-sm font-semibold">Antrean Pengiriman WA</h3>
-        <button type="button" :disabled="flow.memuat" class="text-xs font-medium text-[#2563EB] disabled:opacity-50" @click="flow.muat()">{{ flow.memuat ? 'Memuat…' : 'Segarkan' }}</button>
+    <!-- (e) log & antrean WA terstruktur per fungsi/template -->
+    <div class="mt-6 min-w-0">
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-[15px] font-semibold">Log &amp; Antrean WA</h3>
+        <span class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="dalamJamKirim() ? pill.ok : pill.warn">{{ dalamJamKirim() ? 'Jam kirim aktif' : 'Menunggu jam kirim' }} · 06.00–21.00 WIB · jeda 15–30 dtk</span>
+        <span class="flex-1" />
+        <button type="button" :disabled="flow.logMemuat" class="text-xs font-medium text-[#2563EB] disabled:opacity-50" @click="flow.muatLog()">{{ flow.logMemuat ? 'Memuat…' : 'Segarkan' }}</button>
       </div>
-      <div v-if="flow.antreanJenjang.length" class="divide-y divide-slate-100">
-        <div v-for="(a, i) in flow.antreanJenjang" :key="`${a.reg_id}-${a.dibuat_at}-${i}`" class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-          <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pillAntrean(a.keadaan)">{{ labelAntrean(a.keadaan) }}</span>
-          <span>{{ flow.namaDariReg(a.reg_id) }}</span>
-          <span class="text-slate-500">{{ a.status }}</span>
-          <span class="text-xs text-slate-400">{{ a.tujuan }} · {{ flow.fmtWaktu(a.terkirim_at || a.dibuat_at) }}</span>
-          <span v-if="a.keadaan === 'gagal' && a.galat" class="w-full text-xs text-rose-500">{{ a.galat }}</span>
+
+      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="rounded-xl border border-slate-200 px-3 py-2"><p class="text-xl font-bold text-amber-600">{{ flow.logRingkas?.antre ?? 0 }}</p><p class="text-xs text-slate-500">Dalam antrean</p></div>
+        <div class="rounded-xl border border-slate-200 px-3 py-2"><p class="text-xl font-bold text-emerald-600">{{ flow.logRingkas?.terkirim ?? 0 }}</p><p class="text-xs text-slate-500">Terkirim (tercatat)</p></div>
+        <div class="rounded-xl border border-slate-200 px-3 py-2"><p class="text-xl font-bold text-rose-600">{{ flow.logRingkas?.gagal ?? 0 }}</p><p class="text-xs text-slate-500">Gagal — perlu tindakan</p></div>
+        <div class="rounded-xl border border-slate-200 px-3 py-2"><p class="text-xl font-bold">{{ flow.logRingkas?.total ?? 0 }}</p><p class="text-xs text-slate-500">Total log {{ jenjang }}</p></div>
+      </div>
+
+      <div class="mt-3 flex flex-wrap gap-1.5">
+        <button v-for="t in TAB_LOG" :key="t.id" type="button" class="rounded-full border px-3.5 py-1.5 text-[13px] font-semibold transition" :class="flow.logTab === t.id ? 'border-[#123A7D] bg-[#123A7D] text-white' : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300'" @click="flow.setLogTab(t.id)">{{ t.l }} <span class="font-normal opacity-75">({{ hitungTab(t.id) }})</span></button>
+      </div>
+      <div class="mt-2 flex min-w-0 gap-1.5 overflow-x-auto pb-1">
+        <button type="button" class="flex-none rounded-full border px-3 py-1 text-[12.5px] transition" :class="flow.logFungsi === 'semua' ? 'border-blue-200 bg-blue-50 font-semibold text-[#123A7D]' : 'border-slate-200 bg-slate-50 text-slate-600'" @click="flow.setLogFungsi('semua')">Semua fungsi</button>
+        <button v-for="f in FUNGSI_WA" :key="f.id" type="button" class="flex-none rounded-full border px-3 py-1 text-[12.5px] transition" :class="flow.logFungsi === f.id ? 'border-blue-200 bg-blue-50 font-semibold text-[#123A7D]' : 'border-slate-200 bg-slate-50 text-slate-600'" @click="flow.setLogFungsi(f.id)">{{ f.nama }}</button>
+      </div>
+      <div class="mt-2 flex flex-wrap gap-2">
+        <input type="search" aria-label="Cari log WA" placeholder="Cari nama anak, no. pendaftaran, atau nomor WA…" class="min-w-0 flex-1 basis-52 rounded-lg border border-slate-300 px-3 py-2 text-sm" @input="ketikCari(($event.target as HTMLInputElement).value)">
+        <select aria-label="Filter template" class="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" :value="flow.logTemplate" @change="flow.setLogTemplate(($event.target as HTMLSelectElement).value)">
+          <option value="">Semua template</option>
+          <option v-for="t in flow.logTemplateOpsi" :key="t.kunci" :value="t.kunci">{{ t.label }} ({{ t.total }})</option>
+        </select>
+        <select aria-label="Filter waktu" class="min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm" :value="flow.logRentang" @change="flow.setLogRentang(($event.target as HTMLSelectElement).value)">
+          <option value="semua">Semua waktu</option>
+          <option value="hari">Hari ini</option>
+          <option value="7hari">7 hari terakhir</option>
+        </select>
+      </div>
+
+      <!-- Tab antrean: urutan kirim -->
+      <div v-if="flow.logTab === 'antre'" class="mt-3 rounded-xl border border-slate-200">
+        <div v-if="flow.logBaris.length" class="divide-y divide-slate-100">
+          <div v-for="(r, i) in flow.logBaris" :key="r.id" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
+            <span class="font-bold text-amber-600">#{{ i + 1 }}</span>
+            <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.warn">Dalam Antrean</span>
+            <span class="font-medium">{{ r.nama }}</span>
+            <span class="text-slate-500">{{ r.label }}</span>
+            <span class="text-xs text-slate-400">{{ r.tujuan }} · masuk {{ flow.fmtWaktu(r.dibuat_at) }} · perkiraan terkirim {{ estimasiKirimWa(i + 1) }}{{ dalamJamKirim() ? '' : ' sesudah jam kirim dibuka' }}</span>
+          </div>
         </div>
+        <p v-else class="px-4 py-6 text-center text-sm text-slate-400">{{ flow.logMemuat ? 'Memuat antrean…' : 'Antrean kosong — tidak ada pesan menunggu giliran. Di luar jam 06.00–21.00 WIB antrean menunggu jam kirim.' }}</p>
       </div>
-      <p v-else class="px-4 py-6 text-center text-sm text-slate-400">Antrean kosong — belum ada pesan WA untuk {{ jenjang }}.</p>
+
+      <!-- Tab log: terkelompok fungsi -> template -> batch -->
+      <template v-else>
+        <div v-for="g in flow.logGrup" :key="g.id" class="mt-4 min-w-0">
+          <p class="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+            <span class="h-2.5 w-2.5 flex-none rounded-full" :style="{ background: g.warna }" />{{ g.nama }}
+            <span v-if="g.hitung" class="font-medium normal-case tracking-normal text-slate-400">{{ g.hitung.total }} tercatat</span>
+            <span class="flex-1 border-t border-slate-200" />
+          </p>
+          <div v-for="t in g.templates" :key="t.kunci" class="mt-2 overflow-hidden rounded-xl border border-slate-200">
+            <button type="button" class="flex w-full flex-wrap items-center gap-x-2.5 gap-y-1 bg-slate-50/60 px-4 py-2.5 text-left text-sm" @click="flow.toggleGrupLog(t.kunci)">
+              <span class="font-semibold">{{ t.label }}</span>
+              <span v-if="t.hitung?.antre" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.warn">{{ t.hitung.antre }} antre</span>
+              <span v-if="t.hitung" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.ok">{{ t.hitung.terkirim }} terkirim</span>
+              <span v-if="t.hitung?.gagal" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.bad">{{ t.hitung.gagal }} gagal</span>
+              <span class="flex-1" />
+              <span class="text-xs text-slate-400">{{ flow.logGrupTutup.has(t.kunci) ? 'buka' : 'tutup' }}</span>
+            </button>
+            <div v-if="!flow.logGrupTutup.has(t.kunci)">
+              <template v-for="(seg, si) in t.segmen" :key="seg.batchId || `satuan-${si}`">
+                <p v-if="seg.batchId" class="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-slate-100 bg-slate-50 px-4 py-2 text-[12.5px] text-slate-600">
+                  <span class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-[#2563EB]">Batch</span>
+                  {{ flow.fmtWaktu(seg.rows[0]?.dibuat_at) }} · {{ seg.rows.length }} penerima termuat
+                  <span v-if="hitungSegmen(seg.rows, 'terkirim')" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.ok">{{ hitungSegmen(seg.rows, 'terkirim') }} terkirim</span>
+                  <span v-if="hitungSegmen(seg.rows, 'gagal')" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.bad">{{ hitungSegmen(seg.rows, 'gagal') }} gagal</span>
+                  <span v-if="hitungSegmen(seg.rows, 'antre')" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.warn">{{ hitungSegmen(seg.rows, 'antre') }} antre</span>
+                </p>
+                <div v-for="r in seg.rows" :key="r.id" class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-slate-100 px-4 py-2.5 text-sm">
+                  <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pillAntrean(r.keadaan)">{{ labelAntrean(r.keadaan) }}</span>
+                  <span class="font-medium">{{ r.nama }}</span>
+                  <span class="text-xs text-slate-400">{{ r.reg_id }} · {{ r.tujuan }} · {{ flow.fmtWaktu(r.terkirim_at || r.dibuat_at) }}<template v-if="sumberBaris(r)"> · {{ sumberBaris(r) }}</template><template v-if="r.percobaan > 1"> · percobaan {{ r.percobaan }}×</template><template v-if="r.ulangDari"> · kirim ulang dari log #{{ r.ulangDari }}</template></span>
+                  <span v-if="r.lampiranAda" class="rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.mut">lampiran</span>
+                  <span class="flex-1" />
+                  <button type="button" class="rounded-lg border border-slate-200 px-3 py-1 text-[12.5px] font-semibold text-[#123A7D] transition hover:bg-slate-50" @click="flow.toggleIsiLog(r.id)">{{ flow.logIsiBuka.has(r.id) ? 'Tutup isi' : 'Lihat isi' }}</button>
+                  <button v-if="r.keadaan === 'gagal' && r.fungsi !== 'akses'" type="button" :disabled="flow.logUlangId === r.id" class="rounded-lg bg-[#128C4B] px-3 py-1 text-[12.5px] font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimUlangLog(r)">{{ flow.logUlangId === r.id ? 'Mengantrekan…' : 'Kirim ulang' }}</button>
+                  <div v-if="r.keadaan === 'gagal'" class="w-full rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-[12.5px] text-rose-900">
+                    <b>Kenapa gagal:</b> {{ penjelasanGalatWa(r.galat) }}
+                    <code v-if="r.galat" class="mt-1 block break-words text-[11.5px] text-rose-700">Detail teknis: {{ r.galat }}</code>
+                  </div>
+                  <pre v-if="flow.logIsiBuka.has(r.id)" class="w-full whitespace-pre-wrap break-words rounded-lg bg-slate-50 px-3 py-2 font-sans text-[12.5px] text-slate-600">{{ r.isi }}</pre>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <p v-if="!flow.logGrup.length" class="mt-3 rounded-xl border border-slate-200 px-4 py-6 text-center text-sm text-slate-400">{{ flow.logMemuat ? 'Memuat log WA…' : 'Tidak ada log WA yang cocok dengan filter ini.' }}</p>
+      </template>
+
+      <button v-if="flow.logBaris.length < flow.logTotal" type="button" :disabled="flow.logMemuat" class="mt-3 w-full rounded-xl border border-dashed border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#123A7D] transition hover:bg-slate-50 disabled:opacity-50" @click="flow.muatLog(true)">
+        {{ flow.logMemuat ? 'Memuat…' : `Muat 50 log berikutnya (${flow.logBaris.length} dari ${flow.logTotal} tampil)` }}
+      </button>
+      <p class="mt-2 text-xs text-slate-400">Semua jalur WA SPMB tercatat di sini: pendaftaran otomatis, perubahan status, kirim massal, link tes, hasil, dan akses portal. Log lama tidak lagi hilang dari tampilan.</p>
     </div>
   </section>
 </template>

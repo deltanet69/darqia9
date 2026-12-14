@@ -1,6 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
-import { jenjangKeyDariJenjang, ringkasRiwayatWa } from '../../../../utils/spmbFlow'
+import { ringkasRiwayatWa } from '../../../../utils/spmbFlow'
 import { hitungSiswa, statusTahap1, type PaketKeuangan } from '../../../../../app/composables/keuanganCore'
 
 // GET /api/admin/spmb/flow/data
@@ -27,7 +27,9 @@ export default defineEventHandler(async (event) => {
     admin.from('spmb_tes').select('reg_id, set_id, skor, benar, total, submitted_at'),
     admin.from('spmb_wawancara').select('reg_id, status, skor, skor_quran, skor_siswa, catatan, updated_at'),
     admin.from('spmb_registrations').select('id, jenjang, gelombang, keputusan_tes, student_id, ditempatkan_at, kelas, nis').is('deleted_at', null),
-    admin.from('wa_outbox').select('reg_id, jenjang, status, keadaan, tujuan, galat, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000),
+    // Riwayat per pendaftar saja; panel Log & Antrean WA punya endpoint
+    // sendiri (wa-log) dengan paginasi, tidak lagi dipotong di sini.
+    admin.from('wa_outbox').select('reg_id, status, keadaan, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000),
     admin.from('keuangan_paket').select('kode, nama, grade, nominal_1, nominal_2, nominal_3, nominal_akhir, aktif').order('kode')
   ])
 
@@ -43,16 +45,7 @@ export default defineEventHandler(async (event) => {
   const alurMap: Record<string, unknown> = {}
   for (const r of regs.data || []) alurMap[(r as any).id] = r
 
-  const outboxRows = (outbox.data || []) as any[]
-  const riwayat = ringkasRiwayatWa(outboxRows)
-
-  // Antrean WA terakhir per jenjang (panel antrean Langkah 2).
-  const antrean: Record<'SMP' | 'SMK', unknown[]> = { SMP: [], SMK: [] }
-  for (const o of outboxRows) {
-    const r = alurMap[o.reg_id] as { jenjang?: string } | undefined
-    const daftar = antrean[jenjangKeyDariJenjang(r?.jenjang || o.jenjang)]
-    if (daftar.length < 40) daftar.push({ reg_id: o.reg_id, status: o.status, keadaan: o.keadaan, tujuan: o.tujuan, galat: o.galat, terkirim_at: o.terkirim_at, dibuat_at: o.dibuat_at })
-  }
+  const riwayat = ringkasRiwayatWa((outbox.data || []) as any[])
 
   const paket: PaketKeuangan[] = (paketRes.data || []).map((p: any) => ({
     kode: p.kode, nama: p.nama, grade: p.grade, nominal: [p.nominal_1, p.nominal_2, p.nominal_3, p.nominal_akhir], aktif: p.aktif
@@ -68,7 +61,6 @@ export default defineEventHandler(async (event) => {
     wawancara: wawMap,
     alur: alurMap,
     riwayat,
-    antrean,
     paket: paket.map(p => ({ kode: p.kode, nama: p.nama, grade: p.grade, aktif: p.aktif })),
     keuangan
   }

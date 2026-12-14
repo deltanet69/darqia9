@@ -2,7 +2,8 @@ import { computed, nextTick, reactive, ref, watch, type Ref } from 'vue'
 import { jenjangKeyDari, useSpmbAdmin, type SpmbAdminRecord, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import {
   batasLulusTes, estimasiKirimWa, isiYangKurang, jumlahBerkas, nomorGelombangBaru, pilihCepat as pilihCepatCore,
-  jadwalKartu, kelompokMapel, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil
+  jadwalKartu, kelompokMapel, LABEL_WA_AKSES, pesanAntrean, rekomendasiKelulusan, ringkasanAlur, sudahBayar, sudahDikabariHasil,
+  FUNGSI_WA
 } from '~/utils/spmbFlowCore'
 import { buatKartuSpmbPng, cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
@@ -19,7 +20,17 @@ export interface TesRow { skor: number, benar: number, total: number, submitted_
 export interface WawRow { status: string, skor: number | null, skor_quran: number | null, skor_siswa: number | null, catatan: string | null }
 export interface RiwRow { total: number, terakhirLabel: string, terakhirWaktu: string | null, pengingat: number, hasilTerkirim: boolean, perJenis?: Record<string, number> }
 export interface AlurRow { gelombang: number, keputusan_tes: string, student_id: string | null, kelas: string | null, nis: string | null }
-export interface AntreanRow { reg_id: string, status: string, keadaan: string, tujuan: string, galat: string | null, terkirim_at: string | null, dibuat_at: string }
+export interface WaLogRow {
+  id: number, reg_id: string, nama: string, label: string, fungsi: string, templateKunci: string,
+  keadaan: string, tujuan: string, isi: string, galat: string | null, percobaan: number,
+  sumber: string | null, batchId: string | null, dikirimOleh: string | null, ulangDari: number | null,
+  lampiranAda: boolean, dibuat_at: string, terkirim_at: string | null
+}
+export interface WaLogHitung { antre: number, terkirim: number, gagal: number, total: number }
+export interface WaLogRingkas extends WaLogHitung {
+  perFungsi: Record<string, WaLogHitung>
+  perTemplate: Record<string, WaLogHitung & { kunci: string, label: string, fungsi: string }>
+}
 export interface PaketRow { kode: string, nama: string, grade: string, aktif: boolean }
 // tahap1: '' = kode keuangan belum dipasang; selain itu StatusBayar Tingkat 1 (Lunas / Kurang / Belum Bayar).
 export interface KeuRow { status: string, nis: string, kode: string, tahap1: string }
@@ -86,7 +97,6 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   const wawMap = ref<Record<string, WawRow>>({})
   const alurMap = ref<Record<string, AlurRow>>({})
   const riwMap = ref<Record<string, RiwRow>>({})
-  const antrean = ref<{ SMP: AntreanRow[], SMK: AntreanRow[] }>({ SMP: [], SMK: [] })
   const paket = ref<PaketRow[]>([])
   const keuMap = ref<Record<string, KeuRow>>({})
 
@@ -112,11 +122,6 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }))
   const gelDari = (n: number) => gelombangList.value.find(g => g.gelombang === n)
   const namaDariReg = (regId: string) => admin.records.value.find(r => r.id === regId)?.s_nama || regId
-  const antreanJenjang = computed<AntreanRow[]>(() => {
-    const a = antrean.value[jenjang.value]
-    return Array.isArray(a) ? a : []
-  })
-
   const barisRingkas = computed(() => baris.value.map(b => ({
     id: b.id,
     berkas: b.berkas,
@@ -153,7 +158,6 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
         wawMap.value = d.wawancara || {}
         alurMap.value = d.alur || {}
         riwMap.value = d.riwayat || {}
-        antrean.value = { SMP: d.antrean?.SMP || [], SMK: d.antrean?.SMK || [] }
         paket.value = d.paket || []
         keuMap.value = d.keuangan || {}
         // Isian form hanya dibangun penuh sekali (muat pertama). Sesudahnya hanya
@@ -263,8 +267,102 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       toast(pesanAntrean(r), !!r.diantrikan)
       pilihWa.value = new Set()
       await muat()
+      if (logPernahDimuat) await muatLog()
     } catch (e: any) { gagal(galat(e, 'Pengiriman gagal.')) } finally { mengirimWa.value = false }
   }
+  /* ---------- Langkah 2: Log & Antrean WA terstruktur ---------- */
+  // Daftar per fungsi -> template -> batch dari endpoint wa-log (50 baris per
+  // muatan, filter di server). Hanya dimuat saat panel dibuka / filter berubah.
+  const logTab = ref<'antre' | 'semua' | 'terkirim' | 'gagal'>('semua')
+  const logFungsi = ref('semua')
+  const logCari = ref('')
+  const logTemplate = ref('')
+  const logRentang = ref('semua')
+  const logBaris = ref<WaLogRow[]>([])
+  const logTotal = ref(0)
+  const logRingkas = ref<WaLogRingkas | null>(null)
+  const logMemuat = ref(false)
+  const logGrupTutup = ref<Set<string>>(new Set())
+  const logIsiBuka = ref<Set<number>>(new Set())
+  const logUlangId = ref<number | null>(null)
+  let logPernahDimuat = false
+
+  async function muatLog(tambah = false) {
+    logMemuat.value = true
+    try {
+      const labelTpl = logRingkas.value?.perTemplate[logTemplate.value]?.label
+        || templates.value.find(t => (t.kunci || t.id) === logTemplate.value)?.nama || ''
+      const d = await $fetch<any>('/api/admin/spmb/flow/wa-log', {
+        query: {
+          jenjang: jenjang.value, tab: logTab.value, fungsi: logFungsi.value,
+          template: logTemplate.value, templateLabel: labelTpl, q: logCari.value.trim(),
+          rentang: logRentang.value, offset: tambah ? logBaris.value.length : 0, limit: 50
+        }
+      })
+      logBaris.value = tambah ? [...logBaris.value, ...(d.baris || [])] : (d.baris || [])
+      logTotal.value = d.total || 0
+      logRingkas.value = d.ringkasan || null
+      logPernahDimuat = true
+    } catch (e: any) { gagal(galat(e, 'Log WA gagal dimuat.')) } finally { logMemuat.value = false }
+  }
+  const setLogTab = (t: typeof logTab.value) => { logTab.value = t; void muatLog() }
+  const setLogFungsi = (f: string) => { logFungsi.value = f; void muatLog() }
+  const setLogTemplate = (t: string) => { logTemplate.value = t; void muatLog() }
+  const setLogRentang = (r: string) => { logRentang.value = r; void muatLog() }
+  const cariLog = (q: string) => { logCari.value = q; void muatLog() }
+  watch(jenjang, () => { if (logPernahDimuat) void muatLog() })
+
+  const logTemplateOpsi = computed(() => {
+    const urut = new Map(FUNGSI_WA.map((f, i) => [f.id as string, i]))
+    return Object.values(logRingkas.value?.perTemplate || {})
+      .sort((a, b) => (urut.get(a.fungsi) ?? 9) - (urut.get(b.fungsi) ?? 9) || a.label.localeCompare(b.label))
+  })
+
+  // Kelompokkan baris termuat: fungsi (urut FUNGSI_WA) -> template -> segmen
+  // batch (baris tanpa batch berdiri sendiri). Hitungan header dari ringkasan
+  // server (seluruh log jenjang), bukan hanya baris yang sudah termuat.
+  const logGrup = computed(() => FUNGSI_WA.map((f) => {
+    const rowsF = logBaris.value.filter(r => r.fungsi === f.id)
+    const kunciList = [...new Set(rowsF.map(r => r.templateKunci))]
+    const templatesGrup = kunciList.map((kunci) => {
+      const rows = rowsF.filter(r => r.templateKunci === kunci)
+      const segmen: Array<{ batchId: string | null, rows: WaLogRow[] }> = []
+      for (const r of rows) {
+        const terakhir = segmen[segmen.length - 1]
+        if (r.batchId && terakhir?.batchId === r.batchId) terakhir.rows.push(r)
+        else segmen.push({ batchId: r.batchId, rows: [r] })
+      }
+      return {
+        kunci,
+        label: logRingkas.value?.perTemplate[kunci]?.label || rows[0]?.label || kunci,
+        hitung: logRingkas.value?.perTemplate[kunci] || null,
+        segmen
+      }
+    })
+    return { ...f, hitung: logRingkas.value?.perFungsi[f.id] || null, templates: templatesGrup }
+  }).filter(g => g.templates.length))
+
+  function toggleGrupLog(kunci: string) {
+    const s = new Set(logGrupTutup.value)
+    if (s.has(kunci)) s.delete(kunci); else s.add(kunci)
+    logGrupTutup.value = s
+  }
+  function toggleIsiLog(id: number) {
+    const s = new Set(logIsiBuka.value)
+    if (s.has(id)) s.delete(id); else s.add(id)
+    logIsiBuka.value = s
+  }
+  async function kirimUlangLog(r: WaLogRow) {
+    if (logUlangId.value) return
+    if (typeof window !== 'undefined' && !window.confirm(`Kirim ulang pesan "${r.label}" ke wali ${r.nama} (${r.tujuan})? Pesan masuk antrean dan terkirim bergiliran.`)) return
+    logUlangId.value = r.id
+    try {
+      const hasil = await $fetch<any>('/api/admin/spmb/flow/wa-log-ulang', { method: 'POST', body: { id: r.id } })
+      ok(hasil.pesan || 'Pesan masuk antrean kirim ulang.')
+      await muatLog()
+    } catch (e: any) { gagal(galat(e, 'Kirim ulang gagal.')) } finally { logUlangId.value = null }
+  }
+
   // Id yang sedang dikirimi link tes: cegah klik ganda yang mengantrekan dua WA.
   const linkSedangKirim = ref<Set<string>>(new Set())
   const setLinkKirim = (id: string, on: boolean) => {
@@ -280,6 +378,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const r = await $fetch<any>('/api/admin/spmb/flow/wa-broadcast', { method: 'POST', body: { kunci: 'linktes', regIds: [id] } })
       toast(r.diantrikan ? pesanAntrean(r) : 'Link tes belum masuk antrean — periksa nomor WA wali.', !!r.diantrikan)
       await muat()
+      if (logPernahDimuat) await muatLog()
     } catch (e: any) { gagal(galat(e, 'Link tes gagal dikirim.')) } finally { setLinkKirim(id, false) }
   }
 
@@ -696,13 +795,17 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   return reactive({
     admin,
     // data
-    siap, pesanSiap, memuat, gelombangList, templates, sets, tesMap, wawMap, alurMap, riwMap, antrean, paket, keuMap,
-    records, baris, ringkas, antreanJenjang, gelDari, namaDariReg, rekomendasi, fmtWaktu: fmtWaktuFlow,
+    siap, pesanSiap, memuat, gelombangList, templates, sets, tesMap, wawMap, alurMap, riwMap, paket, keuMap,
+    records, baris, ringkas, gelDari, namaDariReg, rekomendasi, fmtWaktu: fmtWaktuFlow,
     muat, mulai,
     // template WA
     tplPilihId, tplForm, tplTerpilih, pilihTpl, tplBaru, sisipTag, simpanTpl, hapusTpl,
     // penerima & kirim
     pilihWa, toggleWa, pilihCepat, estimasiWa, mengirimWa, kirimWa, tplBerubah, kirimLinkTes, linkSedangKirim, cetakKartu,
+    // log & antrean WA
+    logTab, logFungsi, logCari, logTemplate, logRentang, logBaris, logTotal, logRingkas, logMemuat,
+    logGrup, logTemplateOpsi, logGrupTutup, logIsiBuka, logUlangId,
+    muatLog, setLogTab, setLogFungsi, setLogTemplate, setLogRentang, cariLog, toggleGrupLog, toggleIsiLog, kirimUlangLog,
     // gelombang
     formGel, simpanGelombang, tayangkanGelombang, tambahGelombang,
     // bank soal

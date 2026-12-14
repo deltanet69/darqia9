@@ -18,4 +18,7 @@ export const wajibStaf = async (event: any) => {
   if (error || data !== true) {
     throw createError({ statusCode: 403, statusMessage: 'Fitur ini hanya untuk guru dan staf.' })
   }
+  // Claims dikembalikan untuk pencatatan (mis. dikirim_oleh di log WA);
+  // pemanggil lama yang mengabaikan nilai balik tidak terpengaruh.
+  return claims
 }

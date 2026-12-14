@@ -1,6 +1,8 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { nomorWa62, renderWaSpmb, type BarisSpmb } from '../../utils/spmbWaTemplate'
 import { kirimEmailSpmb } from '../../utils/spmbEmail'
+import { insertWaOutbox } from '../../utils/spmbFlow'
+import { fungsiWaDariLabel } from '../../../app/utils/spmbFlowCore'
 
 // Notifikasi pendaftaran baru dari formulir SPMB publik.
 // Dipanggil formulir tepat setelah pendaftaran tersimpan di database:
@@ -42,18 +44,26 @@ export default defineEventHandler(async (event) => {
       ? 'bukti-pendaftaran.png'
       : ada?.some(f => f.name === 'bukti-pendaftaran.pdf') ? 'bukti-pendaftaran.pdf' : null
     const lampiran = namaBerkas ? `${r.id}/${namaBerkas}` : null
-    const baris = {
+    const petakan = fungsiWaDariLabel(r.status)
+    const baris: Record<string, unknown> = {
       reg_id: r.id,
       jenjang: r.jenjang,
       status: r.status,
       tujuan: nomor,
       isi: renderWaSpmb(r, !!lampiran),
-      dedupe_key: `${r.id}:${r.status.replace(/\s+/g, '-')}`
+      dedupe_key: `${r.id}:${r.status.replace(/\s+/g, '-')}`,
+      fungsi: petakan.fungsi,
+      template_kunci: petakan.templateKunci,
+      sumber: 'otomatis',
+      ...(lampiran ? { lampiran } : {})
     }
-    let { error: errWa } = await admin.from('wa_outbox').insert(lampiran ? { ...baris, lampiran } : baris)
-    // PGRST204 = kolom lampiran belum ada (migrasi 0130 belum dijalankan): kirim teks saja.
+    // insertWaOutbox toleran kolom yang belum ada (lampiran 0130 / log terstruktur 0165).
+    let { error: errWa } = await insertWaOutbox(admin, baris)
     if ((errWa as { code?: string } | null)?.code === 'PGRST204') {
-      ({ error: errWa } = await admin.from('wa_outbox').insert({ ...baris, isi: renderWaSpmb(r) }))
+      // Semua kolom baru belum ada: teks penuh tanpa keterangan lampiran.
+      const polos = { ...baris, isi: renderWaSpmb(r) }
+      for (const k of ['lampiran', 'fungsi', 'template_kunci', 'sumber', 'batch_id', 'dikirim_oleh', 'ulang_dari']) delete polos[k]
+      ;({ error: errWa } = await admin.from('wa_outbox').insert(polos))
     }
     if (!errWa) wa = 'antre'
     else if ((errWa as { code?: string }).code === '23505') wa = 'sudah_antre'

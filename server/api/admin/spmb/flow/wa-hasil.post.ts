@@ -7,7 +7,7 @@ import { antrikanWaFlow, renderTemplateFlow, type BarisGelombang, type BarisRegF
 // hasil_lulus / hasil_tidak yang bisa diubah admin. Satu pendaftar hanya
 // menerima kabar yang sama satu kali (dedupe per keputusan).
 export default defineEventHandler(async (event) => {
-  await wajibStaf(event)
+  const claims = await wajibStaf(event)
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
   const regIds = Array.isArray(b?.regIds) ? (b.regIds as unknown[]).filter(x => typeof x === 'string') as string[] : []
   if (!regIds.length) throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu penerima.' })
@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
   const { data: tesRows } = await admin.from('spmb_tes').select('reg_id, skor').in('reg_id', regIds)
   const skorMap = new Map<string, number>((tesRows || []).map((t: any) => [t.reg_id, t.skor]))
 
+  const batchId = `hasil-${Date.now().toString(36)}`
   const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, belumDiputuskan: 0, tidakDitemukan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
@@ -35,7 +36,10 @@ export default defineEventHandler(async (event) => {
     if (!tpl) { hasil.belumDiputuskan++; continue }
     const label = r.keputusan_tes === 'Lulus' ? 'Hasil Tes — Lulus' : 'Hasil Tes — Tidak Lulus'
     const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null })
-    const keadaan = await antrikanWaFlow(admin, r, label, isi, `${r.id}:hasil:${r.keputusan_tes}`)
+    const keadaan = await antrikanWaFlow(admin, r, label, isi, `${r.id}:hasil:${r.keputusan_tes}`, null, {
+      fungsi: 'hasil', templateKunci: r.keputusan_tes === 'Lulus' ? 'hasil_lulus' : 'hasil_tidak',
+      sumber: 'admin', batchId, dikirimOleh: claims?.email || claims?.user_metadata?.name || null
+    })
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++
     else if (keadaan === 'tanpa_nomor') hasil.tanpaNomor++

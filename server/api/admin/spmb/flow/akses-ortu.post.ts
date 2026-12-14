@@ -39,6 +39,8 @@ export default defineEventHandler(async (event) => {
   const { data: tpl } = await admin.from('spmb_wa_templates').select('isi').eq('kunci', 'akses_portal').maybeSingle()
   const isiTemplate = (tpl as { isi?: string } | null)?.isi?.trim() || ISI_AKSES_BAWAAN
 
+  const batchId = `akses-${Date.now().toString(36)}`
+  const metaAkses = { fungsi: 'akses', templateKunci: 'akses_portal', sumber: 'admin', batchId, dikirimOleh: caller.user_metadata?.name || email || null }
   const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, sudahAktif: 0, belumDicatat: 0, tidakDitemukan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as (BarisRegFlow & { student_id: string | null }) | undefined
@@ -48,7 +50,11 @@ export default defineEventHandler(async (event) => {
     const akun = akunMap.get(r.student_id)
     if (akun && !akun.must_change_password) { hasil.sudahAktif++; continue }
     // Nomor diperiksa dulu: tanpa nomor WA yang valid, kata sandi tidak boleh diganti sia-sia.
-    if (!nomorWa62(r.o_hp || '')) { hasil.tanpaNomor++; continue }
+    // Kegagalannya tetap dicatat di log WA (isi penanda, tanpa kata sandi) agar tidak hilang diam-diam.
+    if (!nomorWa62(r.o_hp || '')) {
+      await antrikanWaFlow(admin, r, LABEL_WA_AKSES, 'Isi tidak dibuat: nomor WA wali tidak valid, kata sandi tidak diganti.', `${r.id}:akses:tanpa-nomor:${Date.now()}`, null, metaAkses)
+      hasil.tanpaNomor++; continue
+    }
     // Login memakai NISN; data impor TU tanpa NISN memakai NIS sementara sampai orang tua melengkapi NISN.
     const nisn = String((r as any).s_nisn || '').trim()
     const nis = String((r as any).nis || '').trim()
@@ -67,7 +73,7 @@ export default defineEventHandler(async (event) => {
     const pesan = nisn ? renderTemplateFlow(isiTemplate, r, null) : renderTemplateFlow(isiTemplate, r, null).split('NISN: {nisn}').join(`NIS: ${nis}`)
     const isi = [['{nisn}', nisn || nis], ['{kata_sandi}', sandi], ['{link_portal}', alamat]]
       .reduce((t, [tag, nilai]) => t.split(tag).join(nilai), pesan)
-    const keadaan = await antrikanWaFlow(admin, r, LABEL_WA_AKSES, isi, `${r.id}:akses:${Date.now()}`)
+    const keadaan = await antrikanWaFlow(admin, r, LABEL_WA_AKSES, isi, `${r.id}:akses:${Date.now()}`, null, metaAkses)
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++
     else hasil.gagal++

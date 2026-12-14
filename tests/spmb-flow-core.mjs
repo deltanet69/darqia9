@@ -5,7 +5,8 @@ import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
   nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean,
-  SPMB_MAPEL, kelompokMapel, soalPerMapel
+  SPMB_MAPEL, kelompokMapel, soalPerMapel,
+  FUNGSI_WA, fungsiWaDariLabel, labelSumberWa, penjelasanGalatWa, slugWa
 } from '../app/utils/spmbFlowCore.ts'
 
 let lolos = 0
@@ -204,6 +205,45 @@ cek('batasLulusTes: minimal 75, KKM gelombang yang lebih tinggi tetap dipakai', 
   assert.equal(batasLulusTes(0), 75)
   assert.equal(batasLulusTes(undefined), 75)
   assert.equal(batasLulusTes(80), 80)
+})
+
+cek('FUNGSI_WA: enam fungsi urut preview', () => {
+  assert.deepEqual(FUNGSI_WA.map(f => f.id), ['pendaftaran', 'status', 'tes', 'hasil', 'akses', 'pengumuman'])
+  assert.deepEqual(FUNGSI_WA.map(f => f.nama), ['Pendaftaran', 'Status Pendaftaran', 'Tes & Wawancara', 'Hasil / Keputusan', 'Akses Portal Orang Tua', 'Pengumuman'])
+})
+
+cek('fungsiWaDariLabel: label log lama terpetakan ke fungsi + kunci', () => {
+  assert.deepEqual(fungsiWaDariLabel('Bukti Pendaftaran SPMB Online'), { fungsi: 'pendaftaran', templateKunci: 'bukti_pendaftaran' })
+  assert.deepEqual(fungsiWaDariLabel('Menunggu verifikasi'), { fungsi: 'status', templateKunci: 'status:menunggu-verifikasi' })
+  assert.deepEqual(fungsiWaDariLabel('Pembayaran terverifikasi'), { fungsi: 'status', templateKunci: 'status:pembayaran-terverifikasi' })
+  assert.deepEqual(fungsiWaDariLabel('Diterima'), { fungsi: 'status', templateKunci: 'status:diterima' })
+  assert.deepEqual(fungsiWaDariLabel('Ditolak'), { fungsi: 'status', templateKunci: 'status:ditolak' })
+  assert.deepEqual(fungsiWaDariLabel('Kirim Link Tes'), { fungsi: 'tes', templateKunci: 'linktes' })
+  assert.deepEqual(fungsiWaDariLabel('Pengingat Jadwal Tes'), { fungsi: 'tes', templateKunci: 'pengingat' })
+  assert.deepEqual(fungsiWaDariLabel('Hasil Tes — Lulus'), { fungsi: 'hasil', templateKunci: 'hasil_lulus' })
+  assert.deepEqual(fungsiWaDariLabel('Hasil Tes — Tidak Lulus'), { fungsi: 'hasil', templateKunci: 'hasil_tidak' })
+  assert.deepEqual(fungsiWaDariLabel('Akses Portal Orang Tua'), { fungsi: 'akses', templateKunci: 'akses_portal' })
+  assert.deepEqual(fungsiWaDariLabel('Pengumuman Umum'), { fungsi: 'pengumuman', templateKunci: 'info' })
+  assert.deepEqual(fungsiWaDariLabel('Pemberitahuan Penting'), { fungsi: 'pengumuman', templateKunci: 'alert' })
+})
+
+cek('fungsiWaDariLabel: kunci menang atas label; template manual masuk pengumuman', () => {
+  assert.deepEqual(fungsiWaDariLabel('Nama Bebas Admin', 'linktes'), { fungsi: 'tes', templateKunci: 'linktes' })
+  assert.deepEqual(fungsiWaDariLabel('Menunggu verifikasi', 'status:menunggu-verifikasi'), { fungsi: 'status', templateKunci: 'status:menunggu-verifikasi' })
+  assert.deepEqual(fungsiWaDariLabel('Info Libur', '9f2c-uuid-template'), { fungsi: 'pengumuman', templateKunci: '9f2c-uuid-template' })
+  assert.deepEqual(fungsiWaDariLabel('Info Libur Lebaran'), { fungsi: 'pengumuman', templateKunci: 'manual:info-libur-lebaran' })
+  assert.equal(slugWa('Hasil Tes — Lulus!'), 'hasil-tes-lulus')
+})
+
+cek('labelSumberWa + penjelasanGalatWa: bahasa awam, galat mentah tidak bocor jadi penjelasan', () => {
+  assert.equal(labelSumberWa('otomatis'), 'Otomatis')
+  assert.equal(labelSumberWa('kirim-ulang'), 'Kirim ulang')
+  assert.equal(labelSumberWa(null), '')
+  assert.match(penjelasanGalatWa('WhatsApp reports recipient 628x@s.whatsapp.net is not registered'), /tidak terdaftar di WhatsApp/)
+  assert.match(penjelasanGalatWa('An earlier request with this Idempotency-Key failed'), /Cek chat wali dulu/)
+  assert.match(penjelasanGalatWa('Nomor WA wali tidak valid'), /Perbaiki nomor/)
+  assert.match(penjelasanGalatWa(''), /tanpa keterangan/)
+  assert.match(penjelasanGalatWa('ECONNRESET aneh'), /detail teknis/)
 })
 
 console.log(`\n${lolos} tes lolos`)

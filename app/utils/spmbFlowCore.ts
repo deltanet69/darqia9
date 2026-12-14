@@ -83,6 +83,81 @@ export function labelWaHasil(keputusan: string): string | null {
   return keputusan === 'Lulus' ? 'Hasil Tes — Lulus' : keputusan === 'Tidak Lulus' ? 'Hasil Tes — Tidak Lulus' : null
 }
 
+/* ---------- Log & antrean WA terstruktur (migrasi 0165) ---------- */
+// Fungsi notifikasi WA SPMB: pengelompokan log per fungsi -> template.
+// Urutan + warna sama dengan preview yang disetujui owner.
+export const FUNGSI_WA = [
+  { id: 'pendaftaran', nama: 'Pendaftaran', warna: '#2563eb' },
+  { id: 'status', nama: 'Status Pendaftaran', warna: '#7c3aed' },
+  { id: 'tes', nama: 'Tes & Wawancara', warna: '#d97706' },
+  { id: 'hasil', nama: 'Hasil / Keputusan', warna: '#128c4b' },
+  { id: 'akses', nama: 'Akses Portal Orang Tua', warna: '#0891b2' },
+  { id: 'pengumuman', nama: 'Pengumuman', warna: '#64748b' }
+] as const
+export type FungsiWa = (typeof FUNGSI_WA)[number]['id']
+
+export const slugWa = (label: string): string =>
+  String(label || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+
+// Kunci template sistem -> fungsi. Template manual (kunci kosong/id template)
+// masuk Pengumuman; label status pendaftaran masuk Status Pendaftaran.
+const FUNGSI_DARI_KUNCI: Record<string, FungsiWa> = {
+  bukti_pendaftaran: 'pendaftaran',
+  linktes: 'tes',
+  pengingat: 'tes',
+  hasil_lulus: 'hasil',
+  hasil_tidak: 'hasil',
+  akses_portal: 'akses',
+  info: 'pengumuman',
+  alert: 'pengumuman'
+}
+const STATUS_PENDAFTARAN = ['menunggu verifikasi', 'pembayaran terverifikasi', 'diterima', 'ditolak']
+
+/**
+ * Petakan satu baris log WA (label di wa_outbox.status + kunci template bila
+ * ada) ke fungsi + template_kunci. Dipakai server saat mengantrekan/membaca
+ * log lama dan client saat mengelompokkan, supaya mapping-nya satu sumber.
+ */
+export function fungsiWaDariLabel(label: string, kunci?: string | null): { fungsi: FungsiWa, templateKunci: string } {
+  const k = String(kunci || '').trim()
+  if (k && FUNGSI_DARI_KUNCI[k]) return { fungsi: FUNGSI_DARI_KUNCI[k], templateKunci: k }
+  if (k.startsWith('status:')) return { fungsi: 'status', templateKunci: k }
+  if (k) return { fungsi: 'pengumuman', templateKunci: k } // template manual: kunci = id template
+  const l = String(label || '').trim().toLowerCase()
+  if (l.startsWith('bukti pendaftaran')) return { fungsi: 'pendaftaran', templateKunci: 'bukti_pendaftaran' }
+  if (l.startsWith('akses portal')) return { fungsi: 'akses', templateKunci: 'akses_portal' }
+  if (l.startsWith('hasil') && l.includes('tidak')) return { fungsi: 'hasil', templateKunci: 'hasil_tidak' }
+  if (l.startsWith('hasil')) return { fungsi: 'hasil', templateKunci: 'hasil_lulus' }
+  if (l.includes('link tes')) return { fungsi: 'tes', templateKunci: 'linktes' }
+  if (l.startsWith('pengingat')) return { fungsi: 'tes', templateKunci: 'pengingat' }
+  if (l === 'pengumuman umum') return { fungsi: 'pengumuman', templateKunci: 'info' }
+  if (l === 'pemberitahuan penting') return { fungsi: 'pengumuman', templateKunci: 'alert' }
+  if (STATUS_PENDAFTARAN.includes(l)) return { fungsi: 'status', templateKunci: `status:${slugWa(l)}` }
+  return { fungsi: 'pengumuman', templateKunci: `manual:${slugWa(l) || 'tanpa-label'}` }
+}
+
+// Label sumber pemicu untuk ditampilkan di log; '' bila baris lama belum punya sumber.
+export function labelSumberWa(sumber: string | null | undefined): string {
+  switch (String(sumber || '').trim()) {
+    case 'otomatis': return 'Otomatis'
+    case 'admin': return 'Admin'
+    case 'manual': return 'Manual (admin)'
+    case 'kirim-ulang': return 'Kirim ulang'
+    default: return ''
+  }
+}
+
+/** Penjelasan kegagalan WA dalam bahasa awam; detail teknis tetap ditampilkan terpisah di UI. */
+export function penjelasanGalatWa(galat: string | null | undefined): string {
+  const g = String(galat || '')
+  if (!g) return 'Pengiriman gagal tanpa keterangan dari gateway WhatsApp.'
+  if (/not registered/i.test(g)) return 'Nomor ini tidak terdaftar di WhatsApp. Perbaiki nomor WA wali di data pendaftar, lalu kirim ulang.'
+  if (/idempotency/i.test(g)) return 'Kemungkinan pesan sebenarnya sudah terkirim (kunci anti-dobel menolak kiriman kedua). Cek chat wali dulu sebelum kirim ulang.'
+  if (/nomor.*tidak valid|tanpa nomor/i.test(g)) return 'Nomor WA wali tidak valid. Perbaiki nomor di data pendaftar, lalu kirim ulang dari tombol asalnya.'
+  if (/session|disconnected|not connected|qr/i.test(g)) return 'Sesi WhatsApp sekolah sedang terputus. Hubungkan ulang sesi OpenWA, lalu kirim ulang.'
+  return 'Pengiriman gagal. Lihat detail teknis di bawah; bila berulang, periksa sesi WhatsApp sekolah.'
+}
+
 // "Sudah dikabari" = riwayat punya WA hasil yang cocok dengan keputusan SAAT INI
 // (keputusan berubah Lulus -> Tidak Lulus berarti perlu kabar baru).
 export function sudahDikabariHasil(keputusan: string, perJenis: Record<string, number> | null | undefined): boolean {

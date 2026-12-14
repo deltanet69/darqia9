@@ -1,13 +1,14 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { antrikanWaFlow, renderTemplateFlow, type BarisGelombang, type BarisRegFlow } from '../../../../utils/spmbFlow'
+import { fungsiWaDariLabel } from '../../../../../app/utils/spmbFlowCore'
 
 // POST /api/admin/spmb/flow/wa-broadcast
 // Kirim satu template WA (buatan admin / sistem) ke banyak pendaftar sekaligus.
 // Pesan masuk antrean wa_outbox; worker mengirimnya satu per satu dengan
 // jeda acak anti-ban. Tag {nama_wali} dkk. diisi dari data tiap pendaftar.
 export default defineEventHandler(async (event) => {
-  await wajibStaf(event)
+  const claims = await wajibStaf(event)
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
   const regIds = Array.isArray(b?.regIds) ? (b.regIds as unknown[]).filter(x => typeof x === 'string') as string[] : []
   if (!regIds.length) throw createError({ statusCode: 400, statusMessage: 'Pilih minimal satu penerima.' })
@@ -57,7 +58,11 @@ export default defineEventHandler(async (event) => {
       // path kartu tetap, worker yang mengunduh dan jatuh ke teks saja bila berkas tidak ada.
       lampiran = `${r.id}/kartu-tes.png`
     }
-    const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`, lampiran)
+    const petakan = fungsiWaDariLabel((tpl as any).nama, kunciLabel)
+    const keadaan = await antrikanWaFlow(admin, r, (tpl as any).nama, isi, `${r.id}:bc:${kunciLabel}:${batch}`, lampiran, {
+      fungsi: petakan.fungsi, templateKunci: petakan.templateKunci, sumber: 'admin',
+      batchId: `bc-${batch}`, dikirimOleh: claims?.email || claims?.user_metadata?.name || null
+    })
     if (keadaan === 'antre') hasil.diantrikan++
     else if (keadaan === 'sudah_antre') hasil.sudahAntre++
     else if (keadaan === 'tanpa_nomor') hasil.tanpaNomor++
