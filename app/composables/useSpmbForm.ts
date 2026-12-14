@@ -1,5 +1,6 @@
 import { ref, reactive, watch, onMounted } from 'vue'
 import { buatBuktiPdf, pdfKePng, simpanBerkas, type BuktiSpmb } from '~/utils/spmbBuktiPdf'
+import { unggahDenganRetry } from '../utils/unggahSpmb.ts'
 
 export interface SpmbRegistration {
   id: string
@@ -263,6 +264,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       return
     }
     fileObj.value = f
+    terunggah.delete('bukti')
     fileName.value = `${f.name} (${Math.round(f.size / 1024)} KB)`
     if (/^image\//.test(f.type)) {
       fileIsImg.value = true
@@ -294,6 +296,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       return
     }
     dokumenFiles[jenis] = f
+    terunggah.delete(`dok.${jenis}`)
     dokumenNama[jenis] = `${f.name} (${Math.round(f.size / 1024)} KB)`
   }
 
@@ -306,6 +309,13 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
 
   const mengirim = ref(false)
   const galatKirim = ref('')
+  // Keterangan proses kirim yang terlihat pengguna (berkas ke berapa dari
+  // berapa) agar tombol tidak diam "Mengirim..." di koneksi lambat.
+  const statusKirim = ref('')
+  // Berkas yang sudah berhasil terunggah pada sesi form ini (kunci -> path).
+  // Kirim ulang melewatinya, jadi koneksi putus di tengah tidak mengulang
+  // unggahan dari nol.
+  const terunggah = new Map<string, string>()
   const nextStep = () => {
     if (!validStep(step.value)) {
       // Bawa pengguna ke field pertama yang salah.
@@ -434,34 +444,55 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     }
   }
 
+  // Unggah satu berkas dengan retry/timeout; path yang sudah terunggah pada
+  // sesi ini dilewati (resume). Mengembalikan path, atau null bila gagal.
+  const unggahBerkas = async (kunci: string, mentah: File, buatPath: (nama: string) => string, label: string, urutan: string) => {
+    const sudah = terunggah.get(kunci)
+    if (sudah) return sudah
+    statusKirim.value = `Mengunggah berkas ${urutan}: ${label}…`
+    const berkas = await kompresGambar(mentah, 1280, 0.75)
+    const path = buatPath(berkas.name.replace(/[^\w.\-]+/g, '_'))
+    const { error } = await unggahDenganRetry(
+      () => supabase.storage.from('spmb-bukti').upload(path, berkas),
+      { onPercobaan: (n) => { if (n > 1) statusKirim.value = `Koneksi lambat, mengunggah ulang berkas ${urutan}: ${label} (percobaan ${n})…` } }
+    )
+    if (error) { console.warn('SPMB: unggah berkas gagal.', label, error.message); return null }
+    terunggah.set(kunci, path)
+    return path
+  }
+
   // Lengkapi data (Portal Orang Tua): unggah dokumen baru langsung ke storage, lalu server memeriksa & menyimpan.
   const simpanLengkapi = async (l: SpmbLengkapiOpsi) => {
     mengirim.value = true
     galatKirim.value = ''
     try {
+      const daftar = dokumenAktif().filter(d => dokumenFiles[d.kunci])
       const dokumen: Record<string, string> = {}
-      for (const d of dokumenAktif()) {
-        const mentah = dokumenFiles[d.kunci]
-        if (!mentah) continue
-        const berkas = await kompresGambar(mentah)
-        const path = `${l.id}/dokumen/${d.kunci}-${Date.now()}-${berkas.name.replace(/[^\w.\-]+/g, '_')}`
-        const { error } = await supabase.storage.from('spmb-bukti').upload(path, berkas)
-        if (error) { galatKirim.value = `Berkas ${d.label} gagal diunggah. Periksa koneksi lalu coba lagi.`; return }
+      for (let i = 0; i < daftar.length; i++) {
+        const d = daftar[i]
+        const path = await unggahBerkas(`dok.${d.kunci}`, dokumenFiles[d.kunci]!, nama => `${l.id}/dokumen/${d.kunci}-${Date.now()}-${nama}`, d.label, `${i + 1} dari ${daftar.length}`)
+        if (!path) { galatKirim.value = `Berkas ${d.label} gagal diunggah. Periksa koneksi lalu coba lagi — berkas yang sudah terunggah tidak diulang.`; return }
         dokumen[d.kunci] = path
       }
+      statusKirim.value = 'Menyimpan data…'
       await l.simpan(barisFormulir(), dokumen)
     } catch (e: any) {
       galatKirim.value = e?.data?.statusMessage || e?.data?.message || 'Data gagal disimpan. Periksa koneksi lalu coba lagi.'
       if (e?.statusCode === 409 || e?.response?.status === 409) { errs.s_nisn = true; step.value = 1; scrollToTop() }
     } finally {
       mengirim.value = false
+      statusKirim.value = ''
     }
   }
 
+  // ID pendaftaran dibuat sekali per sesi form: kirim ulang sesudah gagal
+  // memakai ID + folder berkas yang sama, bukan mulai dari nol.
+  let idKirim = ''
   const submitForm = async () => {
     mengirim.value = true
     galatKirim.value = ''
-    const id = genId()
+    if (!idKirim) idKirim = genId()
+    const id = idKirim
     const jenjFull = form.jenjang === 'smp' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9'
     const sekolahAsal = sekolahAsalDb()
     // Penerima notifikasi (o_*) = orang tua/wali yang dicentang; bila wali sama
@@ -487,32 +518,30 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     // jaringan/database gagal, data tetap tersimpan lokal sebagai cadangan.
     let tersimpanDb = false
     // Berkas wajib ikut tersimpan: bila unggahan gagal, pendaftaran tidak dikirim (tanpa ini data masuk tanpa dokumen).
-    const gagalUnggah = (nama: string, detail: string) => {
-      console.warn('SPMB: unggah berkas gagal.', detail)
-      galatKirim.value = `Berkas ${nama} gagal diunggah. Periksa koneksi lalu klik kirim lagi. Pendaftaran belum terkirim.`
+    const gagalUnggah = (nama: string) => {
+      galatKirim.value = `Berkas ${nama} gagal diunggah. Periksa koneksi lalu klik kirim lagi — berkas yang sudah terunggah tidak diulang. Pendaftaran belum terkirim.`
       mengirim.value = false
+      statusKirim.value = ''
     }
     try {
+      const daftarDok = dokumenAktif().filter(d => dokumenFiles[d.kunci])
+      const totalBerkas = daftarDok.length + (fileObj.value ? 1 : 0)
+      let urutan = 0
       let buktiPath: string | null = null
       if (fileObj.value) {
-        const berkas = await kompresGambar(fileObj.value)
-        const namaBerkas = berkas.name.replace(/[^\w.\-]+/g, '_')
-        const { error: errUp } = await supabase.storage.from('spmb-bukti').upload(`${id}/${namaBerkas}`, berkas)
-        if (errUp) return gagalUnggah('bukti pembayaran', errUp.message)
-        buktiPath = `${id}/${namaBerkas}`
+        urutan++
+        buktiPath = await unggahBerkas('bukti', fileObj.value, nama => `${id}/${nama}`, 'bukti pembayaran', `${urutan} dari ${totalBerkas}`)
+        if (!buktiPath) return gagalUnggah('bukti pembayaran')
       }
       // Dokumen pendukung: terkompresi, satu folder per pendaftaran.
       const petaDokumen: Record<string, string> = {}
-      for (const d of dokumenAktif()) {
-        const mentah = dokumenFiles[d.kunci]
-        if (!mentah) continue
-        const berkasDok = await kompresGambar(mentah)
-        const namaDok = berkasDok.name.replace(/[^\w.\-]+/g, '_')
-        const pathDok = `${id}/dokumen/${d.kunci}-${namaDok}`
-        const { error: errDok } = await supabase.storage.from('spmb-bukti').upload(pathDok, berkasDok)
-        if (errDok) return gagalUnggah(d.label || d.kunci, errDok.message)
+      for (const d of daftarDok) {
+        urutan++
+        const pathDok = await unggahBerkas(`dok.${d.kunci}`, dokumenFiles[d.kunci]!, nama => `${id}/dokumen/${d.kunci}-${nama}`, d.label || d.kunci, `${urutan} dari ${totalBerkas}`)
+        if (!pathDok) return gagalUnggah(d.label || d.kunci)
         petaDokumen[d.kunci] = pathDok
       }
+      statusKirim.value = 'Menyimpan pendaftaran…'
       const muatan: Record<string, unknown> = {
         id: reg.id,
         jenjang: reg.jenjang,
@@ -524,7 +553,12 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
         dokumen: petaDokumen,
         status: statusAwal
       }
-      const { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
+      let { error: errIns } = await supabase.from('spmb_registrations').insert(muatan)
+      if (errIns && !errIns.code) {
+        // Gagal jaringan tanpa kode Postgres: coba sekali lagi sebelum menyerah.
+        statusKirim.value = 'Koneksi lambat, menyimpan ulang pendaftaran…'
+        ;({ error: errIns } = await supabase.from('spmb_registrations').insert(muatan))
+      }
       if (errIns) {
         if ((errIns as { code?: string }).code === '23505') {
           // Dijaga unik oleh database: NISN sudah terdaftar di jenjang ini.
@@ -594,6 +628,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     }
 
     mengirim.value = false
+    statusKirim.value = ''
     try { sessionStorage.removeItem(kunciDraf) } catch { /* abaikan */ }
     if (manual) return opsi.onSukses?.(reg)
     submittedReg.value = reg
@@ -703,6 +738,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
     dokumenAktif,
     mengirim,
     galatKirim,
+    statusKirim,
     nextStep,
     prevStep,
     stepMaks,

@@ -595,6 +595,7 @@ watch(() => w.form.wali_sumber, (v) => {
     </fieldset>
 
     <p v-if="w.galatKirim" role="alert" class="mt-6 text-sm font-medium text-rose-600">{{ w.galatKirim }}</p>
+    <p v-if="w.mengirim && w.statusKirim" role="status" class="mt-6 text-sm font-medium text-slate-600">{{ w.statusKirim }} Jangan tutup halaman ini.</p>
     <!-- Navigasi -->
     <div class="mt-8 pt-6 border-t border-slate-100 flex items-center gap-3">
       <button
