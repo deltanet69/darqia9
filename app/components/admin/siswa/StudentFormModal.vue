@@ -2,6 +2,7 @@
 import { ref, reactive, watch, computed, onBeforeUnmount } from 'vue'
 import AdminIcon from '~/components/admin/AdminIcon.vue'
 import type { StudentItem } from '~/composables/useAdminStudents'
+import { parentGroups, pendidikanOptions, pekerjaanOptions, penghasilanOptions, studentFormSections, tahunAngkatanOtomatis } from './studentFormFields'
 
 const props = withDefaults(defineProps<{
   isOpen: boolean
@@ -9,8 +10,10 @@ const props = withDefaults(defineProps<{
   grade: string
   initialData: Partial<StudentItem>
   classOptions?: string[]
+  classMajors?: Record<string, string>
 }>(), {
-  classOptions: () => []
+  classOptions: () => [],
+  classMajors: () => ({})
 })
 
 const emit = defineEmits<{
@@ -20,44 +23,38 @@ const emit = defineEmits<{
 
 const currentSection = ref<'pribadi' | 'ortu' | 'akademik' | 'fisik'>('pribadi')
 
-const sections = [
-  { id: 'pribadi', label: '1. Biodata & Alamat' },
-  { id: 'ortu', label: '2. Data Orang Tua' },
-  { id: 'akademik', label: '3. Akademik & Asal Sekolah' },
-  { id: 'fisik', label: '4. Fisik & Lainnya' }
-] as const
-
 const sectionTitle = computed(() => {
-  return sections.find(s => s.id === currentSection.value)?.label || ''
+  return studentFormSections.find(s => s.id === currentSection.value)?.label || ''
 })
 
 const form = reactive<Partial<StudentItem>>({})
 
-const pendidikanOptions = ['Tidak sekolah', 'SD / Sederajat', 'SMP / Sederajat', 'SMA / SMK / Sederajat', 'D1 / D2 / D3', 'D4 / S1', 'S2', 'S3']
-const parentGroups = [
-  {
-    title: 'A. Data Ayah / Wali', color: 'text-blue-600',
-    fields: [
-      { key: 'fatherName', label: 'Nama Lengkap', full: true, placeholder: 'cth: H. RIDWAN KAMIL' },
-      { key: 'fatherPhone', label: 'No. HP / WA (untuk notifikasi)', mono: true, placeholder: 'cth: 082210823033' },
-      { key: 'fatherEmail', label: 'Email Aktif (untuk notifikasi)', type: 'email', placeholder: 'cth: nama@email.com' },
-      { key: 'fatherEducation', label: 'Pendidikan Terakhir', list: 'pendidikan-ortu', placeholder: 'Pilih atau ketik pendidikan' },
-      { key: 'fatherJob', label: 'Pekerjaan', placeholder: 'cth: Wiraswasta' },
-      { key: 'fatherIncome', label: 'Penghasilan', full: true, placeholder: 'cth: Rp 2.000.000 - Rp 4.999.999' }
-    ]
-  },
-  {
-    title: 'B. Data Ibu Kandung', color: 'text-pink-600',
-    fields: [
-      { key: 'motherName', label: 'Nama Lengkap', full: true, placeholder: 'cth: NURJANAH' },
-      { key: 'motherPhone', label: 'No. HP / WA (untuk notifikasi)', mono: true, placeholder: 'cth: 082210823033' },
-      { key: 'motherEmail', label: 'Email Aktif (untuk notifikasi)', type: 'email', placeholder: 'cth: nama@email.com' },
-      { key: 'motherEducation', label: 'Pendidikan Terakhir', list: 'pendidikan-ortu', placeholder: 'Pilih atau ketik pendidikan' },
-      { key: 'motherJob', label: 'Pekerjaan', placeholder: 'cth: Mengurus Rumah Tangga' },
-      { key: 'motherIncome', label: 'Penghasilan', full: true, placeholder: 'cth: Rp 500.000 - Rp 1.999.999' }
-    ]
+// Alamat terstruktur memakai komponen wilayah SPMB yang sama.
+const alamatWilayah = reactive({ alamat: '', provinsi: '', kabupaten_kota: '', kecamatan: '', desa_kelurahan: '', kode_pos: '' })
+watch(alamatWilayah, (a) => {
+  form.province = a.provinsi
+  form.city = a.kabupaten_kota
+  form.district = a.kecamatan
+  form.village = a.desa_kelurahan
+  form.postalCode = a.kode_pos
+})
+const sekolahAsal = computed({
+  get: () => ({
+    nama: form.prevSchool || '', npsn: form.prevSchoolNpsn || '',
+    alamat: form.prevSchoolAddress || '', manual: !!form.prevSchoolManual
+  }),
+  set: (v) => {
+    form.prevSchool = v.nama
+    form.prevSchoolNpsn = v.npsn
+    form.prevSchoolAddress = v.alamat
+    form.prevSchoolManual = v.manual
   }
-] as const
+})
+// Jurusan mengikuti rombel terpilih; tahun angkatan terisi otomatis bila kosong.
+watch(() => form.className, (kelas) => {
+  const jurusan = kelas ? props.classMajors[kelas] : ''
+  if (jurusan) form.major = jurusan
+})
 
 watch(
   () => props.isOpen,
@@ -79,6 +76,12 @@ watch(
   (val) => {
     for (const key of Object.keys(form)) delete (form as Record<string, unknown>)[key]
     Object.assign(form, val)
+    Object.assign(alamatWilayah, {
+      provinsi: form.province || '', kabupaten_kota: form.city || '', kecamatan: form.district || '',
+      desa_kelurahan: form.village || '', kode_pos: form.postalCode || ''
+    })
+    if (!form.major && form.className && props.classMajors[form.className]) form.major = props.classMajors[form.className]
+    if (!form.entryYear) form.entryYear = tahunAngkatanOtomatis(props.grade, form.className)
     if (props.mode === 'add' && !form.id && form.nis) {
       form.id = `${props.grade}-${form.nis}`
     }
@@ -103,7 +106,6 @@ const handleSubmit = () => {
       v-if="isOpen"
       class="fixed inset-0 z-[100] flex items-center justify-center p-3.5 sm:p-5 md:p-6"
     >
-      <!-- Backdrop Gelap dengan Blur Halus -->
       <Transition
         enter-active-class="transition-opacity duration-200 ease-out"
         enter-from-class="opacity-0"
@@ -119,7 +121,6 @@ const handleSubmit = () => {
         />
       </Transition>
 
-      <!-- Centered Modal Card (Keren, Modern, Mobile-First) -->
       <Transition
         enter-active-class="transition duration-200 ease-out transform"
         enter-from-class="opacity-0 scale-95 translate-y-2"
@@ -133,7 +134,6 @@ const handleSubmit = () => {
           role="dialog"
           aria-modal="true"
         >
-          <!-- HEADER STICKY -->
           <div class="px-5 py-4 sm:px-6 sm:py-5 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white/95 backdrop-blur-xs sticky top-0 z-10">
             <div class="flex items-center gap-3">
               <div class="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-100/80 shadow-xs">
@@ -158,10 +158,9 @@ const handleSubmit = () => {
             </button>
           </div>
 
-          <!-- FORM TABS (TOUCH FRIENDLY) -->
           <div class="flex gap-2 px-5 sm:px-6 pt-3 pb-2 border-b border-slate-100 bg-slate-50/70 overflow-x-auto shrink-0">
             <button
-              v-for="st in sections"
+              v-for="st in studentFormSections"
               :key="st.id"
               type="button"
               class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition min-h-[38px] cursor-pointer"
@@ -181,21 +180,22 @@ const handleSubmit = () => {
                   <label class="block font-semibold text-slate-700 mb-1">Nama Lengkap <span class="text-rose-500">*</span></label>
                   <input v-model="form.name" required class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: AHMAD FAUZI" />
                 </div>
-                <div>
-                  <label class="block font-semibold text-slate-700 mb-1">ID Siswa (Billing)</label>
-                  <input v-model="form.id" :readonly="mode === 'edit'" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: SMK-26270120117" />
-                </div>
+                <p v-if="mode === 'edit' && form.id" class="sm:col-span-2 -mt-1 text-[11px] text-slate-400">ID sistem: <span class="font-mono">{{ form.id }}</span></p>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">NIS</label>
                   <input v-model="form.nis" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 26270120117" @input="handleNisInput" />
                 </div>
                 <div>
-                  <label class="block font-semibold text-slate-700 mb-1">NISN (minimal 5 digit)<span class="text-rose-500">*</span></label>
-                  <input v-model="form.nisn" required class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 0078912345" />
+                  <label class="block font-semibold text-slate-700 mb-1">NISN (10 digit)</label>
+                  <input v-model="form.nisn" maxlength="10" inputmode="numeric" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 0078912345" />
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">NIK Siswa (16 Digit)</label>
                   <input v-model="form.nik" maxlength="16" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 3216020103090009" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">No. Kartu Keluarga (16 Digit)</label>
+                  <input v-model="form.noKk" maxlength="16" inputmode="numeric" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 3216021203090001" />
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Jenis Kelamin <span class="text-rose-500">*</span></label>
@@ -212,6 +212,7 @@ const handleSubmit = () => {
                     <option value="Katolik">Katolik</option>
                     <option value="Hindu">Hindu</option>
                     <option value="Buddha">Buddha</option>
+                    <option value="Khonghucu">Khonghucu</option>
                   </select>
                 </div>
                 <div>
@@ -223,12 +224,56 @@ const handleSubmit = () => {
                   <input v-model="form.birthDate" type="date" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" />
                 </div>
                 <div class="sm:col-span-2">
-                  <label class="block font-semibold text-slate-700 mb-1">Alamat Lengkap</label>
-                  <input v-model="form.address" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: UJUNG HARAPAN RT. 006/ 015" />
+                  <label class="block font-semibold text-slate-700 mb-1">Alamat Jalan / Nomor Rumah</label>
+                  <input v-model="form.address" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: Jl. Ujung Harapan No. 10" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">RT</label>
+                  <input v-model="form.rt" inputmode="numeric" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 006" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">RW</label>
+                  <input v-model="form.rw" inputmode="numeric" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 015" />
                 </div>
                 <div class="sm:col-span-2">
+                  <SpmbWilayahPilih :alamat="alamatWilayah" kelas-input="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" kode-pos-edit />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Tinggal Dengan</label>
+                  <select v-model="form.livingType" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500">
+                    <option value="">— pilih —</option>
+                    <option>Bersama orang tua</option>
+                    <option>Wali</option>
+                    <option>Asrama / pondok</option>
+                    <option>Lainnya</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Transportasi ke Sekolah</label>
+                  <select v-model="form.transportation" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500">
+                    <option value="">— pilih —</option>
+                    <option>Jalan kaki</option>
+                    <option>Sepeda</option>
+                    <option>Sepeda motor</option>
+                    <option>Angkutan umum</option>
+                    <option>Antar jemput</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Anak Ke-</label>
+                  <input v-model.number="form.birthOrder" type="number" min="1" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 2" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Jumlah Saudara</label>
+                  <input v-model.number="form.siblingsCount" type="number" min="1" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 3" />
+                </div>
+                <div>
                   <label class="block font-semibold text-slate-700 mb-1">No. HP / WA Siswa</label>
                   <input v-model="form.phone" class="w-full px-3.5 py-2 text-sm font-mono bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 081299887701" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-700 mb-1">Email Siswa</label>
+                  <input v-model="form.email" type="email" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: nama@email.com" />
                 </div>
               </div>
             </template>
@@ -256,6 +301,12 @@ const handleSubmit = () => {
               <datalist id="pendidikan-ortu">
                 <option v-for="o in pendidikanOptions" :key="o" :value="o" />
               </datalist>
+              <datalist id="pekerjaan-ortu">
+                <option v-for="o in pekerjaanOptions" :key="o" :value="o" />
+              </datalist>
+              <datalist id="penghasilan-ortu">
+                <option v-for="o in penghasilanOptions" :key="o" :value="o" />
+              </datalist>
             </template>
 
             <!-- SECTION 3: AKADEMIK & ASAL SEKOLAH -->
@@ -280,9 +331,10 @@ const handleSubmit = () => {
                     <option value="TKR">Teknik Kendaraan Ringan (TKR)</option>
                   </select>
                 </div>
-                <div>
+                <div class="sm:col-span-2">
                   <label class="block font-semibold text-slate-700 mb-1">Sekolah Asal</label>
-                  <input v-model="form.prevSchool" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: SMP IT BINA CENDEKIA ASSALAM (BCA)" />
+                  <SekolahAsalPilih v-model="sekolahAsal" :jenjang="grade === 'SMP' ? 'smp' : 'smk'" />
+                  <p v-if="form.prevSchoolManual" class="mt-1.5 text-[11px] font-semibold text-amber-700">Sekolah asal isi manual, belum terverifikasi data resmi.</p>
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Status Siswa</label>
@@ -308,14 +360,6 @@ const handleSubmit = () => {
             <template v-else-if="currentSection === 'fisik'">
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
-                  <label class="block font-semibold text-slate-700 mb-1">Anak Ke-</label>
-                  <input v-model.number="form.birthOrder" type="number" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 2" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-700 mb-1">Jumlah Saudara</label>
-                  <input v-model.number="form.siblingsCount" type="number" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 3" />
-                </div>
-                <div>
                   <label class="block font-semibold text-slate-700 mb-1">Tinggi Badan (cm)</label>
                   <input v-model.number="form.height" type="number" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: 165" />
                 </div>
@@ -335,8 +379,6 @@ const handleSubmit = () => {
             </template>
           </div>
 
-          <!-- FOOTER -->
-          <!-- FOOTER STICKY (TOUCH FRIENDLY) -->
           <div class="px-5 py-3.5 sm:px-6 sm:py-4 border-t border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/90 backdrop-blur-xs">
             <div class="text-xs sm:text-sm text-slate-500 font-medium hidden sm:block">
               Langkah: <b class="text-slate-800 font-bold">{{ sectionTitle }}</b>

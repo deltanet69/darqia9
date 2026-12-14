@@ -1,6 +1,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { jenjangKeyDariJenjang, nisSementaraDariId, ortuSiswaDariReg } from '../../../../utils/spmbFlow'
+import { calonDariSpmb, selaraskanMasterDariSpmb } from '../../../../../app/utils/dataMasterSiswa'
 
 // POST /api/admin/spmb/flow/penempatan
 // Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data di tabel
@@ -33,12 +34,35 @@ export default defineEventHandler(async (event) => {
   }
   const { data: regs } = await admin.from('spmb_registrations').select('*').in('id', regIds)
 
+  // Kolom provinsi/kode pos (migrasi 0163) mungkin belum ada: patch/insert hanya
+  // menyertakan kolom yang benar-benar ada agar penempatan tidak gagal.
+  const { error: eKolomBaru } = await admin.from('students').select('province, postal_code, email, previous_school_npsn, previous_school_address, previous_school_manual').limit(1)
+  const kolomAda = eKolomBaru ? undefined : null // null = semua kolom calon boleh dipakai
+  const saringKolom = (obj: Record<string, unknown>) => Object.fromEntries(
+    Object.entries(obj).filter(([k, v]) => v !== null && v !== undefined && v !== '' && (kolomAda === null || !['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual'].includes(k)))
+  )
+  // Isi field master yang kosong dari SPMB (master dipertahankan, kontak terbaru).
+  // Dipakai untuk siswa tertaut lama maupun yang sudah pernah ditempatkan, agar
+  // data orang tua yang dulu hanya nama+pekerjaan ikut terisi HP/email/dll.
+  const selaraskanSiswa = async (studentId: string, reg: any) => {
+    const { data: baris } = await admin.from('students').select('*').eq('id', studentId).maybeSingle()
+    if (!baris) return
+    const { patch } = selaraskanMasterDariSpmb(baris, reg, {
+      kolomAda: kolomAda === null ? undefined : Object.keys(baris)
+    })
+    if (Object.keys(patch).length) await admin.from('students').update(patch).eq('id', studentId)
+    const ortu = ortuSiswaDariReg(reg, studentId)
+    if (ortu.length) await admin.from('student_parents').upsert(ortu, { onConflict: 'student_id,relationship', ignoreDuplicates: true })
+  }
+
   const hasil: Array<{ id: string, keadaan: string, nis?: string, kode?: 'terpasang' | 'gagal' | 'beda_jenjang' }> = []
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as any
     if (!r) { hasil.push({ id, keadaan: 'tidak_ditemukan' }); continue }
     if (r.student_id) {
-      // Sudah tercatat: kode keuangan tetap bisa dipasang dari Langkah 5 selama masih Calon Siswa.
+      // Sudah tercatat: tetap selaraskan field master yang kosong dari SPMB (idempoten).
+      await selaraskanSiswa(r.student_id, r)
+      // Kode keuangan tetap bisa dipasang dari Langkah 5 selama masih Calon Siswa.
       let kodeHasil: 'terpasang' | 'gagal' | 'beda_jenjang' | undefined
       if (paket && r.nis) {
         const jenjang = jenjangKeyDariJenjang(String(r.jenjang || ''))
@@ -56,25 +80,25 @@ export default defineEventHandler(async (event) => {
     const { data: lama } = nisn ? await admin.from('students').select('id, nis, student_status').eq('nisn', nisn).maybeSingle() : { data: null }
     let studentId = lama?.id as string | undefined
     let nis = (lama?.nis as string) || String(r.nis || '')
+    if (studentId) {
+      // Taut siswa lama: master dipertahankan, yang kosong diisi dari SPMB.
+      await selaraskanSiswa(studentId, r)
+    }
     if (!studentId) {
       if (!nis) nis = nisSementaraDariId(r.id)
-      const gender = String(r.s_jk || '').toLowerCase().startsWith('p') ? 'P' : 'L'
-      const tgl = /^\d{4}-\d{2}-\d{2}/.test(String(r.s_tgl || '')) ? String(r.s_tgl).slice(0, 10) : null
-      const noKk = (r.ayah as any)?.no_kk || (r.ibu as any)?.no_kk || (r.wali as any)?.no_kk || null
+      // Siswa baru langsung terisi selengkap mungkin dari SPMB (termasuk
+      // father_*/mother_* penuh), bukan hanya sebagian field pokok.
+      const calon = saringKolom(calonDariSpmb(r))
       const { data: baru, error } = await admin.from('students').insert({
+        ...calon,
         nis,
         nisn: nisn || null,
-        nik: r.s_nik || null,
-        family_card_number: noKk,
         name: r.s_nama,
-        gender,
+        gender: calon.gender || 'L',
         grade: jenjang,
         class_id: null,
-        birth_place: r.s_tempat || null,
-        birth_date: tgl,
-        religion: r.s_agama || 'Islam',
-        address: r.o_alamat || null,
-        phone: r.s_hp || r.o_hp || null,
+        religion: calon.religion || 'Islam',
+        phone: calon.phone || r.o_hp || null,
         entry_year: 2027,
         student_status: 'Calon Siswa',
         active: true

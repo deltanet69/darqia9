@@ -548,6 +548,14 @@ onMounted(() => {
                   >
                     {{ s.status }}
                   </span>
+                  <span
+                    v-if="s.status === 'Aktif'"
+                    class="mt-1 block text-[11px] font-bold"
+                    :class="s.masterKurang?.length ? 'text-[#B45309]' : 'text-[#047857]'"
+                    :title="s.masterKurang?.length ? 'Belum lengkap: ' + s.masterKurang.join(', ') : 'Data master lengkap'"
+                  >
+                    {{ s.masterKurang?.length ? `Belum lengkap · ${s.masterKurang.length} field` : 'Data lengkap' }}
+                  </span>
                 </td>
                 <td class="px-4 py-3.5 text-right">
                   <div class="flex items-center justify-end gap-1.5">
@@ -614,7 +622,7 @@ onMounted(() => {
       :mode="studentsStore.formModalMode.value"
       :grade="studentsStore.grade.value"
       :initial-data="studentsStore.formStudent.value"
-      :class-options="studentsStore.classOptions.value"
+      :class-options="studentsStore.classOptions.value" :class-majors="studentsStore.classMajors.value"
       @close="studentsStore.closeFormModal"
       @save="handleSaveStudent"
     />

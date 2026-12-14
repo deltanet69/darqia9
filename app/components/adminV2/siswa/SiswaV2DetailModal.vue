@@ -165,9 +165,9 @@ const statusChipClass = (status: string): string => {
 
         <!-- TAB 2: Orang Tua -->
         <div v-else-if="activeTab === 'ortu'" class="space-y-3">
-          <!-- Ayah / Wali -->
+          <!-- Ayah Kandung -->
           <div class="bg-[#F8FAFD] border border-[#E7EBF2] rounded-2xl p-3.5">
-            <div class="text-[12.5px] font-extrabold text-[#101828] mb-2">Ayah / Wali</div>
+            <div class="text-[12.5px] font-extrabold text-[#101828] mb-2">Ayah Kandung</div>
             <div class="flex items-center justify-between py-1.5 border-b border-[#EFF2F7]">
               <span class="text-[#667085] font-semibold">Nama</span>
               <span class="font-bold text-[#101828]">{{ student.father }}</span>

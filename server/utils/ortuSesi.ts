@@ -8,6 +8,7 @@ import { catatLogServer } from './catatLogServer'
 import { muatTagihanOrtu } from './ortuData'
 import { statusTahap1 } from '../../app/composables/keuanganCore'
 import { KOLOM_LENGKAP, kekuranganSpmb } from '../../app/utils/spmbLengkap'
+import { KOLOM_MASTER, kekuranganMaster, tinggalDenganOrtu } from '../../app/utils/dataMasterSiswa'
 
 export const COOKIE_ORTU = 'ortu_sesi'
 const UMUR_DETIK = 12 * 3600
@@ -51,13 +52,35 @@ export interface SesiOrtu {
   tokenHash: string
   wajibGanti: boolean
   wajibLengkapi: boolean
+  wajibLengkapiMaster: boolean
+  kekuranganMaster: string[]
 }
+
+// Satu baris siswa kolom wajib master saja. Toleran migrasi 0163 belum jalan:
+// bila kolom province/postal_code belum ada, ulangi tanpa keduanya (provinsi/kode
+// pos lalu tidak diwajibkan sampai migrasinya dijalankan user).
+export async function muatBarisMaster(db: any, studentId: string): Promise<{ siswa: any, kolomAda: string[] }> {
+  let { data, error } = await db.from('students').select(KOLOM_MASTER).eq('id', studentId).maybeSingle()
+  if (error) {
+    const tanpaBaru = KOLOM_MASTER.split(', ').filter(k => !['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual'].includes(k)).join(', ')
+    ;({ data, error } = await db.from('students').select(tanpaBaru).eq('id', studentId).maybeSingle())
+  }
+  return { siswa: data ?? null, kolomAda: data ? Object.keys(data) : [] }
+}
+
+// Status yang tidak digerbang lengkapi data master (sudah bukan siswa berjalan).
+const STATUS_TANPA_GERBANG_MASTER = ['Lulus', 'Pindah', 'Nonaktif', 'Keluar']
 
 // Penjaga semua endpoint /api/ortu/* (kecuali login/logout). 401 tanpa sesi; 403 GANTI_PASSWORD selama kata sandi awal belum diganti.
 // 403 LENGKAPI_DATA: Calon Siswa yang data SPMB-nya belum lengkap (mis. hasil impor TU) wajib melengkapinya dulu
 // (endpoint ber-opsi bolehLengkapi saja). 403 DAFTAR_ULANG: Siswa SPMB (Calon Siswa) yang administrasi Tahap 1-nya belum lunas hanya boleh membuka endpoint
 // ber-opsi bolehDaftarUlang (administrasi, profil, ganti kata sandi, sesi). Dihitung tiap permintaan, jadi terbuka begitu lunas.
-export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean, bolehDaftarUlang?: boolean, bolehLengkapi?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
+// 403 LENGKAPI_DATA_MASTER: siswa berjalan (bukan Calon Siswa, atau Calon Siswa yang sudah
+// di-assign ke kelas/rombel tahun ajaran baru) yang data masternya belum lengkap wajib
+// melengkapinya dulu, blocking total (endpoint ber-opsi bolehLengkapiMaster saja: sesi,
+// ganti kata sandi, master-data). Calon Siswa tanpa kelas TIDAK digerbang master:
+// data singkat SPMB cukup, ortu langsung ke tagihan selama form+dokumen SPMB lengkap.
+export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: boolean, bolehDaftarUlang?: boolean, bolehLengkapi?: boolean, bolehLengkapiMaster?: boolean } = {}): Promise<{ db: any, sesi: SesiOrtu }> {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const token = getCookie(event, COOKIE_ORTU)
   const tolak = () => createError({ statusCode: 401, statusMessage: 'Sesi berakhir. Silakan masuk lagi.' })
@@ -69,9 +92,9 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     deleteCookie(event, COOKIE_ORTU, { path: '/' })
     throw tolak()
   }
-  const [{ data: akun }, { data: siswa }] = await Promise.all([
+  const [{ data: akun }, { siswa, kolomAda }] = await Promise.all([
     db.from('parent_accounts').select('must_change_password').eq('student_id', s.student_id).maybeSingle(),
-    db.from('students').select('id, nis, name, grade, active, student_status').eq('id', s.student_id).maybeSingle()
+    muatBarisMaster(db, s.student_id)
   ])
   const domain = jenjangDomainOrtu(event)
   if (!akun || !siswa?.active || (domain && domain !== siswa.grade)) {
@@ -79,7 +102,7 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     deleteCookie(event, COOKIE_ORTU, { path: '/' })
     throw tolak()
   }
-  const sesi: SesiOrtu = { studentId: siswa.id, nis: siswa.nis || '', nama: siswa.name, grade: siswa.grade, tokenHash, wajibGanti: !!akun.must_change_password, wajibLengkapi: false }
+  const sesi: SesiOrtu = { studentId: siswa.id, nis: siswa.nis || '', nama: siswa.name, grade: siswa.grade, tokenHash, wajibGanti: !!akun.must_change_password, wajibLengkapi: false, wajibLengkapiMaster: false, kekuranganMaster: [] }
   if (sesi.wajibGanti && !opsi.bolehWajibGanti) {
     throw createError({ statusCode: 403, statusMessage: 'Ganti kata sandi awal terlebih dahulu.', data: { kode: 'GANTI_PASSWORD' } })
   }
@@ -88,6 +111,21 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     sesi.wajibLengkapi = !!reg && kekuranganSpmb(reg).length > 0
     if (sesi.wajibLengkapi && !opsi.bolehLengkapi) {
       throw createError({ statusCode: 403, statusMessage: 'Lengkapi data pendaftaran terlebih dahulu.', data: { kode: 'LENGKAPI_DATA' } })
+    }
+  }
+  const calon = siswa.student_status === 'Calon Siswa'
+  const digerbangMaster = !STATUS_TANPA_GERBANG_MASTER.includes(siswa.student_status || 'Aktif') && (!calon || !!siswa.class_id)
+  if (digerbangMaster) {
+    let kurang = kekuranganMaster(siswa, { kolomAda })
+    if (siswa.living_type && !tinggalDenganOrtu(siswa.living_type)) {
+      const { data: wali } = await db.from('student_parents').select('name, nik, phone')
+        .eq('student_id', siswa.id).eq('relationship', 'wali').maybeSingle()
+      kurang = kekuranganMaster(siswa, { kolomAda, wali: wali ?? null })
+    }
+    sesi.kekuranganMaster = kurang
+    sesi.wajibLengkapiMaster = kurang.length > 0
+    if (sesi.wajibLengkapiMaster && !opsi.bolehLengkapiMaster) {
+      throw createError({ statusCode: 403, statusMessage: 'Lengkapi data siswa terlebih dahulu.', data: { kode: 'LENGKAPI_DATA_MASTER', kurang } })
     }
   }
   if (siswa.student_status === 'Calon Siswa' && !opsi.bolehDaftarUlang) {

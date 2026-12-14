@@ -1,7 +1,17 @@
 // Bentuk data respons /api/ortu/* (dipakai server dan halaman Portal Orang Tua).
 export type JenjangOrtu = 'SMK' | 'SMP'
 
-export interface SesiOrtuKlien { nis: string, nama: string, jenjang: JenjangOrtu, wajibGanti: boolean, wajibLengkapi?: boolean }
+export interface SesiOrtuKlien { nis: string, nama: string, jenjang: JenjangOrtu, wajibGanti: boolean, wajibLengkapi?: boolean, wajibLengkapiMaster?: boolean }
+
+// Respons /api/ortu/master-data (form Lengkapi Data Master).
+export interface MasterDataOrtu {
+  siswa: { nama: string, nis: string, jenjang: JenjangOrtu, kelas: string, status: string }
+  form: Record<string, unknown>
+  sumber: Record<string, 'spmb' | 'sekolah'>
+  kurang: string[]
+  konflik: Array<{ field: string, label: string, master: string, spmb: string }>
+  kolomBaruAda: boolean
+}
 
 export type StatusPresensi = 'tepat' | 'terlambat' | 'alpa' | 'izin' | 'sakit'
 export interface PresensiHarian { tanggal: string, jamMasuk: string | null, status: StatusPresensi }

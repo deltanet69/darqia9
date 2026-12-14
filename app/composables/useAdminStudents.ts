@@ -1,5 +1,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
+import { kekuranganMaster } from '~/utils/dataMasterSiswa'
 
 export interface StudentItem {
   id: string
@@ -22,6 +23,13 @@ export interface StudentItem {
   village?: string
   district?: string
   city?: string
+  province?: string
+  postalCode?: string
+  email?: string
+  prevSchoolNpsn?: string
+  prevSchoolAddress?: string
+  prevSchoolManual?: boolean
+  masterKurang?: string[]
   livingType?: string
   transportation?: string
   phone?: string
@@ -100,9 +108,14 @@ const mutationErrorMessage = (prefix: string, cause: any) => {
 interface StudentSummary { total: number, boys: number, girls: number, activeCount: number, rfidCount: number }
 const EMPTY_SUMMARY: StudentSummary = { total: 0, boys: 0, girls: 0, activeCount: 0, rfidCount: 0 }
 
-// Kolom daftar: hanya yang tampil di tabel/kartu. Detail dan formulir mengambil baris lengkap per siswa.
-const LIST_COLUMNS = 'id, nis, nisn, name, gender, grade, class_id, phone, father_name, father_phone, mother_name, mother_phone, student_status, active, attendance_pct, rfid_cards(uid, active)'
+// Kolom daftar: yang tampil di tabel/kartu + kolom wajib master untuk badge
+// Lengkap/Belum lengkap (tetap paginasi ringan). Detail/formulir mengambil baris lengkap.
+const KOLOM_BARU_0163 = ['province', 'postal_code', 'email', 'previous_school_npsn', 'previous_school_address', 'previous_school_manual']
+const LIST_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, phone, father_name, father_nik, father_birth_year, father_education, father_job, father_income, father_phone, mother_name, mother_nik, mother_birth_year, mother_education, mother_job, mother_income, mother_phone, previous_school, birth_order, siblings_count, student_status, active, attendance_pct, rfid_cards(uid, active)'
 const FULL_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, transportation, phone, father_name, father_birth_year, father_education, father_job, father_income, father_nik, father_phone, father_email, mother_name, mother_birth_year, mother_education, mother_job, mother_income, mother_nik, mother_phone, mother_email, previous_school, previous_diploma_number, birth_order, siblings_count, weight_kg, height_cm, head_circumference_cm, distance_km, hobby, ambition, entry_date, student_status, active, attendance_pct, entry_year, notes, rfid_cards(uid, active)'
+// Migrasi 0163 belum jalan: buang kolom barunya dari daftar select agar tidak error.
+const tanpaKolomBaru = (kolom: string) => kolom.split(', ').filter(k => !KOLOM_BARU_0163.includes(k)).join(', ')
+const denganKolomBaru = (kolom: string) => kolom + ', ' + KOLOM_BARU_0163.join(', ')
 
 export const STUDENT_CSV_HEADERS = ['NIS', 'NISN', 'NIK', 'NoKK', 'Nama', 'Gender', 'Jenjang', 'Kelas', 'Jurusan', 'TempatLahir', 'TanggalLahir', 'Agama', 'Alamat', 'RT', 'RW', 'Kelurahan', 'Kecamatan', 'Kota', 'JenisTinggal', 'Transportasi', 'NoHPSiswa', 'NamaAyah', 'NIKAyah', 'TahunLahirAyah', 'PendidikanAyah', 'PekerjaanAyah', 'PenghasilanAyah', 'NoHPAyah', 'NamaIbu', 'NIKIbu', 'TahunLahirIbu', 'PendidikanIbu', 'PekerjaanIbu', 'PenghasilanIbu', 'NoHPIbu', 'SekolahAsal', 'NoIjazah', 'AnakKe', 'JmlSaudara', 'TinggiBadan', 'BeratBadan', 'LingkarKepala', 'JarakKM', 'Hobi', 'CitaCita', 'Status', 'RFID_UID', 'Presensi', 'TahunAngkatan', 'TanggalMasuk', 'Catatan']
 
@@ -144,6 +157,10 @@ export const useAdminStudents = () => {
       major: cls?.major ?? '', birthPlace: row.birth_place ?? '', birthDate: row.birth_date ?? '',
       religion: row.religion ?? '', address: row.address ?? '', rt: row.rt ?? '', rw: row.rw ?? '',
       village: row.village ?? '', district: row.district ?? '', city: row.city ?? '',
+      province: row.province ?? '', postalCode: row.postal_code ?? '', email: row.email ?? '',
+      prevSchoolNpsn: row.previous_school_npsn ?? '', prevSchoolAddress: row.previous_school_address ?? '',
+      prevSchoolManual: !!row.previous_school_manual,
+      masterKurang: kekuranganMaster(row, { kolomAda: Object.keys(row) }),
       livingType: row.living_type ?? '', transportation: row.transportation ?? '', phone: row.phone ?? '',
       fatherName: row.father_name ?? '', fatherBirthYear: row.father_birth_year ? String(row.father_birth_year) : '',
       fatherEducation: row.father_education ?? '', fatherJob: row.father_job ?? '',
@@ -169,7 +186,21 @@ export const useAdminStudents = () => {
     return classes.value.find(item => item.grade === level && item.name.trim().toLocaleLowerCase('id-ID') === target)
   }
 
-  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass) => ({
+  // Kolom migrasi 0163 hanya ikut payload bila sudah ada di DB (probe sekali).
+  let kolomBaruAda: boolean | null = null
+  const cekKolomBaru = async () => {
+    if (kolomBaruAda === null) {
+      const { error } = await supabase.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1)
+      kolomBaruAda = !error
+    }
+    return kolomBaruAda
+  }
+  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, sertakanBaru = false) => ({
+    ...(sertakanBaru ? {
+      province: textOrNull(data.province), postal_code: textOrNull(data.postalCode), email: textOrNull(data.email),
+      previous_school_npsn: textOrNull(data.prevSchoolNpsn), previous_school_address: textOrNull(data.prevSchoolAddress),
+      previous_school_manual: !!data.prevSchoolManual
+    } : {}),
     nis: textOrNull(data.nis), nisn: clean(data.nisn), nik: textOrNull(data.nik),
     family_card_number: textOrNull(data.noKk), name: clean(data.name), gender: data.gender ?? 'L',
     grade: data.level ?? grade.value, class_id: cls?.id ?? null, birth_place: textOrNull(data.birthPlace),
@@ -253,7 +284,8 @@ export const useAdminStudents = () => {
       let rfidIds: string[] | null = null
       if (selectedRfid.value !== 'all') rfidIds = await getRfidIds()
       // Calon Siswa SPMB hanya tampil di section Siswa SPMB, bukan di Data Siswa.
-      let query: any = supabase.from('students').select(LIST_COLUMNS, { count: 'exact' })
+      const kolomList = (await cekKolomBaru()) ? denganKolomBaru(LIST_COLUMNS) : LIST_COLUMNS
+      let query: any = supabase.from('students').select(kolomList, { count: 'exact' })
         .eq('grade', level).neq('student_status', 'Calon Siswa').order('name')
       const keyword = clean(searchQuery.value).replace(/[,%_()]/g, ' ')
       if (keyword) {
@@ -307,6 +339,8 @@ export const useAdminStudents = () => {
   const currentGradeStudents = computed(() => students.value)
   const classOptions = computed(() => Array.from(new Set(classes.value.filter(item => item.grade === grade.value).map(item => item.name))))
   const majorOptions = computed(() => grade.value === 'SMP' ? [] : Array.from(new Set(classes.value.filter(item => item.grade === 'SMK' && item.major).map(item => item.major))))
+  // Jurusan per nama kelas, agar form edit menurunkan jurusan dari rombel terpilih.
+  const classMajors = computed(() => Object.fromEntries(classes.value.filter(c => c.major).map(c => [c.name, c.major])))
   const filteredStudents = computed(() => students.value)
   const totalPages = computed(() => Math.max(1, Math.ceil(totalStudents.value / pageSize.value)))
   const pageStart = computed(() => totalStudents.value ? (page.value - 1) * pageSize.value + 1 : 0)
@@ -323,7 +357,8 @@ export const useAdminStudents = () => {
 
   // Baris lengkap (semua kolom detail) diambil per siswa saat dibutuhkan, bukan di daftar.
   const fetchFullStudent = async (id: string) => {
-    const result = await supabase.from('students').select(FULL_COLUMNS).eq('id', id).maybeSingle()
+    let result = await supabase.from('students').select(denganKolomBaru(FULL_COLUMNS)).eq('id', id).maybeSingle()
+    if (result.error) result = await supabase.from('students').select(FULL_COLUMNS).eq('id', id).maybeSingle()
     return result.error || !result.data ? null : mapRow(result.data)
   }
   const viewDetail = async (item: StudentItem) => {
@@ -354,11 +389,12 @@ export const useAdminStudents = () => {
     await openEditModal(full)
   }
   const closeFormModal = () => { isFormModalOpen.value = false; formStudent.value = {} }
-  // Hanya nama + NISN yang wajib; NIS dan kelas boleh kosong (data induk belum lengkap).
+  // Hanya nama yang wajib; NISN boleh kosong (calon impor TU) tetapi bila diisi harus
+  // tepat 10 digit. NIS dan kelas boleh kosong (data induk belum lengkap).
   const validate = (data: Partial<StudentItem>) => {
     const level = data.level ?? grade.value
     if (!clean(data.name)) return { message: 'Nama lengkap wajib diisi.' }
-    if (!/^\d{5,}$/.test(clean(data.nisn))) return { message: 'NISN minimal 5 digit.' }
+    if (clean(data.nisn) && !/^\d{10}$/.test(clean(data.nisn))) return { message: 'NISN harus tepat 10 digit.' }
     if (!clean(data.className)) return { cls: undefined }
     const cls = findClass(data.className, level)
     if (!cls) return { message: 'Kelas "' + data.className + '" tidak ditemukan pada jenjang ' + level + '.' }
@@ -410,7 +446,7 @@ export const useAdminStudents = () => {
       error.value = checked.message
       return { success: false, message: error.value }
     }
-    const payload = toPayload(data, checked.cls)
+    const payload = toPayload(data, checked.cls, await cekKolomBaru())
     const result = formModalMode.value === 'add'
       ? await supabase.from('students').insert(payload).select('id').single()
       : await supabase.from('students').update(payload).eq('id', data.id).select('id').single()
@@ -516,7 +552,7 @@ export const useAdminStudents = () => {
       const nikBentrok = nik && (seenNik.has(nik) || (nikOwner.has(nik) && nikOwner.get(nik) !== normalizedNisn))
       if (nikBentrok) nikDikosongkan.push(label)
       else if (nik) seenNik.add(nik)
-      payloads.push(toPayload({ ...item, level: grade.value, nik: nikBentrok ? '' : item.nik }, cls))
+      payloads.push(toPayload({ ...item, level: grade.value, nik: nikBentrok ? '' : item.nik }, cls, await cekKolomBaru()))
     }
     if (!payloads.length) {
       const message = failedRows.join(' ') || 'Tidak ada baris valid untuk diimpor.'
@@ -626,7 +662,8 @@ export const useAdminStudents = () => {
   }
   const exportStudentsCsv = async (targetGrade?: 'SMP' | 'SMK') => {
     const level = targetGrade ?? grade.value
-    const result = await supabase.from('students').select(FULL_COLUMNS).eq('grade', level).order('name')
+    let result = await supabase.from('students').select(denganKolomBaru(FULL_COLUMNS)).eq('grade', level).order('name')
+    if (result.error) result = await supabase.from('students').select(FULL_COLUMNS).eq('grade', level).order('name')
     if (result.error) {
       error.value = 'Ekspor data siswa gagal: ' + result.error.message
       return
@@ -672,7 +709,7 @@ export const useAdminStudents = () => {
 
   onMounted(() => { void load() })
   return {
-    grade, students, classes, currentGradeStudents, filteredStudents, classOptions, majorOptions, searchQuery,
+    grade, students, classes, currentGradeStudents, filteredStudents, classOptions, majorOptions, classMajors, searchQuery,
     selectedClass, selectedMajor, selectedGender, selectedStatus, selectedRfid, detailModalStudent,
     isFormModalOpen, isImportModalOpen, formModalMode, formStudent, deleteConfirmStudent, stats,
     page, pageSize, totalStudents, totalPages, pageStart, pageEnd, goToPage,
