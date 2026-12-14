@@ -79,6 +79,13 @@ export interface AgendaScore {
   sumber_ujian_id?: string | null
 }
 
+export interface AgendaScoreBulkInput {
+  siswa_id: string
+  jenis: 'tugas' | 'pts' | 'pas'
+  nomor: number | null
+  baru: string
+}
+
 export interface AgendaTabData {
   students: AgendaStudent[]
   meetings: AgendaMeeting[]
@@ -305,6 +312,35 @@ export const useAgendaMengajar = () => {
     invalidasiCacheRaport()
   }
 
+  // Impor Excel: seluruh sel yang berubah disimpan dalam satu upsert massal.
+  // Payload tidak menyentuh nilai_awal/sumber, jadi nilai awal CBT tetap utuh
+  // dan nilai impor berlaku sebagai penyesuaian guru (diubah_manual).
+  const saveScoresBulk = async (bookId: string, perubahan: AgendaScoreBulkInput[]) => {
+    if (!perubahan.length) return
+    const updatedBy = requireUserId()
+    const payload = perubahan.map(p => ({
+      buku_id: bookId,
+      siswa_id: p.siswa_id,
+      jenis: p.jenis,
+      nomor: p.nomor,
+      nilai: p.baru,
+      diubah_manual: true,
+      updated_by: updatedBy
+    }))
+    let { data, error } = await client.from('agenda_nilai')
+      .upsert(payload as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
+    if (error && /diubah_manual/.test(error.message || '')) {
+      const tanpaManual = payload.map(({ diubah_manual: _abaikan, ...sisa }) => sisa)
+      ;({ data, error } = await client.from('agenda_nilai')
+        .upsert(tanpaManual as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id'))
+    }
+    if (error) throw error
+    if (!data || data.length !== payload.length) {
+      throw new Error('Nilai impor tidak tersimpan seluruhnya. Muat ulang halaman lalu coba lagi.')
+    }
+    invalidasiCacheRaport()
+  }
+
   // Pengaturan mulai hitung kehadiran per buku (0146). Sebelum SQL dijalankan panggilan ini gagal
   // dengan pesan apa adanya dan tampilan tetap memakai bawaan pertemuan ke-1.
   const saveKehadiranMulai = async (bookId: string, mulai: number) => {
@@ -331,6 +367,7 @@ export const useAgendaMengajar = () => {
     saveMeeting,
     saveAttendance,
     saveScore,
+    saveScoresBulk,
     saveKehadiranMulai,
     loadIntegrityReport
   }

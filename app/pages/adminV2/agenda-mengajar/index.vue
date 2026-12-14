@@ -11,6 +11,8 @@ import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import AgendaMengajarFilter from '~/components/adminV2/agenda-mengajar/AgendaMengajarFilter.vue'
 import AgendaMengajarJournal from '~/components/adminV2/agenda-mengajar/AgendaMengajarJournal.vue'
 import AgendaMengajarRekap from '~/components/adminV2/agenda-mengajar/AgendaMengajarRekap.vue'
+import AgendaNilaiExcelModal from '~/components/adminV2/agenda-mengajar/AgendaNilaiExcelModal.vue'
+import { unduhTemplateNilai, type PerubahanNilai } from '~/utils/agendaNilaiExcel'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import {
   calculateAgendaScore,
@@ -77,6 +79,14 @@ const tabError = ref('')
 const savingKeys = ref(new Set<string>())
 const openFilter = ref<'kelas' | 'mapel' | 'semester' | 'meeting' | null>(null)
 const isJournalOpen = ref(false)
+const isNilaiExcelOpen = ref(false)
+const menyimpanImpor = ref(false)
+const galatImpor = ref('')
+// Data tab tersaring per tab di server (pertemuan hanya di tab pertemuan/rekap,
+// nilai tugas hanya di tab tugas, PTS/PAS hanya di tab ujian). Gabungan per buku
+// dipertahankan agar header Pertemuan/Tugas dan template Excel selalu akurat.
+const tabDataBukuId = ref('')
+const dataLengkapBukuId = ref('')
 const journalForm = ref({ pertemuan_ke: 1, tanggal: '', topik: '', kegiatan: '' })
 const journalSaving = ref(false)
 const isMegaOpen = ref(false)
@@ -214,6 +224,8 @@ const loadContext = async () => {
   loadingContext.value = true
   contextError.value = ''
   tabData.value = emptyTabData()
+  tabDataBukuId.value = ''
+  dataLengkapBukuId.value = ''
   if (isSemesterLocked.value) {
     bukuSemua.value = []
     selectedClassId.value = ''
@@ -237,8 +249,28 @@ const loadContext = async () => {
   } finally { loadingContext.value = false }
 }
 
+const gabungTabData = (bookId: string, tab: AgendaTab, result: AgendaTabData) => {
+  const sebelum = tabDataBukuId.value === bookId ? tabData.value : emptyTabData()
+  const jenisTab: Record<AgendaTab, string[]> = {
+    pertemuan: [], tugas: ['tugas'], ujian: ['pts', 'pas'],
+    rekap: ['tugas', 'pts', 'pas', 'predikat', 'sikap']
+  }
+  tabData.value = {
+    students: result.students,
+    meetings: tab === 'pertemuan' || tab === 'rekap' ? result.meetings : sebelum.meetings,
+    attendance: tab === 'pertemuan' || tab === 'rekap' ? result.attendance : sebelum.attendance,
+    scores: tab === 'rekap'
+      ? result.scores
+      : [...sebelum.scores.filter(item => !jenisTab[tab].includes(item.jenis)), ...result.scores]
+  }
+  tabDataBukuId.value = bookId
+  if (tab === 'rekap') dataLengkapBukuId.value = bookId
+}
+
 const loadCurrentTab = async () => {
-  if (!selectedBookId.value || isSemesterLocked.value) { tabData.value = emptyTabData(); return }
+  if (!selectedBookId.value || isSemesterLocked.value) {
+    tabData.value = emptyTabData(); tabDataBukuId.value = ''; dataLengkapBukuId.value = ''; return
+  }
   const requestId = ++tabRequestId
   const bookId = selectedBookId.value
   const tab = activeTab.value
@@ -247,17 +279,71 @@ const loadCurrentTab = async () => {
   try {
     const result = await agenda.loadTab(bookId, tab)
     if (requestId === tabRequestId) {
-      tabData.value = result
+      gabungTabData(bookId, tab, result)
       if (mulaiTertunda && tab === 'pertemuan') mulaiDariJadwal()
     }
   } catch (error: any) {
     if (requestId === tabRequestId) {
-      tabData.value = emptyTabData()
+      if (tabDataBukuId.value !== bookId) tabData.value = emptyTabData()
       tabError.value = error?.message || 'Data tab agenda tidak dapat dimuat.'
     }
   } finally {
     if (requestId === tabRequestId) loadingTab.value = false
   }
+}
+
+// Template/impor butuh seluruh nilai buku (tugas + PTS + PAS). Bila tab yang
+// pernah dibuka belum melengkapinya, muat data rekap buku ini sekali lalu
+// gabungkan; sesudah itu unduh template murni dari data halaman (0 query).
+const pastikanDataNilaiLengkap = async () => {
+  const book = currentBook.value
+  if (!book || dataLengkapBukuId.value === book.buku_id) return
+  const pending = [...pendingScoreSaves.values()]
+  scoreTimers.forEach(timer => clearTimeout(timer))
+  scoreTimers.clear()
+  await Promise.all(pending.map(action => action()))
+  const result = await agenda.loadTab(book.buku_id, 'rekap')
+  if (currentBook.value?.buku_id === book.buku_id) gabungTabData(book.buku_id, 'rekap', result)
+}
+
+const unduhTemplate = async () => {
+  if (!currentBook.value) return
+  try {
+    await pastikanDataNilaiLengkap()
+    if (!currentBook.value) return
+    await unduhTemplateNilai(currentBook.value, students.value, scores.value, totalTugas.value)
+    triggerToast(`Template nilai ${currentBook.value.kelas_nama} · ${currentBook.value.mapel_nama} diunduh.`)
+  } catch (error: any) { triggerToast(error?.message || 'Template nilai gagal dibuat.') }
+}
+
+const bukaImporNilai = async () => {
+  if (!currentBook.value || bacaSaja.value || tampilan.value === 'buku') return
+  galatImpor.value = ''
+  try {
+    await pastikanDataNilaiLengkap()
+    isNilaiExcelOpen.value = true
+  } catch (error: any) { triggerToast(error?.message || 'Data nilai tidak dapat dimuat.') }
+}
+
+const simpanImporNilai = async (perubahan: PerubahanNilai[]) => {
+  if (!currentBook.value || !perubahan.length) return
+  const bookId = currentBook.value.buku_id
+  menyimpanImpor.value = true
+  galatImpor.value = ''
+  try {
+    await agenda.saveScoresBulk(bookId, perubahan)
+    if (currentBook.value?.buku_id === bookId) {
+      perubahan.forEach(p => {
+        updateLocalScore(p.siswa_id, p.jenis, p.nomor, p.baru, true)
+        nilaiBaseline.set(scoreKey(p.siswa_id, p.jenis, p.nomor), p.baru)
+      })
+      jumlahTugas.value = Math.max(jumlahTugas.value, ...perubahan.map(p => p.nomor ?? 0))
+    }
+    isNilaiExcelOpen.value = false
+    triggerToast(`${perubahan.length} nilai dari Excel tersimpan.`)
+  } catch (error: any) {
+    galatImpor.value = error?.message || 'Nilai impor gagal disimpan.'
+  } finally { menyimpanImpor.value = false }
 }
 
 // Pertemuan hari ini dibuka lagi bila sudah ada; selain itu pertemuan berikutnya. Kehadiran semua siswa bawaannya Hadir.
@@ -588,6 +674,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         </template>
 
         <template v-else-if="activeTab === 'tugas'">
+          <div class="excel-toolbar"><button type="button" class="primary-button" @click="unduhTemplate">Unduh Template Nilai</button><button type="button" class="secondary-button" :disabled="bacaSaja || tampilan === 'buku'" @click="bukaImporNilai">Impor Nilai Excel</button><span>Template mengikuti kelas + mapel ini, siswa dan nilai yang sudah ada ikut terisi.</span></div>
           <div class="task-chips" role="group" aria-label="Pilih tugas"><button v-for="number in nomorTugas" :key="number" type="button" :class="{ active: selectedTask === number }" @click="selectedTask = number">Tugas {{ romawi(number) }}<span v-if="!scores.some(item => item.jenis === 'tugas' && item.nomor === number)"> · kosong</span></button><button type="button" @click="tambahTugas">Tambah Tugas</button></div>
           <section class="agenda-card score-card">
             <div class="score-heading"><div><h2>Nilai Tugas {{ selectedTaskLabel }}</h2><p>{{ currentBook.mapel_nama }} · {{ currentBook.kelas_nama }} · rata-rata kelas <b>{{ classAverage('tugas', selectedTask) ?? '—' }}</b></p></div></div>
@@ -598,6 +685,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         </template>
 
         <template v-else-if="activeTab === 'ujian'">
+          <div class="excel-toolbar"><button type="button" class="primary-button" @click="unduhTemplate">Unduh Template Nilai</button><button type="button" class="secondary-button" :disabled="bacaSaja || tampilan === 'buku'" @click="bukaImporNilai">Impor Nilai Excel</button><span>Template mengikuti kelas + mapel ini, siswa dan nilai yang sudah ada ikut terisi.</span></div>
           <p class="guide"><AdminV2Icon name="info" :size="14" /><span>Nilai awal PTS/PAS terisi otomatis dari hasil CBT. Guru mapel dan wali kelas dapat menyesuaikan nilai tugas, PTS, dan PAS di sini; nilai awal tetap tampil sebagai asal dan tidak tertimpa. Kosongkan nilai penyesuaian untuk kembali ke nilai awal.</span></p>
           <div class="exam-grid">
             <section class="agenda-card score-card"><div class="score-heading"><div><h2>PTS (Penilaian Tengah Semester) <span>Bobot 50% sementara · 10% akhir</span></h2><p>Rata-rata kelas <b>{{ classAverage('pts') ?? '—' }}</b></p></div></div><div v-for="student in students" :key="student.id" class="student-row score-row" :class="scoreTone(scoreValue(student.id, 'pts'))"><span class="student-avatar">{{ initials(student.name) }}</span><span class="student-copy"><b>{{ student.name }}</b><small>NISN {{ student.nisn }}</small></span><span class="score-meta"><small :class="{ complete: scoreValue(student.id, 'pts') !== '' }">{{ scoreOrigin(student.id, 'pts') || 'Belum dinilai' }}</small></span><input type="number" min="0" max="100" inputmode="numeric" placeholder="—" :value="scoreValue(student.id, 'pts')" :class="scoreTone(scoreValue(student.id, 'pts'))" @input="queueScore(student.id, 'pts', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(student.id, 'pts')" @keyup.enter="($event.target as HTMLInputElement).blur()"></div></section>
@@ -617,6 +705,16 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
       </fieldset>
       </template>
     </main>
+    <AgendaNilaiExcelModal
+      :open="isNilaiExcelOpen"
+      :book="currentBook"
+      :students="students"
+      :scores="scores"
+      :menyimpan="menyimpanImpor"
+      :galat-simpan="galatImpor"
+      @close="isNilaiExcelOpen = false"
+      @simpan="simpanImporNilai"
+    />
     <AgendaMengajarJournal
       :open="isJournalOpen"
       :book="currentBook"
@@ -644,7 +742,7 @@ button,input,textarea{font-family:inherit}button:focus-visible,input:focus-visib
 .agenda-card{min-width:0;border:1px solid var(--line);border-radius:16px;background:#fff;box-shadow:0 10px 26px rgba(15,23,42,.06)}.guide{display:flex;align-items:flex-start;gap:7px;border:1px solid #CFE0FB;border-radius:13px;background:#EFF6FF;padding:11px 13px;color:#1E40AF;font-size:12px;font-weight:600;line-height:1.65}.guide svg{margin-top:2px;flex-shrink:0}.grid-toolbar{display:flex;align-items:stretch;gap:10px}.grid-toolbar .guide{flex:1}.primary-button,.secondary-button{display:inline-flex;min-height:40px;align-items:center;justify-content:center;gap:7px;border-radius:11px;padding:9px 14px;font-size:12px;font-weight:750}.primary-button{background:#2563EB;color:#fff}.primary-button:hover{background:#1D4ED8}.primary-button:disabled{cursor:not-allowed;opacity:.55}.secondary-button{border:1px solid var(--line);background:#fff;color:var(--ink-2)}
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:14px;color:var(--ink-3);font-size:11.5px;font-weight:700}.legend span{display:inline-flex;align-items:center}.legend i{height:11px;width:11px;border-radius:4px;margin-right:5px}.status-h{background:#BFE8D2}.status-s{background:#FBE3B8}.status-i{background:#C9DBFB}.status-a{background:#F8C9C9}.legend .legend-note{font-weight:600}.attendance-desktop{overflow:hidden;padding:6px 0}.table-scroll{overflow-x:auto}.attendance-table{width:100%;min-width:1180px;border-collapse:separate;border-spacing:0;font-size:12px}.attendance-table th,.attendance-table td{border-bottom:1px solid var(--line);padding:5px 4px;color:var(--ink-2);font-weight:600;text-align:center;white-space:nowrap}.attendance-table thead th{background:#F2F6FC;color:var(--ink-3);font-size:10.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}.attendance-table .sticky-name{position:sticky;left:0;z-index:2;min-width:176px;background:#fff;text-align:left;box-shadow:1px 0 0 var(--line)}.attendance-table thead .sticky-name{z-index:3;background:#F2F6FC}.meeting-heading button{border-radius:7px;padding:2px 3px;color:var(--ink-3);font-size:11.5px;font-weight:700;line-height:1.3}.meeting-heading button:hover{background:#E3EBFA;color:#1D4ED8}.meeting-heading small{display:block;font-size:8.5px;font-weight:600;letter-spacing:0;text-transform:none}.student-name-cell{display:flex;align-items:center;gap:9px}.student-name-cell>span:last-child{display:flex;min-width:0;flex-direction:column}.student-name-cell b{max-width:125px;overflow:hidden;color:var(--ink);font-size:12px;text-overflow:ellipsis}.student-name-cell small{color:var(--ink-3);font-size:10px}.student-avatar{display:inline-flex;height:36px;width:36px;flex-shrink:0;align-items:center;justify-content:center;border-radius:11px;background:#EAF0FE;color:#1D4ED8;font-size:12px;font-weight:750}.attendance-cell{height:27px;width:27px;border-radius:8px;font-size:11.5px;font-weight:750}.attendance-cell:hover{transform:scale(1.12)}.value-h{background:#E7F6EF;color:#027A48}.value-s{background:#FEF3E2;color:#B54708}.value-i{background:#EAF0FE;color:#1D4ED8}.value-a{background:#FDECEC;color:#B42318}.attendance-cell.fresh{opacity:.4}.attendance-cell.saving{cursor:wait;opacity:.45}.present-total{background:#F8FAFF}
 .attendance-mobile{display:none}.mobile-meeting-bar{display:flex;align-items:center;gap:9px}.mobile-meeting-bar .custom-dropdown{flex:1}.mobile-meeting-meta{margin:8px 0 6px;color:var(--ink-3);font-size:12px;font-weight:600;line-height:1.5}.student-row{display:flex;align-items:center;gap:11px;border-bottom:1px solid var(--line);padding:9px 2px}.student-row:last-child{border-bottom:0}.student-copy{min-width:0;flex:1}.student-copy b{display:block;overflow:hidden;color:var(--ink);font-size:13px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}.student-copy small{color:var(--ink-3);font-size:11px;font-weight:600}.attendance-segments{display:inline-flex;flex-shrink:0;gap:2px;border-radius:10px;background:#EEF2F7;padding:3px}.attendance-segments button{height:28px;width:30px;border-radius:8px;background:transparent;color:var(--ink-3);font-size:12px;font-weight:750}.attendance-segments button.active.value-h{background:#027A48;color:#fff}.attendance-segments button.active.value-s{background:#DC8A03;color:#fff}.attendance-segments button.active.value-i{background:#1D4ED8;color:#fff}.attendance-segments button.active.value-a{background:#B42318;color:#fff}
-.footnote{margin-top:14px;color:var(--ink-3);font-size:11.5px;font-weight:600;line-height:1.6}.task-chips{display:flex;flex-wrap:wrap;gap:7px}.task-chips button{border:1px solid var(--line);border-radius:999px;background:#fff;padding:7px 12px;color:var(--ink-2);font-size:11.5px;font-weight:700}.task-chips button.active{border-color:#0F2042;background:#0F2042;color:#fff}.score-card{padding:18px}.score-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}.score-heading h2{color:var(--ink);font-size:15px;font-weight:750}.score-heading h2 span{display:inline-flex;border-radius:999px;background:#EAF0FE;padding:4px 9px;color:#1D4ED8;font-size:10.5px;white-space:nowrap}.score-heading p{margin-top:2px;color:var(--ink-3);font-size:12px;font-weight:600}.score-row{position:relative;margin:7px 0;border:1px solid transparent;border-radius:13px;background:#F8FAFC;padding:10px 12px 10px 17px}.score-row::before{position:absolute;top:11px;bottom:11px;left:0;width:3.5px;border-radius:99px;background:#D8DEE9;content:""}.score-row.low::before{background:#E5484D}.score-row.middle::before{background:#E8A93D}.score-row.high::before{background:#12B76A}.score-row:focus-within{border-color:#2563EB;background:#fff;box-shadow:0 8px 18px rgba(37,99,235,.12)}.score-meta{margin-left:auto;display:flex;flex-shrink:0;flex-direction:column;align-items:flex-end;gap:4px}.score-meta small{color:var(--ink-3);font-size:11px;font-weight:700;white-space:nowrap}.score-meta small.complete{color:#027A48}.task-dots{display:inline-flex;gap:4px}.task-dots i{height:7px;width:7px;border-radius:50%;background:#D8DEE9}.task-dots i.filled{background:#2563EB}.score-row input{margin-left:11px;height:44px;width:84px;flex-shrink:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px 9px;color:var(--ink);font-size:16px;font-weight:650;text-align:center}.score-row input.low{border-color:#F0B4B4;background:#FEF4F4;color:#B42318}.score-row input.middle{border-color:#F2D492;background:#FFFBEB;color:#92600A}.score-row input.high{border-color:#A9DFC6;background:#F0FDF6;color:#027A48}.score-row input:disabled{cursor:not-allowed;background:#F2F5F9;color:var(--ink-3)}.save-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:13px}.save-bar span{color:var(--ink-3);font-size:12px;font-weight:600}.save-bar.standalone{padding:13px 16px}.exam-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px}.score-heading>div{min-width:0}.score-card.locked .score-row{opacity:.55}.lock-box{display:flex;align-items:flex-start;gap:13px;margin-bottom:10px;border:1px solid #F2D492;border-radius:14px;background:#FFFBEB;padding:14px 15px;color:#92600A}.lock-box svg{margin-top:1px;flex-shrink:0}.lock-box b{display:block;font-size:13.5px}.lock-box span{font-size:12px;font-weight:600;line-height:1.6}
+.excel-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.excel-toolbar span{color:var(--ink-3);font-size:12px;font-weight:600}.secondary-button:disabled{cursor:not-allowed;opacity:.55}.footnote{margin-top:14px;color:var(--ink-3);font-size:11.5px;font-weight:600;line-height:1.6}.task-chips{display:flex;flex-wrap:wrap;gap:7px}.task-chips button{border:1px solid var(--line);border-radius:999px;background:#fff;padding:7px 12px;color:var(--ink-2);font-size:11.5px;font-weight:700}.task-chips button.active{border-color:#0F2042;background:#0F2042;color:#fff}.score-card{padding:18px}.score-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px}.score-heading h2{color:var(--ink);font-size:15px;font-weight:750}.score-heading h2 span{display:inline-flex;border-radius:999px;background:#EAF0FE;padding:4px 9px;color:#1D4ED8;font-size:10.5px;white-space:nowrap}.score-heading p{margin-top:2px;color:var(--ink-3);font-size:12px;font-weight:600}.score-row{position:relative;margin:7px 0;border:1px solid transparent;border-radius:13px;background:#F8FAFC;padding:10px 12px 10px 17px}.score-row::before{position:absolute;top:11px;bottom:11px;left:0;width:3.5px;border-radius:99px;background:#D8DEE9;content:""}.score-row.low::before{background:#E5484D}.score-row.middle::before{background:#E8A93D}.score-row.high::before{background:#12B76A}.score-row:focus-within{border-color:#2563EB;background:#fff;box-shadow:0 8px 18px rgba(37,99,235,.12)}.score-meta{margin-left:auto;display:flex;flex-shrink:0;flex-direction:column;align-items:flex-end;gap:4px}.score-meta small{color:var(--ink-3);font-size:11px;font-weight:700;white-space:nowrap}.score-meta small.complete{color:#027A48}.task-dots{display:inline-flex;gap:4px}.task-dots i{height:7px;width:7px;border-radius:50%;background:#D8DEE9}.task-dots i.filled{background:#2563EB}.score-row input{margin-left:11px;height:44px;width:84px;flex-shrink:0;border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px 9px;color:var(--ink);font-size:16px;font-weight:650;text-align:center}.score-row input.low{border-color:#F0B4B4;background:#FEF4F4;color:#B42318}.score-row input.middle{border-color:#F2D492;background:#FFFBEB;color:#92600A}.score-row input.high{border-color:#A9DFC6;background:#F0FDF6;color:#027A48}.score-row input:disabled{cursor:not-allowed;background:#F2F5F9;color:var(--ink-3)}.save-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:13px}.save-bar span{color:var(--ink-3);font-size:12px;font-weight:600}.save-bar.standalone{padding:13px 16px}.exam-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px}.score-heading>div{min-width:0}.score-card.locked .score-row{opacity:.55}.lock-box{display:flex;align-items:flex-start;gap:13px;margin-bottom:10px;border:1px solid #F2D492;border-radius:14px;background:#FFFBEB;padding:14px 15px;color:#92600A}.lock-box svg{margin-top:1px;flex-shrink:0}.lock-box b{display:block;font-size:13.5px}.lock-box span{font-size:12px;font-weight:600;line-height:1.6}
 .mode-selector{display:flex;gap:4px;border-radius:15px;background:#E8EDF5;padding:4px}.mode-selector button{flex:1;border-radius:11px;padding:9px 10px;color:var(--ink-3);font-size:13px;font-weight:700;line-height:1.35}.mode-selector button small{display:block;font-size:10.5px;font-weight:600}.mode-selector button.active{background:#fff;color:var(--ink);box-shadow:0 4px 12px rgba(15,23,42,.1)}.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px}.summary-grid>div{display:flex;flex-direction:column;gap:5px;border:1px solid var(--line);border-radius:16px;background:#fff;padding:15px 16px}.summary-grid span{color:var(--ink-3);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.summary-grid b{color:var(--ink);font-size:19px}.summary-grid b.weight-copy{padding-top:4px;font-size:14px}.summary-grid small{color:var(--ink-3);font-size:11px;font-weight:600}.recap-desktop{overflow:hidden;padding:6px 0}.recap-table{width:100%;min-width:960px;border-collapse:collapse;font-size:12.5px}.recap-table th{border-bottom:1px solid var(--line);background:#F2F6FC;padding:10px 9px;color:var(--ink-3);font-size:10.5px;font-weight:700;letter-spacing:.04em;line-height:1.5;text-align:center;text-transform:uppercase}.recap-table th small{font-weight:600;letter-spacing:0;text-transform:none}.recap-table td{border-bottom:1px solid var(--line);padding:9px;color:var(--ink-2);font-weight:600;text-align:center}.recap-name{min-width:170px;text-align:left!important}.recap-name b{display:block;color:var(--ink);font-size:12.5px}.recap-name span{color:var(--ink-3);font-size:10.5px}.final-score{background:#F8FAFF}.recap-table input{width:72px;border:1px solid var(--line);border-radius:9px;padding:6px;color:var(--ink);font-size:12px;text-align:center}.status-chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:750;white-space:nowrap}.status-chip.waiting{background:#FEF3E2;color:#B54708}.status-chip.success{background:#E7F6EF;color:#027A48}.status-chip.danger{background:#FDECEC;color:#B42318}.recap-mobile{display:none;flex-direction:column;gap:11px}.recap-card{padding:15px 16px}.recap-card-heading{display:flex;align-items:center;gap:11px;margin-bottom:12px}.recap-card-heading .status-chip{margin-left:auto}.recap-values{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.recap-values.four{grid-template-columns:repeat(4,1fr)}.recap-values span{display:block;margin-bottom:3px;color:var(--ink-3);font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.recap-values b{color:var(--ink);font-size:15px}.recap-text-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}.recap-text-fields label{color:var(--ink-3);font-size:10.5px;font-weight:700}.recap-text-fields input{margin-top:4px;width:100%;border:1px solid var(--line);border-radius:9px;padding:8px;color:var(--ink);font-size:12px}.recap-final{display:flex;align-items:center;justify-content:space-between;margin-top:12px;border-top:1px solid var(--line);padding-top:11px}.recap-final span{color:var(--ink-3);font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}.recap-final b{color:#1D4ED8;font-size:19px}
 .baca-saja button:disabled,.baca-saja input:disabled{cursor:default}.baca-saja input:disabled{background:#F2F5F9;color:var(--ink-2)}
 @media(max-width:1023px){.exam-grid{grid-template-columns:minmax(0,1fr)}}
