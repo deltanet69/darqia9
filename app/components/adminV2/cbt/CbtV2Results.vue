@@ -153,7 +153,7 @@ const simpanSkorEsai = async (questionId: string, persen: number) => {
   rows.value = [...rows.value.filter(r => r.examId !== s.examId), ...segar]
   const baru = segar.find(r => r.id === s.id)
   if (baru) selectedStudent.value = { ...baru, exam: s.exam, label: statusNilai(baru, s.exam.kkm, s.exam.status === 'Selesai') }
-  jawaban.value = await cbtData.loadJawaban(s.id)
+  jawaban.value = await cbtData.loadJawaban(s.id, true)
 }
 
 const csvSel = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`

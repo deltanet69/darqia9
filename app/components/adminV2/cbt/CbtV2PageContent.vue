@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch, watchEffect } from 'vue'
+import { muatTabCbt } from '~/utils/adminCbtLoad'
 import AdminV2Header from '~/components/adminV2/AdminV2Header.vue'
 import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import AdminV2MegaPanel from '~/components/adminV2/AdminV2MegaPanel.vue'
@@ -149,9 +150,14 @@ watch(() => route.query.jenjang, value => {
   }
 })
 
-watch(activeTab, tab => {
-  if (tab === 'monitoring') void cbtData.load(true, true)
-})
+// Muat hanya yang ditampilkan tab aktif: Bank Soal cukup master+daftar bank (di komponennya),
+// ringkasan/exams 343 ujian baru dimuat tab yang menampilkannya.
+const muatTab = (tab: CbtTabId) => {
+  const mode = muatTabCbt(tab)
+  if (mode === 'monitoring') void cbtData.load(true, true)
+  else if (mode === 'penuh') void cbtData.load()
+}
+watch(activeTab, muatTab)
 
 const triggerToast = (msg: string) => {
   toastMessage.value = msg
@@ -317,7 +323,7 @@ const handleKeydown = (e: KeyboardEvent) => {
 }
 
 onMounted(() => {
-  void cbtData.load()
+  muatTab(activeTab.value)
   // Monitoring live dimatikan: refresh otomatis membebani database saat ujian.
   // Data monitoring dimuat sekali saat tab dibuka, tanpa interval.
   window.addEventListener('keydown', handleKeydown)

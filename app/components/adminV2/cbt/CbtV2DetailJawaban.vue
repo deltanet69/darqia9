@@ -132,7 +132,7 @@ const labelOpsi = (j: JawabanPenugasan, huruf: string) => {
         <div>
           <span class="block text-[10px] text-[#667085]">Nilai Objektif</span>
           <b class="text-xl font-mono font-semibold text-[#101828]">{{ objektif }}</b>
-          <span class="block text-[11px] text-[#667085]">Benar {{ ringkas.benar }} · Salah {{ ringkas.salah }} · Kosong {{ ringkas.kosong }}</span>
+          <span class="block text-[11px] text-[#667085]">{{ memuat && !daftar.length ? 'Benar … · Salah … · Kosong …' : `Benar ${ringkas.benar} · Salah ${ringkas.salah} · Kosong ${ringkas.kosong}` }}</span>
         </div>
         <div>
           <span class="block text-[10px] text-[#667085]">Nilai Esai</span>
@@ -145,7 +145,7 @@ const labelOpsi = (j: JawabanPenugasan, huruf: string) => {
         </div>
         <div>
           <span class="block text-[10px] text-[#667085]">Total Soal</span>
-          <b class="text-xl font-mono font-semibold text-[#101828]">{{ daftar.length }}</b>
+          <b class="text-xl font-mono font-semibold text-[#101828]">{{ memuat && !daftar.length ? '…' : daftar.length }}</b>
         </div>
       </div>
 

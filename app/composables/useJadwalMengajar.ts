@@ -24,10 +24,20 @@ let petaCache: {
   pola: Record<Jenjang, ReturnType<typeof bangunSlotJam>>
 } | null = null
 
+let muatSemuaJalan: Promise<void> | null = null
+
 export function useJadwalMengajar() {
   const client = useSupabaseClient()
 
-  const muatSemua = async (): Promise<void> => {
+  // Cache sesi: pindah halaman lalu kembali tidak mengunduh ulang; F5 mengambil segar.
+  // Mutasi jadwal menyegarkan lewat muatJadwalUlang, sesi mengajar diperbarui di tempat.
+  const muatSemua = (): Promise<void> => {
+    if (stateV2.siap) return Promise.resolve()
+    muatSemuaJalan ??= muatSemuaBaru().finally(() => { muatSemuaJalan = null })
+    return muatSemuaJalan
+  }
+
+  const muatSemuaBaru = async (): Promise<void> => {
     // 1) Pola jam per jenjang dari jadwal_settings (bawaan bila belum ada)
     const pola: Record<Jenjang, ReturnType<typeof bangunSlotJam>> = { smp: [], smk: [] }
     const setelanPer: Record<Jenjang, JadwalSetelan> = { smp: setelanBawaan(), smk: setelanBawaan() }
@@ -92,28 +102,38 @@ export function useJadwalMengajar() {
       stateV2.mapel[j].push({ code: m.code, name: m.name, cat: m.category || '', kkm: m.kkm ?? 0, hours: m.hours_per_week ?? 0 } satisfies MapelMeta)
     })
 
-    // 5) Siswa — roster per kelas + hitungan L/P untuk meta kelas
-    // Hanya siswa aktif; diambil bertahap karena PostgREST membatasi 1000 baris per permintaan.
-    const barisSiswa: any[] = []
-    if (kelasIds.length) {
-      const halaman = (dari: number) => client.from('students').select('nis, nisn, name, gender, class_id', { count: 'exact' })
-        .in('class_id', kelasIds).eq('active', true).order('name').order('id').range(dari, dari + 999)
+    // 5) Siswa — hitungan L/P untuk meta kelas saja, jalan paralel dengan jadwal+sesi di bawah.
+    const ambilSiswa = async (): Promise<any[]> => {
+      if (!kelasIds.length) return []
+      const halaman = (dari: number) => client.from('students').select('gender, class_id', { count: 'exact' })
+        .in('class_id', kelasIds).eq('active', true).order('id').range(dari, dari + 999)
       const pertama = await halaman(0)
-      barisSiswa.push(...(pertama.data ?? []))
-      // Halaman berikutnya diambil paralel (total diketahui dari halaman pertama).
+      const baris: any[] = [...(pertama.data ?? [])]
       const awal: number[] = []
       for (let dari = 1000; dari < (pertama.count ?? 0); dari += 1000) awal.push(dari)
-      for (const sisa of await Promise.all(awal.map(halaman))) barisSiswa.push(...(sisa.data ?? []))
+      for (const sisa of await Promise.all(awal.map(halaman))) baris.push(...(sisa.data ?? []))
+      return baris
     }
-    const siswaSemua = barisSiswa as Array<{ nis: string | null; nisn: string; name: string; gender: string; class_id: string }>
+    const siswaJalan = ambilSiswa()
+    // Daftar guru per jenjang: guru se-jenjang/Yayasan + yang terjadwal di jenjang itu
+    stateV2.guru = { smp: [], smk: [] }
+    guruSemua.forEach(g => {
+      if (g.grade === 'SMP') stateV2.guru.smp.push({ id: g.id, nama: g.name })
+      else if (g.grade === 'SMK') stateV2.guru.smk.push({ id: g.id, nama: g.name })
+      else {
+        stateV2.guru.smp.push({ id: g.id, nama: g.name })
+        stateV2.guru.smk.push({ id: g.id, nama: g.name })
+      }
+    })
+
+    petaCache = { kelasById, mapelById, guruById, pola }
+    const jadwalJalan = muatJadwalDanSesi(kelasById, mapelById, guruById, pola)
+    const siswaSemua = (await siswaJalan) as Array<{ gender: string; class_id: string }>
     stateV2.roster = {}
     const hitungGender = new Map<string, { boys: number; girls: number }>()
     siswaSemua.forEach(s => {
       const k = kelasById.get(s.class_id)
       if (!k) return
-      const j = jenjangDariGrade(k.grade)
-      const kunci = `${j}|${k.name}`
-      ;(stateV2.roster[kunci] ||= []).push({ name: s.name, gender: s.gender === 'P' ? 'P' : 'L', nis: s.nis || '', nisn: s.nisn })
       const h = hitungGender.get(k.id) || { boys: 0, girls: 0 }
       if (s.gender === 'P') h.girls++
       else h.boys++
@@ -138,20 +158,7 @@ export function useJadwalMengajar() {
       } satisfies ClassMeta)
     })
 
-    // Daftar guru per jenjang: guru se-jenjang/Yayasan + yang terjadwal di jenjang itu
-    stateV2.guru = { smp: [], smk: [] }
-    guruSemua.forEach(g => {
-      if (g.grade === 'SMP') stateV2.guru.smp.push({ id: g.id, nama: g.name })
-      else if (g.grade === 'SMK') stateV2.guru.smk.push({ id: g.id, nama: g.name })
-      else {
-        stateV2.guru.smp.push({ id: g.id, nama: g.name })
-        stateV2.guru.smk.push({ id: g.id, nama: g.name })
-      }
-    })
-
-    // 6) Jadwal + sesi minggu berjalan
-    petaCache = { kelasById, mapelById, guruById, pola }
-    await muatJadwalDanSesi(kelasById, mapelById, guruById, pola)
+    await jadwalJalan
     stateV2.siap = true
   }
 

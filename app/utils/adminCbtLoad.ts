@@ -18,3 +18,8 @@ export const statusMuatKelas = (s: { loading: boolean, loaded: boolean, error: s
 // Angka chip/indikator selama muat pertama tampil …, bukan 0 palsu.
 export const labelAngkaMuat = (loading: boolean, loaded: boolean, nilai: number) =>
   loading && !loaded ? '…' : String(nilai)
+
+// Tab Bank Soal hanya butuh master + daftar bank; ringkasan/exams 343 ujian tidak dimuat
+// sampai tab yang menampilkannya dibuka. Monitoring segarkan ringan.
+export const muatTabCbt = (tab: string): 'bank' | 'monitoring' | 'penuh' =>
+  tab === 'bank' ? 'bank' : tab === 'monitoring' ? 'monitoring' : 'penuh'

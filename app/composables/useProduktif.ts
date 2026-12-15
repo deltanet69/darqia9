@@ -27,10 +27,13 @@ export const barisAmpuProduktif = (data: DataProduktif, sumber: 'cbt' | 'ujian_h
   .map(b => ({ class_id: b.kelas_id, subject_id: sumber === 'cbt' ? data.mapelPaket[b.paket] ?? '' : b.mapel_id, teacher_id: b.guru_id }))
   .filter(b => b.subject_id)
 
+// Cache sesi klien: produktif jarang berubah, jangan 2 query tiap halaman admin dibuka.
+let cacheProduktif: Promise<DataProduktif> | null = null
+
 export const useProduktif = () => {
   const client = useSupabaseClient()
 
-  const muat = async (): Promise<DataProduktif> => {
+  const muatBaru = async (): Promise<DataProduktif> => {
     const [baris, paket] = await Promise.all([
       client.from('produktif_sub_mapel' as any).select('id, kelas_id, paket, mapel_id, induk_mapel_id, guru_id, urutan').order('urutan'),
       client.from('subjects').select('id, produktif_paket' as any).not('produktif_paket' as any, 'is', null)
@@ -41,11 +44,18 @@ export const useProduktif = () => {
     return { siap: true, baris: (baris.data ?? []) as unknown as BarisProduktif[], mapelPaket }
   }
 
+  const muat = (): Promise<DataProduktif> => {
+    if (import.meta.client === false) return muatBaru()
+    cacheProduktif ??= muatBaru().catch((e) => { cacheProduktif = null; throw e })
+    return cacheProduktif
+  }
+
   // Ganti seluruh pembagian untuk kelas-kelas satu kelompok (mis. X TKJ 1–3) dengan `baru`.
   const simpanKelompok = async (kelasIds: string[], lama: BarisProduktif[], baru: BarisProduktif[]) => {
     const kunci = (b: BarisProduktif) => `${b.kelas_id}:${b.mapel_id}`
     const tetap = new Set(baru.map(kunci))
     const hapus = lama.filter(b => kelasIds.includes(b.kelas_id) && b.id && !tetap.has(kunci(b))).map(b => b.id!)
+    cacheProduktif = null
     if (hapus.length) {
       const { error } = await client.from('produktif_sub_mapel' as any).delete().in('id', hapus)
       if (error) throw error

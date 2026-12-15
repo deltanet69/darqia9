@@ -97,7 +97,7 @@ const loadReports = async () => {
     }
     const kelasId = selectedClass.value === 'all' ? null : selectedClass.value
     if (!raport.sudahDimuat(grade.value, tahun.value, semester.value, kelasId)) loading.value = true
-    const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId)
+    const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId, daftar)
     if (no !== loadNo) return
     reportStudents.value = res.siswa
   } catch (e: any) {
@@ -294,7 +294,7 @@ const handleSelectModule = (title: string) => {
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Total Siswa Terdaftar</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ filteredList.length }} Siswa</b>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ loading && !filteredList.length ? '…' : filteredList.length }} Siswa</b>
           <span class="text-xs text-[#667085] block mt-1">
             {{ selectedClass === 'all' ? 'Seluruh Rombel' : 'Rombel ' + selectedClassName }}
           </span>
@@ -302,19 +302,19 @@ const handleSelectModule = (title: string) => {
 
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Ketuntasan Belajar</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#059669] block mt-1.5">{{ gradedCount ? completionRate + '%' : '—' }}</b>
-          <span class="text-xs text-[#667085] block mt-1">{{ completedCount }} dari {{ gradedCount }} siswa bernilai tuntas KKM</span>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#059669] block mt-1.5">{{ loading && !gradedCount ? '…' : gradedCount ? completionRate + '%' : '—' }}</b>
+          <span class="text-xs text-[#667085] block mt-1">{{ loading && !gradedCount ? 'Memuat…' : `${completedCount} dari ${gradedCount} siswa bernilai tuntas KKM` }}</span>
         </div>
 
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Rapor Siap Cetak</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#1B5FD9] block mt-1.5">{{ readyCount }}</b>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#1B5FD9] block mt-1.5">{{ loading && !filteredList.length ? '…' : readyCount }}</b>
           <span class="text-xs text-[#667085] block mt-1">Nilai akhir semua mapel lengkap</span>
         </div>
 
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Belum Lengkap</span>
-          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ incompleteCount }}</b>
+          <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ loading && !filteredList.length ? '…' : incompleteCount }}</b>
           <span class="text-xs text-[#667085] block mt-1">Masih menunggu nilai / PAS</span>
         </div>
       </div>

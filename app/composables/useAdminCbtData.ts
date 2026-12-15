@@ -28,6 +28,8 @@ const bankDetailRequests = new Map<string, Promise<BankPackage | null>>()
 const bankListRequests = new Map<string, Promise<void>>()
 const indeksRequests = new Map<AssessmentSource, Promise<void>>()
 const nilaiRequests = new Map<string, Promise<unknown>>()
+const cacheJawaban = new Map<string, JawabanPenugasan[]>()
+const jawabanRequests = new Map<string, Promise<JawabanPenugasan[]>>()
 // Cache detail ujian per id: membuka detail mapel yang sama lagi tidak memicu query ulang selama masih segar.
 const cacheMonitoring = new Map<string, { at: number, data: LiveStudent[] }>()
 // Nama + NIS siswa jarang berubah: disimpan sekali, polling pelanggaran cukup satu query ringan.
@@ -236,6 +238,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const masterLoaded = useState(`${stateKey}-master-loaded`, () => false)
   const masterLoading = useState(`${stateKey}-master-loading`, () => false)
   const masterError = useState<string | null>(`${stateKey}-master-error`, () => null)
+  const subjectsLoaded = useState(`${stateKey}-subjects-loaded`, () => false)
+  // Jadwal penuh (hari+jam, untuk blok bentrok ujian) hanya dimuat load() penuh;
+  // master ringan cukup kelas+mapel+guru.
+  const jadwalPenuhLoaded = useState(`${stateKey}-jadwal-penuh-loaded`, () => false)
   const bankCountsLoaded = useState(`${stateKey}-bank-counts-loaded`, () => false)
   // Daftar bank dimuat malas per jenjang (loadBanks), bukan di load() halaman: membuka portal/
   // tab lain tidak lagi menarik semua bank + hitungan soal semua bank.
@@ -288,13 +294,24 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const memuatRingan = useState(`${stateKey}-data-loading-ringan`, () => false)
 
   // Query master bersama loadMaster() dan load() penuh. Produktif = 2 query kecil di dalamnya.
-  const queryMaster = () => Promise.all([
+  const queryJadwal = (penuh: boolean) => client.from('class_schedules')
+    .select(penuh ? 'class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at' : 'class_id, subject_id, teacher_id')
+    .eq('active', true)
+  const queryMaster = (jadwalPenuh = false) => Promise.all([
     client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
     fetchSiswaAktif(),
     client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-    client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
+    queryJadwal(jadwalPenuh),
     produktifStore.muat()
   ])
+  // Mapel saja (kecil, ber-cache sesi): tab Bank Soal tidak perlu load() penuh untuk ini.
+  const loadSubjects = async () => {
+    if (subjectsLoaded.value) return
+    const { data, error: err } = await client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name')
+    if (err) throw err
+    subjects.value = (data ?? []).map((row: any) => ({ id: row.id, code: row.code, name: row.name, grade: row.grade, kkm: row.kkm }))
+    subjectsLoaded.value = true
+  }
 
   // Terapkan hasil master tanpa membatalkan data utama: query pendukung (jadwal/guru/siswa)
   // yang gagal tidak mengosongkan rombel yang sukses; galatnya dilaporkan lewat masterError.
@@ -349,6 +366,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     try {
       const [classResult, studentResult, teacherResult, scheduleResult, produktifData] = await queryMaster()
       terapkanMaster(classResult, studentResult, teacherResult, scheduleResult, produktifData)
+      if (force) jadwalPenuhLoaded.value = false
       // Master berubah (mutasi rombel/siswa): nama/hitungan di exams lama tidak lagi segar,
       // halaman CBT berikutnya memuat penuh lagi. Halaman kelas tidak terpengaruh.
       if (force && loaded.value) loaded.value = false
@@ -393,12 +411,17 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       // Satu gelombang paralel: ringkasan RPC + master + subjects + exams sekaligus.
       // Bank soal TIDAK dimuat di sini: daftar bank jenjang aktif dimuat loadBanks() hanya saat
       // tab Bank Soal / form Buat Ujian dibuka, agar buka portal tidak memberatkan database.
-      const [ringkasanResult, masterHasil, subjectResult, examAwal] = await Promise.all([
+      // Master/mapel yang sudah dimuat halaman lain (kelas/bank) tidak diunduh ulang;
+      // yang kurang hanya jadwal penuh (hari+jam) untuk blok bentrok ujian.
+      const perluMaster = !ringan && (force || !masterLoaded.value)
+      const perluJadwalPenuh = !ringan && !perluMaster && !jadwalPenuhLoaded.value
+      const [ringkasanResult, masterHasil, subjectResult, examAwal, jadwalPenuhResult] = await Promise.all([
         client.rpc('cbt_admin_ringkasan', { p_source: source }) as Promise<any>,
-        ringan ? Promise.resolve(null) : queryMaster(),
-        ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
-        ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`)
-      ]) as [any, any, any, any]
+        perluMaster ? queryMaster(true) : Promise.resolve(null),
+        ringan || (subjectsLoaded.value && !force) ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
+        ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
+        perluJadwalPenuh ? queryJadwal(true) : lewati
+      ]) as [any, any, any, any, any]
       const ringkasanAda = !ringkasanResult.error
       const [classResult, studentResult, teacherResult, scheduleResult, produktifData] = masterHasil
         ?? [{ data: null, error: null }, { data: null, error: null }, { data: null, error: null }, { data: null, error: null }, produktif.value]
@@ -423,17 +446,23 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
 
       const examResult = examAwal.error && /jenis|tipe|acak_|tugas_ke/i.test(String(examAwal.error.message || '')) ? await ambilUjian(kolomUjianDasar) : examAwal
       // Master diterapkan apa pun hasil ujian: galat exams/ringkasan tidak membatalkan rombel.
-      const masterGalat = ringan ? null : terapkanMaster(classResult, studentResult, teacherResult, scheduleResult, produktifData)
+      const masterGalat = masterHasil ? terapkanMaster(classResult, studentResult, teacherResult, scheduleResult, produktifData) : null
+      if (masterHasil && !scheduleResult.error) jadwalPenuhLoaded.value = true
+      if (perluJadwalPenuh && !jadwalPenuhResult.error) {
+        classSubjects.value = [...(jadwalPenuhResult.data ?? []), ...barisAmpuProduktif(produktif.value, source)]
+        jadwalPenuhLoaded.value = true
+      }
       const ujianGalat = [subjectResult, examResult, assignmentResult, selectionResult, violationResult]
         .find(result => result.error)?.error ?? ringkasanGalat
       const firstError = ujianGalat ?? masterGalat
       if (firstError && !ringan) error.value = firstError.message ?? 'Data CBT gagal dimuat.'
       // Exams lama dipertahankan bila query ujian/ringkasan gagal; tidak dikosongkan.
       if (ujianGalat) return
-      if (!ringan && !subjectResult.error) {
+      if (!ringan && subjectResult.data && !subjectResult.error) {
         subjects.value = (subjectResult.data ?? []).map((row: any) => ({
           id: row.id, code: row.code, name: row.name, grade: row.grade, kkm: row.kkm
         }))
+        subjectsLoaded.value = true
       }
 
       const teacherById = new Map(teachers.value.map((row: any) => [row.id, row]))
@@ -615,7 +644,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     const request = (async (): Promise<void> => {
       bankLoading.value = true
       try {
-        if (!loaded.value) await load()
+        await Promise.all([loadMaster(), loadSubjects()])
         const [bankResult, bankCountResult] = await Promise.all([
           client.from(tables.banks).select(BANK_KOLOM).eq('grade', grade).order('updated_at', { ascending: false }),
           // Total soal per bank cukup agregat RPC (0139). RPC belum ada -> total tampil 0.
@@ -952,10 +981,23 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   // Detail Jawaban satu siswa: semua soal (PG, Isian, Interaktif, Esai) + jawaban + kunci,
   // dimuat lazy per penugasan saat tombol Detail Jawaban diklik (migrasi 0168). Gerbang izin
   // Nilai Siswa ditegakkan RPC di server; kunci tidak pernah dikirim ke siswa.
-  const loadJawaban = async (assignmentId: string): Promise<JawabanPenugasan[]> => {
-    const { data, error: e } = await client.rpc('cbt_jawaban_penugasan', { p_source: source, p_assignment_id: assignmentId })
-    if (e) throw new Error(/cbt_jawaban_penugasan/.test(e.message) ? 'Jalankan migrasi 0168_detail_jawaban_penilaian.sql di Supabase SQL Editor.' : e.message)
-    return (data ?? []) as JawabanPenugasan[]
+  // Cache sesi per penugasan: buka detail siswa yang sama lagi tampil seketika;
+  // sesudah koreksi esai dipaksa segar dari pemanggilnya.
+  const loadJawaban = (assignmentId: string, paksa = false): Promise<JawabanPenugasan[]> => {
+    const kunci = `${source}:${assignmentId}`
+    if (!paksa && cacheJawaban.has(kunci)) return Promise.resolve(cacheJawaban.get(kunci)!)
+    const pending = jawabanRequests.get(kunci)
+    if (pending && !paksa) return pending
+    const request = (async () => {
+      const { data, error: e } = await client.rpc('cbt_jawaban_penugasan', { p_source: source, p_assignment_id: assignmentId })
+      if (e) throw new Error(/cbt_jawaban_penugasan/.test(e.message) ? 'Jalankan migrasi 0168_detail_jawaban_penilaian.sql di Supabase SQL Editor.' : e.message)
+      const hasil = (data ?? []) as JawabanPenugasan[]
+      cacheJawaban.set(kunci, hasil)
+      return hasil
+    })()
+    jawabanRequests.set(kunci, request)
+    request.then(() => jawabanRequests.delete(kunci), () => jawabanRequests.delete(kunci))
+    return request
   }
 
   // skor 0..1 dari bobot soal.
@@ -1801,6 +1843,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     masterLoading,
     masterError,
     loadMaster,
+    loadSubjects,
     questionsLoading,
     bankCountsLoaded,
     bankLoading,
