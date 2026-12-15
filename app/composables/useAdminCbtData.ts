@@ -5,6 +5,7 @@ import type { AksiRbac } from './rbacCore'
 import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/utils/cbtAksesBank'
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
+import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
 import type { BarisJadwalSusulan, PengawasPerRuangSusulan, SlotSusulanTambahan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
@@ -910,6 +911,15 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return (data ?? []) as EsaiKoreksi[]
   }
 
+  // Detail Jawaban satu siswa: semua soal (PG, Isian, Interaktif, Esai) + jawaban + kunci,
+  // dimuat lazy per penugasan saat tombol Detail Jawaban diklik (migrasi 0168). Gerbang izin
+  // Nilai Siswa ditegakkan RPC di server; kunci tidak pernah dikirim ke siswa.
+  const loadJawaban = async (assignmentId: string): Promise<JawabanPenugasan[]> => {
+    const { data, error: e } = await client.rpc('cbt_jawaban_penugasan', { p_source: source, p_assignment_id: assignmentId })
+    if (e) throw new Error(/cbt_jawaban_penugasan/.test(e.message) ? 'Jalankan migrasi 0168_detail_jawaban_penilaian.sql di Supabase SQL Editor.' : e.message)
+    return (data ?? []) as JawabanPenugasan[]
+  }
+
   // skor 0..1 dari bobot soal.
   const koreksiEsai = async (assignmentId: string, questionId: string, skor: number) => {
     if (!bolehAksi('results', 'ubah', true)) throw new Error(`Peran Anda tidak memiliki izin ubah di Nilai Siswa ${modulRbac}.`)
@@ -1747,6 +1757,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     loadNilai,
     nilaiSudahDimuat,
     loadEsai,
+    loadJawaban,
     koreksiEsai,
     pulihkanUjian,
     adminBukaKunci,

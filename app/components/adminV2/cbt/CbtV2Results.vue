@@ -2,9 +2,10 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import type { ExamItem, GradeType } from './cbtV2Data'
-import { useAdminCbtData, type AssessmentSource, type EsaiKoreksi } from '~/composables/useAdminCbtData'
+import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
 import { rekapNilai, statusNilai, type NilaiPenugasan, type StatusNilai } from '~/utils/cbtNilai'
-import { isArabicText, renderKaTeXHtml } from '~/utils/cbtFormula'
+import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
+import CbtV2DetailJawaban from './CbtV2DetailJawaban.vue'
 
 interface Props {
   grade: GradeType
@@ -20,23 +21,8 @@ const emit = defineEmits<{
 
 const cbtData = useAdminCbtData(props.source ?? 'cbt')
 
-// Tanda jawaban esai yang perlu dicek guru (dugaan hasil AI/copas dari luar). Ini bukan vonis:
-// detektor AI probabilistik tidak andal untuk Bahasa Indonesia/Arab dan jawaban pendek, jadi yang
-// ditandai hanya bukti keras di teks jawaban (link, gambar, menyebut AI, format markdown khas AI).
-const tandaCurigaAI = (jawaban?: string | null): string[] => {
-  const t = String(jawaban ?? '')
-  if (!t.trim()) return []
-  const tanda: string[] = []
-  if (/https?:\/\/|www\./i.test(t)) tanda.push('ada link')
-  if (/!\[[^\]]*\]\(|<img/i.test(t)) tanda.push('ada gambar')
-  if (/chatgpt|gemini|openai|sebagai ai|as an ai|model bahasa/i.test(t)) tanda.push('menyebut AI')
-  const barisDaftar = t.split(/\n/).filter(b => /^\s*[-•]\s+\S/.test(b)).length
-  if (/\*\*[^*]+\*\*/.test(t) || /^\s*#{1,3}\s+\S/m.test(t) || barisDaftar >= 3) tanda.push('format markdown khas AI')
-  if (/^\s*sumber\s*:/im.test(t)) tanda.push('ada baris sumber')
-  return tanda
-}
-
-// 3 Modes: classes | students | essay — disimpan di URL agar Back persis.
+// 3 Modes: classes | students | detail — disimpan di URL agar Back persis.
+// Mode lama 'essay' dialiaskan ke 'detail' agar tautan lama tidak rusak.
 const routeHasil = useRoute()
 const riwayatHasil = useRiwayatTampilan()
 const kueriHasil = (k: string) => typeof routeHasil.query[k] === 'string' ? routeHasil.query[k] as string : ''
@@ -45,10 +31,10 @@ const selectedExamId = computed({
   get: () => kueriHasil('ujianHasil'),
   set: (v: string) => riwayatHasil.dorong({ ujianHasil: v || undefined })
 })
-const resultMode = computed<'classes' | 'students' | 'essay'>(() => {
+const resultMode = computed<'classes' | 'students' | 'detail'>(() => {
   const m = kueriHasil('hasil')
-  if (m === 'essay' && selectedEssayStudent.value) return 'essay'
-  return m === 'students' || m === 'essay' ? 'students' : 'classes'
+  if ((m === 'detail' || m === 'essay') && selectedStudent.value) return 'detail'
+  return m === 'students' || m === 'detail' || m === 'essay' ? 'students' : 'classes'
 })
 const searchQuery = ref('')
 const statusFilter = ref('all')
@@ -131,51 +117,38 @@ const openClassStudents = (classId: string) => {
   statusFilter.value = 'all'
 }
 
-// Koreksi esai: guru mengisi 0-100 per soal, disimpan sebagai porsi bobot soal (cbt_koreksi_esai).
-const persen = (skor: number, bobot: number) => bobot ? Math.round(skor / bobot * 100) : 0
-const selectedEssayStudent = ref<Baris | null>(null)
-const esai = ref<(EsaiKoreksi & { input: number | null })[]>([])
-const memuatEsai = ref(false)
-const menyimpan = ref(false)
+// Detail Jawaban: satu daftar semua soal siswa (PG, Isian, Interaktif, Esai) dari
+// RPC cbt_jawaban_penugasan, dimuat lazy saat tombol diklik. Koreksi esai tetap memakai
+// RPC cbt_koreksi_esai; skor persen 0-100 disimpan sebagai porsi bobot soal.
+const selectedStudent = ref<Baris | null>(null)
+const jawaban = ref<JawabanPenugasan[]>([])
+const memuatJawaban = ref(false)
 const bolehKoreksi = computed(() => cbtData.bolehAksi('results', 'ubah', true))
 
-const openEssayGrading = async (student: Baris) => {
-  selectedEssayStudent.value = student
-  riwayatHasil.dorong({ hasil: 'essay' })
-  esai.value = []
-  memuatEsai.value = true
+const openDetailJawaban = async (student: Baris) => {
+  selectedStudent.value = student
+  riwayatHasil.dorong({ hasil: 'detail' })
+  jawaban.value = []
+  memuatJawaban.value = true
   try {
-    esai.value = (await cbtData.loadEsai(student.id)).map(e => ({ ...e, input: e.skor === null ? null : persen(e.skor, e.bobot) }))
+    jawaban.value = await cbtData.loadJawaban(student.id)
   } catch (e: any) {
-    emit('toast', e?.message ?? 'Jawaban esai gagal dimuat.')
+    emit('toast', e?.message ?? 'Detail jawaban gagal dimuat.')
   } finally {
-    memuatEsai.value = false
+    memuatJawaban.value = false
   }
 }
 
-const saveEssayGrading = async () => {
-  const s = selectedEssayStudent.value
-  if (!s || menyimpan.value) return
-  const ubah = esai.value.filter(e => e.input !== null && (e.skor === null || e.input !== persen(e.skor, e.bobot)))
-  if (ubah.some(e => !Number.isFinite(e.input) || e.input! < 0 || e.input! > 100)) {
-    emit('toast', 'Nilai esai harus 0 sampai 100.')
-    return
-  }
-  menyimpan.value = true
-  try {
-    for (const e of ubah) await cbtData.koreksiEsai(s.id, e.questionId, e.input! / 100)
-    // Segarkan ujian siswa ini saja, bukan mengunduh ulang nilai se-jenjang.
-    if (ubah.length) {
-      const segar = await cbtData.loadNilai([s.examId], { paksa: true })
-      rows.value = [...rows.value.filter(r => r.examId !== s.examId), ...segar]
-    }
-    emit('toast', ubah.length ? 'Nilai esai tersimpan.' : 'Tidak ada perubahan nilai.')
-    riwayatHasil.ganti({ hasil: 'students' })
-  } catch (e: any) {
-    emit('toast', e?.message ?? 'Nilai esai gagal disimpan.')
-  } finally {
-    menyimpan.value = false
-  }
+const simpanSkorEsai = async (questionId: string, persen: number) => {
+  const s = selectedStudent.value
+  if (!s) return
+  await cbtData.koreksiEsai(s.id, questionId, persen / 100)
+  // Segarkan nilai ujian siswa ini saja + daftar jawabannya, tetap di panel detail.
+  const segar = await cbtData.loadNilai([s.examId], { paksa: true })
+  rows.value = [...rows.value.filter(r => r.examId !== s.examId), ...segar]
+  const baru = segar.find(r => r.id === s.id)
+  if (baru) selectedStudent.value = { ...baru, exam: s.exam, label: statusNilai(baru, s.exam.kkm, s.exam.status === 'Selesai') }
+  jawaban.value = await cbtData.loadJawaban(s.id)
 }
 
 const csvSel = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
@@ -407,12 +380,12 @@ const exportCsv = (classId: string | null) => {
                 </td>
                 <td class="py-3 px-4 text-right whitespace-nowrap">
                   <button
-                    v-if="s.status === 'selesai' && s.esaiSoal"
+                    v-if="s.status === 'selesai'"
                     type="button"
                     class="text-xs font-bold text-[#1B5FD9] hover:underline inline-flex items-center gap-1"
-                    @click="openEssayGrading(s)"
+                    @click="openDetailJawaban(s)"
                   >
-                    <span>{{ s.menunggu ? 'Koreksi esai' : 'Detail esai' }}</span>
+                    <span>Detail Jawaban</span>
                     <AdminV2Icon name="arrow-right" :size="12" />
                   </button>
                 </td>
@@ -431,87 +404,26 @@ const exportCsv = (classId: string | null) => {
       </section>
     </div>
 
-    <!-- VIEW 3: ESSAY GRADING IN-PLACE FORM (vbt-v4) -->
-    <div v-else-if="resultMode === 'essay' && selectedEssayStudent" class="max-w-3xl mx-auto space-y-4">
-      <button
-        type="button"
-        class="text-xs font-bold text-[#667085] hover:text-[#101828] inline-flex items-center gap-1.5 transition"
-        @click="riwayatHasil.kembali({ hasil: 'students' })"
-      >
-        <AdminV2Icon name="back" :size="12" />
-        <span>Kembali ke daftar nilai</span>
-      </button>
-
-      <section class="bg-white border border-[#E7EBF2] rounded-2xl p-5 sm:p-6 shadow-sm space-y-4">
-        <!-- Callout -->
-        <div class="p-3.5 rounded-xl bg-[#E8F0FE] text-[#0A2A5C] flex items-center gap-2.5 text-xs font-bold">
-          <AdminV2Icon name="users" :size="16" />
-          <span>{{ selectedEssayStudent.nama }} · {{ selectedEssayStudent.exam.classroom }} · NISN {{ selectedEssayStudent.nisn || '-' }}</span>
-        </div>
-
-        <div class="grid grid-cols-3 gap-3 border-b border-[#E7EBF2] pb-4">
-          <div>
-            <span class="block text-[10px] text-[#667085]">Nilai Objektif</span>
-            <b class="text-xl font-mono font-extrabold text-[#101828]">{{ selectedEssayStudent.objektif }}</b>
-          </div>
-          <div>
-            <span class="block text-[10px] text-[#667085]">Nilai Esai</span>
-            <b class="text-xl font-mono font-extrabold text-[#1B5FD9]">
-              {{ selectedEssayStudent.menunggu ? 'Belum dikoreksi' : selectedEssayStudent.esai }}
-            </b>
-          </div>
-          <div>
-            <span class="block text-[10px] text-[#667085]">Nilai Akhir (KKM {{ selectedEssayStudent.exam.kkm }})</span>
-            <b class="text-xl font-mono font-extrabold text-[#087C52]">{{ selectedEssayStudent.nilai ?? '-' }} · {{ selectedEssayStudent.label }}</b>
-          </div>
-        </div>
-
-        <div class="space-y-2">
-          <h4 class="text-xs font-extrabold text-[#101828]">Jawaban esai · {{ selectedEssayStudent.exam.subject }}</h4>
-          <p v-if="memuatEsai" class="text-xs text-[#667085]">Memuat jawaban esai...</p>
-          <div v-for="answer in esai" :key="answer.questionId" class="p-3.5 rounded-xl border border-[#E7EBF2] bg-[#F9FAFC] space-y-2 text-xs">
-            <div class="overflow-x-auto font-bold text-[#101828]" :dir="isArabicText(answer.pertanyaan) ? 'rtl' : 'ltr'" v-html="renderKaTeXHtml(answer.pertanyaan)" />
-            <p v-if="tandaCurigaAI(answer.jawaban).length" class="inline-flex items-center gap-1.5 rounded-full bg-[#FFFAEB] border border-[#FEDF89] px-2.5 py-1 text-[11px] font-bold text-[#B54708]">
-              Perlu dicek guru: {{ tandaCurigaAI(answer.jawaban).join(' · ') }}
-            </p>
-            <div class="overflow-x-auto text-[#475467] leading-relaxed p-2.5 bg-white rounded-lg border border-[#E7EBF2]" :dir="isArabicText(answer.jawaban || '') ? 'rtl' : 'ltr'" v-html="answer.jawaban ? renderKaTeXHtml(answer.jawaban) : '<i>Tidak dijawab</i>'" />
-            <div v-if="answer.jawabanPasti || answer.rubrik" class="overflow-x-auto text-[#475467]" :dir="isArabicText(answer.jawabanPasti || answer.rubrik || '') ? 'rtl' : 'ltr'" v-html="renderKaTeXHtml(answer.jawabanPasti || answer.rubrik || '')" />
-            <label class="flex items-center gap-2 pt-1">
-              <span class="font-bold text-[#344054]">Skor soal (0–100)</span>
-              <input
-                v-model.number="answer.input"
-                type="number"
-                min="0"
-                max="100"
-                :disabled="!bolehKoreksi"
-                placeholder="Belum dinilai"
-                class="w-28 border border-[#E7EBF2] rounded-xl p-2 text-sm font-mono font-bold text-[#101828] outline-none focus:border-[#1B5FD9] disabled:bg-[#F3F5F9]"
-              >
-              <span class="text-[11px] text-[#667085]">bobot {{ answer.bobot }} poin</span>
-            </label>
-          </div>
-          <p class="text-[11px] text-[#667085]">Skor esai dari AI saat siswa mengumpulkan bisa diubah guru. Nilai akhir dihitung ulang otomatis.</p>
-        </div>
-
-        <div class="pt-3 border-t border-[#E7EBF2] flex items-center justify-end gap-2">
-          <button
-            type="button"
-            class="px-4 py-2 rounded-xl border border-[#E7EBF2] text-xs font-bold text-[#344054] hover:bg-[#F3F5F9]"
-            @click="riwayatHasil.kembali({ hasil: 'students' })"
-          >
-            Batal
-          </button>
-          <button
-            v-if="bolehKoreksi"
-            type="button"
-            :disabled="menyimpan || memuatEsai"
-            class="px-5 py-2 rounded-xl bg-[#101828] hover:bg-[#1E293B] text-white text-xs font-bold shadow-sm disabled:opacity-60"
-            @click="saveEssayGrading"
-          >
-            {{ menyimpan ? 'Menyimpan...' : 'Simpan Nilai Esai' }}
-          </button>
-        </div>
-      </section>
-    </div>
+    <!-- VIEW 3: DETAIL JAWABAN SATU SISWA (PG + ESAI SATU DAFTAR) -->
+    <CbtV2DetailJawaban
+      v-else-if="resultMode === 'detail' && selectedStudent"
+      :nama="selectedStudent.nama"
+      :kelas="selectedStudent.exam.classroom"
+      :nisn="selectedStudent.nisn"
+      :mapel="selectedStudent.exam.subject"
+      :objektif="selectedStudent.objektif"
+      :esai-nilai="selectedStudent.esai"
+      :esai-soal="selectedStudent.esaiSoal"
+      :menunggu="selectedStudent.menunggu"
+      :nilai-akhir="selectedStudent.nilai"
+      :label="selectedStudent.label"
+      :kkm="selectedStudent.exam.kkm"
+      :daftar="jawaban"
+      :memuat="memuatJawaban"
+      :boleh-koreksi="bolehKoreksi"
+      :simpan-esai="simpanSkorEsai"
+      @toast="emit('toast', $event)"
+      @kembali="riwayatHasil.kembali({ hasil: 'students' })"
+    />
   </div>
 </template>
