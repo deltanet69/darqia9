@@ -13,6 +13,8 @@ import AgendaMengajarJournal from '~/components/adminV2/agenda-mengajar/AgendaMe
 import AgendaMengajarRekap from '~/components/adminV2/agenda-mengajar/AgendaMengajarRekap.vue'
 import AgendaNilaiExcelModal from '~/components/adminV2/agenda-mengajar/AgendaNilaiExcelModal.vue'
 import { unduhTemplateNilai, type PerubahanNilai } from '~/utils/agendaNilaiExcel'
+import { kkmEfektif } from '~/composables/raportCore'
+import { invalidasiCacheRaport } from '~/composables/raportCache'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import {
   calculateAgendaScore,
@@ -149,6 +151,47 @@ const nomorPertemuan = computed(() => Array.from({ length: totalPertemuan.value 
 const totalTugas = computed(() => Math.max(jumlahTugas.value, ...scores.value.filter(item => item.jenis === 'tugas').map(item => item.nomor ?? 0)))
 const nomorTugas = computed(() => Array.from({ length: totalTugas.value }, (_, index) => index + 1))
 const filledTaskCount = computed(() => new Set(scores.value.filter(item => item.jenis === 'tugas').map(item => item.nomor)).size)
+// KKM efektif rombel terpilih (0170): override kkm_kelas ?? ketentuan tingkat-semester ?? KKM mapel buku.
+// Tabel belum ada (migrasi belum dijalankan) -> override kosong, ketentuan bawaan tetap tampil.
+const kkmOverride = ref<number | null>(null)
+const waliKelasId = ref('')
+const kkmKelasIni = computed(() => currentBook.value
+  ? kkmEfektif(kkmOverride.value, currentBook.value.kelas_nama, semester.value, currentBook.value.kkm)
+  : 75)
+const bolehUbahKkm = computed(() => adalahSuperadmin.value || (!!guruSayaId.value && guruSayaId.value === waliKelasId.value))
+const muatKkmKelas = async () => {
+  const kelasId = selectedClassId.value
+  kkmOverride.value = null
+  waliKelasId.value = ''
+  if (!kelasId) return
+  const [kelasRes, kkmRes] = await Promise.all([
+    client.from('classes').select('homeroom_teacher_id').eq('id', kelasId).maybeSingle(),
+    client.from('kkm_kelas' as any).select('kkm').eq('kelas_id', kelasId)
+      .eq('tahun_ajaran', academicYear).eq('semester', semester.value).maybeSingle()
+  ])
+  if (selectedClassId.value !== kelasId) return
+  waliKelasId.value = (kelasRes.data as any)?.homeroom_teacher_id ?? ''
+  kkmOverride.value = !kkmRes.error && kkmRes.data ? Number((kkmRes.data as any).kkm) : null
+}
+const simpanKkmKelas = async (kkm: number | null) => {
+  const kelasId = selectedClassId.value
+  if (!kelasId) return
+  const q = client.from('kkm_kelas' as any)
+  const { error } = kkm === null
+    ? await q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
+    : await q.upsert(
+        { kelas_id: kelasId, tahun_ajaran: academicYear, semester: semester.value, kkm, updated_at: new Date().toISOString() },
+        { onConflict: 'kelas_id,tahun_ajaran,semester' })
+  if (error) {
+    triggerToast(/kkm_kelas/.test(error.message)
+      ? 'KKM belum bisa diubah: jalankan migrasi 0170_kkm_kelas.sql di Supabase SQL Editor.'
+      : 'KKM gagal disimpan: ' + error.message)
+    return
+  }
+  kkmOverride.value = kkm
+  invalidasiCacheRaport()
+  triggerToast(kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM rombel ini disesuaikan menjadi ${kkm}.`)
+}
 const selectedMeetingData = computed(() => meetingMap.value.get(selectedMeeting.value))
 const selectedMeetingLabel = computed(() => `Pertemuan ${selectedMeeting.value} · ${selectedMeetingData.value ? formatDate(selectedMeetingData.value.tanggal) : 'tanggal belum diisi'}`)
 const selectedTaskLabel = computed(() => romawi(selectedTask.value))
@@ -576,8 +619,8 @@ const classAverage = (type: 'tugas' | 'pts' | 'pas', number: number | null = nul
 }
 const scoreTone = (value: string) => {
   if (!value || !currentBook.value) return ''
-  if (Number(value) < currentBook.value.kkm) return 'low'
-  if (Number(value) >= currentBook.value.kkm + 10) return 'high'
+  if (Number(value) < kkmKelasIni.value) return 'low'
+  if (Number(value) >= kkmKelasIni.value + 10) return 'high'
   return 'middle'
 }
 const studentResults = computed(() => students.value.map(student => ({
@@ -586,6 +629,7 @@ const studentResults = computed(() => students.value.map(student => ({
 })))
 
 watch([jenjang, semester], loadContext)
+watch([selectedClassId, semester], () => { void muatKkmKelas() })
 watch(jenjang, () => { if (tampilan.value === 'rekap') void muatRekap() })
 watch([selectedBookId, activeTab], loadCurrentTab)
 watch(selectedBookId, () => {
@@ -647,6 +691,10 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         :selected-book-id="selectedBookId"
         :filled-meeting-count="filledMeetingCount"
         :filled-task-count="filledTaskCount"
+        :kkm-efektif="kkmKelasIni"
+        :kkm-disesuaikan="kkmOverride !== null"
+        :boleh-ubah-kkm="bolehUbahKkm"
+        @simpan-kkm="simpanKkmKelas"
         @update:open-filter="openFilter = $event"
         @select-class="selectClass"
         @select-book="selectBook"
@@ -697,9 +745,9 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         <template v-else>
           <div class="mode-selector" role="group" aria-label="Mode nilai"><button type="button" :class="{ active: scoreMode === 'sementara' }" @click="scoreMode = 'sementara'">Nilai Sementara<small>sebelum PAS · PTS 50%</small></button><button type="button" :class="{ active: scoreMode === 'akhir' }" @click="scoreMode = 'akhir'">Nilai Akhir<small>setelah PAS · PAS 40%</small></button></div>
           <p class="guide"><AdminV2Icon name="info" :size="14" /><span>Rekap ini cermin tabel F.32: S* = skor mentah, N* = nilai ternormalisasi (0–100). <b>P</b> (predikat) dan <b>A</b> (sikap) diisi langsung oleh guru.</span></p>
-          <div class="summary-grid"><div><span>{{ scoreMode === 'sementara' ? 'Nilai Sementara Lengkap' : 'Nilai Akhir Lengkap' }}</span><b>{{ completeResultCount }}/{{ students.length }} siswa</b><small>dari seluruh komponen mode ini</small></div><div><span>KKM {{ currentBook.kelas_nama }}</span><b>{{ currentBook.kkm }}</b><small>batas tuntas kelas ini</small></div><div><span>Bobot Mode {{ scoreMode === 'sementara' ? 'Sementara' : 'Akhir' }}</span><b class="weight-copy">Pertemuan 30% · Tugas 20% · PTS {{ scoreMode === 'sementara' ? '50%' : '10% · PAS 40%' }}</b><small>ketentuan penilaian sekolah</small></div></div>
-          <section class="agenda-card recap-desktop"><div class="table-scroll"><table class="recap-table"><thead><tr><th>Nama Siswa</th><th colspan="2">Pertemuan 30%<br><small>S* · N*</small></th><th colspan="2">Tugas 20%<br><small>S* · N*</small></th><th>PTS {{ scoreMode === 'sementara' ? '50%' : '10%' }}<br><small>N*</small></th><th v-if="scoreMode === 'akhir'">PAS 40%<br><small>N*</small></th><th>{{ scoreMode === 'sementara' ? 'Nilai Sementara' : 'Nilai Akhir' }}<br><small>K</small></th><th>P</th><th>A</th><th>Ket.</th></tr></thead><tbody><tr v-for="item in studentResults" :key="item.student.id"><td class="recap-name"><b>{{ item.student.name }}</b><span>NISN {{ item.student.nisn }}</span></td><td>{{ item.result.present }}/{{ item.result.meetingCount }}</td><td><b>{{ item.result.attendanceNormalized }}</b></td><td>{{ item.result.taskCount ? item.result.taskSum : '—' }}</td><td><b>{{ item.result.taskNormalized ?? '—' }}</b></td><td>{{ item.result.pts ?? '—' }}</td><td v-if="scoreMode === 'akhir'">{{ item.result.pas ?? '—' }}</td><td class="final-score"><b v-if="item.result.finalScore !== null">{{ item.result.finalScore }}</b><span v-else>—</span></td><td><input type="text" maxlength="120" placeholder="—" :value="scoreValue(item.student.id, 'predikat')" @input="queueScore(item.student.id, 'predikat', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'predikat')"></td><td><input type="text" maxlength="120" placeholder="—" :value="scoreValue(item.student.id, 'sikap')" @input="queueScore(item.student.id, 'sikap', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'sikap')"></td><td><span v-if="item.result.finalScore === null" class="status-chip waiting">Menunggu {{ item.result.missing }}</span><span v-else-if="item.result.finalScore >= currentBook.kkm" class="status-chip success">Tuntas</span><span v-else class="status-chip danger">Belum Tuntas</span></td></tr></tbody></table></div></section>
-          <div class="recap-mobile"><section v-for="item in studentResults" :key="item.student.id" class="agenda-card recap-card"><div class="recap-card-heading"><span class="student-avatar">{{ initials(item.student.name) }}</span><span class="student-copy"><b>{{ item.student.name }}</b><small>NISN {{ item.student.nisn }}</small></span><span v-if="item.result.finalScore === null" class="status-chip waiting">Menunggu {{ item.result.missing }}</span><span v-else-if="item.result.finalScore >= currentBook.kkm" class="status-chip success">Tuntas</span><span v-else class="status-chip danger">Belum Tuntas</span></div><div class="recap-values" :class="{ four: scoreMode === 'akhir' }"><div><span>Pertemuan N*</span><b>{{ item.result.attendanceNormalized }}</b></div><div><span>Tugas N*</span><b>{{ item.result.taskNormalized ?? '—' }}</b></div><div><span>PTS</span><b>{{ item.result.pts ?? '—' }}</b></div><div v-if="scoreMode === 'akhir'"><span>PAS</span><b>{{ item.result.pas ?? '—' }}</b></div></div><div class="recap-text-fields"><label>Predikat<input type="text" maxlength="120" placeholder="Belum diisi" :value="scoreValue(item.student.id, 'predikat')" @input="queueScore(item.student.id, 'predikat', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'predikat')"></label><label>Sikap<input type="text" maxlength="120" placeholder="Belum diisi" :value="scoreValue(item.student.id, 'sikap')" @input="queueScore(item.student.id, 'sikap', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'sikap')"></label></div><div class="recap-final"><span>{{ scoreMode === 'sementara' ? 'Nilai Sementara K' : 'Nilai Akhir K' }}</span><b>{{ item.result.finalScore ?? '—' }}</b></div></section></div>
+          <div class="summary-grid"><div><span>{{ scoreMode === 'sementara' ? 'Nilai Sementara Lengkap' : 'Nilai Akhir Lengkap' }}</span><b>{{ completeResultCount }}/{{ students.length }} siswa</b><small>dari seluruh komponen mode ini</small></div><div><span>KKM {{ currentBook.kelas_nama }}</span><b>{{ kkmKelasIni }}</b><small>batas tuntas kelas ini{{ kkmOverride !== null ? ' (disesuaikan)' : '' }}</small></div><div><span>Bobot Mode {{ scoreMode === 'sementara' ? 'Sementara' : 'Akhir' }}</span><b class="weight-copy">Pertemuan 30% · Tugas 20% · PTS {{ scoreMode === 'sementara' ? '50%' : '10% · PAS 40%' }}</b><small>ketentuan penilaian sekolah</small></div></div>
+          <section class="agenda-card recap-desktop"><div class="table-scroll"><table class="recap-table"><thead><tr><th>Nama Siswa</th><th colspan="2">Pertemuan 30%<br><small>S* · N*</small></th><th colspan="2">Tugas 20%<br><small>S* · N*</small></th><th>PTS {{ scoreMode === 'sementara' ? '50%' : '10%' }}<br><small>N*</small></th><th v-if="scoreMode === 'akhir'">PAS 40%<br><small>N*</small></th><th>{{ scoreMode === 'sementara' ? 'Nilai Sementara' : 'Nilai Akhir' }}<br><small>K</small></th><th>P</th><th>A</th><th>Ket.</th></tr></thead><tbody><tr v-for="item in studentResults" :key="item.student.id"><td class="recap-name"><b>{{ item.student.name }}</b><span>NISN {{ item.student.nisn }}</span></td><td>{{ item.result.present }}/{{ item.result.meetingCount }}</td><td><b>{{ item.result.attendanceNormalized }}</b></td><td>{{ item.result.taskCount ? item.result.taskSum : '—' }}</td><td><b>{{ item.result.taskNormalized ?? '—' }}</b></td><td>{{ item.result.pts ?? '—' }}</td><td v-if="scoreMode === 'akhir'">{{ item.result.pas ?? '—' }}</td><td class="final-score"><b v-if="item.result.finalScore !== null">{{ item.result.finalScore }}</b><span v-else>—</span></td><td><input type="text" maxlength="120" placeholder="—" :value="scoreValue(item.student.id, 'predikat')" @input="queueScore(item.student.id, 'predikat', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'predikat')"></td><td><input type="text" maxlength="120" placeholder="—" :value="scoreValue(item.student.id, 'sikap')" @input="queueScore(item.student.id, 'sikap', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'sikap')"></td><td><span v-if="item.result.finalScore === null" class="status-chip waiting">Menunggu {{ item.result.missing }}</span><span v-else-if="item.result.finalScore >= kkmKelasIni" class="status-chip success">Tuntas</span><span v-else class="status-chip danger">Belum Tuntas</span></td></tr></tbody></table></div></section>
+          <div class="recap-mobile"><section v-for="item in studentResults" :key="item.student.id" class="agenda-card recap-card"><div class="recap-card-heading"><span class="student-avatar">{{ initials(item.student.name) }}</span><span class="student-copy"><b>{{ item.student.name }}</b><small>NISN {{ item.student.nisn }}</small></span><span v-if="item.result.finalScore === null" class="status-chip waiting">Menunggu {{ item.result.missing }}</span><span v-else-if="item.result.finalScore >= kkmKelasIni" class="status-chip success">Tuntas</span><span v-else class="status-chip danger">Belum Tuntas</span></div><div class="recap-values" :class="{ four: scoreMode === 'akhir' }"><div><span>Pertemuan N*</span><b>{{ item.result.attendanceNormalized }}</b></div><div><span>Tugas N*</span><b>{{ item.result.taskNormalized ?? '—' }}</b></div><div><span>PTS</span><b>{{ item.result.pts ?? '—' }}</b></div><div v-if="scoreMode === 'akhir'"><span>PAS</span><b>{{ item.result.pas ?? '—' }}</b></div></div><div class="recap-text-fields"><label>Predikat<input type="text" maxlength="120" placeholder="Belum diisi" :value="scoreValue(item.student.id, 'predikat')" @input="queueScore(item.student.id, 'predikat', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'predikat')"></label><label>Sikap<input type="text" maxlength="120" placeholder="Belum diisi" :value="scoreValue(item.student.id, 'sikap')" @input="queueScore(item.student.id, 'sikap', ($event.target as HTMLInputElement).value)" @blur="flushSatuNilai(item.student.id, 'sikap')"></label></div><div class="recap-final"><span>{{ scoreMode === 'sementara' ? 'Nilai Sementara K' : 'Nilai Akhir K' }}</span><b>{{ item.result.finalScore ?? '—' }}</b></div></section></div>
           <p class="footnote">Ketentuan bobot sekolah — Sementara: Pertemuan 30% + Tugas 20% + PTS 50%. Akhir: Pertemuan 30% + Tugas 20% + PTS 10% + PAS 40%. K hanya tampil setelah seluruh komponen mode terisi.</p>
         </template>
       </fieldset>

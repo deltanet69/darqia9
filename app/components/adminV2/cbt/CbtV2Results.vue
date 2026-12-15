@@ -40,7 +40,8 @@ const searchQuery = ref('')
 const statusFilter = ref('all')
 
 // Ujian jenjang ini dalam cakupan RBAC akun (urut terbaru dulu, dari useAdminCbtData).
-const exams = computed(() => cbtData.exams.value.filter(e => e.grade === props.grade && cbtData.dalamCakupanSaya(e.classId, e.subjectId)))
+const exams = computed(() => cbtData.exams.value.filter(e => e.grade === props.grade
+  && (cbtData.dalamCakupanSaya(e.classId, e.subjectId) || cbtData.milikBankSaya(e))))
 const examById = computed(() => new Map(exams.value.map(e => [e.id, e])))
 
 type Baris = NilaiPenugasan & { exam: ExamItem, label: StatusNilai }
@@ -123,7 +124,11 @@ const openClassStudents = (classId: string) => {
 const selectedStudent = ref<Baris | null>(null)
 const jawaban = ref<JawabanPenugasan[]>([])
 const memuatJawaban = ref(false)
-const bolehKoreksi = computed(() => cbtData.bolehAksi('results', 'ubah', true))
+// Per ujian yang sedang dibuka: izin ubah global atau pengampu/pemilik bank ujian itu (0171).
+const bolehKoreksi = computed(() => {
+  const exam = selectedStudent.value?.exam ?? examById.value.get(selectedExamId.value)
+  return exam ? cbtData.bolehKoreksiUjian(exam) : cbtData.bolehAksi('results', 'ubah', true)
+})
 
 const openDetailJawaban = async (student: Baris) => {
   selectedStudent.value = student

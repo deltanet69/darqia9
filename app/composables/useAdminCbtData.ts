@@ -6,6 +6,7 @@ import { bolehAksesBank, pengampuProduktifBank, type AksesBankAkun } from '~/uti
 import { blokJadwal, type BarisJadwal } from '~/utils/cbtJadwalUjian'
 import type { NilaiPenugasan } from '~/utils/cbtNilai'
 import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
+import { bolehKoreksiUjianMurni } from '~/utils/cbtKoreksiEsai'
 import type { BarisJadwalSusulan, PengawasPerRuangSusulan, SlotSusulanTambahan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 
@@ -921,8 +922,9 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   }
 
   // skor 0..1 dari bobot soal.
+  // Tanpa pra-cek izin global: pengampu ujian boleh koreksi walau results/ubah perannya false (0171);
+  // gerbang server cbt_koreksi_esai yang memutuskan.
   const koreksiEsai = async (assignmentId: string, questionId: string, skor: number) => {
-    if (!bolehAksi('results', 'ubah', true)) throw new Error(`Peran Anda tidak memiliki izin ubah di Nilai Siswa ${modulRbac}.`)
     const { error: e } = await client.rpc('cbt_koreksi_esai', { p_source: source, p_assignment_id: assignmentId, p_question_id: questionId, p_skor: skor })
     if (e) throw new Error(e.message)
   }
@@ -1152,6 +1154,21 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       && (wali || (item.teacher_id && String(item.teacher_id) === saya)))
   }
   const dalamCakupanSaya = (classId?: string | null, subjectId?: string | null) => !cakupanSendiri.value || ajarSaya(classId, subjectId)
+  // Koreksi esai per ujian (0171): izin ubah global ATAU pengampu jadwal/wali rombel/pemilik bank ujian itu.
+  const bolehKoreksiUjian = (exam: ExamItem) => bolehKoreksiUjianMurni({
+    izinUbah: bolehAksi('results', 'ubah', true),
+    guruId: aksesBankSaya.value.guruId,
+    exam,
+    jadwal: classSubjects.value,
+    waliKelasIds: aksesBankSaya.value.waliKelasIds,
+    bank: bankPackages.value
+  })
+  // Ujian dari bank milik sendiri tetap tampil di Nilai Siswa walau di luar cakupan jadwal (0171).
+  const milikBankSaya = (exam: ExamItem) => {
+    const guruId = aksesBankSaya.value.guruId
+    return !!guruId && !!exam.questionBankId
+      && bankPackages.value.some(b => b.id === exam.questionBankId && String(b.ownerTeacherId ?? '') === guruId)
+  }
   // Bank milik guru lain: hanya pemilik, wali kelas kelas itu, pimpinan (jenjang penugasannya), dan Superadmin (RLS 0066).
   const aksesBankSaya = computed<AksesBankAkun>(() => {
     const guruId = rbac.tertautGuru.value ? rbac.state.value.subjekSaya : null
@@ -1731,6 +1748,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     bolehAksi,
     dalamCakupanSaya,
     ajarSaya,
+    bolehKoreksiUjian,
+    milikBankSaya,
     namaPenyusunSaya,
     classes,
     subjects,

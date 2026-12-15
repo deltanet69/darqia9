@@ -75,7 +75,7 @@ export interface InputRaport {
   /** Katrol & KKM per tingkat-semester berlaku bila grade diisi (format Excel sekolah SMP & SMK). */
   grade?: 'SMP' | 'SMK'
   semester?: 1 | 2
-  kelas: { id: string; name: string; wali: string; waliNomor?: string }[]
+  kelas: { id: string; name: string; wali: string; waliNomor?: string; /** Override KKM rombel (kkm_kelas 0170); null/kosong = ketentuan tingkat-semester. */ kkmOverride?: number | null }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
@@ -117,6 +117,13 @@ export function ketentuanNilai(namaKelas: string, semester: 1 | 2) {
   const tingkat = tingkatKelas(namaKelas)
   const k = tingkat ? KETENTUAN[tingkat]?.[semester - 1] : undefined
   return k ? { kkm: k[0], tertinggi: k[1], terendah: k[2] } : null
+}
+
+/** KKM efektif satu rombel: override per rombel (0170) ?? ketentuan tingkat-semester raport ?? KKM mapel.
+ *  Satu resolver untuk Agenda/Kelas Detail/raport-leger; CBT tetap subjects.kkm. Katrol tidak ikut berubah. */
+export function kkmEfektif(override: number | null | undefined, namaKelas: string, semester: 1 | 2 | undefined, fallback: number): number {
+  if (override !== null && override !== undefined) return override
+  return (semester ? ketentuanNilai(namaKelas, semester)?.kkm : undefined) ?? fallback
 }
 
 /** Rumus katrol Excel: sebar ulang nilai asli rombel ke rentang terendah-tertinggi. Semua sama -> nilai tertinggi. */
@@ -180,15 +187,14 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   if (input.grade && input.semester) {
     const perBuku = kelompok(perSiswa0.flatMap(x => x.mapel), m => m.bukuId)
     for (const daftar of perBuku.values()) {
-      const kelasNama = kelas.get(input.buku.find(b => b.id === daftar[0]!.bukuId)?.kelas_id ?? '')?.name ?? ''
-      const k = ketentuanNilai(kelasNama, input.semester)
-      if (!k) continue
+      const rombel = kelas.get(input.buku.find(b => b.id === daftar[0]!.bukuId)?.kelas_id ?? '')
+      const k = ketentuanNilai(rombel?.name ?? '', input.semester)
       const asli = daftar.filter(m => m.nilaiAsli !== null).map(m => m.nilaiAsli!)
       const min = Math.min(...asli)
       const max = Math.max(...asli)
       for (const m of daftar) {
-        m.kkm = k.kkm
-        m.nilai = m.nilaiOtomatis = m.nilaiAsli === null ? null : Math.round(katrol(m.nilaiAsli, min, max, k))
+        m.kkm = kkmEfektif(rombel?.kkmOverride, rombel?.name ?? '', input.semester, m.kkm)
+        if (k) m.nilai = m.nilaiOtomatis = m.nilaiAsli === null ? null : Math.round(katrol(m.nilaiAsli, min, max, k))
       }
     }
   }
@@ -209,7 +215,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     const praktik = new Map((input.ujianPraktik ?? []).map(n => [n.student_id, Number(n.nilai)]))
     const mulok = new Map((input.mulok ?? []).map(n => [`${n.student_id}:${n.mulok}`, Number(n.nilai)]))
     for (const { st, mapel } of perSiswa0) {
-      const kkm = (input.semester && ketentuanNilai(kelas.get(st.class_id)?.name ?? '', input.semester)?.kkm) || 75
+      const kkm = kkmEfektif(kelas.get(st.class_id)?.kkmOverride, kelas.get(st.class_id)?.name ?? '', input.semester, 75)
       mapel.push(barisUjianPraktik(kkm, praktik.get(st.id) ?? null))
       mapel.push(...MULOK_SMK.map(n => barisMulok(n, kkm, mulok.get(`${st.id}:${n}`) ?? null)))
     }

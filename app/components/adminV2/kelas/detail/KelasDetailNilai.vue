@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import AdminV2Icon from '../../AdminV2Icon.vue'
 import { calculateAgendaScore, useAgendaMengajar, type AgendaMode, type AgendaTabData } from '~/composables/useAgendaMengajar'
+import { kkmEfektif } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
 
 // Nilai ASLI dari buku Agenda Mengajar (agenda_buku + agenda_nilai) — sumber yang sama dengan rekap guru.
@@ -31,6 +32,15 @@ const memuat = ref(false)
 const galat = ref('')
 
 const bukuAktif = computed(() => buku.value.find(b => b.id === bukuId.value) ?? null)
+// Override KKM rombel (0170); tabel belum ada -> null, ketentuan tingkat-semester yang berlaku.
+const kkmOverride = ref<number | null>(null)
+const muatKkmOverride = async () => {
+  kkmOverride.value = null
+  if (!props.classId || !props.academicYear) return
+  const { data, error } = await supabase.from('kkm_kelas' as any).select('kkm')
+    .eq('kelas_id', props.classId).eq('tahun_ajaran', props.academicYear).eq('semester', semester.value).maybeSingle()
+  if (!error && data) kkmOverride.value = Number((data as any).kkm)
+}
 
 const muatBuku = async () => {
   galat.value = ''
@@ -65,7 +75,7 @@ const muatNilai = async (diam = false) => {
   }
 }
 
-watch(() => [props.classId, props.academicYear], () => { void muatBuku() }, { immediate: true })
+watch(() => [props.classId, props.academicYear], () => { void muatBuku(); void muatKkmOverride() }, { immediate: true })
 watch(bukuId, () => {
   void muatNilai().then(() => {
     // Nilai akhir bila PAS sudah ada di buku ini, selain itu nilai sementara (sama dengan pilihan di Agenda Mengajar).
@@ -97,7 +107,7 @@ const baris = computed(() => {
   }))
 })
 
-const kkm = computed(() => bukuAktif.value?.kkm ?? 75)
+const kkm = computed(() => kkmEfektif(kkmOverride.value, props.className, semester.value, bukuAktif.value?.kkm ?? 75))
 const lengkap = computed(() => baris.value.filter(b => b.hasil.finalScore !== null))
 const rataKelas = computed(() => {
   if (!lengkap.value.length) return null

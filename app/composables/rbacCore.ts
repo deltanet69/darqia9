@@ -197,8 +197,8 @@ const GURU = [
   'Absensi Siswa/overview:L', 'Manajemen Kelas:L', 'Jadwal Pelajaran:L', 'Master Mapel:L',
   'Absensi Guru:L', 'Jadwal Mengajar/grade:L', 'Jadwal Mengajar/saya:LU', 'Agenda Mengajar:LCUD', 'Modul Pembelajaran:LCUD',
   'Manajemen CBT/summary:L', 'Manajemen CBT/monitoring:L', 'Manajemen CBT/bank:LCUD', 'Manajemen CBT/exams:L',
-  'Manajemen CBT/rooms:L', 'Manajemen CBT/cards:L', 'Manajemen CBT/management:L',
-  'LMS/summary:L', 'LMS/monitoring:L', 'LMS/bank:LCUD', 'LMS/exams:LCUD', 'LMS/seb:L', 'LMS/cards:L', 'LMS/management:L',
+  'Manajemen CBT/rooms:L', 'Manajemen CBT/cards:L', 'Manajemen CBT/management:L', 'Manajemen CBT/results:L',
+  'LMS/summary:L', 'LMS/monitoring:L', 'LMS/bank:LCUD', 'LMS/exams:LCUD', 'LMS/seb:L', 'LMS/cards:L', 'LMS/management:L', 'LMS/results:L',
   'Perpustakaan Digital:L', 'Tiketing:LC'
 ]
 // Operator: kepegawaian sama seperti Guru Pengajar.

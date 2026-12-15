@@ -164,7 +164,7 @@ export const useRaportSiswa = () => {
         const r = await saring(client.from(tabel as any).select(kolom).in('student_id', ids))
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
-    const [ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler] = await Promise.all([
+    const [ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler, kkmKelas] = await Promise.all([
       ambilOpsional('nilai_ekskul', 'student_id, nama, nilai, urutan', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)),
       ambilOpsional('raport_keputusan', 'student_id, keputusan', q => q.eq('tahun_ajaran', tahunAjaran)),
       // Nilai manual Leger (0127); disaring per buku semester ini saja, bukan seluruh riwayat siswa.
@@ -178,13 +178,21 @@ export const useRaportSiswa = () => {
       // Nilai Mulok SMK (0131).
       grade === 'SMK' ? ambilOpsional('raport_mulok', 'student_id, mulok, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       // Deskripsi Kokurikuler SMP (0129).
-      grade === 'SMP' ? ambilOpsional('raport_kokurikuler', 'student_id, kegiatan, deskripsi', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : []
+      grade === 'SMP' ? ambilOpsional('raport_kokurikuler', 'student_id, kegiatan, deskripsi', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
+      // Override KKM per rombel (0170); sebelum migrasi dijalankan tabel belum ada -> abaikan (ketentuan bawaan).
+      (async () => {
+        const r = await client.from('kkm_kelas' as any).select('kelas_id, kkm')
+          .in('kelas_id', kelasIds).eq('tahun_ajaran', tahunAjaran).eq('semester', semester)
+        return (r.error ? [] : r.data ?? []) as any[]
+      })()
     ])
+    const kkmOverride = new Map(kkmKelas.map((r: any) => [r.kelas_id as string, Number(r.kkm)]))
+    const kelasKkm = kelas.map(k => ({ ...k, kkmOverride: kkmOverride.get(k.id) ?? null }))
     const pertemuan = gabung(pertemuanMentah, r => `${r.buku_id}:${r.pertemuan_ke}`)
     const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
     const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
   }
 
   // Cache sesi (raportCache.ts): cakupan yang sudah berhasil dimuat tidak diunduh ulang

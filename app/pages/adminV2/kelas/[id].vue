@@ -80,6 +80,14 @@ const jenjang = computed<'smp' | 'smk'>(() => {
   return currentClass.value.level.toLowerCase() as 'smp' | 'smk'
 })
 
+// Wali rombel yang sedang dibuka (subjekSaya = teachers.id akun ini): tombol Simpan ekskul tampil untuknya (0169).
+const waliSaya = computed(() => {
+  const saya = rbacDetail.state.value.subjekSaya
+  return !!saya && cbtData.classes.value.some(item => item.id === currentClass.value.id
+    && item.homeroomTeacherId && String(item.homeroomTeacherId) === saya)
+})
+
+
 const role = ref<'superadmin' | 'admin_tu' | 'guru'>('superadmin')
 
 useHead({
@@ -548,6 +556,7 @@ onMounted(async () => {
           :academic-year="tahunAjaranKelas"
           :students="studentsList"
           :jenjang="jenjang"
+          :wali-saya="waliSaya"
         />
 
         <KelasDetailUjian

@@ -11,12 +11,14 @@ const props = withDefaults(defineProps<{
   academicYear: string
   students: Array<{ id: string; name: string; nisn: string }>
   jenjang?: 'smp' | 'smk'
-}>(), { jenjang: 'smk' })
+  /** Akun ini wali rombel tersebut: boleh simpan ekskul walau peran RBAC-nya bukan wali_kelas (RLS 0169). */
+  waliSaya?: boolean
+}>(), { jenjang: 'smk', waliSaya: false })
 
 // Tabel nilai_ekskul (0125) belum ada di tipe Database proyek; klien tanpa tipe tabel.
 const supabase = useSupabaseClient<any>()
 const rbac = useRbac()
-const bolehUbah = computed(() => rbac.bolehAksi('Manajemen Kelas', 'ekskul', 'ubah', true))
+const bolehUbah = computed(() => props.waliSaya || rbac.bolehAksi('Manajemen Kelas', 'ekskul', 'ubah', true))
 
 const semester = ref<1 | 2>(Number(tanggalWib().slice(5, 7)) >= 7 ? 1 : 2)
 const isian = ref<Record<string, EkskulSiswa[]>>({})

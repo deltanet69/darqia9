@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
-import type { AgendaBook } from '~/composables/useAgendaMengajar'
+import { capTampilan, type AgendaBook } from '~/composables/useAgendaMengajar'
 
 type OpenFilter = 'kelas' | 'mapel' | 'semester' | 'meeting' | null
 
@@ -15,6 +16,11 @@ const props = defineProps<{
   selectedBookId: string
   filledMeetingCount: number
   filledTaskCount: number
+  /** KKM efektif rombel terpilih (override 0170 ?? ketentuan tingkat-semester ?? KKM mapel). */
+  kkmEfektif: number
+  kkmDisesuaikan: boolean
+  /** Superadmin / wali rombel terpilih; server RLS tetap otoritas. */
+  bolehUbahKkm: boolean
 }>()
 
 const emit = defineEmits<{
@@ -22,10 +28,20 @@ const emit = defineEmits<{
   'select-class': [classId: string]
   'select-book': [bookId: string]
   'select-semester': [semester: 1 | 2]
+  /** null = reset ke ketentuan bawaan (hapus override). */
+  'simpan-kkm': [kkm: number | null]
 }>()
 
 const toggle = (filter: Exclude<OpenFilter, null>) => {
   emit('update:openFilter', props.openFilter === filter ? null : filter)
+}
+
+const kkmInput = ref('')
+watch(() => props.kkmEfektif, v => { kkmInput.value = String(v) }, { immediate: true })
+const simpanKkm = () => {
+  const v = Number(kkmInput.value)
+  if (kkmInput.value.trim() === '' || !Number.isInteger(v) || v < 0 || v > 100) return
+  emit('simpan-kkm', v)
 }
 </script>
 
@@ -102,15 +118,23 @@ const toggle = (filter: Exclude<OpenFilter, null>) => {
     <div v-if="currentBook" class="progress-strip">
       <div class="progress-item">
         <span class="progress-icon"><AdminV2Icon name="cal" :size="15" /></span>
-        <div><span>Pertemuan <b>{{ filledMeetingCount }}/20</b></span><i><span :style="{ width: `${filledMeetingCount / 20 * 100}%` }" /></i></div>
+        <div><span>Pertemuan <b>{{ capTampilan(filledMeetingCount, 20) }}/20</b></span><i><span :style="{ width: `${capTampilan(filledMeetingCount, 20) / 20 * 100}%` }" /></i></div>
       </div>
       <div class="progress-item">
         <span class="progress-icon"><AdminV2Icon name="doc" :size="15" /></span>
-        <div><span>Tugas <b>{{ filledTaskCount }}/5</b></span><i><span :style="{ width: `${filledTaskCount / 5 * 100}%` }" /></i></div>
+        <div><span>Tugas <b>{{ capTampilan(filledTaskCount, 5) }}/5</b></span><i><span :style="{ width: `${capTampilan(filledTaskCount, 5) / 5 * 100}%` }" /></i></div>
       </div>
       <div class="progress-item">
         <span class="progress-icon"><AdminV2Icon name="chart" :size="15" /></span>
-        <div><span>KKM kelas ini <b>{{ currentBook.kkm }}</b></span><small>Guru: {{ currentBook.guru_nama }}</small></div>
+        <div>
+          <span>KKM kelas ini <b>{{ kkmEfektif }}</b><em v-if="kkmDisesuaikan" class="kkm-tag">disesuaikan</em></span>
+          <small>Guru: {{ currentBook.guru_nama }}</small>
+          <span v-if="bolehUbahKkm" class="kkm-edit">
+            <input v-model="kkmInput" type="number" min="0" max="100" step="1" inputmode="numeric" aria-label="KKM rombel ini" @keyup.enter="simpanKkm">
+            <button type="button" @click="simpanKkm">Simpan KKM</button>
+            <button v-if="kkmDisesuaikan" type="button" @click="emit('simpan-kkm', null)">Reset</button>
+          </span>
+        </div>
       </div>
     </div>
   </section>
@@ -120,5 +144,7 @@ const toggle = (filter: Exclude<OpenFilter, null>) => {
 .filter-panel{border-radius:16px;background:linear-gradient(135deg,#0A2A5C,#16407E);padding:16px 18px;color:#fff;box-shadow:0 14px 30px rgba(15,23,42,.18)}.filter-panel.smp{background:linear-gradient(135deg,#0B5138,#0E6B4A)}.filter-grid{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px}.filter-field label{margin-bottom:6px;display:inline-flex;align-items:center;gap:5px;color:#B9CFF5;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.filter-panel.smp .filter-field label{color:#BDE8D2}
 .custom-dropdown{position:relative;min-width:0}.dropdown-trigger{display:flex;min-height:42px;width:100%;align-items:center;justify-content:space-between;gap:10px;border:1px solid rgba(255,255,255,.28);border-radius:12px;background:#fff;padding:0 12px;color:#101828;font-size:13px;font-weight:650;text-align:left}.dropdown-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dropdown-menu{position:absolute;z-index:70;top:calc(100% + 6px);left:0;right:0;max-height:260px;overflow:auto;border:1px solid #E4E7EC;border-radius:12px;background:#fff;padding:5px;box-shadow:0 18px 36px -16px rgba(16,24,40,.35)}.dropdown-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;border-radius:9px;padding:9px 10px;color:#344054;font-size:12.5px;font-weight:600;text-align:left}.dropdown-menu button:hover,.dropdown-menu button.active{background:#EFF4FF;color:#1D4ED8}.dropdown-menu p{padding:12px;color:#667085;font-size:12px}
 .progress-strip{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;border-top:1px solid rgba(255,255,255,.18);padding-top:13px}.progress-item{display:flex;min-width:170px;flex:1;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.16);border-radius:13px;background:rgba(255,255,255,.09);padding:9px 12px}.progress-icon{display:inline-flex;height:30px;width:30px;flex-shrink:0;align-items:center;justify-content:center;border-radius:9px;background:rgba(255,255,255,.16)}.progress-item>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:5px}.progress-item div>span,.progress-item small{color:#C9D9F6;font-size:12px;font-weight:600}.progress-item small{font-size:11px}.progress-item b{color:#fff}.progress-item i{height:7px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.22)}.progress-item i span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7DD3FC,#FDE68A)}
+.kkm-tag{margin-left:6px;padding:1px 7px;border-radius:99px;background:rgba(253,230,138,.25);color:#FDE68A;font-size:10px;font-style:normal;font-weight:800}
+.kkm-edit{display:flex;gap:6px;align-items:center}.kkm-edit input{width:58px;padding:4px 6px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:700;text-align:center}.kkm-edit button{padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800}
 @media(max-width:700px){.filter-grid{grid-template-columns:1fr}.filter-panel{padding:15px}.progress-item{min-width:100%}}
 </style>

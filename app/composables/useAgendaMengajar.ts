@@ -108,6 +108,10 @@ export interface AgendaCalculation {
 
 const roundOne = (value: number) => Math.round(value * 10) / 10
 
+/** Cap TAMPILAN progres (pertemuan 20, tugas 5): terisi di atas target sah (mapel 2x/minggu),
+ *  tampilan mentok target/target; penyebut nilai kehadiran tetap jumlah riil. */
+export const capTampilan = (terisi: number, target: number) => Math.min(Math.max(terisi, 0), target)
+
 export const calculateAgendaScore = (input: {
   present: number
   meetingCount: number

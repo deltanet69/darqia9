@@ -330,3 +330,37 @@ const seri2 = [...seri].reverse().map(s => ({ ...s, peringkat: null }))
 peringkatRombel(seri2)
 assert.deepEqual(Object.fromEntries(seri2.map(s => [s.id, s.peringkat])), psr)
 console.log('raport: peringkat unik seri lulus')
+
+// ---- KKM override per rombel (0170): mengganti KKM ketentuan, katrol tidak berubah ----
+import { kkmEfektif } from '../app/composables/raportCore.ts'
+assert.equal(kkmEfektif(70, 'XI TKJ 1', 1, 75), 70) // override menang
+assert.equal(kkmEfektif(null, 'XI TKJ 1', 1, 75), 80) // bawaan ketentuan tingkat-semester, bukan subjects.kkm
+assert.equal(kkmEfektif(undefined, 'XI TKJ 1', 2, 75), 82)
+assert.equal(kkmEfektif(null, 'Kelas SPMB 2027', 1, 75), 75) // tingkat tak dikenal -> fallback mapel
+assert.equal(kkmEfektif(0, 'XI TKJ 1', 1, 75), 0) // override 0 sah, bukan dianggap kosong
+const buatKkm = (kkmOverride) => susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'XI TKJ 1', wali: 'W', kkmOverride }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1'), siswa('c', 'k1')],
+  buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', kategori: 'Muatan Nasional', guru: 'G', kkm: 75 }],
+  pertemuan: [{ buku_id: 'bi', pertemuan_ke: 1 }],
+  kehadiran: [],
+  nilai: [...nk('a', 100), ...nk('b', 50), ...nk('c', 0)],
+  absenHarian: [],
+  ujianPraktik: [{ student_id: 'a', nilai: 72 }],
+  mulok: [{ student_id: 'a', mulok: "Tahsin Qur'an", nilai: 72 }]
+})
+const tanpaOverride = Object.fromEntries(buatKkm(null).map(s => [s.id, s]))
+const denganOverride = Object.fromEntries(buatKkm(70).map(s => [s.id, s]))
+// Tanpa override = perilaku lama persis (KKM ketentuan XI sem1 = 80, katrol 88/83/77).
+assert.equal(tanpaOverride.a.mapel[0].kkm, 80)
+assert.deepEqual(['a', 'b', 'c'].map(id => tanpaOverride[id].mapel[0].nilai), [88, 83, 77])
+assert.equal(tanpaOverride.c.ketuntasan, 'Remedial')
+// Override 70: KKM mapel + praktik + mulok ikut, nilai katrol identik, ketuntasan c berbalik.
+assert.equal(denganOverride.a.mapel[0].kkm, 70)
+assert.deepEqual(['a', 'b', 'c'].map(id => denganOverride[id].mapel[0].nilai), [88, 83, 77])
+assert.equal(denganOverride.c.ketuntasan, 'Tuntas')
+assert.equal(denganOverride.a.mapel.find(m => m.ujianPraktik).kkm, 70)
+assert.ok(denganOverride.a.mapel.filter(m => m.mulok).every(m => m.kkm === 70))
+assert.equal(tanpaOverride.a.mapel.find(m => m.ujianPraktik).kkm, 80)
+console.log('raport: KKM override per rombel lulus')
