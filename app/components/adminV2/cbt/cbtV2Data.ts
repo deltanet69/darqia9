@@ -176,7 +176,7 @@ export interface LiveStudent {
   nisn: string
   progress: number
   total: number
-  status: 'Belum mulai' | 'Mengerjakan' | 'Selesai' | 'Terkunci' | 'Terkunci (1x)'
+  status: 'Belum mulai' | 'Mengerjakan' | 'Selesai' | 'Terkunci' | 'Terkunci (1x)' | 'Dihentikan Paksa'
   violations: number
   lastActive: string
   nis?: string

@@ -75,7 +75,7 @@ const refreshRoster = async () => {
   }
 }
 onUnmounted(() => { requestId++ })
-const collected = computed(() => students.value.filter(s => s.status === 'Selesai').length)
+const collected = computed(() => students.value.filter(s => s.status === 'Selesai' || s.status === 'Dihentikan Paksa').length)
 const doing = computed(() => students.value.filter(s => s.status === 'Mengerjakan' || s.status.startsWith('Terkunci')).length)
 const warningCount = computed(() => students.value.reduce((sum, s) => sum + s.violations, 0))
 const displayCount = (value: number) => activeExam.value && rosterLoaded.value && !monitoringError.value ? value : '-'
@@ -465,7 +465,7 @@ const exportRosterCsv = () => {
                   <td class="py-3 px-4">
                     <span
                       class="text-[10px] font-extrabold px-2 py-0.5 rounded-full"
-                      :class="s.status.startsWith('Terkunci')
+                      :class="s.status.startsWith('Terkunci') || s.status === 'Dihentikan Paksa'
                         ? 'bg-[#FDECEA] text-[#C43232]'
                         : s.status === 'Selesai'
                           ? 'bg-[#E7F8F0] text-[#087C52]'
@@ -515,7 +515,7 @@ const exportRosterCsv = () => {
                 <small class="block text-[10px] text-[#667085]">{{ s.nisn }} · {{ s.progress }}/{{ s.total }} soal</small>
                 <span
                   class="inline-block mt-1 text-[9.5px] font-extrabold px-2 py-0.5 rounded-full"
-                  :class="s.status.startsWith('Terkunci') ? 'bg-[#FDECEA] text-[#C43232]' : s.status === 'Selesai' ? 'bg-[#E7F8F0] text-[#087C52]' : 'bg-[#E8F0FE] text-[#1B5FD9]'"
+                  :class="s.status.startsWith('Terkunci') || s.status === 'Dihentikan Paksa' ? 'bg-[#FDECEA] text-[#C43232]' : s.status === 'Selesai' ? 'bg-[#E7F8F0] text-[#087C52]' : 'bg-[#E8F0FE] text-[#1B5FD9]'"
                 >
                   {{ s.status }}
                 </span>

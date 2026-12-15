@@ -89,6 +89,52 @@ export interface BarisSusulanKelas {
   susulanSelesai: string | null
   roomId: string | null
   roomName: string | null
+  // Dihentikan paksa Superadmin (0167): tetap kandidat susulan berlabel,
+  // penjadwalannya keputusan Superadmin & panitia ujian.
+  dihentikanPaksa: boolean
+  hentiKategori: string | null
+}
+
+// Satu baris panel Hentikan Paksa (RPC cbt_admin_daftar_berlangsung, 0167).
+export interface BarisBerlangsung {
+  assignmentId: string
+  examId: string
+  nama: string
+  nis: string
+  kelas: string
+  mapel: string
+  namaUjian: string
+  ruang: string | null
+  mulaiUjian: string
+  durasi: number
+  startedAt: string | null
+  terjawab: number
+  totalSoal: number
+  pelanggaran: number
+  status: string
+  dihentikanPaksa: boolean
+  hentiKategori: string | null
+  hentiAlasan: string | null
+  hentiCatatan: string | null
+  dihentikanPada: string | null
+  hentiOleh: string | null
+}
+
+// Satu baris audit henti paksa (RPC cbt_admin_riwayat_henti, 0167).
+export interface RiwayatHentiPaksa {
+  id: string
+  assignmentId: string
+  aksi: 'henti' | 'pulihkan' | 'jadwal_susulan'
+  kategori: string
+  alasan: string
+  catatan: string
+  aktorNama: string
+  aktif: boolean
+  waktu: string
+  nama: string
+  kelas: string
+  mapel: string
+  namaUjian: string
 }
 
 // Sesi Ujian Susulan Tambahan (0157): Senin/Selasa Jam 1-3, mapel per slot
@@ -607,6 +653,15 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       client.from(tables.violations).select(`id, assignment_id, violation_type, occurred_at, occurrence, locked${kolomKode}`).in('assignment_id', assignmentIds).eq('dipulihkan', false)
     ]) : [{ data: [], error: null }, { data: [], error: null }]
     if (answers.error || violations.error) throw new Error((answers.error || violations.error)!.message)
+    // Label Dihentikan Paksa (0167): satu query kecil baris audit aktif.
+    // RLS hanya Superadmin yang bisa membaca; peran lain menerima kosong.
+    // Sebelum migrasi 0167 jalan tabelnya belum ada: abaikan, label lama tetap.
+    const dihentikanSet = new Set<string>()
+    if (source === 'cbt' && assignmentIds.length) {
+      const { data: hentiRows, error: hentiError } = await client.from('cbt_henti_paksa_log')
+        .select('assignment_id').in('assignment_id', assignmentIds).eq('aktif', true)
+      if (!hentiError) for (const row of hentiRows ?? []) dihentikanSet.add(row.assignment_id)
+    }
     await isiKodeCbt(violations.data ?? [])
     const sessionByStudent = new Map(sessions.map((row: any) => [row.student_id, row]))
     const hasil: LiveStudent[] = (roster.data ?? []).map((student: any) => {
@@ -622,7 +677,8 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         assignmentId: session?.id, susulanMulai: session?.susulan_mulai ?? null, susulanSelesai: session?.susulan_selesai ?? null,
         progress: new Set(answered.map((row: any) => row.question_id)).size,
         total: questionIds.size,
-        status: session?.status === 'selesai' ? 'Selesai' : session?.status === 'terkunci' ? 'Terkunci'
+        status: session && dihentikanSet.has(session.id) ? 'Dihentikan Paksa'
+          : session?.status === 'selesai' ? 'Selesai' : session?.status === 'terkunci' ? 'Terkunci'
           : session?.status === 'berlangsung' ? 'Mengerjakan' : 'Belum mulai',
         violations: incidents.length,
         pelanggaran: incidents.map((row: any) => ({ id: row.id, jenis: row.violation_type, waktu: row.occurred_at, ke: row.occurrence, terkunci: !!row.locked, kode: row.unlock_code ?? '' })).sort((a: any, b: any) => a.ke - b.ke),
@@ -749,6 +805,48 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const adminResetPelanggaran = async (assignmentId: string, resetHitung: boolean): Promise<void> => {
     const { error: e } = await client.rpc('cbt_admin_reset_pelanggaran', { p_source: source, p_assignment_id: assignmentId, p_reset_hitung: resetHitung })
     if (e) throw new Error(/cbt_admin_reset_pelanggaran/.test(e.message) ? 'Jalankan migrasi 0092_manajemen_ujian_kebijakan.sql di Supabase SQL Editor.' : e.message)
+  }
+
+  // Hentikan Paksa CBT (migrasi 0167): hanya Superadmin, gerbang di RPC database
+  // (cbt_superadmin dari profiles/RBAC, bukan user_metadata). Panelnya hanya CBT;
+  // sumber LMS tidak pernah memanggil fungsi ini.
+  const galatHenti = (pesan: string) =>
+    /cbt_admin_(daftar_berlangsung|henti_paksa|pulihkan_henti|riwayat_henti)|cbt_henti_paksa_log|schema cache|does not exist/i.test(pesan)
+      ? 'Fitur Hentikan Paksa belum aktif di database. Jalankan migrasi 0167_hentikan_paksa_cbt.sql di Supabase SQL Editor, lalu coba lagi.'
+      : pesan
+  const daftarBerlangsung = async (grade: GradeType): Promise<BarisBerlangsung[]> => {
+    if (source !== 'cbt') return []
+    const { data, error } = await client.rpc('cbt_admin_daftar_berlangsung', { p_grade: grade })
+    if (error) throw new Error(galatHenti(error.message))
+    return (Array.isArray(data) ? data : []) as BarisBerlangsung[]
+  }
+  const riwayatHentiPaksa = async (grade: GradeType): Promise<RiwayatHentiPaksa[]> => {
+    if (source !== 'cbt') return []
+    const { data, error } = await client.rpc('cbt_admin_riwayat_henti', { p_grade: grade, p_batas: 50 })
+    if (error) throw new Error(galatHenti(error.message))
+    return (Array.isArray(data) ? data : []) as RiwayatHentiPaksa[]
+  }
+  const hentiPaksa = async (assignmentId: string, kategori: string, catatan: string)
+    : Promise<{ terjawab: number, totalSoal: number, menungguKoreksi: number }> => {
+    if (source !== 'cbt') throw new Error('Hentikan paksa hanya untuk ujian CBT.')
+    const { data, error } = await client.rpc('cbt_admin_henti_paksa', {
+      p_assignment_id: assignmentId, p_kategori: kategori, p_catatan: catatan
+    })
+    if (error) throw new Error(galatHenti(error.message))
+    cacheMonitoring.clear()
+    const hasil = (data ?? {}) as { terjawab?: number, totalSoal?: number, menungguKoreksi?: number }
+    return { terjawab: hasil.terjawab ?? 0, totalSoal: hasil.totalSoal ?? 0, menungguKoreksi: hasil.menungguKoreksi ?? 0 }
+  }
+  const pulihkanHentiPaksa = async (assignmentId: string, catatan: string)
+    : Promise<{ sisaDetik: number, jendelaLewat: boolean }> => {
+    if (source !== 'cbt') throw new Error('Pulihkan henti paksa hanya untuk ujian CBT.')
+    const { data, error } = await client.rpc('cbt_admin_pulihkan_henti', {
+      p_assignment_id: assignmentId, p_catatan: catatan
+    })
+    if (error) throw new Error(galatHenti(error.message))
+    cacheMonitoring.clear()
+    const hasil = (data ?? {}) as { sisaDetik?: number, jendelaLewat?: boolean }
+    return { sisaDetik: hasil.sisaDetik ?? 0, jendelaLewat: !!hasil.jendelaLewat }
   }
 
   // Nilai Siswa: nilai asli per penugasan (rumus sama dengan hasil di aplikasi siswa, migrasi 0089).
@@ -1409,7 +1507,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (baris.length && !('roomId' in baris[0])) {
       throw new Error('Ruang otomatis susulan belum aktif di database. Jalankan migrasi 0155 di Supabase SQL Editor, lalu coba lagi.')
     }
-    return baris.map(b => ({ ...b, roomId: b.roomId ?? null, roomName: b.roomName ?? null }))
+    return baris.map(b => ({
+      ...b, roomId: b.roomId ?? null, roomName: b.roomName ?? null,
+      dihentikanPaksa: !!b.dihentikanPaksa, hentiKategori: b.hentiKategori ?? null
+    }))
   }
 
   // Susulan per siswa dicentang (migrasi 0149+0153): hanya penugasan terpilih yang diberi jendela
@@ -1650,6 +1751,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     pulihkanUjian,
     adminBukaKunci,
     adminResetPelanggaran,
+    daftarBerlangsung,
+    riwayatHentiPaksa,
+    hentiPaksa,
+    pulihkanHentiPaksa,
     loadPelanggaranPanel,
     load,
     saveBankPackage,

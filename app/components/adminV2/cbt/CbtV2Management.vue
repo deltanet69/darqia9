@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
+import CbtV2HentiPaksa from './CbtV2HentiPaksa.vue'
 import type { GradeType } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource, type PelanggaranRombel } from '~/composables/useAdminCbtData'
 import { useRuangUjian, type RuangUjian, type TautanUjian } from '~/composables/useRuangUjian'
@@ -635,6 +636,9 @@ watch(() => props.grade, () => {
 
     <!-- ============ SUBVIEW 1: PELANGGARAN & ANTI-CHEAT ============ -->
     <div v-if="activeSubNav === 'violations'" class="space-y-3.5">
+      <!-- Hentikan Paksa per siswa: hanya Superadmin (gerbang RPC di database).
+           Pengawas/guru tidak melihat panel ini, tetap kode buka + lapor Superadmin. -->
+      <CbtV2HentiPaksa v-if="superadmin" :grade="props.grade" @toast="emit('toast', $event)" />
       <!-- Protokol -->
       <div class="bg-white border border-[#E7EBF2] rounded-2xl px-4 py-3.5 flex items-center gap-3.5 flex-wrap shadow-sm">
         <span class="w-9 h-9 rounded-xl bg-[#FDECEA] text-[#B42318] flex items-center justify-center shrink-0">

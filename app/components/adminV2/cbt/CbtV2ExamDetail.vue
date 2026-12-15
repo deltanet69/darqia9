@@ -29,7 +29,7 @@ const muat = async (paksa = false) => {
 }
 onMounted(() => { void muat() })
 
-const kelompok = (s: LiveStudent) => s.status === 'Selesai' ? 'selesai' : s.status === 'Belum mulai' ? 'belum' : 'mengerjakan'
+const kelompok = (s: LiveStudent) => s.status === 'Selesai' || s.status === 'Dihentikan Paksa' ? 'selesai' : s.status === 'Belum mulai' ? 'belum' : 'mengerjakan'
 const hitung = computed(() => {
   const h = { selesai: 0, mengerjakan: 0, belum: 0, melanggar: 0, total: siswa.value?.length ?? 0 }
   for (const s of siswa.value ?? []) { h[kelompok(s)]++; if (s.violations) h.melanggar++ }
@@ -57,10 +57,10 @@ const jenisLabel = computed(() => props.source === 'cbt'
   ? (props.exam.jenis === 'tengah_semester' ? 'Ujian Tengah Semester' : 'Ujian Akhir')
   : props.exam.jenis === 'pr' ? 'PR di Rumah' : 'Ujian Harian')
 
-const statusTeks = (s: LiveStudent) => s.status === 'Selesai' ? 'Sudah selesai' : s.status.startsWith('Terkunci') ? 'Akun terkunci' : s.status
+const statusTeks = (s: LiveStudent) => s.status === 'Selesai' ? 'Sudah selesai' : s.status === 'Dihentikan Paksa' ? 'Dihentikan Paksa — Kecurangan' : s.status.startsWith('Terkunci') ? 'Akun terkunci' : s.status
 const statusWarna = (s: LiveStudent) => s.status === 'Selesai' ? 'text-[#067647]'
-  : s.status.startsWith('Terkunci') ? 'text-[#B42318]' : s.status === 'Mengerjakan' ? 'text-[#1B5FD9]' : 'text-[#667085]'
-const barWarna = (s: LiveStudent) => s.status === 'Selesai' ? 'bg-[#12B76A]' : s.status.startsWith('Terkunci') ? 'bg-[#F04438]' : 'bg-[#1B5FD9]'
+  : s.status === 'Dihentikan Paksa' || s.status.startsWith('Terkunci') ? 'text-[#B42318]' : s.status === 'Mengerjakan' ? 'text-[#1B5FD9]' : 'text-[#667085]'
+const barWarna = (s: LiveStudent) => s.status === 'Selesai' ? 'bg-[#12B76A]' : s.status === 'Dihentikan Paksa' || s.status.startsWith('Terkunci') ? 'bg-[#F04438]' : 'bg-[#1B5FD9]'
 const pelanggaranKelas = (n: number) => n >= 3 ? 'bg-[#FEE4E2] text-[#B42318]' : n === 2 ? 'bg-[#FEF0C7] text-[#B54708]' : 'bg-[#FFFAEB] text-[#B54708]'
 </script>
 

@@ -15,9 +15,10 @@ export interface SiswaSusulanInput {
   nilai?: number | null // hanya siswa selesai
   kkm?: number | null
   menunggu?: number // jawaban score null (esai menunggu koreksi)
+  dihentikanPaksa?: boolean // dihentikan Superadmin karena kecurangan (0167)
 }
 
-export type KategoriSusulan = 'belum-ujian' | 'belum-lengkap' | 'remedial' | 'perlu-koreksi' | 'terkunci' | 'terkumpul-paksa' | 'selesai'
+export type KategoriSusulan = 'belum-ujian' | 'belum-lengkap' | 'remedial' | 'perlu-koreksi' | 'terkunci' | 'terkumpul-paksa' | 'dihentikan-paksa' | 'selesai'
 
 export interface HasilKategoriSusulan {
   kategori: KategoriSusulan
@@ -32,6 +33,17 @@ export function kategoriSusulan(s: SiswaSusulanInput): HasilKategoriSusulan {
   const keTerbesar = Math.max(s.pelanggaranTerbesar ?? 0, pelanggaran.reduce((n, p) => Math.max(n, p.ke), 0))
   const menunggu = s.menunggu ?? 0
   const belumUtuh = s.total > 0 && s.progress < s.total
+  // Dihentikan paksa Superadmin (0167): tetap kandidat susulan berlabel khusus,
+  // penjadwalannya keputusan Superadmin & panitia ujian (bukan hak otomatis).
+  if (s.dihentikanPaksa) {
+    return {
+      kategori: 'dihentikan-paksa',
+      label: `Dihentikan Paksa — Kecurangan · ${s.progress}/${s.total} terjawab`
+        + (menunggu > 0 ? ` · ${menunggu} esai menunggu koreksi` : '')
+        + ' · susulan atas keputusan Superadmin & panitia',
+      eligible: true
+    }
+  }
   if (keTerbesar >= 3) {
     return {
       kategori: 'terkumpul-paksa',

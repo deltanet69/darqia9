@@ -129,6 +129,21 @@
       @reset-home="cbt.resetToHome"
     />
 
+    <!-- SCREEN 6 : DIHENTIKAN PAKSA SUPERADMIN -->
+    <CbtDihentikanScreen
+      :screen="cbt.screen.value"
+      :student-name="cbt.dihentikan.value?.studentName ?? ''"
+      :subject="cbt.dihentikan.value?.subject ?? ''"
+      :exam-name="cbt.dihentikan.value?.examName ?? ''"
+      :alasan="cbt.dihentikan.value?.alasan ?? ''"
+      :terjawab="cbt.dihentikan.value?.terjawab ?? 0"
+      :total-soal="cbt.dihentikan.value?.totalSoal ?? 0"
+      :dihentikan-pada="cbt.dihentikan.value?.dihentikanPada ?? ''"
+      :memeriksa="cbt.memeriksaPulih.value"
+      @cek-pulih="cbt.cekPulihDihentikan"
+      @reset-home="cbt.resetToHome"
+    />
+
     <!-- MENGHITUNG NILAI (setelah mengumpulkan) -->
     <div v-if="cbt.menghitung.value" class="fixed inset-0 z-[200] flex items-center justify-center bg-merek-d1/80 p-6" role="status" aria-live="polite">
       <div class="w-full max-w-xs rounded-3xl bg-white p-6 text-center shadow-2xl">
@@ -202,6 +217,7 @@ import CbtLoginScreen from '~/components/cbt/CbtLoginScreen.vue'
 import CbtAppScreen from '~/components/cbt/CbtAppScreen.vue'
 import CbtConfirmScreen from '~/components/cbt/CbtConfirmScreen.vue'
 import CbtDoneScreen from '~/components/cbt/CbtDoneScreen.vue'
+import CbtDihentikanScreen from '~/components/cbt/CbtDihentikanScreen.vue'
 import CbtCheatModal from '~/components/cbt/CbtCheatModal.vue'
 
 import { jenjangHost } from '~/composables/domainCore'

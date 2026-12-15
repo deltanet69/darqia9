@@ -652,7 +652,7 @@ const susulanEdit = ref<{ assignmentIds: string[], subject: string } | null>(nul
 const kategoriBaris = (s: BarisSusulanKelas) => kategoriSusulan({
   status: s.status, progress: s.terjawab, total: s.totalSoal,
   pelanggaranTerbesar: s.pelanggaranTerbesar, terkunciKe: s.terkunciKe,
-  nilai: s.nilai, kkm: s.kkm, menunggu: s.menunggu
+  nilai: s.nilai, kkm: s.kkm, menunggu: s.menunggu, dihentikanPaksa: s.dihentikanPaksa
 })
 const susulanOpsiMapel = computed(() => {
   const opsi = opsiMapelSusulan(susulanList.value)

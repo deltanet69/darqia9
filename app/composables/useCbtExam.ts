@@ -179,7 +179,14 @@ export const useCbtExam = () => {
   const AKTIF_KEY = siswa.kunci().aktif
 
   /* ---------- STATE ---------- */
-  const screen = ref<'login' | 'app' | 'confirm' | 'exam' | 'review' | 'done'>('login')
+  const screen = ref<'login' | 'app' | 'confirm' | 'exam' | 'review' | 'done' | 'dihentikan'>('login')
+  // Dihentikan paksa Superadmin (0167): layar khusus, bukan layar selesai biasa.
+  const dihentikan = ref<{
+    alasan: string, terjawab: number, totalSoal: number, dihentikanPada: string,
+    studentName: string, subject: string, examName: string
+  } | null>(null)
+  const memeriksaPulih = ref(false)
+  let refDihentikan: { source: 'cbt' | 'ujian_harian' | 'uji', id: string } | null = null
   const loginForm = reactive<LoginForm>({ nis: '', kode: '' })
   const openedAcc = ref<string>('pg')
   const agreeStart = ref<boolean>(false)
@@ -513,6 +520,44 @@ export const useCbtExam = () => {
   const tandaJawaban = (i: number) => JSON.stringify([answers[i], flags.has(i)])
   const adaJawaban = (i: number) => answers[i] !== undefined && answers[i] !== null
 
+  // Layar terhenti: timer berhenti, modal anti-cheat ditutup, pelanggaran baru
+  // tidak dicatat lagi (server juga menolak). Jawaban tersimpan sudah terkumpul
+  // dan dinilai server saat Superadmin menghentikan; di sini tidak ada submit ulang.
+  const tampilDihentikan = (info: any, ref?: { source: 'cbt' | 'ujian_harian' | 'uji', id: string }): void => {
+    if (ref) refDihentikan = ref
+    else if (activeExam.value) refDihentikan = { source: activeExam.value.source, id: activeExam.value.id }
+    dihentikan.value = {
+      alasan: info?.alasan ?? 'Pelanggaran tata tertib ujian',
+      terjawab: typeof info?.terjawab === 'number' ? info.terjawab : answeredCount.value,
+      totalSoal: typeof info?.totalSoal === 'number' ? info.totalSoal : totalQuestions.value,
+      dihentikanPada: info?.dihentikanPada ?? '',
+      studentName: info?.studentName ?? activeExam.value?.studentName ?? '',
+      subject: info?.subject ?? activeExam.value?.subject ?? '',
+      examName: info?.name ?? activeExam.value?.name ?? ''
+    }
+    stopTimer()
+    stopAudio()
+    modal.show = false
+    lepasLayar()
+    keluarLayarPenuh()
+    screen.value = 'dihentikan'
+    window.scrollTo(0, 0)
+  }
+
+  // Tombol "Sudah Dipulihkan? Lanjut" di layar terhenti: cek ke server tanpa
+  // polling. Masih dihentikan = tetap di layar ini; sudah dipulihkan = lanjut
+  // ujian dari jawaban tersimpan lewat alur siapkan biasa.
+  const cekPulihDihentikan = async (): Promise<void> => {
+    if (!refDihentikan || memeriksaPulih.value) return
+    memeriksaPulih.value = true
+    try {
+      await siapkanUjian(refDihentikan, true, true)
+      if (!dihentikan.value) triggerToast('Ujianmu sudah dipulihkan. Silakan lanjutkan.', 3000)
+    } catch (error: any) {
+      triggerToast(pesanGalat(error, 'Pemeriksaan pemulihan gagal. Coba lagi.'), 3500)
+    } finally { memeriksaPulih.value = false }
+  }
+
   // Ambil data ujian + keadaan tersimpan di server. lanjut = true: kembali ke ujian yang sedang berjalan.
   const siapkanUjian = async (ref: { source: 'cbt' | 'ujian_harian' | 'uji'; id: string; mulai?: string }, lanjut = false, hanyaCekPulih = false): Promise<void> => {
     const sesi = siswa.state.value.sesi
@@ -524,6 +569,15 @@ export const useCbtExam = () => {
       method: 'POST',
       body: { nis: sesi.nis, token: sesi.token, grade: sesi.grade, source: ref.source, examId: ref.id, tanpaSoal: !!cache, versi: cache?.versi, aplikasi: diLock() }
     })
+    if (hasil.dihentikanPaksa) {
+      if (hanyaCekPulih) {
+        triggerToast('Ujianmu masih dihentikan Superadmin. Hubungi pengawas ruang.', 3500)
+        return
+      }
+      tampilDihentikan(hasil, ref)
+      return
+    }
+    dihentikan.value = null
     const soalMentah = hasil.questions || cache?.soal
     if (!soalMentah?.length) throw new Error('Ujian belum memiliki soal. Hubungi pengawas.')
     if (hasil.questions && hasil.versiSoal) { try { localStorage.setItem(SOAL_KEY(ref.source, ref.id), JSON.stringify({ versi: hasil.versiSoal, soal: hasil.questions })) } catch { /* penyimpanan penuh: soal tetap dari server */ } }
@@ -661,6 +715,7 @@ export const useCbtExam = () => {
   const beginExam = async (): Promise<void> => {
     try {
       const hasil = await $fetch<any>(`${api.value}/mulai`, { method: 'POST', body: { ...kunciDasar(), aplikasi: diLock() } })
+      if (hasil.dihentikanPaksa) { tampilDihentikan(hasil); return }
       remainingTime.value = hasil.sisaDetik
     } catch (error: any) {
       if (ditolakGerbang(error)) return
@@ -733,26 +788,34 @@ export const useCbtExam = () => {
     try {
       while (antrePelanggaran.length) {
         try {
-          await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
+          const res = await $fetch<any>(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
           antrePelanggaran.shift()
+          if (res?.dihentikanPaksa) { antrePelanggaran.length = 0; tampilDihentikan(res); return }
         } catch {
           await sleep(800)
-          await $fetch(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
+          const res = await $fetch<any>(`${api.value}/pelanggaran`, { method: 'POST', body: { ...kunciDasar(), jenis: antrePelanggaran[0] } })
           antrePelanggaran.shift()
+          if (res?.dihentikanPaksa) { antrePelanggaran.length = 0; tampilDihentikan(res); return }
         }
       }
     } catch { /* dicoba lagi di denyut autosave berikutnya */ }
     finally { sedangKirimPelanggaran = false }
   }
 
+  let terakhirKirimSukses = 0
   const sinkronServer = async (): Promise<void> => {
     await kirimPelanggaran()
-    if (sedangKirim || !activeExam.value) return
+    if (sedangKirim || !activeExam.value || dihentikan.value) return
     sedangKirim = true
     try {
       const daftar = jawabanBerubah()
-      if (!daftar.length) return
+      // Tanpa jawaban berubah, kirim denyut kosong paling cepat 55 detik sekali
+      // pada irama autosave yang sama (bukan polling baru): supaya penghentian
+      // paksa Superadmin tetap terdeteksi siswa yang sedang diam membaca soal.
+      if (!daftar.length && Date.now() - terakhirKirimSukses < 55_000) return
       const res = await $fetch<any>(`${api.value}/simpan`, { method: 'POST', body: { ...kunciDasar(), jawaban: daftar } })
+      terakhirKirimSukses = Date.now()
+      if (res?.dihentikanPaksa) { tampilDihentikan(res); return }
       // Jam server yang menentukan: jam HP yang dimundurkan tidak bisa memperpanjang waktu.
       if (res?.waktuHabis) { autoSubmit(); return }
       // Tandai persis versi yang terkirim: jawaban yang diubah siswa selagi
@@ -959,6 +1022,7 @@ export const useCbtExam = () => {
 
   // Waktu habis: langsung dikumpulkan tanpa menunggu siswa menekan tombol, dan tidak bisa kembali ke soal.
   const autoSubmit = (): void => {
+    if (dihentikan.value) return
     stopTimer()
     waktuHabis = true
     void doSubmit(true)
@@ -1000,6 +1064,13 @@ export const useCbtExam = () => {
       })
       return
     }
+    if ((hasil.value as any)?.dihentikanPaksa) {
+      sedangKumpul = false
+      waktuHabis = false
+      menghitung.value = false
+      tampilDihentikan(hasil.value)
+      return
+    }
     sedangKumpul = false
     waktuHabis = false
     menghitung.value = false
@@ -1033,6 +1104,8 @@ export const useCbtExam = () => {
   }
 
   const resetToHome = (): void => {
+    dihentikan.value = null
+    refDihentikan = null
     appTab.value = 'home'
     screen.value = 'app'
     activeExam.value = null
@@ -1070,6 +1143,7 @@ export const useCbtExam = () => {
   const kodeAcak = (): string => Array.from(crypto.getRandomValues(new Uint8Array(3)), b => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('')
 
   const triggerCheatLock = (customReason?: string, explicitLevel?: number, jenis?: string): void => {
+    if (dihentikan.value) return // sudah dihentikan Superadmin: bukan pelanggaran baru
     const now = Date.now()
     if (!explicitLevel && now - lastViolationTimestamp < 1200) return // debounce rapid blur & visibility events
     lastViolationTimestamp = now
@@ -1528,6 +1602,9 @@ export const useCbtExam = () => {
     doneTime,
     doneDur,
     doneMsg,
+    dihentikan,
+    memeriksaPulih,
+    cekPulihDihentikan,
     toastMsg,
     modal,
     violations,

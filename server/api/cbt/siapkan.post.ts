@@ -4,6 +4,8 @@ import { acakSoal, argumenUjian, bacaBodySiswa, rpcSiswa, soalUjian, versiSoal, 
 export default defineEventHandler(async (event) => {
   const b = await bacaBodySiswa(event, true)
   const info = await rpcSiswa(event, 'cbt_siswa_siapkan', argumenUjian(b), b) as Record<string, unknown>
+  // Dihentikan paksa Superadmin (0167): soal tidak dikirim lagi, klien menampilkan layar terhenti.
+  if (info.dihentikanPaksa) return info
   // Ujian yang sudah dimulai (mulaiPada) tidak diganggu gerbang aplikasi.
   if (!info.mulaiPada) await wajibAplikasi(event, b, () => info.jenis === 'pr')
   const acak = await acakSoal(event, b.source!, b.examId!)
