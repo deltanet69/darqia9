@@ -13,7 +13,7 @@ import AgendaMengajarJournal from '~/components/adminV2/agenda-mengajar/AgendaMe
 import AgendaMengajarRekap from '~/components/adminV2/agenda-mengajar/AgendaMengajarRekap.vue'
 import AgendaNilaiExcelModal from '~/components/adminV2/agenda-mengajar/AgendaNilaiExcelModal.vue'
 import { unduhTemplateNilai, type PerubahanNilai } from '~/utils/agendaNilaiExcel'
-import { kkmEfektif } from '~/composables/raportCore'
+import { kkmEfektif, pesanGalatSimpanKkm } from '~/composables/raportCore'
 import { invalidasiCacheRaport } from '~/composables/raportCache'
 import {
   cacheContextAgenda, cacheKkmAgenda, cacheRekapAgenda, cacheTabAgenda,
@@ -185,25 +185,31 @@ const muatKkmKelas = async () => {
   waliKelasId.value = hasil.waliKelasId
   kkmOverride.value = hasil.kkmOverride
 }
+const menyimpanKkm = ref(false)
 const simpanKkmKelas = async (kkm: number | null) => {
-  const kelasId = selectedClassId.value
-  if (!kelasId) return
-  const q = client.from('kkm_kelas' as any)
-  const { error } = kkm === null
-    ? await q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
-    : await q.upsert(
-        { kelas_id: kelasId, tahun_ajaran: academicYear, semester: semester.value, kkm, updated_at: new Date().toISOString() },
-        { onConflict: 'kelas_id,tahun_ajaran,semester' })
-  if (error) {
-    triggerToast(/kkm_kelas/.test(error.message)
-      ? 'KKM belum bisa diubah: jalankan migrasi 0170_kkm_kelas.sql di Supabase SQL Editor.'
-      : 'KKM gagal disimpan: ' + error.message)
-    return
-  }
-  kkmOverride.value = kkm
-  invalidasiCacheRaport()
-  invalidasiCacheKkmAgenda()
-  triggerToast(kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM rombel ini disesuaikan menjadi ${kkm}.`)
+  if (menyimpanKkm.value) return
+  // Buku aktif adalah sumber kelas yang tampil; selectedClassId bisa kosong
+  // (mis. buku dipilih tanpa lewat dropdown kelas) dan handler lama berhenti
+  // diam-diam di sini: klik tidak pernah jadi request, tanpa pesan apa pun.
+  const kelasId = currentBook.value?.kelas_id || selectedClassId.value
+  if (!kelasId) { triggerToast('KKM gagal disimpan: kelas belum terpilih. Pilih kelas dulu, lalu simpan lagi.'); return }
+  menyimpanKkm.value = true
+  try {
+    const q = client.from('kkm_kelas' as any)
+    const { error } = kkm === null
+      ? await q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
+      : await q.upsert(
+          { kelas_id: kelasId, tahun_ajaran: academicYear, semester: semester.value, kkm, updated_at: new Date().toISOString() },
+          { onConflict: 'kelas_id,tahun_ajaran,semester' })
+    if (error) throw error
+    if (selectedClassId.value !== kelasId) selectedClassId.value = kelasId
+    kkmOverride.value = kkm
+    invalidasiCacheRaport()
+    invalidasiCacheKkmAgenda()
+    triggerToast(kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM rombel ini disesuaikan menjadi ${kkm}.`)
+  } catch (error: any) {
+    triggerToast(pesanGalatSimpanKkm(error))
+  } finally { menyimpanKkm.value = false }
 }
 const selectedMeetingData = computed(() => meetingMap.value.get(selectedMeeting.value))
 const selectedMeetingLabel = computed(() => `Pertemuan ${selectedMeeting.value} · ${selectedMeetingData.value ? formatDate(selectedMeetingData.value.tanggal) : 'tanggal belum diisi'}`)
@@ -457,7 +463,13 @@ const selectClass = (classId: string) => {
   selectedBookId.value = books.value.find(book => book.kelas_id === classId)?.buku_id || ''
   openFilter.value = null
 }
-const selectBook = (bookId: string) => { selectedBookId.value = bookId; openFilter.value = null }
+const selectBook = (bookId: string) => {
+  selectedBookId.value = bookId
+  // Kelas terpilih selalu mengikuti buku aktif, jangan sampai kosong/beda kelas.
+  const book = books.value.find(item => item.buku_id === bookId)
+  if (book) selectedClassId.value = book.kelas_id
+  openFilter.value = null
+}
 const selectSemester = (value: 1 | 2) => {
   semester.value = value
   selectedClassId.value = ''
@@ -739,6 +751,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         :kkm-efektif="kkmKelasIni"
         :kkm-disesuaikan="kkmOverride !== null"
         :boleh-ubah-kkm="bolehUbahKkm"
+        :menyimpan-kkm="menyimpanKkm"
         @simpan-kkm="simpanKkmKelas"
         @update:open-filter="openFilter = $event"
         @select-class="selectClass"

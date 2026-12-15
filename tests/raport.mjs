@@ -332,12 +332,17 @@ assert.deepEqual(Object.fromEntries(seri2.map(s => [s.id, s.peringkat])), psr)
 console.log('raport: peringkat unik seri lulus')
 
 // ---- KKM override per rombel (0170): mengganti KKM ketentuan, katrol tidak berubah ----
-import { kkmEfektif } from '../app/composables/raportCore.ts'
+import { kkmEfektif, pesanGalatSimpanKkm } from '../app/composables/raportCore.ts'
 assert.equal(kkmEfektif(70, 'XI TKJ 1', 1, 75), 70) // override menang
 assert.equal(kkmEfektif(null, 'XI TKJ 1', 1, 75), 80) // bawaan ketentuan tingkat-semester, bukan subjects.kkm
 assert.equal(kkmEfektif(undefined, 'XI TKJ 1', 2, 75), 82)
 assert.equal(kkmEfektif(null, 'Kelas SPMB 2027', 1, 75), 75) // tingkat tak dikenal -> fallback mapel
 assert.equal(kkmEfektif(0, 'XI TKJ 1', 1, 75), 0) // override 0 sah, bukan dianggap kosong
+// Pesan gagal simpan KKM: RLS tidak boleh dituduh migrasi; tabel belum ada diarahkan ke 0170.
+assert.match(pesanGalatSimpanKkm({ code: '42501', message: 'new row violates row-level security policy for table "kkm_kelas"' }), /gagal disimpan: new row violates/)
+assert.match(pesanGalatSimpanKkm({ code: '42P01', message: 'relation "public.kkm_kelas" does not exist' }), /migrasi 0170/)
+assert.match(pesanGalatSimpanKkm({ code: 'PGRST205', message: "Could not find the table 'public.kkm_kelas' in the schema cache" }), /migrasi 0170/)
+assert.match(pesanGalatSimpanKkm(new Error('Failed to fetch')), /gagal disimpan: Failed to fetch/)
 const buatKkm = (kkmOverride) => susunRaport({
   grade: 'SMK', semester: 1,
   kelas: [{ id: 'k1', name: 'XI TKJ 1', wali: 'W', kkmOverride }],

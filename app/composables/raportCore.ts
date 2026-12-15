@@ -126,6 +126,18 @@ export function kkmEfektif(override: number | null | undefined, namaKelas: strin
   return (semester ? ketentuanNilai(namaKelas, semester)?.kkm : undefined) ?? fallback
 }
 
+/** Pesan gagal simpan KKM rombel: hanya tabel kkm_kelas yang benar-benar belum ada
+ *  (42P01/PGRST205) yang diarahkan ke migrasi 0170; error lain (RLS, jaringan)
+ *  tampil apa adanya agar tidak salah tuduh. */
+export function pesanGalatSimpanKkm(error: { code?: string, message?: string } | null | undefined): string {
+  const pesan = error?.message || 'penyebab tidak diketahui'
+  const tabelBelumAda = error?.code === '42P01' || error?.code === 'PGRST205'
+    || /relation .*kkm_kelas.* does not exist|could not find the table .*kkm_kelas/i.test(pesan)
+  return tabelBelumAda
+    ? 'KKM belum bisa diubah: jalankan migrasi 0170_kkm_kelas.sql di Supabase SQL Editor.'
+    : 'KKM gagal disimpan: ' + pesan
+}
+
 /** Rumus katrol Excel: sebar ulang nilai asli rombel ke rentang terendah-tertinggi. Semua sama -> nilai tertinggi. */
 export function katrol(asli: number, min: number, max: number, k: { tertinggi: number; terendah: number }): number {
   return max === min ? k.tertinggi : (k.tertinggi - k.terendah) / (max - min) * (asli - min) + k.terendah
