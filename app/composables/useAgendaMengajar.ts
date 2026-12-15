@@ -1,4 +1,5 @@
 import { invalidasiCacheRaport } from './raportCache.ts'
+import { invalidasiCacheAgenda } from './agendaCache.ts'
 
 export type AgendaTab = 'pertemuan' | 'tugas' | 'ujian' | 'rekap'
 export type AgendaMode = 'sementara' | 'akhir'
@@ -112,6 +113,13 @@ const roundOne = (value: number) => Math.round(value * 10) / 10
  *  tampilan mentok target/target; penyebut nilai kehadiran tetap jumlah riil. */
 export const capTampilan = (terisi: number, target: number) => Math.min(Math.max(terisi, 0), target)
 
+// Label dropdown kelas: selama context dimuat tampil "Memuat kelas…", bukan
+// "Pilih kelas"/kosong palsu; teks kosong asli hanya sesudah muat selesai.
+export const labelPilihKelas = (memuat: boolean, namaKelas?: string | null) =>
+  namaKelas || (memuat ? 'Memuat kelas…' : 'Pilih kelas')
+export const pesanKelasKosong = (memuat: boolean, jumlah: number) =>
+  jumlah > 0 ? '' : memuat ? 'Memuat kelas…' : 'Tidak ada kelas dalam lingkup akun.'
+
 export const calculateAgendaScore = (input: {
   present: number
   meetingCount: number
@@ -217,7 +225,7 @@ export const useAgendaMengajar = () => {
       updated_by: requireUserId()
     }, { onConflict: 'buku_id,pertemuan_ke' })
     if (error) throw error
-    invalidasiCacheRaport()
+    invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
   const saveAttendance = async (
@@ -234,7 +242,7 @@ export const useAgendaMengajar = () => {
         .eq('pertemuan_ke', meetingNumber)
         .eq('siswa_id', studentId)
       if (error) throw error
-      invalidasiCacheRaport()
+      invalidasiCacheRaport(); invalidasiCacheAgenda()
       return
     }
 
@@ -247,7 +255,7 @@ export const useAgendaMengajar = () => {
     }, { onConflict: 'buku_id,pertemuan_ke,siswa_id' }).select('id')
     if (error) throw error
     if (!data?.length) throw new Error('Kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
-    invalidasiCacheRaport()
+    invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
   // Nilai manual adalah lapisan penyesuaian di atas nilai awal CBT/LMS: baris sumber tidak dihapus
@@ -274,7 +282,7 @@ export const useAgendaMengajar = () => {
         const { data, error } = await request.select('id')
         if (error) throw error
         if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
-        invalidasiCacheRaport()
+        invalidasiCacheRaport(); invalidasiCacheAgenda()
         return
       }
       if (asal?.sumber_exam_id || asal?.sumber_ujian_id) {
@@ -289,7 +297,7 @@ export const useAgendaMengajar = () => {
       request = number === null ? request.is('nomor', null) : request.eq('nomor', number)
       const { error } = await request
       if (error) throw error
-      invalidasiCacheRaport()
+      invalidasiCacheRaport(); invalidasiCacheAgenda()
       return
     }
 
@@ -313,7 +321,7 @@ export const useAgendaMengajar = () => {
     }
     if (error) throw error
     if (!data?.length) throw new Error('Nilai tidak tersimpan. Muat ulang halaman lalu coba lagi.')
-    invalidasiCacheRaport()
+    invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
   // Impor Excel: seluruh sel yang berubah disimpan dalam satu upsert massal.
@@ -342,7 +350,7 @@ export const useAgendaMengajar = () => {
     if (!data || data.length !== payload.length) {
       throw new Error('Nilai impor tidak tersimpan seluruhnya. Muat ulang halaman lalu coba lagi.')
     }
-    invalidasiCacheRaport()
+    invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
   // Pengaturan mulai hitung kehadiran per buku (0146). Sebelum SQL dijalankan panggilan ini gagal
@@ -355,7 +363,7 @@ export const useAgendaMengajar = () => {
       .select('id')
     if (error) throw error
     if (!data?.length) throw new Error('Pengaturan kehadiran tidak tersimpan. Muat ulang halaman lalu coba lagi.')
-    invalidasiCacheRaport()
+    invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
   const loadIntegrityReport = async () => {

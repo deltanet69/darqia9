@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
-import { capTampilan, type AgendaBook } from '~/composables/useAgendaMengajar'
+import { capTampilan, labelPilihKelas, pesanKelasKosong, type AgendaBook } from '~/composables/useAgendaMengajar'
 
 type OpenFilter = 'kelas' | 'mapel' | 'semester' | 'meeting' | null
 
@@ -9,6 +9,8 @@ const props = defineProps<{
   jenjang: 'smp' | 'smk'
   semester: 1 | 2
   openFilter: OpenFilter
+  /** Context (daftar buku/kelas) sedang dimuat: dropdown kelas nonaktif + label memuat. */
+  loadingContext?: boolean
   currentBook: AgendaBook | null
   classOptions: Array<{ id: string; name: string }>
   subjectOptions: AgendaBook[]
@@ -51,8 +53,8 @@ const simpanKkm = () => {
       <div class="filter-field">
         <label><AdminV2Icon name="users" :size="12" /> Kelas</label>
         <div class="custom-dropdown">
-          <button type="button" class="dropdown-trigger" @click.stop="toggle('kelas')">
-            <span>{{ currentBook?.kelas_nama || 'Pilih kelas' }}</span>
+          <button type="button" class="dropdown-trigger" :disabled="loadingContext" @click.stop="toggle('kelas')">
+            <span>{{ labelPilihKelas(!!loadingContext, currentBook?.kelas_nama) }}</span>
             <AdminV2Icon name="chev" :size="14" />
           </button>
           <div v-if="openFilter === 'kelas'" class="dropdown-menu" @click.stop>
@@ -66,7 +68,7 @@ const simpanKkm = () => {
               <span>{{ item.name }}</span>
               <AdminV2Icon v-if="selectedClassId === item.id" name="check" :size="14" />
             </button>
-            <p v-if="classOptions.length === 0">Tidak ada kelas dalam lingkup akun.</p>
+            <p v-if="classOptions.length === 0">{{ pesanKelasKosong(!!loadingContext, classOptions.length) }}</p>
           </div>
         </div>
       </div>
@@ -74,8 +76,8 @@ const simpanKkm = () => {
       <div class="filter-field">
         <label><AdminV2Icon name="book" :size="12" /> Mata Pelajaran</label>
         <div class="custom-dropdown">
-          <button type="button" class="dropdown-trigger" @click.stop="toggle('mapel')">
-            <span>{{ currentBook?.mapel_nama || 'Pilih mata pelajaran' }}</span>
+          <button type="button" class="dropdown-trigger" :disabled="loadingContext" @click.stop="toggle('mapel')">
+            <span>{{ currentBook?.mapel_nama || (loadingContext ? 'Memuat mata pelajaran…' : 'Pilih mata pelajaran') }}</span>
             <AdminV2Icon name="chev" :size="14" />
           </button>
           <div v-if="openFilter === 'mapel'" class="dropdown-menu" @click.stop>
@@ -89,7 +91,7 @@ const simpanKkm = () => {
               <span>{{ item.mapel_nama }}</span>
               <AdminV2Icon v-if="selectedBookId === item.buku_id" name="check" :size="14" />
             </button>
-            <p v-if="subjectOptions.length === 0">Tidak ada penugasan mengajar untuk kelas ini.</p>
+            <p v-if="subjectOptions.length === 0">{{ loadingContext ? 'Memuat mata pelajaran…' : 'Tidak ada penugasan mengajar untuk kelas ini.' }}</p>
           </div>
         </div>
       </div>
@@ -142,7 +144,7 @@ const simpanKkm = () => {
 
 <style scoped>
 .filter-panel{border-radius:16px;background:linear-gradient(135deg,#0A2A5C,#16407E);padding:16px 18px;color:#fff;box-shadow:0 14px 30px rgba(15,23,42,.18)}.filter-panel.smp{background:linear-gradient(135deg,#0B5138,#0E6B4A)}.filter-grid{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:12px}.filter-field label{margin-bottom:6px;display:inline-flex;align-items:center;gap:5px;color:#B9CFF5;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}.filter-panel.smp .filter-field label{color:#BDE8D2}
-.custom-dropdown{position:relative;min-width:0}.dropdown-trigger{display:flex;min-height:42px;width:100%;align-items:center;justify-content:space-between;gap:10px;border:1px solid rgba(255,255,255,.28);border-radius:12px;background:#fff;padding:0 12px;color:#101828;font-size:13px;font-weight:650;text-align:left}.dropdown-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dropdown-menu{position:absolute;z-index:70;top:calc(100% + 6px);left:0;right:0;max-height:260px;overflow:auto;border:1px solid #E4E7EC;border-radius:12px;background:#fff;padding:5px;box-shadow:0 18px 36px -16px rgba(16,24,40,.35)}.dropdown-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;border-radius:9px;padding:9px 10px;color:#344054;font-size:12.5px;font-weight:600;text-align:left}.dropdown-menu button:hover,.dropdown-menu button.active{background:#EFF4FF;color:#1D4ED8}.dropdown-menu p{padding:12px;color:#667085;font-size:12px}
+.custom-dropdown{position:relative;min-width:0}.dropdown-trigger{display:flex;min-height:42px;width:100%;align-items:center;justify-content:space-between;gap:10px;border:1px solid rgba(255,255,255,.28);border-radius:12px;background:#fff;padding:0 12px;color:#101828;font-size:13px;font-weight:650;text-align:left}.dropdown-trigger:disabled{opacity:.65;cursor:wait}.dropdown-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dropdown-menu{position:absolute;z-index:70;top:calc(100% + 6px);left:0;right:0;max-height:260px;overflow:auto;border:1px solid #E4E7EC;border-radius:12px;background:#fff;padding:5px;box-shadow:0 18px 36px -16px rgba(16,24,40,.35)}.dropdown-menu button{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;border-radius:9px;padding:9px 10px;color:#344054;font-size:12.5px;font-weight:600;text-align:left}.dropdown-menu button:hover,.dropdown-menu button.active{background:#EFF4FF;color:#1D4ED8}.dropdown-menu p{padding:12px;color:#667085;font-size:12px}
 .progress-strip{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px;border-top:1px solid rgba(255,255,255,.18);padding-top:13px}.progress-item{display:flex;min-width:170px;flex:1;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.16);border-radius:13px;background:rgba(255,255,255,.09);padding:9px 12px}.progress-icon{display:inline-flex;height:30px;width:30px;flex-shrink:0;align-items:center;justify-content:center;border-radius:9px;background:rgba(255,255,255,.16)}.progress-item>div{display:flex;min-width:0;flex:1;flex-direction:column;gap:5px}.progress-item div>span,.progress-item small{color:#C9D9F6;font-size:12px;font-weight:600}.progress-item small{font-size:11px}.progress-item b{color:#fff}.progress-item i{height:7px;overflow:hidden;border-radius:99px;background:rgba(255,255,255,.22)}.progress-item i span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#7DD3FC,#FDE68A)}
 .kkm-tag{margin-left:6px;padding:1px 7px;border-radius:99px;background:rgba(253,230,138,.25);color:#FDE68A;font-size:10px;font-style:normal;font-weight:800}
 .kkm-edit{display:flex;gap:6px;align-items:center}.kkm-edit input{width:58px;padding:4px 6px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:700;text-align:center}.kkm-edit button{padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800}

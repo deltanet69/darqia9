@@ -15,6 +15,12 @@ import AgendaNilaiExcelModal from '~/components/adminV2/agenda-mengajar/AgendaNi
 import { unduhTemplateNilai, type PerubahanNilai } from '~/utils/agendaNilaiExcel'
 import { kkmEfektif } from '~/composables/raportCore'
 import { invalidasiCacheRaport } from '~/composables/raportCache'
+import {
+  cacheContextAgenda, cacheKkmAgenda, cacheRekapAgenda, cacheTabAgenda,
+  invalidasiCacheKkmAgenda, KUNCI_STATE_PROFIL_AGENDA,
+  kunciContextAgenda, kunciKkmAgenda, kunciRekapAgenda, kunciTabAgenda,
+  TTL_TAB_AGENDA_MS, type AgendaProfilState
+} from '~/composables/agendaCache'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import {
   calculateAgendaScore,
@@ -161,17 +167,23 @@ const kkmKelasIni = computed(() => currentBook.value
 const bolehUbahKkm = computed(() => adalahSuperadmin.value || (!!guruSayaId.value && guruSayaId.value === waliKelasId.value))
 const muatKkmKelas = async () => {
   const kelasId = selectedClassId.value
-  kkmOverride.value = null
-  waliKelasId.value = ''
-  if (!kelasId) return
-  const [kelasRes, kkmRes] = await Promise.all([
-    client.from('classes').select('homeroom_teacher_id').eq('id', kelasId).maybeSingle(),
-    client.from('kkm_kelas' as any).select('kkm').eq('kelas_id', kelasId)
-      .eq('tahun_ajaran', academicYear).eq('semester', semester.value).maybeSingle()
-  ])
+  if (!kelasId) { kkmOverride.value = null; waliKelasId.value = ''; return }
+  const kunci = kunciKkmAgenda(kelasId, academicYear, semester.value)
+  if (!cacheKkmAgenda.punya(kunci)) { kkmOverride.value = null; waliKelasId.value = '' }
+  const hasil = await cacheKkmAgenda.ambil(kunci, async () => {
+    const [kelasRes, kkmRes] = await Promise.all([
+      client.from('classes').select('homeroom_teacher_id').eq('id', kelasId).maybeSingle(),
+      client.from('kkm_kelas' as any).select('kkm').eq('kelas_id', kelasId)
+        .eq('tahun_ajaran', academicYear).eq('semester', semester.value).maybeSingle()
+    ])
+    return {
+      waliKelasId: (kelasRes.data as any)?.homeroom_teacher_id ?? '',
+      kkmOverride: !kkmRes.error && kkmRes.data ? Number((kkmRes.data as any).kkm) : null
+    }
+  })
   if (selectedClassId.value !== kelasId) return
-  waliKelasId.value = (kelasRes.data as any)?.homeroom_teacher_id ?? ''
-  kkmOverride.value = !kkmRes.error && kkmRes.data ? Number((kkmRes.data as any).kkm) : null
+  waliKelasId.value = hasil.waliKelasId
+  kkmOverride.value = hasil.kkmOverride
 }
 const simpanKkmKelas = async (kkm: number | null) => {
   const kelasId = selectedClassId.value
@@ -190,6 +202,7 @@ const simpanKkmKelas = async (kkm: number | null) => {
   }
   kkmOverride.value = kkm
   invalidasiCacheRaport()
+  invalidasiCacheKkmAgenda()
   triggerToast(kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM rombel ini disesuaikan menjadi ${kkm}.`)
 }
 const selectedMeetingData = computed(() => meetingMap.value.get(selectedMeeting.value))
@@ -226,6 +239,18 @@ const handleSelectModule = (title: string) => {
 }
 
 const loadProfileRole = async () => {
+  // Middleware agenda-access sudah memanggil agenda_is_admin +
+  // agenda_current_teacher_id dan meneruskannya via useState; jangan ulangi.
+  // agenda_is_admin (profiles.role) tetap terpisah dari superadmin RBAC.
+  const tersimpan = useState<AgendaProfilState | null>(KUNCI_STATE_PROFIL_AGENDA, () => null).value
+  const user = useSupabaseUser().value as any
+  const userId = String(user?.id ?? user?.sub ?? '')
+  if (tersimpan && tersimpan.userId && tersimpan.userId === userId) {
+    profileRole.value = tersimpan.admin ? 'admin' : 'guru'
+    guruSayaId.value = tersimpan.guruId || ''
+    await rbac.muat()
+    return
+  }
   const [admin, guru] = await Promise.all([client.rpc('agenda_is_admin'), client.rpc('agenda_current_teacher_id'), rbac.muat()])
   profileRole.value = admin.data ? 'admin' : 'guru'
   guruSayaId.value = typeof guru.data === 'string' ? guru.data : ''
@@ -238,10 +263,15 @@ const selaraskanPilihan = () => {
   if (!tersedia.some(book => book.buku_id === selectedBookId.value)) selectedBookId.value = tersedia[0]?.buku_id || ''
 }
 
-const muatRekap = async () => {
+const muatRekap = async (paksa = false) => {
   rekapMemuat.value = true
   rekapError.value = ''
-  try { rekap.value = await agenda.loadRekap(academicYear, 1, jenjang.value.toUpperCase() as 'SMP' | 'SMK') }
+  if (paksa) cacheRekapAgenda.invalidasi()
+  try {
+    rekap.value = await cacheRekapAgenda.ambil(
+      kunciRekapAgenda(academicYear, jenjang.value),
+      () => agenda.loadRekap(academicYear, 1, jenjang.value.toUpperCase() as 'SMP' | 'SMK'))
+  }
   catch (error: any) { rekap.value = []; rekapError.value = error?.message || 'Rekap agenda tidak dapat dimuat.' }
   finally { rekapMemuat.value = false }
 }
@@ -278,12 +308,19 @@ const loadContext = async () => {
   }
   try {
     // Guru: semua buku dari jadwal yang di-assign kepadanya di jenjang mana pun (tidak tergantung pilihan jenjang di header).
-    const result = await agenda.loadBooks(academicYear, semester.value, guruSayaId.value && !adalahSuperadmin.value ? null : jenjang.value.toUpperCase() as 'SMP' | 'SMK')
+    const grade = guruSayaId.value && !adalahSuperadmin.value ? null : jenjang.value.toUpperCase() as 'SMP' | 'SMK'
+    const result = await cacheContextAgenda.ambil(
+      kunciContextAgenda(academicYear, semester.value, grade, guruSayaId.value || 'admin'),
+      () => agenda.loadBooks(academicYear, semester.value, grade))
     bukuSemua.value = result
     const tujuan = kueriTerpakai ? null : books.value.find(book => book.kelas_id === kueri('kelas') && book.mapel_id === kueri('mapel') && (!kueri('guru') || book.guru_id === kueri('guru')))
     kueriTerpakai = true
     if (tujuan) { selectedClassId.value = tujuan.kelas_id; selectedBookId.value = tujuan.buku_id }
-    selaraskanPilihan()
+    // Landing Rekap (Superadmin tanpa buku pribadi / ?tampilan=rekap): jangan
+    // memilih buku dulu — pilihan itu memicu muat tab + KKM yang langsung
+    // dibuang saat pindah ke Rekap. Pilihan diselaraskan saat "Agenda Saya"
+    // dibuka (setTampilan) atau buku dibuka dari rekap (bukaBukuGuru).
+    else if (tampilan.value !== 'rekap' && !(tampilan.value === 'saya' && adalahSuperadmin.value && !guruSayaId.value)) selaraskanPilihan()
   } catch (error: any) {
     bukuSemua.value = []
     selectedClassId.value = ''
@@ -320,9 +357,15 @@ const loadCurrentTab = async () => {
   loadingTab.value = true
   tabError.value = ''
   try {
-    const result = await agenda.loadTab(bookId, tab)
+    const result = await cacheTabAgenda.ambil(kunciTabAgenda(bookId, tab), () => agenda.loadTab(bookId, tab), TTL_TAB_AGENDA_MS)
     if (requestId === tabRequestId) {
       gabungTabData(bookId, tab, result)
+      // Draft nilai yang belum tersimpan (debounce) tidak boleh tertimpa data
+      // cache yang lebih tua: tempel ulang draft di atas hasil gabungan.
+      Object.entries(draftNilai.value).forEach(([kunci, nilai]) => {
+        const [siswaId, jenis, nomor] = kunci.split(':')
+        if (siswaId && jenis) updateLocalScore(siswaId, jenis as ScoreType, nomor ? Number(nomor) : null, nilai, true)
+      })
       if (mulaiTertunda && tab === 'pertemuan') mulaiDariJadwal()
     }
   } catch (error: any) {
@@ -345,7 +388,7 @@ const pastikanDataNilaiLengkap = async () => {
   scoreTimers.forEach(timer => clearTimeout(timer))
   scoreTimers.clear()
   await Promise.all(pending.map(action => action()))
-  const result = await agenda.loadTab(book.buku_id, 'rekap')
+  const result = await cacheTabAgenda.ambil(kunciTabAgenda(book.buku_id, 'rekap'), () => agenda.loadTab(book.buku_id, 'rekap'), TTL_TAB_AGENDA_MS)
   if (currentBook.value?.buku_id === book.buku_id) gabungTabData(book.buku_id, 'rekap', result)
 }
 
@@ -643,6 +686,7 @@ onMounted(async () => {
   await loadContext()
   // Superadmin yang tidak tertaut data guru tidak punya buku pribadi: buka buku dari tautan Jadwal Mengajar
   // (?kelas&mapel&guru) bila ada, selain itu langsung ke Rekap Semua Guru (bukan "Agenda Saya" yang pasti kosong).
+  if (tampilan.value === 'rekap') { void muatRekap(); return }
   if (!adalahSuperadmin.value || guruSayaId.value) return
   const tujuan = bukuSemua.value.find(book => book.kelas_id === kueri('kelas') && book.mapel_id === kueri('mapel') && (!kueri('guru') || book.guru_id === kueri('guru')))
   if (tujuan) bukaBukuGuru(tujuan.buku_id)
@@ -664,7 +708,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         <div class="hidden items-center gap-2 sm:flex"><span class="date-pill">{{ formattedToday }}</span><span class="version-pill">Agenda F.32</span></div>
       </header>
       <nav v-if="adalahSuperadmin" class="agenda-tabs" role="tablist" aria-label="Tampilan agenda"><button v-if="guruSayaId" type="button" role="tab" :aria-selected="tampilan === 'saya'" :class="{ active: tampilan === 'saya' }" @click="setTampilan('saya')"><span>Agenda Saya</span></button><button type="button" role="tab" :aria-selected="tampilan !== 'saya'" :class="{ active: tampilan !== 'saya' }" @click="setTampilan('rekap')"><span>Rekap Semua Guru</span></button></nav>
-      <AgendaMengajarRekap v-if="tampilan === 'rekap'" :rows="rekapTampil" :loading="rekapMemuat" :error="rekapError" @open="bukaBukuGuru" @reload="muatRekap" />
+      <AgendaMengajarRekap v-if="tampilan === 'rekap'" :rows="rekapTampil" :loading="rekapMemuat" :error="rekapError" @open="bukaBukuGuru" @reload="muatRekap(true)" />
       <template v-else>
       <section v-if="tampilan === 'buku' && currentBook" class="rounded-2xl bg-[#0F2042] p-4 text-white sm:p-5">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -684,6 +728,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         :jenjang="jenjang"
         :semester="semester"
         :open-filter="openFilter"
+        :loading-context="loadingContext"
         :current-book="currentBook"
         :class-options="classOptions"
         :subject-options="subjectOptions"
