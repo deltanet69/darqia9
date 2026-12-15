@@ -20,6 +20,8 @@ export interface ClassRombel {
 
 interface Props {
   classes: ClassRombel[]
+  // Selama muat pertama angka chip tampil … dan state kosong disembunyikan (bukan 0 palsu).
+  loading?: boolean
 }
 
 const props = defineProps<Props>()
@@ -249,7 +251,7 @@ const badgeClass = (level: string, major: string) => {
             class="px-1.5 py-0.5 rounded-md text-[10px] font-mono font-bold"
             :class="selectedCategory === chip.value ? 'bg-white/20 text-white' : 'bg-[#E2E8F0] text-[#344054]'"
           >
-            {{ chip.count }}
+            {{ loading && !classes.length ? '…' : chip.count }}
           </span>
         </button>
       </div>
@@ -508,9 +510,18 @@ const badgeClass = (level: string, major: string) => {
       </div>
     </div>
 
+    <div
+      v-if="loading && !classes.length"
+      class="bg-white border border-[#E7EBF2] rounded-[20px] p-10 text-center space-y-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
+      role="status"
+    >
+      <h4 class="font-extrabold text-base text-[#101828]">Memuat data rombel…</h4>
+      <p class="text-xs text-[#667085]">Sebentar, data rombel, wali kelas, dan siswa sedang diambil.</p>
+    </div>
+
     <!-- Empty State -->
     <div
-      v-if="filteredClasses.length === 0"
+      v-else-if="filteredClasses.length === 0"
       class="bg-white border border-[#E7EBF2] rounded-[20px] p-10 text-center space-y-2 shadow-[0_1px_2px_rgba(16,24,40,0.04)]"
     >
       <div class="w-12 h-12 rounded-2xl bg-[#EFF2F7] text-[#667085] flex items-center justify-center mx-auto mb-2">

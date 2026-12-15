@@ -1,0 +1,20 @@
+// Keputusan muat data admin CBT/LMS: master (kelas, guru, siswa, jadwal) dipisah dari
+// data ujian (exams + ringkasan) agar halaman Manajemen Kelas tidak menarik data ujian.
+// `loaded` hanya berarti data ujian penuh sudah dimuat; master saja tidak cukup untuk CBT.
+export const perluMuatMaster = (masterLoaded: boolean, loaded: boolean, force: boolean) =>
+  force || (!masterLoaded && !loaded)
+
+export const perluMuatPenuh = (loaded: boolean, force: boolean) => force || !loaded
+
+export type StatusMuatKelas = 'memuat' | 'galat' | 'kosong' | 'siap'
+
+// Kosong asli hanya sesudah muat sukses; selama memuat/galat tanpa data bukan "0 rombel".
+export const statusMuatKelas = (s: { loading: boolean, loaded: boolean, error: string | null, jumlah: number }): StatusMuatKelas =>
+  s.jumlah > 0 ? 'siap'
+    : s.loading ? 'memuat'
+      : s.error ? 'galat'
+        : s.loaded ? 'kosong' : 'memuat'
+
+// Angka chip/indikator selama muat pertama tampil …, bukan 0 palsu.
+export const labelAngkaMuat = (loading: boolean, loaded: boolean, nilai: number) =>
+  loading && !loaded ? '…' : String(nilai)

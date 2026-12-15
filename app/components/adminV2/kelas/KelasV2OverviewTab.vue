@@ -6,6 +6,7 @@ import AdminV2Icon from '../AdminV2Icon.vue'
 
 interface Props {
   totalClasses: number
+  loading?: boolean
   jenjang?: 'smp' | 'smk'
 }
 
@@ -104,7 +105,7 @@ const gradeGroupSummary = [
             </span>
           </div>
           <div class="text-[26px] sm:text-[28px] font-black tracking-tight text-white mt-1.5 tabular-nums">
-            {{ totalClasses }} Kelas
+            {{ loading ? '…' : totalClasses }} Kelas
           </div>
         </div>
 

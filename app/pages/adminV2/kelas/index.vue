@@ -14,6 +14,7 @@ import KelasV2DaftarTab, { type ClassRombel } from '~/components/adminV2/kelas/K
 import KelasV2CreateModal, { type ClassFormData } from '~/components/adminV2/kelas/KelasV2CreateModal.vue'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import { useAdminCbtData } from '~/composables/useAdminCbtData'
+import { statusMuatKelas, labelAngkaMuat } from '~/utils/adminCbtLoad'
 
 definePageMeta({
   layout: false
@@ -143,7 +144,15 @@ const archiveClass = async (item: ClassRombel) => {
   }
 }
 
-onMounted(() => cbtData.load())
+// Master saja (rombel/guru/siswa/jadwal): data ujian CBT/LMS dimuat lazy di halamannya sendiri.
+const statusMuat = computed(() => statusMuatKelas({
+  loading: cbtData.masterLoading.value,
+  loaded: cbtData.masterLoaded.value,
+  error: cbtData.masterError.value,
+  jumlah: cbtData.classes.value.length
+}))
+const labelJumlah = computed(() => labelAngkaMuat(cbtData.masterLoading.value, cbtData.masterLoaded.value, rawClasses.value.length))
+onMounted(() => cbtData.loadMaster())
 
 // Export CSV Function (1:1 Versi Asli)
 const exportClassesCsv = () => {
@@ -336,7 +345,7 @@ const handleSelectModule = (title: string) => {
                 class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold"
                 :class="activeSubmenu === 'daftar' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'"
               >
-                {{ rawClasses.length }} Kelas
+                {{ labelJumlah }} Kelas
               </span>
             </button>
           </nav>
@@ -345,7 +354,7 @@ const handleSelectModule = (title: string) => {
         <!-- Indikator Total Rombel di Data Induk -->
         <div class="hidden sm:flex items-center gap-2 text-[12px] font-semibold text-slate-500 shrink-0">
           <span class="inline-block h-2 w-2 rounded-full" :class="jenjang === 'smp' ? 'bg-[#16A34A]' : 'bg-[#1B5FD9]'" />
-          <span>{{ rawClasses.length }} rombel {{ jenjang.toUpperCase() }} terdaftar di Data Induk</span>
+          <span>{{ labelJumlah }} rombel {{ jenjang.toUpperCase() }} terdaftar di Data Induk</span>
         </div>
       </div>
 
@@ -362,10 +371,29 @@ const handleSelectModule = (title: string) => {
         </span>
       </div>
 
+      <!-- Status muat jujur: memuat/galat bukan 0 rombel -->
+      <div
+        v-if="statusMuat === 'memuat' || cbtData.masterError.value"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs font-semibold"
+        :class="cbtData.masterError.value ? 'border-[#F5C6C0] bg-[#FFF8F7] text-[#B42318]' : 'border-[#C9DCFB] bg-[#F5F8FF] text-[#12459B]'"
+        role="status"
+      >
+        <span>{{ cbtData.masterError.value ? `Data rombel gagal dimuat: ${cbtData.masterError.value}` : 'Memuat data rombel, wali kelas, dan siswa…' }}</span>
+        <button
+          v-if="cbtData.masterError.value"
+          type="button"
+          class="shrink-0 rounded-lg border border-current px-3 py-1.5 font-bold cursor-pointer"
+          @click="cbtData.loadMaster(true)"
+        >
+          Coba lagi
+        </button>
+      </div>
+
       <!-- TAB 1: OVERVIEW & KAPASITAS -->
       <KelasV2OverviewTab
         v-if="activeSubmenu === 'overview'"
         :total-classes="rawClasses.length"
+        :loading="statusMuat === 'memuat'"
         :jenjang="jenjang"
         @go-daftar="activeSubmenu = 'daftar'"
         @select-class="goToClassDetail"
@@ -375,6 +403,7 @@ const handleSelectModule = (title: string) => {
       <KelasV2DaftarTab
         v-else-if="activeSubmenu === 'daftar'"
         :classes="rawClasses"
+        :loading="statusMuat === 'memuat'"
         @select-class="goToClassDetail"
         @edit-class="editClass"
         @archive-class="archiveClass"

@@ -253,7 +253,7 @@ const handleAddStudents = async (studentIds: string[]) => {
     triggerToast('Siswa gagal ditambahkan: ' + error.message)
     return
   }
-  await Promise.all([cbtData.load(true), loadRoster(currentClass.value.id, currentClass.value.name)])
+  await Promise.all([cbtData.loadMaster(true), loadRoster(currentClass.value.id, currentClass.value.name)])
   triggerToast(`${studentIds.length} siswa ditambahkan ke rombel ${currentClass.value.name}.`)
 }
 
@@ -278,7 +278,7 @@ const handleConfirmMoveStudent = async (studentId: string, targetClass: string, 
     triggerToast('Siswa gagal dipindahkan: ' + error.message)
     return
   }
-  await Promise.all([cbtData.load(true), loadRoster(currentClass.value.id, currentClass.value.name)])
+  await Promise.all([cbtData.loadMaster(true), loadRoster(currentClass.value.id, currentClass.value.name)])
   triggerToast(`Peserta didik berhasil dipindahkan ke rombel ${targetClass}. (${reason})`)
 }
 
@@ -289,7 +289,7 @@ const handleDeleteStudent = async (student: ClassStudentItem) => {
     triggerToast('Siswa gagal dinonaktifkan: ' + error.message)
     return
   }
-  await Promise.all([cbtData.load(true), loadRoster(currentClass.value.id, currentClass.value.name)])
+  await Promise.all([cbtData.loadMaster(true), loadRoster(currentClass.value.id, currentClass.value.name)])
   triggerToast(`Siswa ${student.name} dinonaktifkan dari rombel.`)
 }
 
@@ -350,7 +350,7 @@ const handleSelectModule = (title: string) => {
 }
 
 onMounted(async () => {
-  await cbtData.load()
+  await cbtData.loadMaster()
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       closeAllModals()
@@ -406,12 +406,20 @@ onMounted(async () => {
     <!-- MAIN CONTAINER -->
     <main class="max-w-[1440px] mx-auto px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6 space-y-4">
       <div
-        v-if="(rosterLoading && !studentsList.length) || cbtData.loading.value || rosterError || examsError || cbtData.error.value"
-        class="rounded-2xl border px-4 py-3 text-xs font-semibold"
-        :class="rosterError || examsError || cbtData.error.value ? 'border-[#F5C6C0] bg-[#FFF8F7] text-[#B42318]' : 'border-[#C9DCFB] bg-[#F5F8FF] text-[#12459B]'"
+        v-if="(rosterLoading && !studentsList.length) || cbtData.masterLoading.value || rosterError || examsError || cbtData.masterError.value"
+        class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs font-semibold"
+        :class="rosterError || examsError || cbtData.masterError.value ? 'border-[#F5C6C0] bg-[#FFF8F7] text-[#B42318]' : 'border-[#C9DCFB] bg-[#F5F8FF] text-[#12459B]'"
         role="status"
       >
-        {{ rosterError || examsError || cbtData.error.value || 'Memuat data rombel, wali kelas, dan siswa…' }}
+        <span>{{ rosterError || examsError || cbtData.masterError.value || 'Memuat data rombel, wali kelas, dan siswa…' }}</span>
+        <button
+          v-if="cbtData.masterError.value"
+          type="button"
+          class="shrink-0 rounded-lg border border-current px-3 py-1.5 font-bold cursor-pointer"
+          @click="cbtData.loadMaster(true)"
+        >
+          Coba lagi
+        </button>
       </div>
 
       <!-- Breadcrumb & Top Section -->

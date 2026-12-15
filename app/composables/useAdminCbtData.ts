@@ -9,6 +9,7 @@ import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
 import { bolehKoreksiUjianMurni } from '~/utils/cbtKoreksiEsai'
 import type { BarisJadwalSusulan, PengawasPerRuangSusulan, SlotSusulanTambahan } from '~/utils/cbtSusulan'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
+import { perluMuatMaster, perluMuatPenuh } from '~/utils/adminCbtLoad'
 
 export interface EsaiKoreksi {
   questionId: string
@@ -230,6 +231,11 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
   const loading = useState(`${stateKey}-data-loading`, () => false)
   const error = useState<string | null>(`${stateKey}-data-error`, () => null)
   const loaded = useState(`${stateKey}-data-loaded`, () => false)
+  // Master saja (kelas/guru/siswa/jadwal) untuk halaman Manajemen Kelas: tanpa exams+ringkasan.
+  // `loaded` di atas tetap khusus data ujian penuh, jadi kelas -> CBT tetap memuat ujian.
+  const masterLoaded = useState(`${stateKey}-master-loaded`, () => false)
+  const masterLoading = useState(`${stateKey}-master-loading`, () => false)
+  const masterError = useState<string | null>(`${stateKey}-master-error`, () => null)
   const bankCountsLoaded = useState(`${stateKey}-bank-counts-loaded`, () => false)
   // Daftar bank dimuat malas per jenjang (loadBanks), bukan di load() halaman: membuka portal/
   // tab lain tidak lagi menarik semua bank + hitungan soal semua bank.
@@ -280,10 +286,83 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     questions
   })
   const memuatRingan = useState(`${stateKey}-data-loading-ringan`, () => false)
+
+  // Query master bersama loadMaster() dan load() penuh. Produktif = 2 query kecil di dalamnya.
+  const queryMaster = () => Promise.all([
+    client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
+    fetchSiswaAktif(),
+    client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
+    client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true),
+    produktifStore.muat()
+  ])
+
+  // Terapkan hasil master tanpa membatalkan data utama: query pendukung (jadwal/guru/siswa)
+  // yang gagal tidak mengosongkan rombel yang sukses; galatnya dilaporkan lewat masterError.
+  const terapkanMaster = (classResult: any, studentResult: any, teacherResult: any, scheduleResult: any, produktifData: DataProduktif) => {
+    const galat = [classResult, studentResult, teacherResult, scheduleResult].find(r => r?.error)?.error
+    masterError.value = galat ? (galat.message ?? 'Data rombel gagal dimuat.') : null
+    produktif.value = produktifData
+    if (!scheduleResult.error) {
+      classSubjects.value = [...(scheduleResult.data ?? []), ...barisAmpuProduktif(produktifData, source)]
+    } else if (!classSubjects.value.length) {
+      classSubjects.value = barisAmpuProduktif(produktifData, source)
+    }
+    if (!teacherResult.error) {
+      teachers.value = (teacherResult.data ?? []).map((row: any) => ({ id: row.id, nip: row.nip, name: row.name, grade: row.grade }))
+    }
+    if (!classResult.error) {
+      const teacherById = new Map(teachers.value.map((row: any) => [row.id, row]))
+      const lamaById = new Map(classes.value.map(item => [item.id, item]))
+      const studentCounts = new Map<string, number>()
+      const boysCounts = new Map<string, number>()
+      for (const student of studentResult.error ? [] : studentResult.data ?? []) {
+        if (!student.class_id) continue
+        studentCounts.set(student.class_id, (studentCounts.get(student.class_id) ?? 0) + 1)
+        if (student.gender === 'L') boysCounts.set(student.class_id, (boysCounts.get(student.class_id) ?? 0) + 1)
+      }
+      classes.value = (classResult.data ?? []).map((row: any) => {
+        const lama = lamaById.get(row.id)
+        const total = studentResult.error ? lama?.studentCount ?? 0 : studentCounts.get(row.id) ?? 0
+        const laki = studentResult.error ? lama?.boysCount ?? 0 : boysCounts.get(row.id) ?? 0
+        return {
+          id: row.id, name: row.name, grade: row.grade, major: row.major ?? '', room: row.room ?? '',
+          academicYear: row.academic_year, studentCount: total, boysCount: laki, girlsCount: total - laki,
+          teacher: teacherById.get(row.homeroom_teacher_id)?.name ?? lama?.teacher ?? '',
+          homeroomTeacherId: row.homeroom_teacher_id ?? null,
+          teacherNip: teacherById.get(row.homeroom_teacher_id)?.nip ?? lama?.teacherNip ?? ''
+        }
+      })
+      // Sukses penuh saja yang menandai master siap; galat sebagian boleh dicoba lagi.
+      masterLoaded.value = !galat
+    }
+    return galat ?? null
+  }
+
+  // Halaman Manajemen Kelas/detail: master saja, tanpa exams/ringkasan/subjects.
+  const loadMaster = async (force = false) => {
+    if (masterLoading.value || !perluMuatMaster(masterLoaded.value, loaded.value, force)) {
+      if (loaded.value) masterLoaded.value = true
+      return
+    }
+    masterLoading.value = true
+    if (force) masterError.value = null
+    try {
+      const [classResult, studentResult, teacherResult, scheduleResult, produktifData] = await queryMaster()
+      terapkanMaster(classResult, studentResult, teacherResult, scheduleResult, produktifData)
+      // Master berubah (mutasi rombel/siswa): nama/hitungan di exams lama tidak lagi segar,
+      // halaman CBT berikutnya memuat penuh lagi. Halaman kelas tidak terpengaruh.
+      if (force && loaded.value) loaded.value = false
+    } catch (loadError: any) {
+      masterError.value = loadError?.message ?? 'Data rombel gagal dimuat.'
+    } finally {
+      masterLoading.value = false
+    }
+  }
+
   // ringan = segarkan hanya yang berubah cepat (ujian, penugasan, pelanggaran); data master (kelas, mapel, siswa, guru,
   // bank, jadwal, pilihan soal ujian) dipakai dari state. Dipakai tab Monitoring yang menyegarkan tiap 15 detik.
   const load = async (force = false, ringan = false) => {
-    if (loading.value || (ringan && memuatRingan.value) || (loaded.value && !force)) return
+    if (loading.value || (ringan && memuatRingan.value) || !perluMuatPenuh(loaded.value, force)) return
     ringan = ringan && loaded.value
     if (ringan) memuatRingan.value = true
     else { loading.value = true; error.value = null }
@@ -311,51 +390,53 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         if (gagal?.error) return gagal
         return { data: [...(pertama.data ?? []), ...sisa.flatMap((page: any) => page.data ?? [])], error: null }
       }
-      // Ringkasan per ujian (peserta, soal, pelanggaran, ruang/pengawas) cukup satu RPC agregat (0138).
-      // Menarik seluruh tabel ikatan ke klien menjenuhkan database saat ujian berjalan.
-      const ringkasanResult: any = await client.rpc('cbt_admin_ringkasan', { p_source: source })
-      const ringkasanAda = !ringkasanResult.error
+      // Satu gelombang paralel: ringkasan RPC + master + subjects + exams sekaligus.
       // Bank soal TIDAK dimuat di sini: daftar bank jenjang aktif dimuat loadBanks() hanya saat
       // tab Bank Soal / form Buat Ujian dibuka, agar buka portal tidak memberatkan database.
-      const [classResult, subjectResult, examAwal, studentResult, teacherResult, scheduleResult] = await Promise.all([
-        ringan ? lewati : client.from('classes').select('id, name, grade, major, room, academic_year, homeroom_teacher_id, active').eq('active', true).order('name'),
+      const [ringkasanResult, masterHasil, subjectResult, examAwal] = await Promise.all([
+        client.rpc('cbt_admin_ringkasan', { p_source: source }) as Promise<any>,
+        ringan ? Promise.resolve(null) : queryMaster(),
         ringan ? lewati : client.from('subjects').select('id, code, name, grade, kkm, active').eq('active', true).order('name'),
-        ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`),
-        ringan ? lewati : fetchSiswaAktif(),
-        ringan ? lewati : client.from('teachers').select('id, nip, name, grade, active').eq('active', true),
-        ringan ? lewati : client.from('class_schedules').select('class_id, subject_id, teacher_id, day_of_week, starts_at, ends_at').eq('active', true)
-      ])
+        ambilUjian(`${kolomUjianDasar}, ${source === 'cbt' ? 'jenis' : 'tipe, tugas_ke'}, acak_esai, acak_pg, acak_singkat`)
+      ]) as [any, any, any, any]
+      const ringkasanAda = !ringkasanResult.error
+      const [classResult, studentResult, teacherResult, scheduleResult, produktifData] = masterHasil
+        ?? [{ data: null, error: null }, { data: null, error: null }, { data: null, error: null }, { data: null, error: null }, produktif.value]
       // Fallback deploy sebelum migrasi 0138 dijalankan: RPC belum ada -> jalur lama ambilSemua.
       let assignmentResult: any = { data: [], error: null }
       let selectionResult: any = { data: null, error: null }
       let violationResult: any = { data: [], error: null }
       let pengawasResult: any = { data: [], error: null }
+      let ringkasanGalat: any = null
       if (!ringkasanAda) {
-        if (!/cbt_admin_ringkasan|PGRST202|does not exist|not find the function/i.test(String(ringkasanResult.error?.message || ringkasanResult.error?.code || ''))) {
-          throw ringkasanResult.error
+        if (/cbt_admin_ringkasan|PGRST202|does not exist|not find the function/i.test(String(ringkasanResult.error?.message || ringkasanResult.error?.code || ''))) {
+          ;[assignmentResult, selectionResult, violationResult, pengawasResult] = await Promise.all([
+            ambilSemua(tables.assignments, 'id, exam_id, student_id, status', ['id']),
+            ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
+            client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
+            source === 'cbt' ? ambilSemua('exam_room_exams', 'exam_id, room_id, supervisor_id, exam_rooms(name)', ['exam_id', 'room_id']) : lewati
+          ])
+        } else {
+          ringkasanGalat = ringkasanResult.error
         }
-        ;[assignmentResult, selectionResult, violationResult, pengawasResult] = await Promise.all([
-          ambilSemua(tables.assignments, 'id, exam_id, student_id, status', ['id']),
-          ringan ? lewati : ambilSemua(source === 'cbt' ? 'exam_questions' : 'ujian_harian_exam_questions', 'exam_id, question_id, position', ['exam_id', 'position', 'question_id']),
-          client.from(tables.violations).select('assignment_id').eq('dipulihkan', false),
-          source === 'cbt' ? ambilSemua('exam_room_exams', 'exam_id, room_id, supervisor_id, exam_rooms(name)', ['exam_id', 'room_id']) : lewati
-        ])
       }
 
       const examResult = examAwal.error && /jenis|tipe|acak_|tugas_ke/i.test(String(examAwal.error.message || '')) ? await ambilUjian(kolomUjianDasar) : examAwal
-      const firstError = [classResult, subjectResult, examResult, assignmentResult, studentResult, teacherResult, selectionResult, violationResult, scheduleResult]
-        .find(result => result.error)?.error
-      if (firstError) throw firstError
-
-      const classRows = classResult.data ?? []
-      if (!ringan) {
-        // Penugasan sub mapel produktif (0132) ikut dihitung sebagai jadwal mengajar (tanpa jam).
-        produktif.value = await produktifStore.muat()
-        classSubjects.value = [...(scheduleResult.data ?? []), ...barisAmpuProduktif(produktif.value, source)]
+      // Master diterapkan apa pun hasil ujian: galat exams/ringkasan tidak membatalkan rombel.
+      const masterGalat = ringan ? null : terapkanMaster(classResult, studentResult, teacherResult, scheduleResult, produktifData)
+      const ujianGalat = [subjectResult, examResult, assignmentResult, selectionResult, violationResult]
+        .find(result => result.error)?.error ?? ringkasanGalat
+      const firstError = ujianGalat ?? masterGalat
+      if (firstError && !ringan) error.value = firstError.message ?? 'Data CBT gagal dimuat.'
+      // Exams lama dipertahankan bila query ujian/ringkasan gagal; tidak dikosongkan.
+      if (ujianGalat) return
+      if (!ringan && !subjectResult.error) {
+        subjects.value = (subjectResult.data ?? []).map((row: any) => ({
+          id: row.id, code: row.code, name: row.name, grade: row.grade, kkm: row.kkm
+        }))
       }
-      const subjectRows = subjectResult.data ?? []
-      const teacherRows = teacherResult.data ?? []
-      const teacherById = new Map((ringan ? teachers.value : teacherRows).map((row: any) => [row.id, row]))
+
+      const teacherById = new Map(teachers.value.map((row: any) => [row.id, row]))
       const pengawasRuang = new Map<string, Set<string>>()
       const ruangPengawas = new Map<string, Map<string, { room: string, supervisor: string, supervisorId?: string }>>()
       const ringkasanByExam = new Map<string, any>((ringkasanAda ? ringkasanResult.data ?? [] : []).map((row: any) => [row.exam_id, row]))
@@ -392,45 +473,6 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
         : teacherById.get(row.supervisor_id)?.name ?? ''
       const daftarRuangPengawas = (row: any) => [...(ruangPengawas.get(row.id)?.values() ?? [])]
         .sort((a, b) => a.room.localeCompare(b.room, 'id-ID', { numeric: true }))
-      const studentCounts = new Map<string, number>()
-      const boysCounts = new Map<string, number>()
-      for (const student of studentResult.data ?? []) {
-        if (!student.class_id) continue
-        studentCounts.set(student.class_id, (studentCounts.get(student.class_id) ?? 0) + 1)
-        if (student.gender === 'L') boysCounts.set(student.class_id, (boysCounts.get(student.class_id) ?? 0) + 1)
-      }
-
-      if (!ringan) {
-      classes.value = classRows.map((row: any) => ({
-        id: row.id,
-        name: row.name,
-        grade: row.grade,
-        major: row.major ?? '',
-        room: row.room ?? '',
-        academicYear: row.academic_year,
-        studentCount: studentCounts.get(row.id) ?? 0,
-        boysCount: boysCounts.get(row.id) ?? 0,
-        girlsCount: (studentCounts.get(row.id) ?? 0) - (boysCounts.get(row.id) ?? 0),
-        teacher: teacherById.get(row.homeroom_teacher_id)?.name ?? '',
-        homeroomTeacherId: row.homeroom_teacher_id ?? null,
-        teacherNip: teacherById.get(row.homeroom_teacher_id)?.nip ?? ''
-      }))
-      teachers.value = teacherRows.map((row: any) => ({
-        id: row.id,
-        nip: row.nip,
-        name: row.name,
-        grade: row.grade
-      }))
-      subjects.value = subjectRows.map((row: any) => ({
-        id: row.id,
-        code: row.code,
-        name: row.name,
-        grade: row.grade,
-        kkm: row.kkm
-      }))
-
-      }
-
       const classById = new Map(classes.value.map(item => [item.id, item]))
       const subjectById = new Map(subjects.value.map(item => [item.id, item]))
       // Mode ringan tidak mengambil pilihan soal ujian; pakai yang sudah ada (ujian yang baru muncul = semua soal sampai muat penuh).
@@ -520,18 +562,13 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
           } as ExamItem
         })
 
-      loaded.value = true
+      // Data ujian siap; master galat sebagian tidak menahan CBT, tapi muat berikutnya mencoba lagi.
+      loaded.value = !masterGalat
       // Indeks soal TIDAK dimuat otomatis: ±9.700 baris di latar menjenuhkan database saat ujian.
       // Form Buat Ujian/Bank memuatnya sendiri saat dibuka.
     } catch (loadError: any) {
-      // Segarkan ringan yang gagal (sinyal putus sesaat) tidak boleh mengosongkan data yang sudah tampil.
-      if (!ringan) {
-        error.value = loadError?.message ?? 'Data CBT gagal dimuat.'
-        classes.value = []
-        subjects.value = []
-        teachers.value = []
-        exams.value = []
-      }
+      // Gagal muat tidak boleh mengosongkan data yang sudah tampil (ringan maupun penuh).
+      if (!ringan) error.value = loadError?.message ?? 'Data CBT gagal dimuat.'
     } finally {
       if (ringan) memuatRingan.value = false
       else loading.value = false
@@ -1712,7 +1749,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       : client.from('classes').insert(payload)
     const { error: saveError } = await query
     if (saveError) throw saveError
-    await load(true)
+    await loadMaster(true)
   }
 
   const archiveClass = async (id: string) => {
@@ -1724,7 +1761,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
       .update({ active: false, updated_at: new Date().toISOString() })
       .eq('id', id)
     if (archiveError) throw archiveError
-    await load(true)
+    await loadMaster(true)
   }
 
   const gradeClasses = (grade: GradeType) => computed(() => classes.value.filter(item => item.grade === grade))
@@ -1759,6 +1796,11 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     exams,
     loading,
     error,
+    loaded,
+    masterLoaded,
+    masterLoading,
+    masterError,
+    loadMaster,
     questionsLoading,
     bankCountsLoaded,
     bankLoading,
