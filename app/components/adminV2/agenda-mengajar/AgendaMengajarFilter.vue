@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import { capTampilan, labelPilihKelas, pesanKelasKosong, type AgendaBook } from '~/composables/useAgendaMengajar'
+import { nilaiKkmDariInput } from '~/composables/raportCore'
 
 type OpenFilter = 'kelas' | 'mapel' | 'semester' | 'meeting' | null
 
@@ -42,7 +43,8 @@ const toggle = (filter: Exclude<OpenFilter, null>) => {
   emit('update:openFilter', props.openFilter === filter ? null : filter)
 }
 
-const kkmInput = ref('')
+// v-model input type=number menghasilkan number sesudah diketik, bukan string.
+const kkmInput = ref<string | number>('')
 const kkmInputEl = ref<HTMLInputElement | null>(null)
 const galatKkm = ref('')
 watch(() => props.kkmEfektif, (v) => {
@@ -53,8 +55,8 @@ watch(() => props.kkmEfektif, (v) => {
 }, { immediate: true })
 const simpanKkm = () => {
   if (props.menyimpanKkm) { galatKkm.value = 'KKM sedang disimpan, tunggu sebentar.'; return }
-  const v = Number(kkmInput.value)
-  if (kkmInput.value.trim() === '' || !Number.isInteger(v) || v < 0 || v > 100) {
+  const v = nilaiKkmDariInput(kkmInput.value)
+  if (v === null) {
     galatKkm.value = 'KKM harus angka bulat 0-100.'
     return
   }

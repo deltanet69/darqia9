@@ -126,6 +126,16 @@ export function kkmEfektif(override: number | null | undefined, namaKelas: strin
   return (semester ? ketentuanNilai(namaKelas, semester)?.kkm : undefined) ?? fallback
 }
 
+/** Nilai KKM dari input kartu Agenda: v-model input type=number memberi number
+ *  (bukan string) sesudah diketik, jadi jangan panggil .trim() langsung â€”
+ *  itu yang membunuh klik Simpan KKM tanpa pesan (17 Des 2026). null = tidak valid. */
+export function nilaiKkmDariInput(input: unknown): number | null {
+  const teks = String(input ?? '').trim()
+  if (!teks) return null
+  const v = Number(teks)
+  return Number.isInteger(v) && v >= 0 && v <= 100 ? v : null
+}
+
 /** Pesan gagal simpan KKM rombel: hanya tabel kkm_kelas yang benar-benar belum ada
  *  (42P01/PGRST205) yang diarahkan ke migrasi 0170; error lain (RLS, jaringan)
  *  tampil apa adanya agar tidak salah tuduh. */
