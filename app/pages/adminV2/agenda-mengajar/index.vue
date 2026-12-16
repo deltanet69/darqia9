@@ -24,6 +24,7 @@ import {
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 import {
   calculateAgendaScore,
+  kelasIdUntukKkm,
   type AgendaAttendance,
   type AgendaBook,
   type AgendaMode,
@@ -138,11 +139,18 @@ const shellRole = computed<'superadmin' | 'guru'>(() => profileRole.value === 'g
 const isSemesterLocked = computed(() => semester.value === 2)
 const currentBook = computed(() => books.value.find(book => book.buku_id === selectedBookId.value) || null)
 const classOptions = computed(() => {
+  // Dedupe by nama kelas, utamakan baris yang kelas_id-nya utuh: buku tanpa
+  // guru/kelas_id tidak boleh menimpa opsi kelas yang sah.
   const unique = new Map<string, string>()
-  books.value.forEach(book => unique.set(book.kelas_id, book.kelas_nama))
-  return [...unique.entries()].map(([id, name]) => ({ id, name }))
+  books.value.forEach(book => {
+    const ada = unique.get(book.kelas_nama)
+    if (ada === undefined || (!ada && book.kelas_id)) unique.set(book.kelas_nama, book.kelas_id || '')
+  })
+  return [...unique.entries()].map(([name, id]) => ({ id, name }))
 })
-const subjectOptions = computed(() => books.value.filter(book => book.kelas_id === selectedClassId.value))
+const subjectOptions = computed(() => selectedClassId.value
+  ? books.value.filter(book => book.kelas_id === selectedClassId.value)
+  : books.value.filter(book => book.kelas_nama === currentBook.value?.kelas_nama))
 const students = computed(() => tabData.value.students || [])
 const meetings = computed(() => tabData.value.meetings || [])
 const scores = computed(() => tabData.value.scores || [])
@@ -166,7 +174,7 @@ const kkmKelasIni = computed(() => currentBook.value
   : 75)
 const bolehUbahKkm = computed(() => adalahSuperadmin.value || (!!guruSayaId.value && guruSayaId.value === waliKelasId.value))
 const muatKkmKelas = async () => {
-  const kelasId = selectedClassId.value
+  const kelasId = kelasIdUntukKkm({ buku: currentBook.value, selectedClassId: selectedClassId.value, classOptions: classOptions.value, books: books.value })
   if (!kelasId) { kkmOverride.value = null; waliKelasId.value = ''; return }
   const kunci = kunciKkmAgenda(kelasId, academicYear, semester.value)
   if (!cacheKkmAgenda.punya(kunci)) { kkmOverride.value = null; waliKelasId.value = '' }
@@ -181,20 +189,36 @@ const muatKkmKelas = async () => {
       kkmOverride: !kkmRes.error && kkmRes.data ? Number((kkmRes.data as any).kkm) : null
     }
   })
-  if (selectedClassId.value !== kelasId) return
+  if (kelasIdUntukKkm({ buku: currentBook.value, selectedClassId: selectedClassId.value, classOptions: classOptions.value, books: books.value }) !== kelasId) return
   waliKelasId.value = hasil.waliKelasId
   kkmOverride.value = hasil.kkmOverride
 }
 const menyimpanKkm = ref(false)
+// Pesan hasil simpan KKM tampil inline di kartu KKM (selain toast): klik
+// Simpan tidak boleh pernah terlihat tidak terjadi apa-apa.
+const pesanKkm = ref('')
 const simpanKkmKelas = async (kkm: number | null) => {
-  if (menyimpanKkm.value) return
-  // Buku aktif adalah sumber kelas yang tampil; selectedClassId bisa kosong
-  // (mis. buku dipilih tanpa lewat dropdown kelas) dan handler lama berhenti
-  // diam-diam di sini: klik tidak pernah jadi request, tanpa pesan apa pun.
-  const kelasId = currentBook.value?.kelas_id || selectedClassId.value
-  if (!kelasId) { triggerToast('KKM gagal disimpan: kelas belum terpilih. Pilih kelas dulu, lalu simpan lagi.'); return }
+  if (menyimpanKkm.value) { pesanKkm.value = 'KKM sedang disimpan, tunggu sebentar.'; return }
+  // KKM per kelas: kelas_id dicari dari semua sumber sah (buku aktif, pilihan
+  // kelas, opsi kelas senama, buku sekelas). Buku tanpa guru untuk Superadmin
+  // bisa kehilangan field; handler lama berhenti sebelum request tanpa pesan.
+  let kelasId = kelasIdUntukKkm({ buku: currentBook.value, selectedClassId: selectedClassId.value, classOptions: classOptions.value, books: books.value })
   menyimpanKkm.value = true
+  pesanKkm.value = ''
   try {
+    if (!kelasId && currentBook.value?.kelas_nama) {
+      const { data } = await client.from('classes').select('id')
+        .eq('name', currentBook.value.kelas_nama)
+        .eq('grade', jenjang.value.toUpperCase())
+        .eq('academic_year', academicYear)
+        .maybeSingle()
+      kelasId = (data as any)?.id || ''
+    }
+    if (!kelasId) {
+      pesanKkm.value = 'KKM gagal disimpan: kelas belum terpilih. Pilih kelas dulu, lalu simpan lagi.'
+      triggerToast(pesanKkm.value)
+      return
+    }
     const q = client.from('kkm_kelas' as any)
     const { error } = kkm === null
       ? await q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
@@ -206,9 +230,11 @@ const simpanKkmKelas = async (kkm: number | null) => {
     kkmOverride.value = kkm
     invalidasiCacheRaport()
     invalidasiCacheKkmAgenda()
+    pesanKkm.value = kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM kelas ini tersimpan: ${kkm}.`
     triggerToast(kkm === null ? 'KKM dikembalikan ke ketentuan bawaan.' : `KKM rombel ini disesuaikan menjadi ${kkm}.`)
   } catch (error: any) {
-    triggerToast(pesanGalatSimpanKkm(error))
+    pesanKkm.value = pesanGalatSimpanKkm(error)
+    triggerToast(pesanKkm.value)
   } finally { menyimpanKkm.value = false }
 }
 const selectedMeetingData = computed(() => meetingMap.value.get(selectedMeeting.value))
@@ -684,7 +710,8 @@ const studentResults = computed(() => students.value.map(student => ({
 })))
 
 watch([jenjang, semester], loadContext)
-watch([selectedClassId, semester], () => { void muatKkmKelas() })
+watch([selectedClassId, selectedBookId, semester], () => { void muatKkmKelas() })
+watch(selectedBookId, () => { pesanKkm.value = '' })
 watch(jenjang, () => { if (tampilan.value === 'rekap') void muatRekap() })
 watch([selectedBookId, activeTab], loadCurrentTab)
 watch(selectedBookId, () => {
@@ -752,6 +779,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         :kkm-disesuaikan="kkmOverride !== null"
         :boleh-ubah-kkm="bolehUbahKkm"
         :menyimpan-kkm="menyimpanKkm"
+        :pesan-kkm="pesanKkm"
         @simpan-kkm="simpanKkmKelas"
         @update:open-filter="openFilter = $event"
         @select-class="selectClass"

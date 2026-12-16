@@ -120,6 +120,46 @@ export const labelPilihKelas = (memuat: boolean, namaKelas?: string | null) =>
 export const pesanKelasKosong = (memuat: boolean, jumlah: number) =>
   jumlah > 0 ? '' : memuat ? 'Memuat kelas…' : 'Tidak ada kelas dalam lingkup akun.'
 
+// Bentuk buku dari agenda_context bisa kehilangan field (buku tanpa guru untuk
+// Superadmin: guru_id/guru_nama null). Normalisasi di pintu masuk agar halaman
+// tidak pernah membaca null pada field string.
+export const normalisasiBukuAgenda = (baris: any): AgendaBook => ({
+  ...baris,
+  buku_id: baris?.buku_id ?? '',
+  guru_id: baris?.guru_id ?? '',
+  guru_nama: baris?.guru_nama ?? '',
+  mapel_id: baris?.mapel_id ?? '',
+  mapel_nama: baris?.mapel_nama ?? '',
+  kelas_id: baris?.kelas_id ?? '',
+  kelas_nama: baris?.kelas_nama ?? '',
+  kkm: Number(baris?.kkm ?? 75)
+})
+
+// KKM itu per kelas: simpan wajib punya kelas_id dari sumber sah mana pun —
+// buku aktif, pilihan kelas, opsi kelas senama, atau buku lain sekelas yang
+// kelas_id-nya utuh. Kosong hanya bila semua sumber kosong (halaman lalu
+// mencari ke tabel classes by nama, dan gagal pun harus berpesan, tidak diam).
+export const kelasIdUntukKkm = (input: {
+  buku?: Partial<AgendaBook> | null
+  selectedClassId?: string | null
+  classOptions?: Array<{ id?: string | null, name?: string | null }>
+  books?: Array<Partial<AgendaBook>>
+}): string => {
+  const sah = (v: unknown) => typeof v === 'string' && v.trim() !== '' ? v : ''
+  const dariBuku = sah(input.buku?.kelas_id)
+  if (dariBuku) return dariBuku
+  const dariPilihan = sah(input.selectedClassId)
+  if (dariPilihan) return dariPilihan
+  const nama = sah(input.buku?.kelas_nama)
+  if (nama) {
+    const opsi = (input.classOptions || []).find(item => item.name === nama && sah(item.id))
+    if (opsi) return sah(opsi.id)
+    const sekelas = (input.books || []).find(book => book.kelas_nama === nama && sah(book.kelas_id))
+    if (sekelas) return sah(sekelas.kelas_id)
+  }
+  return ''
+}
+
 export const calculateAgendaScore = (input: {
   present: number
   meetingCount: number
@@ -192,7 +232,7 @@ export const useAgendaMengajar = () => {
       target_grade: grade
     })
     if (error) throw error
-    return (data || []) as AgendaBook[]
+    return ((data || []) as any[]).map(normalisasiBukuAgenda)
   }
 
   // Hanya Superadmin: RPC menolak akun lain.
