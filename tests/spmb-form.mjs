@@ -2,7 +2,7 @@
 // Jalankan: node --experimental-strip-types tests/spmb-form.mjs
 import assert from 'node:assert/strict'
 import { reactive } from 'vue'
-import { isiDraf } from '../app/composables/useSpmbForm.ts'
+import { isiDraf, stepDrafAman } from '../app/utils/spmbDraf.ts'
 
 const sekolah = reactive({ manual: false, nama: '', kode_pos: '' })
 const ayah = reactive({ nama: '', provinsi: '' })
@@ -26,5 +26,15 @@ assert.equal(form.ayah.provinsi, 'Jawa Barat')
 isiDraf(form, null)
 isiDraf(form, 'bukan objek')
 assert.equal(form.s_nama, 'Budi')
+
+// Draf langkah 3 TIDAK boleh pulih ke langkah 3: berkas dokumen tidak ikut
+// tersimpan, jadi harus kembali ke langkah 2 untuk unggah ulang (bug 15 Des 2026:
+// pendaftaran terkirim dengan dokumen {} sesudah halaman dimuat ulang).
+assert.equal(stepDrafAman(3), 2)
+assert.equal(stepDrafAman(2), 2)
+assert.equal(stepDrafAman(1), 1)
+assert.equal(stepDrafAman(undefined), 1)
+assert.equal(stepDrafAman('3'), 1)
+assert.equal(stepDrafAman(99), 1)
 
 console.log('SEMUA TES FORM SPMB LOLOS')

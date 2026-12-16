@@ -1,6 +1,9 @@
 import { ref, reactive, watch, onMounted } from 'vue'
 import { buatBuktiPdf, pdfKePng, simpanBerkas, type BuktiSpmb } from '~/utils/spmbBuktiPdf'
 import { unggahDenganRetry } from '../utils/unggahSpmb.ts'
+import { isiDraf, stepDrafAman } from '../utils/spmbDraf.ts'
+
+export { isiDraf, stepDrafAman }
 
 export interface SpmbRegistration {
   id: string
@@ -81,20 +84,6 @@ const NIK = /^\d{16}$/
 const HP = /^08\d{7,12}$/
 const isEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 
-/**
- * Isi formulir dari draf tersimpan, field demi field: objek bersarang (sekolah, ayah, ...)
- * tetap objek reaktif aslinya, kunci yang tidak dikenal dan `jenjang` diabaikan.
- */
-export function isiDraf(form: Record<string, unknown>, draf: unknown) {
-  if (!draf || typeof draf !== 'object') return
-  for (const [k, v] of Object.entries(draf)) {
-    if (k === 'jenjang' || !(k in form)) continue
-    const lama = form[k]
-    if (lama && typeof lama === 'object') { if (v && typeof v === 'object') isiDraf(lama as Record<string, unknown>, v) }
-    else if (typeof v === typeof lama) form[k] = v
-  }
-}
-
 // `manual`: dipakai admin (Tambah Manual) — isian, aturan, dan data yang disimpan sama persis dengan pendaftaran
 // online; bedanya hanya via = 'Manual', status pembayaran dipilih petugas, dan hasilnya diserahkan ke `onSukses`.
 // `lengkapi`: dipakai Portal Orang Tua untuk melengkapi data pendaftaran (mis. hasil impor TU) — hanya langkah 1-2,
@@ -152,7 +141,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       if (d) {
         isiDraf(form, d.form)
         if (!form.s_agama) form.s_agama = 'Islam'
-        if ([1, 2, 3].includes(d.step)) step.value = d.step
+        step.value = stepDrafAman(d.step)
         pulih.value++
       }
     } catch { /* draf rusak / storage diblokir: mulai kosong */ }
@@ -316,6 +305,24 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
   // Kirim ulang melewatinya, jadi koneksi putus di tengah tidak mengulang
   // unggahan dari nol.
   const terunggah = new Map<string, string>()
+
+  // Periksa ULANG semua langkah sebelum kirim, bukan hanya langkah yang sedang
+  // tampil. Draf pulih / lompat langkah tidak boleh melewati dokumen wajib
+  // langkah 2. Langkah pertama yang tidak valid ditampilkan lagi.
+  const validasiSemua = (): boolean => {
+    for (let n = 1; n <= langkahAkhir; n++) {
+      if (!validStep(n)) {
+        step.value = n
+        galatKirim.value = n === 2
+          ? 'Dokumen pendukung wajib belum lengkap. Unggah semua dokumen bertanda wajib, lalu kirim lagi.'
+          : 'Ada isian wajib yang belum lengkap. Periksa tanda merah, lalu kirim lagi.'
+        setTimeout(() => wizEl.value?.querySelector('[data-galat="1"]')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
+        return false
+      }
+    }
+    return true
+  }
+
   const nextStep = () => {
     if (!validStep(step.value)) {
       // Bawa pengguna ke field pertama yang salah.
@@ -463,6 +470,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
 
   // Lengkapi data (Portal Orang Tua): unggah dokumen baru langsung ke storage, lalu server memeriksa & menyimpan.
   const simpanLengkapi = async (l: SpmbLengkapiOpsi) => {
+    if (!validasiSemua()) return
     mengirim.value = true
     galatKirim.value = ''
     try {
@@ -489,6 +497,7 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
   // memakai ID + folder berkas yang sama, bukan mulai dari nol.
   let idKirim = ''
   const submitForm = async () => {
+    if (!validasiSemua()) return
     mengirim.value = true
     galatKirim.value = ''
     if (!idKirim) idKirim = genId()
@@ -541,6 +550,10 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
         if (!pathDok) return gagalUnggah(d.label || d.kunci)
         petaDokumen[d.kunci] = pathDok
       }
+      // Penjaga terakhir: dokumen wajib harus benar-benar terunggah sebelum
+      // baris pendaftaran dibuat. Kurang satu saja = batal, tidak ada insert.
+      const dokKurang = dokumenAktif().filter(d => d.wajib && !petaDokumen[d.kunci])
+      if (dokKurang.length || !buktiPath) return gagalUnggah(dokKurang[0]?.label || 'bukti pembayaran')
       statusKirim.value = 'Menyimpan pendaftaran…'
       const muatan: Record<string, unknown> = {
         id: reg.id,
@@ -568,28 +581,21 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
           scrollToTop()
           return
         }
-        if (manual) {
-          // Admin harus tahu bila data tidak masuk database; simpanan lokal tidak boleh menggantikannya.
-          galatKirim.value = `Pendaftaran gagal disimpan: ${errIns.message}`
-          mengirim.value = false
-          return
-        }
-        // PGRST204 = kolom belum ada: migrasi 0109 belum dijalankan.
-        console.warn('SPMB: gagal menyimpan ke database, memakai simpanan lokal.', errIns.message)
-      } else {
-        tersimpanDb = true
+        // Gagal simpan = gagal nyata untuk semua jalur. Dulu kegagalan ini
+        // ditelan lalu popup sukses tetap tampil dari simpanan lokal, jadi
+        // orang tua merasa terdaftar padahal data tidak masuk database.
+        galatKirim.value = `Pendaftaran gagal disimpan: ${errIns.message}. Periksa koneksi lalu klik kirim lagi — berkas yang sudah terunggah tidak diulang.`
+        mengirim.value = false
+        statusKirim.value = ''
+        return
       }
-      if (typeof localStorage !== 'undefined' && !tersimpanDb) {
-        try {
-          const arr = JSON.parse(localStorage.getItem('spmb27_regs') || '[]')
-          arr.push({ ...muatan, waktu: reg.waktu })
-          localStorage.setItem('spmb27_regs', JSON.stringify(arr))
-        } catch (e) {
-          console.error('Gagal menyimpan pendaftaran ke localStorage:', e)
-        }
-      }
+      tersimpanDb = true
     } catch (e) {
       console.warn('SPMB: database tidak terjangkau.', e)
+      galatKirim.value = 'Pendaftaran gagal disimpan. Periksa koneksi lalu klik kirim lagi — berkas yang sudah terunggah tidak diulang.'
+      mengirim.value = false
+      statusKirim.value = ''
+      return
     }
 
     // Bukti pendaftaran: PDF diunduh dari popup sukses; PNG hasil render PDF yang sama
