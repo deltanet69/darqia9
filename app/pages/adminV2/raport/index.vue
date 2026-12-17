@@ -155,7 +155,7 @@ const openPreview = (s: RaportSiswa) => {
 
 const handleBulkPrint = () => {
   if (loading.value) { triggerToast('Data rapor masih dimuat, tunggu sebentar.'); return }
-  triggerToast('Mempersiapkan dokumen cetak masal rapor siswa...')
+  triggerToast(tampilan.value === 'leger' ? 'Mempersiapkan cetak leger rombel (landscape, 1 halaman)...' : 'Mempersiapkan dokumen cetak masal rapor siswa...')
   setTimeout(() => {
     window.print()
   }, 300)
@@ -191,6 +191,7 @@ const handleSelectModule = (title: string) => {
 <template>
   <div
     class="min-h-screen bg-[#F3F5F9] text-[#101828] font-sans overflow-x-clip antialiased pb-24 lg:pb-12 selection:bg-[#101828] selection:text-white"
+    :class="tampilan === 'leger' && !loading && selectedClass !== 'all' ? 'cetak-leger' : ''"
     @click="closeAllModals"
   >
     <!-- STICKY HEADER & MEGA MENU -->
@@ -260,7 +261,7 @@ const handleSelectModule = (title: string) => {
             @click="handleBulkPrint"
           >
             <AdminV2Icon name="printer" :size="14" />
-            <span>Cetak Masal</span>
+            <span>{{ tampilan === 'leger' ? 'Cetak Leger' : 'Cetak Masal' }}</span>
           </button>
         </div>
       </div>

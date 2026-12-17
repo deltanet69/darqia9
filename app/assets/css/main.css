@@ -186,3 +186,59 @@
   .tabel-kartu input:not([type='checkbox']), .tabel-kartu select { width: 100% !important; max-width: 100%; }
   .tabel-kartu .truncate, .tabel-kartu [class*='max-w-['] { max-width: 100%; white-space: normal; overflow: visible; }
 }
+
+/* Cetak Leger Rombel: A4 landscape, tepat 1 halaman per rombel.
+   Named page supaya cetak lain (rapor F4, keuangan) tidak berubah orientasi.
+   Kepadatan bertahap dipilih komponen menurut jumlah siswa (leger-padat dst). */
+@page leger-rombel { size: A4 landscape; margin: 6mm; }
+@media print {
+  .leger-rombel {
+    page: leger-rombel;
+    border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  /* Hanya leger yang tercetak: header/nav/KPI/toolbar/toast/modal disembunyikan. */
+  .cetak-leger { min-height: 0 !important; padding: 0 !important; background: #fff !important; }
+  .cetak-leger > :not(main), .cetak-leger main > :not(.leger-rombel) { display: none !important; }
+  .cetak-leger main { max-width: none !important; margin: 0 !important; padding: 0 !important; }
+  .leger-rombel .leger-petunjuk { display: none !important; }
+  .leger-kepala { padding: 0 0 2mm !important; border: 0 !important; }
+  .leger-kepala h3 { font-size: 13pt !important; line-height: 1.15 !important; margin: 0 !important; }
+  .leger-kepala p { font-size: 8pt !important; margin: .5mm 0 0 !important; line-height: 1.2 !important; }
+  .leger-gulir { overflow: visible !important; }
+  .leger-tabel { width: 100% !important; min-width: 0 !important; table-layout: fixed; font-size: 7.6pt; line-height: 1.12; }
+  .leger-tabel th, .leger-tabel td {
+    position: static !important; width: auto !important; min-width: 0 !important; max-width: none !important;
+    box-shadow: none !important; padding: 1.2px 2px !important; overflow: hidden; overflow-wrap: anywhere;
+  }
+  .leger-tabel thead th, .leger-tabel thead td { font-size: 7pt !important; }
+  .leger-tabel .leger-tegak { max-height: 24mm !important; font-size: 7pt; line-height: 1.1; }
+  .leger-tabel .whitespace-nowrap { white-space: normal !important; }
+  .leger-tabel input, .leger-tabel select, .leger-tabel textarea {
+    width: 100% !important; min-width: 0 !important; max-width: 100% !important;
+    padding: 0 !important; border: 0 !important; background: transparent !important;
+    font: inherit !important; color: inherit !important; appearance: none; -webkit-appearance: none;
+  }
+  .leger-tabel textarea { height: 2.3em !important; overflow: hidden !important; resize: none !important; font-size: 6pt !important; line-height: 1.1 !important; }
+  /* Lebar kolom identitas & ringkasan; kolom mapel berbagi sisa lebar merata. */
+  .leger-k-no { width: 2.2%; } .leger-k-nis { width: 6.4%; } .leger-k-nisn { width: 7.4%; }
+  .leger-k-nama { width: 11.5%; } .leger-k-jumlah { width: 3.4%; } .leger-k-rata { width: 3.4%; }
+  .leger-k-rangking { width: 2.8%; } .leger-k-wajib { width: 3%; }
+  .leger-k-ekskul-nama { width: 6.5%; } .leger-k-ekskul-nilai { width: 2.8%; }
+  .leger-k-absensi { width: 2.3%; } .leger-k-kokurikuler { width: 6%; } .leger-k-keputusan { width: 6%; }
+  /* Rombel besar: font/padding/label tegak mengecil bertahap, tetap 1 halaman. */
+  .leger-padat .leger-tabel { font-size: 6.9pt; line-height: 1.08; }
+  .leger-padat .leger-tabel th, .leger-padat .leger-tabel td { padding: .7px 1.5px !important; }
+  .leger-padat .leger-tabel .leger-tegak { max-height: 21mm !important; font-size: 6.5pt; }
+  .leger-sangat-padat .leger-tabel { font-size: 6.3pt; line-height: 1.05; }
+  .leger-sangat-padat .leger-tabel th, .leger-sangat-padat .leger-tabel td { padding: .4px 1.2px !important; }
+  .leger-sangat-padat .leger-tabel thead th, .leger-sangat-padat .leger-tabel thead td { font-size: 6.2pt !important; }
+  .leger-sangat-padat .leger-tabel .leger-tegak { max-height: 19mm !important; font-size: 6.2pt; }
+  .leger-ekstrem-padat .leger-tabel { font-size: 5.8pt; line-height: 1.03; }
+  .leger-ekstrem-padat .leger-tabel th, .leger-ekstrem-padat .leger-tabel td { padding: .2px 1px !important; }
+  .leger-ekstrem-padat .leger-tabel thead th, .leger-ekstrem-padat .leger-tabel thead td { font-size: 5.8pt !important; }
+  .leger-ekstrem-padat .leger-tabel .leger-tegak { max-height: 17mm !important; font-size: 5.8pt; }
+  .leger-ekstrem-padat .leger-kepala h3 { font-size: 11pt !important; }
+  .leger-ekstrem-padat .leger-kepala p { font-size: 7pt !important; }
+}

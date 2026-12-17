@@ -38,7 +38,7 @@ const TH = `${SEL} text-center bg-[#F8FAFC] text-[#475467] font-bold text-[10.5p
 const TD_KIRI = `${SEL} text-left bg-white group-hover:bg-[#F8FAFC]`
 const TD = `${SEL} text-center bg-white group-hover:bg-[#F8FAFC]`
 const TEGAK = `${TH} align-bottom px-1 py-2`
-const TEKS_TEGAK = 'inline-block max-h-40 rotate-180 whitespace-normal text-left leading-tight [writing-mode:vertical-rl]'
+const TEKS_TEGAK = 'leger-tegak inline-block max-h-40 rotate-180 whitespace-normal text-left leading-tight [writing-mode:vertical-rl]'
 // Desktop: No, NIS, NISN, Nama terkunci di kiri saat tabel digeser.
 const KUNCI = {
   no: 'md:sticky md:z-[1] md:left-0 md:w-[44px] md:min-w-[44px] md:max-w-[44px]',
@@ -120,8 +120,11 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
 </script>
 
 <template>
-  <div class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
-    <div class="px-4 py-3.5 sm:px-5 border-b border-[#F1F5F9]">
+  <div
+    class="leger-rombel bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden"
+    :class="students.length > 44 ? 'leger-ekstrem-padat' : students.length > 36 ? 'leger-sangat-padat' : students.length > 30 ? 'leger-padat' : ''"
+  >
+    <div class="leger-kepala px-4 py-3.5 sm:px-5 border-b border-[#F1F5F9]">
       <h3 class="text-sm font-extrabold text-[#101828]">Leger Rombel {{ className }}</h3>
       <p class="text-xs text-[#667085] mt-0.5">
         Semester {{ semester === 1 ? 'Ganjil' : 'Genap' }} &bull; T.A {{ academicYear }} &bull;
@@ -131,15 +134,24 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       <p class="text-xs text-[#667085] mt-0.5">
         Hijau: nilai mencapai KKM{{ kkmRombel !== null ? ` (${kkmRombel})` : '' }} &bull; Merah: di bawah KKM.
       </p>
-      <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
+      <p v-if="bolehUbahNilai" class="leger-petunjuk text-xs text-[#667085] mt-0.5">
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
     </div>
 
     <p v-if="!students.length" class="py-12 text-center text-xs text-[#98A2B3] font-medium">Belum ada siswa di rombel ini.</p>
 
-    <div v-else class="overflow-x-auto">
-      <table class="min-w-full border-separate border-spacing-0 border-t border-l border-[#E7EBF2] text-xs text-[#344054]">
+    <div v-else class="leger-gulir overflow-x-auto">
+      <table class="leger-tabel min-w-full border-separate border-spacing-0 border-t border-l border-[#E7EBF2] text-xs text-[#344054]">
+        <colgroup>
+          <col class="leger-k-no"><col class="leger-k-nis"><col class="leger-k-nisn"><col class="leger-k-nama">
+          <col v-for="k in kolom" :key="k.kunci">
+          <col class="leger-k-jumlah"><col class="leger-k-rata"><col class="leger-k-rangking">
+          <col class="leger-k-wajib">
+          <template v-for="n in nPilihan" :key="`epk${n}`"><col class="leger-k-ekskul-nama"><col class="leger-k-ekskul-nilai"></template>
+          <col class="leger-k-absensi"><col class="leger-k-absensi"><col class="leger-k-absensi">
+          <col v-if="semester === 2" class="leger-k-keputusan">
+        </colgroup>
         <thead>
           <tr>
             <th rowspan="2" :class="[TH, KUNCI.no, 'md:z-[2]']">No</th>
