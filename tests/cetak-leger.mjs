@@ -35,5 +35,12 @@ for (const n of [30, 36, 44]) {
   assert.match(html, /class="c merah">80</, 'nilai di bawah KKM merah')
   assert.match(html, /class="c hijau">88</, 'nilai mencapai KKM hijau')
   assert.equal((html.match(/<tr><td class="c">\d+<\/td>/g) || []).length, n, `${n} baris siswa`)
+  // Nama mapel satu baris lurus tanpa wrap; font mengecil per panjang nama.
+  assert.match(html, /\.tegak \{[^}]*white-space: nowrap;/, 'label tegak tidak boleh wrap 2 baris')
+  assert.doesNotMatch(html, /\.tegak \{[^}]*white-space: normal;/)
+  const label = Object.fromEntries([...html.matchAll(/class="tegak" style="font-size:([\d.]+)pt">([^<]+)</g)].map(m => [m[2], Number(m[1])]))
+  const terpanjang = label['Projek IPAS (Ilmu Pengetahuan Alam dan Sosial)']
+  const pendek = label['Matematika']
+  assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
 console.log('cetak-leger OK')
