@@ -41,6 +41,8 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   const pad = n > 36 ? '0.15px 1px' : '0.25px 1.2px'
   // Tinggi header label tegak (mm). Nama mapel WAJIB satu baris lurus tanpa
   // wrap (permintaan user 17 Des): font label mengecil per panjang nama agar
+  // muat; label rata bawah seperti contoh Excel (ujung bawah sejajar di atas
+  // baris KKM, nama pendek mulai lebih bawah) lewat .sel-tegak.
   // muat tinggi ini, seperti teks raport yang mengecil bila terlalu panjang.
   const tegak = n > 44 ? 32 : n > 36 ? 34 : n > 30 ? 36 : 38
   const fontTegakDasar = n > 44 ? 6.0 : n > 36 ? 6.2 : n > 30 ? 6.5 : 6.8
@@ -98,6 +100,7 @@ thead th { background: #fff; font-weight: bold; text-align: center; }
 .hijau { background: #ECFDF3; text-align: center; }
 .merah { background: #FEF3F2; color: #B42318; font-weight: bold; text-align: center; }
 .teks-hijau { color: #067647; } .teks-merah { color: #B42318; }
+.sel-tegak { vertical-align: bottom; padding-bottom: 1.1mm; }
 .tegak { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; line-height: 1.1; white-space: nowrap; }
 .ttd { display: flex; justify-content: space-between; margin-top: 1.8mm; font-size: 7.8pt; } .ttd p { margin: 0; }
 .ttd .nama { margin-top: 4.5mm; font-weight: bold; text-decoration: underline; }
@@ -110,13 +113,13 @@ thead th { background: #fff; font-weight: bold; text-align: center; }
 <thead>
 <tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2">NISN</th><th rowspan="2">Nama Siswa</th>
 <th colspan="${kolom.length || 1}">Mata Pelajaran</th>
-<th rowspan="2">${labelTegak('Jumlah')}</th><th rowspan="2">${labelTegak('Rata-rata')}</th><th rowspan="2">${labelTegak('Rangking')}</th>
+<th rowspan="2" class="sel-tegak">${labelTegak('Jumlah')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rata-rata')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rangking')}</th>
 <th colspan="${1 + nPilihan * 2}">Ekskul</th>${kokurikuler.length ? `<th colspan="${kokurikuler.length}">Kokurikuler</th>` : ''}
 <th colspan="3">Absensi</th><th rowspan="2">Ket. Naik/Lulus</th></tr>
-<tr>${kolom.map(k => `<th>${labelTegak(k.nama)}</th>`).join('') || '<th>-</th>'}
-<th>${labelTegak(EKSKUL_WAJIB[grade])}</th>
+<tr>${kolom.map(k => `<th class="sel-tegak">${labelTegak(k.nama)}</th>`).join('') || '<th>-</th>'}
+<th class="sel-tegak">${labelTegak(EKSKUL_WAJIB[grade])}</th>
 ${Array.from({ length: nPilihan }, (_, j) => `<th colspan="2">Ekskul Pilihan ${j + 1}</th>`).join('')}
-${kokurikuler.map(k => `<th>${labelTegak(k)}</th>`).join('')}
+${kokurikuler.map(k => `<th class="sel-tegak">${labelTegak(k)}</th>`).join('')}
 <th>Sakit</th><th>Izin</th><th>Alpa</th></tr>
 <tr><td colspan="4" class="c b">KKM</td>${kolom.map(k => `<td class="c b">${k.kkm}</td>`).join('') || '<td></td>'}
 <td colspan="3"></td><td></td>

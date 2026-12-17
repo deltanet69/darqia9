@@ -38,6 +38,9 @@ for (const n of [30, 36, 44]) {
   // Nama mapel satu baris lurus tanpa wrap; font mengecil per panjang nama.
   assert.match(html, /\.tegak \{[^}]*white-space: nowrap;/, 'label tegak tidak boleh wrap 2 baris')
   assert.doesNotMatch(html, /\.tegak \{[^}]*white-space: normal;/)
+  // Label mapel rata bawah seperti contoh Excel.
+  assert.match(html, /\.sel-tegak \{[^}]*vertical-align: bottom;/, 'label tegak rata bawah')
+  assert.ok((html.match(/<th[^>]*class="sel-tegak">/g) || []).length >= 17, 'semua th mapel rata bawah')
   const label = Object.fromEntries([...html.matchAll(/class="tegak" style="font-size:([\d.]+)pt">([^<]+)</g)].map(m => [m[2], Number(m[1])]))
   const terpanjang = label['Projek IPAS (Ilmu Pengetahuan Alam dan Sosial)']
   const pendek = label['Matematika']
