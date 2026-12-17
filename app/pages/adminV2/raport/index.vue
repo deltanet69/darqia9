@@ -14,6 +14,7 @@ import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import type { RaportSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
+import { cetakLeger } from '~/composables/cetakLeger'
 import { tanggalWib } from '~/composables/dashboardCore'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
@@ -155,7 +156,15 @@ const openPreview = (s: RaportSiswa) => {
 
 const handleBulkPrint = () => {
   if (loading.value) { triggerToast('Data rapor masih dimuat, tunggu sebentar.'); return }
-  triggerToast(tampilan.value === 'leger' ? 'Mempersiapkan cetak leger rombel (landscape, 1 halaman)...' : 'Mempersiapkan dokumen cetak masal rapor siswa...')
+  if (tampilan.value === 'leger') {
+    // Dokumen cetak mandiri landscape 1 halaman; mencetak halaman portal
+    // membuat Chrome mengabaikan orientasi (leger portrait ter-stretch).
+    if (selectedClass.value === 'all' || !siswaLeger.value.length) { triggerToast('Pilih rombel dulu untuk mencetak leger.'); return }
+    triggerToast('Mempersiapkan cetak leger rombel (landscape, 1 halaman)...')
+    cetakLeger(siswaLeger.value, { grade: grade.value, className: selectedClassName.value, semester: semester.value, academicYear: tahun.value })
+    return
+  }
+  triggerToast('Mempersiapkan dokumen cetak masal rapor siswa...')
   setTimeout(() => {
     window.print()
   }, 300)

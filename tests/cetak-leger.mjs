@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import { dokumenCetakLeger } from '../app/composables/cetakLeger.ts'
+
+// Fixture selebar leger SMK: 17 mapel, KKM rombel 85.
+const NAMA = ['Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Pancasila', 'Bahasa Indonesia',
+  'Pendidikan Jasmani, Olahraga, dan Kesehatan', 'Sejarah Indonesia', 'Seni dan Prakarya', 'Matematika',
+  'Bahasa Inggris', 'Projek IPAS (Ilmu Pengetahuan Alam dan Sosial)', 'Ujian Praktik', 'Sistem Komputer',
+  'Komputer dan Jaringan Dasar', 'Dasar - dasar Kejuruan', "Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa', 'Praktik Ibadah']
+const KATEGORI = i => i < 6 ? 'Muatan Nasional' : i < 10 ? 'Muatan Kewilayahan' : i < 13 ? 'Muatan Peminatan Kejuruan' : 'Kelompok Muatan Lokal'
+const mapel = NAMA.map((nama, i) => ({
+  bukuId: `b${i}`, mapel: nama, kategori: KATEGORI(i), guru: '', kkm: 85, nilai: i % 3 ? 88 : 80,
+  nilaiOtomatis: 88, manual: false
+}))
+const siswa = n => Array.from({ length: n }, (_, i) => ({
+  id: `s${i}`, nis: `2627${i}`, nisn: `3106${i}`, name: `Siswa Contoh ${i + 1}`,
+  gender: 'L', classId: 'k1', className: 'X TKJ 1', waliKelas: 'Wali Contoh', waliNomor: 'NUPTK. 123',
+  orangTua: '', hariEfektif: 120, mapel, jumlah: 1400, rataRata: 82.5, peringkat: i + 1,
+  jumlahDiperingkat: n, ketuntasan: 'Tuntas', status: 'Siap Cetak', kehadiranKbm: 100,
+  absen: { sakit: 0, izin: 0, alpa: 0 },
+  ekskul: [{ nama: 'Muhadoroh', nilai: 'A' }, { nama: 'Futsal', nilai: 'B' }],
+  keputusan: '', kokurikuler: {}
+}))
+
+for (const n of [30, 36, 44]) {
+  const html = dokumenCetakLeger(siswa(n), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })
+  assert.match(html, /@page \{ size: A4 landscape;/, `${n} siswa: landscape`)
+  assert.match(html, /LEGER MATA PELAJARAN ASESMEN SUMATIF TENGAH SEMESTER \(ASTS\) GANJIL/)
+  assert.match(html, /SMK IT ATTAQWA 9/)
+  assert.match(html, /Kelas : X TKJ 1/)
+  assert.match(html, /Ekskul Pilihan 3/, 'ekskul pilihan 1-3 seperti contoh')
+  assert.match(html, /Ket\. Naik\/Lulus/)
+  assert.match(html, /Kepala SMK IT ATTAQWA 9/)
+  assert.match(html, /H\. Abd\. Muiz, M\.Pd/)
+  assert.match(html, /Wali Contoh/)
+  assert.match(html, /class="c merah">80</, 'nilai di bawah KKM merah')
+  assert.match(html, /class="c hijau">88</, 'nilai mencapai KKM hijau')
+  assert.equal((html.match(/<tr><td class="c">\d+<\/td>/g) || []).length, n, `${n} baris siswa`)
+}
+console.log('cetak-leger OK')
