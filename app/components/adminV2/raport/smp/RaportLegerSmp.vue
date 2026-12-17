@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { KOKURIKULER_SMP } from '~/composables/raportSmp'
-import { PRAMUKA, jumlahEkskulPilihan, ketentuanNilai, kolomLeger, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { PRAMUKA, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel SMP, susunan kolom mengikuti tab Leger raport SMP IT BCA:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -27,10 +27,11 @@ const kolom = computed(() => kolomLeger(props.students, 'SMP'))
 // Ekskul seperti tab Leger: kolom Pramuka + Ekskul Pilihan 1..n (Nama Ekskul | Nilai), n mengikuti rombel.
 const nPilihan = computed(() => jumlahEkskulPilihan(props.students, 'SMP'))
 const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, 'SMP')
-// Warna nilai: >= nilai terendah tabel ketentuan tingkat hijau, di bawahnya merah; tingkat tak dikenali -> pakai KKM.
-const terendah = computed(() => ketentuanNilai(props.className, props.semester)?.terendah ?? null)
+// Warna nilai: hijau hanya nilai >= KKM efektif rombel (override per kelas ikut,
+// kolom leger membawa kkm hasil resolver), merah di bawah KKM.
+const kkmRombel = computed(() => kolom.value[0]?.kkm ?? null)
 // Rata-rata pakai batas yang sama; tanpa tabel pakai KKM mapel pertama.
-const batasRata = computed(() => terendah.value ?? kolom.value[0]?.kkm ?? 0)
+const batasRata = computed(() => kkmRombel.value ?? 0)
 // Kelas sel (Tailwind). Latar diberi per sel supaya kolom terkunci (sticky) tidak tembus saat digeser.
 const SEL = 'border-r border-b border-[#E7EBF2] px-2 py-1.5 tabular-nums'
 const TH_KIRI = `${SEL} text-left bg-[#F8FAFC] text-[#475467] font-bold text-[10.5px]`
@@ -48,7 +49,7 @@ const KUNCI = {
 }
 const warnaNilai = (v: number | null, kkm: number) => v === null
   ? TD
-  : v >= (terendah.value ?? kkm) ? `${SEL} text-center bg-[#ECFDF3] text-[#101828]` : `${SEL} text-center bg-[#FEF3F2] text-[#B42318] font-bold`
+  : mencapaiKkm(v, kkm) ? `${SEL} text-center bg-[#ECFDF3] text-[#101828]` : `${SEL} text-center bg-[#FEF3F2] text-[#B42318] font-bold`
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
 const opsi = computed(() => opsiKeputusan(props.className))
 const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.hariEfektif); return p === null ? '-' : `${p}%` }
@@ -148,7 +149,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       </p>
       <p v-if="semester === 1" class="text-xs text-[#667085] mt-0.5">Ket. Naik/Lulus diisi pada semester genap.</p>
       <p class="text-xs text-[#667085] mt-0.5">
-        Hijau: nilai {{ terendah !== null ? `di atas atau sama dengan nilai terendah (${terendah})` : 'mencapai KKM' }} &bull; Merah: di bawahnya.
+        Hijau: nilai mencapai KKM{{ kkmRombel !== null ? ` (${kkmRombel})` : '' }} &bull; Merah: di bawah KKM.
       </p>
       <p v-if="bolehUbahNilai" class="text-xs text-[#667085] mt-0.5">
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.

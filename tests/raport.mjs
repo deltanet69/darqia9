@@ -332,7 +332,7 @@ assert.deepEqual(Object.fromEntries(seri2.map(s => [s.id, s.peringkat])), psr)
 console.log('raport: peringkat unik seri lulus')
 
 // ---- KKM override per rombel (0170): mengganti KKM ketentuan, katrol tidak berubah ----
-import { kkmEfektif, pesanGalatSimpanKkm } from '../app/composables/raportCore.ts'
+import { kkmEfektif, mencapaiKkm, pesanGalatSimpanKkm } from '../app/composables/raportCore.ts'
 assert.equal(kkmEfektif(70, 'XI TKJ 1', 1, 75), 70) // override menang
 assert.equal(kkmEfektif(null, 'XI TKJ 1', 1, 75), 80) // bawaan ketentuan tingkat-semester, bukan subjects.kkm
 assert.equal(kkmEfektif(undefined, 'XI TKJ 1', 2, 75), 82)
@@ -369,3 +369,11 @@ assert.equal(denganOverride.a.mapel.find(m => m.ujianPraktik).kkm, 70)
 assert.ok(denganOverride.a.mapel.filter(m => m.mulok).every(m => m.kkm === 70))
 assert.equal(tanpaOverride.a.mapel.find(m => m.ujianPraktik).kkm, 80)
 console.log('raport: KKM override per rombel lulus')
+
+// Warna leger ambang KKM efektif (override 85): 84 merah, 85 hijau; bukan terendah 72.
+assert.equal(mencapaiKkm(73, 85), false)
+assert.equal(mencapaiKkm(84, 85), false)
+assert.equal(mencapaiKkm(85, 85), true)
+assert.equal(mencapaiKkm(91, 85), true)
+assert.equal(mencapaiKkm(null, 85), false)
+console.log('raport: warna leger ambang KKM lulus')

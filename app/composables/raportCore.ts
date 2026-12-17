@@ -126,6 +126,13 @@ export function kkmEfektif(override: number | null | undefined, namaKelas: strin
   return (semester ? ketentuanNilai(namaKelas, semester)?.kkm : undefined) ?? fallback
 }
 
+/** Warna leger: hijau hanya nilai mencapai KKM efektif rombel (override ikut),
+ *  merah di bawah KKM. Bukan nilai terendah ketentuan tingkat (17 Des 2026:
+ *  KKM 85 tapi nilai 73 tampil hijau karena ambangnya terendah 72). */
+export function mencapaiKkm(nilai: number | null | undefined, kkm: number): boolean {
+  return nilai !== null && nilai !== undefined && nilai >= kkm
+}
+
 /** Nilai KKM dari input kartu Agenda: v-model input type=number memberi number
  *  (bukan string) sesudah diketik, jadi jangan panggil .trim() langsung â€”
  *  itu yang membunuh klik Simpan KKM tanpa pesan (17 Des 2026). null = tidak valid. */
