@@ -37,14 +37,16 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
     : 'LEGER MATA PELAJARAN ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP'
   // Kepadatan menurut jumlah siswa supaya tetap 1 halaman landscape.
   const n = urut.length
-  const font = n > 44 ? 4.6 : n > 36 ? 4.9 : n > 30 ? 5.3 : 5.7
-  const pad = n > 36 ? '0.15px 1px' : '0.25px 1.2px'
+  // Baris lega seperti preview admin (user 17 Des): padding vertikal mengisi
+  // halaman, kelas kecil tidak menyisakan ruang kosong besar di bawah.
+  const font = n > 44 ? 4.7 : n > 36 ? 5.1 : n > 30 ? 5.5 : 5.9
+  const pad = n > 44 ? '0.2mm 1px' : n > 36 ? '0.28mm 1px' : n > 30 ? '0.42mm 1.2px' : '0.55mm 1.2px'
   // Tinggi header label tegak (mm). Nama mapel WAJIB satu baris lurus tanpa
   // wrap (permintaan user 17 Des): font label mengecil per panjang nama agar
   // muat; label rata bawah seperti contoh Excel (ujung bawah sejajar di atas
   // baris KKM, nama pendek mulai lebih bawah) lewat .sel-tegak.
   // muat tinggi ini, seperti teks raport yang mengecil bila terlalu panjang.
-  const tegak = n > 44 ? 32 : n > 36 ? 34 : n > 30 ? 36 : 38
+  const tegak = n > 44 ? 28 : n > 36 ? 30 : n > 30 ? 32 : 34
   const fontTegakDasar = n > 44 ? 6.0 : n > 36 ? 6.2 : n > 30 ? 6.5 : 6.8
   const labelTegak = (nama: string) => {
     // Lebar rata-rata huruf Arial tebal ±0,54em; 1mm = 2,8346pt.
@@ -91,19 +93,19 @@ body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webki
 h1 { font-size: 10.5pt; text-align: center; margin: 0; letter-spacing: .02em; }
 h2 { font-size: 9pt; text-align: center; margin: .3mm 0 0; }
 .kelas { font-size: 7.8pt; font-weight: bold; margin: 1mm 0 .7mm; }
-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${font}pt; line-height: 1.04; }
-th, td { border: .5pt solid #000; padding: ${pad}; overflow: hidden; overflow-wrap: anywhere; vertical-align: middle; }
-thead th { background: #fff; font-weight: bold; text-align: center; }
-.c { text-align: center; } .kiri { text-align: left; } .b { font-weight: bold; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${font}pt; line-height: 1.12; }
+th, td { border: .4pt solid #B6C0CE; padding: ${pad}; overflow: hidden; overflow-wrap: anywhere; vertical-align: middle; }
+thead th { background: #fff; font-weight: 600; text-align: center; }
+.c { text-align: center; } .kiri { text-align: left; } .b { font-weight: 600; }
 .mono { font-family: "Courier New", monospace; font-size: .78em; white-space: nowrap; letter-spacing: -.02em; }
 .kecil { font-size: .9em; }
-.hijau { background: #ECFDF3; text-align: center; }
-.merah { background: #FEF3F2; color: #B42318; font-weight: bold; text-align: center; }
-.teks-hijau { color: #067647; } .teks-merah { color: #B42318; }
+.hijau { background: #F2FBF5; text-align: center; }
+.merah { background: #FFF6F5; color: #C4453C; text-align: center; }
+.teks-hijau { color: #2E7D52; } .teks-merah { color: #C4453C; }
 .sel-tegak { vertical-align: bottom; padding-bottom: 1.1mm; }
 .tegak { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; line-height: 1.1; white-space: nowrap; }
-.ttd { display: flex; justify-content: space-between; margin-top: 1.8mm; font-size: 7.8pt; } .ttd p { margin: 0; }
-.ttd .nama { margin-top: 4.5mm; font-weight: bold; text-decoration: underline; }
+.ttd { display: flex; justify-content: space-between; margin-top: 1.2mm; font-size: 7.8pt; } .ttd p { margin: 0; }
+.ttd .nama { margin-top: 3.5mm; font-weight: bold; text-decoration: underline; }
 </style></head><body>
 <h1>${judul}</h1>
 <h2>${kepala.sekolah}</h2>

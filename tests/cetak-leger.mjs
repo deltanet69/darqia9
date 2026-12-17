@@ -44,6 +44,11 @@ for (const n of [30, 36, 44]) {
   const label = Object.fromEntries([...html.matchAll(/class="tegak" style="font-size:([\d.]+)pt">([^<]+)</g)].map(m => [m[2], Number(m[1])]))
   const terpanjang = label['Projek IPAS (Ilmu Pengetahuan Alam dan Sosial)']
   const pendek = label['Matematika']
+  // Baris lega seperti preview admin, teks ringan, warna lembut (user 17 Des).
+  assert.match(html, /padding: 0\.(55|42|28)mm/, 'padding vertikal baris lega')
+  assert.doesNotMatch(html, /\.merah \{[^}]*font-weight: bold;/, 'merah tidak bold pekat')
+  assert.match(html, /\.hijau \{ background: #F2FBF5;/, 'hijau lembut')
+  assert.match(html, /\.merah \{ background: #FFF6F5;/, 'merah lembut')
   assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
 console.log('cetak-leger OK')
