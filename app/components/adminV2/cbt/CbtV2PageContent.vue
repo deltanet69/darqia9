@@ -429,7 +429,7 @@ const handleDocumentClick = (e: MouseEvent) => {
       </button>
       <!-- TAB 1: SUMMARY TAB -->
       <div
-        v-if="cbtData.loading.value || cbtData.questionsLoading.value"
+        v-if="(cbtData.loading.value || cbtData.questionsLoading.value) && activeTab !== 'bank'"
         class="mb-4 rounded-xl border border-[#D9E2F0] bg-white px-4 py-3 text-xs font-semibold text-[#475467]"
         role="status"
       >

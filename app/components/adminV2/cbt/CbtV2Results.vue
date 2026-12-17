@@ -4,6 +4,7 @@ import AdminV2Icon from '../AdminV2Icon.vue'
 import type { ExamItem, GradeType } from './cbtV2Data'
 import { useAdminCbtData, type AssessmentSource } from '~/composables/useAdminCbtData'
 import { rekapNilai, statusNilai, type NilaiPenugasan, type StatusNilai } from '~/utils/cbtNilai'
+import { ujianNilaiDimuat } from '~/utils/adminCbtLoad'
 import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
 import CbtV2DetailJawaban from './CbtV2DetailJawaban.vue'
 
@@ -53,37 +54,28 @@ const baris = computed<Baris[]>(() => rows.value.flatMap((r) => {
   return exam ? [{ ...r, exam, label: statusNilai(r, exam.kkm, exam.status === 'Selesai') }] : []
 }))
 
-// Nilai diunduh per potongan ujian dan kartu rombel terisi progresif; ekspor CSV
-// dikunci selama unduhan berjalan agar file tidak kepotong sebagian.
-let kunciMuat = ''
-let muatUlangTertunda = false
-const muat = async () => {
-  const ids = exams.value.map(e => e.id)
-  const kunci = ids.join(',')
-  if (memuat.value) { if (kunci !== kunciMuat) muatUlangTertunda = true; return }
-  if (!ids.length) { rows.value = []; return }
-  kunciMuat = kunci
-  // Sudah pernah berhasil dimuat di sesi ini: tampil dari cache, tanpa indikator memuat
-  // dan tanpa mengosongkan baris yang sedang tampil.
-  if (!cbtData.nilaiSudahDimuat(ids)) {
-    memuat.value = true
-    rows.value = []
-  }
+// Nilai TIDAK diunduh semua saat tab dibuka (173 ujian SMK = 12 RPC / 1,6 MB):
+// kartu rombel tampil dari daftar ujian saja, nilai baru dimuat untuk rombel yang
+// dibuka (atau semua ujian hanya saat Ekspor CSV jenjang diklik). Cache per ujian
+// di useAdminCbtData membuat rombel yang pernah dibuka tampil seketika.
+const gabungBaris = (baru: NilaiPenugasan[]) => {
+  const ids = new Set(baru.map(r => r.examId))
+  rows.value = [...rows.value.filter(r => !ids.has(r.examId)), ...baru]
+}
+const muat = async (ids: string[]) => {
+  if (!ids.length) return
+  if (!cbtData.nilaiSudahDimuat(ids)) memuat.value = true
   try {
-    rows.value = await cbtData.loadNilai(ids, {
-      onChunk: (baris) => { if (kunciMuat === kunci) rows.value = [...rows.value, ...baris] }
-    })
+    gabungBaris(await cbtData.loadNilai(ids, { onChunk: gabungBaris }))
     galat.value = ''
   } catch (e: any) {
     galat.value = e?.message ?? 'Nilai siswa gagal dimuat.'
   } finally {
     memuat.value = false
-    if (muatUlangTertunda) { muatUlangTertunda = false; void muat() }
   }
 }
-
-// Nilai dimuat saat tab dibuka atau ujian berubah (tanpa polling interval agar DB ringan saat ujian).
-watch(() => exams.value.map(e => e.id).join(), () => void muat(), { immediate: true })
+const muatKelasTerpilih = () => void muat(ujianNilaiDimuat(selectedClassId.value, exams.value))
+watch([selectedClassId, () => exams.value.map(e => e.id).join()], muatKelasTerpilih, { immediate: true })
 onMounted(() => {
   void cbtData.load()
 })
@@ -93,7 +85,13 @@ const classGroups = computed(() => cbtData.classes.value
   .map((c) => {
     // Ujian yang belum dimulai tidak dihitung agar progres "Dinilai" tidak tampak tertinggal.
     const milik = baris.value.filter(b => b.exam.classId === c.id && b.exam.status !== 'Terjadwal')
-    return { id: c.id, name: c.name, count: c.studentCount, ...rekapNilai(milik.map(b => ({ status: b.label, nilai: b.nilai }))) }
+    const ujianKelas = exams.value.filter(e => e.classId === c.id)
+    return {
+      id: c.id, name: c.name, count: c.studentCount, jumlahUjian: ujianKelas.length,
+      // Rekap hanya jujur sesudah nilai rombel ini benar-benar dimuat.
+      dimuat: cbtData.nilaiSudahDimuat(ujianKelas.map(e => e.id)),
+      ...rekapNilai(milik.map(b => ({ status: b.label, nilai: b.nilai })))
+    }
   }))
 
 const selectedClass = computed(() => cbtData.classes.value.find(c => c.id === selectedClassId.value)?.name ?? '')
@@ -157,8 +155,13 @@ const simpanSkorEsai = async (questionId: string, persen: number) => {
 }
 
 const csvSel = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
-const exportCsv = (classId: string | null) => {
+const exportCsv = async (classId: string | null) => {
   if (memuat.value) { emit('toast', 'Nilai masih dimuat, ekspor tunggu sampai selesai agar CSV tidak kepotong.'); return }
+  // Ekspor jenjang memang butuh semua nilai: unduh saat diklik, bukan saat tab dibuka.
+  await muat(classId
+    ? exams.value.filter(e => e.classId === classId).map(e => e.id)
+    : exams.value.map(e => e.id))
+  if (galat.value) { emit('toast', galat.value); return }
   const list = classId ? baris.value.filter(b => b.exam.classId === classId) : baris.value
   const rows = list.map((s, i) => [
     i + 1,
@@ -214,7 +217,7 @@ const exportCsv = (classId: string | null) => {
       </div>
 
       <p v-if="galat" class="p-3 rounded-xl bg-[#FDECEA] text-[#C43232] text-xs font-bold">{{ galat }}</p>
-      <p v-else-if="memuat" class="text-xs font-semibold text-[#667085]">Mengunduh data nilai per rombel… kartu terisi bertahap, ekspor CSV aktif setelah selesai.</p>
+      <p v-else-if="memuat" class="text-xs font-semibold text-[#667085]">Mengunduh nilai rombel terpilih…</p>
       <p v-else-if="!classGroups.length" class="p-6 rounded-2xl border border-[#E7EBF2] bg-white text-center text-xs text-[#667085]">
         {{ cbtData.loading.value || memuat ? 'Memuat nilai siswa...' : 'Belum ada ujian pada jenjang ini.' }}
       </p>
@@ -239,16 +242,16 @@ const exportCsv = (classId: string | null) => {
                 class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full"
                 :class="c.perluKoreksi > 0 ? 'bg-[#FEF4E5] text-[#AD6504]' : c.dinilai ? 'bg-[#E7F8F0] text-[#087C52]' : 'bg-[#EFF2F7] text-[#667085]'"
               >
-                {{ c.perluKoreksi > 0 ? `${c.perluKoreksi} perlu koreksi` : c.dinilai ? 'Tuntas' : 'Belum ada nilai' }}
+                {{ !c.dimuat ? `${c.jumlahUjian} ujian` : c.perluKoreksi > 0 ? `${c.perluKoreksi} perlu koreksi` : c.dinilai ? 'Tuntas' : 'Belum ada nilai' }}
               </span>
             </div>
 
             <h3 class="text-base font-extrabold text-[#101828]">{{ c.name }}</h3>
             <p class="text-xs text-[#667085] mt-0.5 mb-3.5">
-              {{ c.count }} siswa · rata-rata {{ c.rata ?? '-' }}
+              {{ c.count }} siswa · {{ c.jumlahUjian }} ujian<template v-if="c.dimuat"> · rata-rata {{ c.rata ?? '-' }}</template>
             </p>
 
-            <div class="flex items-center gap-4 text-xs mb-3">
+            <div v-if="c.dimuat" class="flex items-center gap-4 text-xs mb-3">
               <div>
                 <b class="text-sm font-extrabold text-[#101828] block">{{ c.dinilai }}/{{ c.peserta }}</b>
                 <span class="text-[10px] text-[#667085]">Dinilai</span>
@@ -259,7 +262,8 @@ const exportCsv = (classId: string | null) => {
               </div>
             </div>
 
-            <div class="w-full h-1.5 rounded-full bg-[#EFF2F7] overflow-hidden">
+            <p v-else class="text-xs text-[#667085] mb-3">Nilai dimuat saat rombel dibuka.</p>
+            <div v-if="c.dimuat" class="w-full h-1.5 rounded-full bg-[#EFF2F7] overflow-hidden">
               <div
                 class="h-full bg-[#1B5FD9] rounded-full"
                 :style="{ width: `${c.peserta ? Math.round((c.dinilai / c.peserta) * 100) : 0}%` }"

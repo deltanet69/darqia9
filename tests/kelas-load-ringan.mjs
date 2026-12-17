@@ -1,7 +1,7 @@
 // Tes peringanan load portal: pisah master kelas dari data ujian + state loading jujur.
 // Jalankan: node tests/kelas-load-ringan.mjs
 import assert from 'node:assert/strict'
-import { perluMuatMaster, perluMuatPenuh, statusMuatKelas, labelAngkaMuat, muatTabCbt } from '../app/utils/adminCbtLoad.ts'
+import { perluMuatMaster, perluMuatPenuh, statusMuatKelas, labelAngkaMuat, muatTabCbt, ujianNilaiDimuat } from '../app/utils/adminCbtLoad.ts'
 
 // Master belum dimuat -> halaman kelas memuat master saja.
 assert.equal(perluMuatMaster(false, false, false), true)
@@ -35,4 +35,9 @@ assert.equal(muatTabCbt('bank'), 'bank')
 assert.equal(muatTabCbt('monitoring'), 'monitoring')
 assert.equal(muatTabCbt('exams'), 'penuh')
 assert.equal(muatTabCbt('results'), 'penuh')
+// Nilai Siswa tidak mengunduh semua ujian saat tab dibuka.
+const ujianContoh = [{ id: 'a', classId: 'x1' }, { id: 'b', classId: 'x1' }, { id: 'c', classId: 'x2' }]
+assert.deepEqual(ujianNilaiDimuat('', ujianContoh), [])
+assert.deepEqual(ujianNilaiDimuat('x1', ujianContoh), ['a', 'b'])
+assert.deepEqual(ujianNilaiDimuat('x2', ujianContoh), ['c'])
 console.log('kelas-load-ringan: flag master/penuh + state loading/kosong/galat lulus')

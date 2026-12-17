@@ -23,3 +23,8 @@ export const labelAngkaMuat = (loading: boolean, loaded: boolean, nilai: number)
 // sampai tab yang menampilkannya dibuka. Monitoring segarkan ringan.
 export const muatTabCbt = (tab: string): 'bank' | 'monitoring' | 'penuh' =>
   tab === 'bank' ? 'bank' : tab === 'monitoring' ? 'monitoring' : 'penuh'
+
+// Tab Nilai Siswa: tanpa rombel terpilih tidak ada nilai yang diunduh (kartu rombel
+// cukup daftar ujian); rombel dibuka -> hanya ujian rombel itu yang dimuat.
+export const ujianNilaiDimuat = (kelasId: string, ujian: { id: string, classId: string }[]): string[] =>
+  kelasId ? ujian.filter(e => e.classId === kelasId).map(e => e.id) : []
