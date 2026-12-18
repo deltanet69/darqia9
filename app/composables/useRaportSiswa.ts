@@ -3,6 +3,7 @@ import { susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
 import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
 import { adalahMapelKhususSmp } from './raportSmp'
+import { tambahOpsiProduktifPraktik } from './raportSmk'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -17,17 +18,17 @@ export const useRaportSiswa = () => {
       ambilSemua((dari, sampai) => client.from(tabel as any).select(kolom).in('buku_id', ids).order('id').range(dari, sampai))
     ))).flat()
 
-  type KelasRaport = { id: string; name: string; wali: string; waliId: string; waliNomor: string; jumlah?: number }
+  type KelasRaport = { id: string; name: string; major: string; wali: string; waliId: string; waliNomor: string; jumlah?: number }
 
   const ambilKelas = async (grade: 'SMP' | 'SMK', tahunAjaran: string, kelasId?: string | null): Promise<KelasRaport[]> => {
     let q = client.from('classes')
-      .select('id, name, homeroom_teacher_id, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
+      .select('id, name, major, homeroom_teacher_id, wali:teachers!homeroom_teacher_id(name, nuptk, nip)')
       .eq('grade', grade).eq('academic_year', tahunAjaran).eq('active', true).order('name')
     if (kelasId) q = q.eq('id', kelasId)
     const kelasRes = await q
     if (kelasRes.error) throw kelasRes.error
     return ((kelasRes.data ?? []) as any[]).map(k => ({
-      id: k.id as string, name: k.name as string, wali: (k.wali?.name ?? '') as string, waliId: (k.homeroom_teacher_id ?? '') as string,
+      id: k.id as string, name: k.name as string, major: (k.major ?? '') as string, wali: (k.wali?.name ?? '') as string, waliId: (k.homeroom_teacher_id ?? '') as string,
       waliNomor: (k.wali?.nuptk ? `NUPTK. ${k.wali.nuptk}` : k.wali?.nip ? `NIP. ${k.wali.nip}` : '') as string
     }))
   }
@@ -233,7 +234,7 @@ export const useRaportSiswa = () => {
     const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
     const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    // Opsi dropdown mapel praktik: mapel terjadwal rombel itu saja (jadwal
+    // Opsi dropdown mapel praktik: mapel terjadwal rombel itu (jadwal
     // aktif + sub mapel Produktif), tanpa ekskul terjadwal dan tanpa Mulok
     // SMK yang memang diganti baris manual. Unik per mapel, urut nama.
     const opsiPraktik: PraktikRaport['opsi'] = {}
@@ -245,6 +246,12 @@ export const useRaportSiswa = () => {
       if (!daftar.some(o => o.id === j.subject_id)) daftar.push({ id: j.subject_id, nama })
     }
     for (const daftar of Object.values(opsiPraktik)) daftar.sort((a, b) => a.nama.localeCompare(b.nama))
+    // Induk Produktif jurusan rombel SMK tidak ada di `jadwal` (disembunyikan
+    // demi sub mapel Produktif di atas), jadi ditambahkan dari Master Mapel:
+    // rombel AKL/AK -> Produktif AK, TKJ -> Produktif TKJ, TBSM/TSM -> Produktif TSM.
+    const opsiPraktikFinal = grade === 'SMK'
+      ? tambahOpsiProduktifPraktik(opsiPraktik, kelas, ((subjekRes as any).data ?? []) as any[])
+      : opsiPraktik
     const pilihanPraktikKelas: Record<string, string> = {}
     const ujianPraktikMapel: { kelas_id: string; mapel: string }[] = []
     for (const r of pilihanPraktik.baris) {
@@ -257,7 +264,7 @@ export const useRaportSiswa = () => {
       siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, ujianPraktikMapel, mulok, mulokSmp }),
       tanggalRapor: (pengaturan?.tanggal_rapor ?? null) as string | null,
       tanggalLeger: (pengaturan?.tanggal_leger ?? null) as string | null,
-      praktik: { tersedia: pilihanPraktik.tersedia, pilihan: pilihanPraktikKelas, opsi: opsiPraktik }
+      praktik: { tersedia: pilihanPraktik.tersedia, pilihan: pilihanPraktikKelas, opsi: opsiPraktikFinal }
     }
   }
 

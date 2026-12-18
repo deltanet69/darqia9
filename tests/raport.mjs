@@ -576,3 +576,36 @@ assert.deepEqual(abjad.map(s => s.name), ['ANI', 'BUDI', 'AISYAH KHALILA', 'NIDA
 assert.deepEqual(abjad.map(s => s.peringkat), [2, 1, 3, 2, 1])
 assert.deepEqual(daftar.map(s => s.id), ['1', '2', '3', '4', '5'])
 console.log('raport: daftar rapor urut abjad, peringkat tetap lulus')
+
+// Opsi Ujian Praktik SMK: induk Produktif jurusan rombel selalu ada di
+// pemilih (di jadwal tampil induk disembunyikan demi sub mapel Produktif).
+import { namaProduktifJurusan, tambahOpsiProduktifPraktik } from '../app/composables/raportSmk.ts'
+assert.equal(namaProduktifJurusan('AKL', 'X AKL 1'), 'Produktif AK')
+assert.equal(namaProduktifJurusan('AK', 'XI AK'), 'Produktif AK')
+assert.equal(namaProduktifJurusan('TKJ 2', 'X TKJ 2'), 'Produktif TKJ')
+assert.equal(namaProduktifJurusan('TBSM', 'XI TBSM 1'), 'Produktif TSM')
+assert.equal(namaProduktifJurusan('', 'XII TSM'), 'Produktif TSM') // major kosong -> nama rombel
+assert.equal(namaProduktifJurusan('', 'IX A'), null) // SMP/tanpa jurusan: tidak berubah
+const subjekProduktif = [
+  { id: 'p-ak', name: 'Produktif AK', grade: 'SMK' },
+  { id: 'p-tkj', name: 'Produktif TKJ', grade: 'SMK' },
+  { id: 'p-tsm', name: 'Produktif TSM', grade: 'SMK' }
+]
+const opsiAwal = {
+  kAkl: [{ id: 'm1', nama: 'Matematika' }],
+  kTkj: [{ id: 'p-tkj', nama: 'Produktif TKJ' }, { id: 'm1', nama: 'Matematika' }],
+  kTbsm: [{ id: 'm1', nama: 'Matematika' }],
+  kSmp: [{ id: 'm1', nama: 'Matematika' }]
+}
+const opsiProduktif = tambahOpsiProduktifPraktik(opsiAwal, [
+  { id: 'kAkl', name: 'X AKL 1', major: 'AKL' },
+  { id: 'kTkj', name: 'X TKJ 1', major: 'TKJ' },
+  { id: 'kTbsm', name: 'XI TBSM 1', major: 'TBSM' },
+  { id: 'kSmp', name: 'IX A', major: '' }
+], subjekProduktif)
+assert.deepEqual(opsiProduktif.kAkl.map(o => o.nama), ['Matematika', 'Produktif AK'], 'AKL dapat Produktif AK saja')
+assert.deepEqual(opsiProduktif.kTkj.map(o => o.nama), ['Matematika', 'Produktif TKJ'], 'TKJ tidak duplikat')
+assert.deepEqual(opsiProduktif.kTbsm.map(o => o.nama), ['Matematika', 'Produktif TSM'], 'TBSM dapat Produktif TSM saja')
+assert.deepEqual(opsiProduktif.kSmp.map(o => o.nama), ['Matematika'], 'tanpa jurusan tidak ditambah')
+assert.deepEqual(opsiAwal.kAkl.map(o => o.nama), ['Matematika'], 'opsi awal tidak diubah')
+console.log('raport: opsi Produktif Ujian Praktik per jurusan lulus')

@@ -31,6 +31,41 @@ export const UJIAN_PRAKTIK = 'ujian-praktik'
 export const labelUjianPraktik = (mapelPraktik?: string | null): string =>
   mapelPraktik ? `Ujian Praktik (${mapelPraktik})` : 'Ujian Praktik'
 
+/** Mapel induk Produktif per jurusan SMK, nama persis Master Mapel
+ *  (label lama AK/TSM). classes.major bisa "AKL"/"AK"/"TKJ 2"/"TBSM"/"TSM";
+ *  bila major kosong, jurusan dibaca dari nama rombel (mis. "XII TSM"). */
+export const namaProduktifJurusan = (jurusan?: string | null, namaKelas?: string | null): string | null => {
+  const token = `${jurusan ?? ''} ${namaKelas ?? ''}`.toUpperCase().split(/[^A-Z]+/).filter(Boolean)
+  if (token.includes('TKJ')) return 'Produktif TKJ'
+  if (token.includes('TBSM') || token.includes('TSM')) return 'Produktif TSM'
+  if (token.includes('AKL') || token.includes('AK')) return 'Produktif AK'
+  return null
+}
+
+/** Opsi pemilih mapel Ujian Praktik SMK: induk Produktif jurusan rombel
+ *  selalu ikut, walau tidak ada di jadwal tampil (induk disembunyikan demi
+ *  sub mapel Produktif). Hanya jurusan rombel itu, tanpa duplikat, urut nama. */
+export function tambahOpsiProduktifPraktik(
+  opsi: Record<string, { id: string; nama: string }[]>,
+  kelas: { id: string; name: string; major?: string | null }[],
+  subjek: { id: string; name: string; grade?: string | null }[]
+): Record<string, { id: string; nama: string }[]> {
+  const hasil: Record<string, { id: string; nama: string }[]> = {}
+  for (const [kelasId, daftar] of Object.entries(opsi)) hasil[kelasId] = [...daftar]
+  for (const k of kelas) {
+    const nama = namaProduktifJurusan(k.major, k.name)
+    if (!nama) continue
+    const induk = subjek.find(s => s.name.trim().toLowerCase() === nama.toLowerCase() && (!s.grade || s.grade === 'SMK'))
+    if (!induk) continue
+    const daftar = hasil[k.id] ??= []
+    if (!daftar.some(o => o.id === induk.id || o.nama.trim().toLowerCase() === nama.toLowerCase())) {
+      daftar.push({ id: induk.id, nama: induk.name })
+    }
+    daftar.sort((a, b) => a.nama.localeCompare(b.nama))
+  }
+  return hasil
+}
+
 /** Baris Ujian Praktik SMP+SMK (raport_ujian_praktik, 0128) di II Muatan
  *  Kewilayahan; mapel praktik dipilih per rombel di Leger (0178), nilai manual. */
 export const barisUjianPraktik = (kkm: number, nilai: number | null, mapelPraktik?: string | null): RaportMapel => ({
