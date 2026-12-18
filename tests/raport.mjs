@@ -531,3 +531,19 @@ assert.match(pesanGalatSimpanPengaturanRapor({ code: 'PGRST205', message: "Could
 assert.match(pesanGalatSimpanPengaturanRapor({ code: '42703', message: 'column kkm_kelas.nilai_min does not exist' }), /migrasi 0176/)
 assert.match(pesanGalatSimpanPengaturanRapor({ code: '42501', message: 'new row violates row-level security policy for table "raport_pengaturan"' }), /gagal disimpan: new row violates/)
 console.log('raport: pengaturan KKM/min/maks + tanggal terbit (0176) lulus')
+
+// Daftar Raport urut abjad nama A-Z per rombel, bukan peringkat; angka
+// peringkat per siswa tetap benar dan urutan sumber (leger) tidak berubah.
+import { urutAbjadDaftarRaport } from '../app/composables/raportCore.ts'
+const daftar = [
+  { id: '1', name: 'TALITHA AMELIA', nis: '01', className: 'X TKJ 1', peringkat: 1 },
+  { id: '2', name: 'AISYAH KHALILA', nis: '02', className: 'X TKJ 1', peringkat: 3 },
+  { id: '3', name: 'NIDA LUTHFIYA KHULAIDAH', nis: '03', className: 'X TKJ 1', peringkat: 2 },
+  { id: '4', name: 'BUDI', nis: '04', className: 'X AKL 1', peringkat: 1 },
+  { id: '5', name: 'ANI', nis: '05', className: 'X AKL 1', peringkat: 2 }
+]
+const abjad = urutAbjadDaftarRaport(daftar)
+assert.deepEqual(abjad.map(s => s.name), ['ANI', 'BUDI', 'AISYAH KHALILA', 'NIDA LUTHFIYA KHULAIDAH', 'TALITHA AMELIA'])
+assert.deepEqual(abjad.map(s => s.peringkat), [2, 1, 3, 2, 1])
+assert.deepEqual(daftar.map(s => s.id), ['1', '2', '3', '4', '5'])
+console.log('raport: daftar rapor urut abjad, peringkat tetap lulus')

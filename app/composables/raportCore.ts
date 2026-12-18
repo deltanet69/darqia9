@@ -403,6 +403,17 @@ export function peringkatRombel(siswa: RaportSiswa[]): void {
   }
 }
 
+/** Urutan baris tab Daftar Raport: abjad nama A-Z per rombel, bukan peringkat.
+ * Kolom Peringkat tetap angka peringkatRombel per siswa. Mengembalikan salinan
+ * terurut; urutan sumber (Leger Rombel + cetak leger) tidak diubah. */
+export function urutAbjadDaftarRaport(siswa: RaportSiswa[]): RaportSiswa[] {
+  return [...siswa].sort((a, b) =>
+    a.className.localeCompare(b.className) ||
+    a.name.localeCompare(b.name) ||
+    a.nis.localeCompare(b.nis) ||
+    a.id.localeCompare(b.id))
+}
+
 // Rentang tanggal semester: Ganjil = Juli-Desember tahun pertama, Genap = Januari-Juni tahun kedua (sama dengan 0090).
 export function rentangSemester(tahunAjaran: string, semester: 1 | 2): { dari: string; sampai: string } {
   const awal = Number(tahunAjaran.slice(0, 4))

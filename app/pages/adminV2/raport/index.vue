@@ -12,7 +12,7 @@ import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.vue'
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
-import type { RaportSiswa } from '~/composables/raportCore'
+import { urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
 import { cetakLeger } from '~/composables/cetakLeger'
 import { tanggalWib } from '~/composables/dashboardCore'
@@ -138,15 +138,16 @@ const classPills = computed(() => [
   ...classes.value.map(c => ({ label: c.name, value: c.id, count: c.jumlah ?? 0 }))
 ])
 
-// Filtered List
+// Filtered List: urut abjad nama A-Z per rombel (bukan peringkat); kolom
+// Peringkat tetap menampilkan peringkat siswa. Pencarian/filter di atasnya.
 const filteredList = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return reportStudents.value.filter(s => {
+  return urutAbjadDaftarRaport(reportStudents.value.filter(s => {
     if (selectedClass.value !== 'all' && s.classId !== selectedClass.value) return false
     if (selectedStatus.value !== 'all' && s.status !== selectedStatus.value) return false
     if (q) return s.name.toLowerCase().includes(q) || s.nisn.includes(q) || s.nis.includes(q)
     return true
-  })
+  }))
 })
 
 const gradedCount = computed(() => filteredList.value.filter(s => s.ketuntasan !== 'Belum Dinilai').length)
