@@ -139,7 +139,10 @@ export const useRaportSiswa = () => {
       id: b.id as string, kelas_id: b.kelas_id as string,
       mapel: (b.subjects?.name ?? '—') as string, kategori: (b.subjects?.category ?? '') as string,
       kategoriTambahan: (b.subjects?.category_tambahan ?? '') as string, guru: (b.teachers?.name ?? '') as string,
-      kkm: Number(b.subjects?.kkm) || 75, kehadiranMulai: Number(b.kehadiran_mulai_pertemuan) || 1
+      kkm: Number(b.subjects?.kkm) || 75, kehadiranMulai: Number(b.kehadiran_mulai_pertemuan) || 1,
+      // III Muatan Unggulan SMP hanya tampil bila mapelnya terjadwal aktif
+      // di rombel ini; admin input jadwalnya = otomatis masuk rapor/leger.
+      unggulanTerjadwal: aktifKelasMapel.has(`${b.kelas_id}:${b.mapel_id}`)
     }))
     // Leger & raport mengikuti jadwal rombel secara lengkap: mapel jadwal yang belum punya buku Agenda
     // (mis. guru belum ditetapkan) tetap tampil sebagai kolom kosong.
@@ -151,11 +154,13 @@ export const useRaportSiswa = () => {
       buku.push({
         id: `jadwal:${kunci}`, kelas_id: j.class_id, mapel: j.subjects?.name ?? '—', kategori: j.subjects?.category ?? '',
         kategoriTambahan: j.subjects?.category_tambahan ?? '',
-        guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
+        guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true, unggulanTerjadwal: true
       })
     }
-    // Rombel yang belum punya buku subjek III/IV tetap menampilkan baris 12-19
-    // (kolom kosong tanpa buku; IV tetap bisa diisi ujian lisan manual).
+    // Rombel yang belum punya buku subjek IV tetap menampilkan baris IV
+    // (kolom kosong tanpa buku; tetap bisa diisi ujian lisan manual).
+    // Baris sintetis ini unggulanTerjadwal=false: III tidak tampil sampai
+    // admin menginput mapel Muatan Unggulan ke jadwal rombel itu.
     if (grade === 'SMP') {
       const khusus = ((subjekRes as any).data ?? []).filter((x: any) => x.grade === 'SMP' && adalahMapelKhususSmp(x.name ?? ''))
       for (const k of kelas) for (const s of khusus) {
@@ -164,7 +169,7 @@ export const useRaportSiswa = () => {
         adaBuku.add(kunci)
         buku.push({
           id: `jadwal:${kunci}`, kelas_id: k.id, mapel: s.name, kategori: s.category ?? '',
-          kategoriTambahan: s.category_tambahan ?? '', guru: '', kkm: Number(s.kkm) || 75, tanpaBuku: true
+          kategoriTambahan: s.category_tambahan ?? '', guru: '', kkm: Number(s.kkm) || 75, tanpaBuku: true, unggulanTerjadwal: false
         })
       }
     }
