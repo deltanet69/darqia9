@@ -278,9 +278,11 @@ assert.equal(sa.jumlah, 95 * 6) // Seni Budaya & Prakarya ikut dijumlah dua kali
 assert.deepEqual(kelompokRapor(sa.mapel, 'SMP').map(g => `${g.judul}:${g.baris.map(b => `${b.no}|${b.nama}`).join('/')}`), [
   'I. MUATAN NASIONAL:1|Pendidikan Agama Islam/2|Matematika',
   'II. MUATAN KEWILAYAHAN:3|Seni Budaya/4|Prakarya',
-  "III. MUATAN UNGGULAN:5|Yanbu'a Tahsin Al-Qur'an/6|Tahfidz Al-Qur'an"
+  "III. MUATAN UNGGULAN:5|Tahsin Al-Qur'an/6|Tahfidz Al-Qur'an"
 ])
+// Label tampil Excel, tetapi kunci kolom tetap nama master + bukuId (pencocokan nilai/manual utuh).
 assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kunci), ['pai:Pendidikan Agama Islam', 'mtk:Matematika', 'sp:Seni Budaya', 'sp:Prakarya', "ts:Yanbu'a Tahsin Al-Qur'an", "tf:Tahfidz Al-Qur'an"])
+assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.nama), ['Pendidikan Agama Islam', 'Matematika', 'Seni Budaya', 'Prakarya', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an"])
 // ICT (Keunggulan murni) mengisi III; Pramuka jadi kolom ekskul wajib leger
 const ict = kelompokRapor([{ mapel: 'ICT', kategori: 'Muatan Keunggulan' }, { mapel: 'Matematika', kategori: 'Muatan Nasional' }], 'SMP')
 assert.deepEqual(ict.map(g => g.judul), ['I. MUATAN NASIONAL', 'II. MUATAN UNGGULAN'])
@@ -289,9 +291,18 @@ assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }], 'SMP').baris,
 console.log('raport: penyesuaian SMP lulus')
 // III. MUATAN UNGGULAN SMP format Excel (Master Raport SMP): mulok + kokurikuler
 // jadi mapel 12-16, tanpa kelompok IV, tanpa tabel kokurikuler terpisah.
-import { MAPEL_UNGGULAN_SMP, adalahMapelUnggulanSmp, kategoriMapelSmp } from '../app/composables/raportSmp.ts'
-assert.deepEqual([...MAPEL_UNGGULAN_SMP], ['Ubudiyah', 'Tahsin', 'Tahfidz', 'Unggul Office', 'Unggul Bahasa'])
+import { MAPEL_UNGGULAN_SMP, adalahMapelUnggulanSmp, kategoriMapelSmp, namaTampilUnggulanSmp } from '../app/composables/raportSmp.ts'
+// Nama tampil 12-16 persis format Excel (user 18 Des 2026); master database tidak di-rename.
+assert.deepEqual([...MAPEL_UNGGULAN_SMP], ['Ubudiyah', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa'])
+assert.equal(namaTampilUnggulanSmp("Yanbu'a Tahsin Al-Qur'an"), "Tahsin Al-Qur'an")
+assert.equal(namaTampilUnggulanSmp("Tahfidz Al-Qur'an"), "Tahfidz Al-Qur'an")
+assert.equal(namaTampilUnggulanSmp('Ubudiyah'), 'Ubudiyah')
+assert.equal(namaTampilUnggulanSmp('Unggul Office'), 'Unggul Office')
+assert.equal(namaTampilUnggulanSmp('Unggul Bahasa'), 'Unggul Bahasa')
+assert.equal(namaTampilUnggulanSmp('ICT'), 'ICT')
+assert.equal(namaTampilUnggulanSmp('Matematika'), 'Matematika')
 assert.equal(adalahMapelUnggulanSmp("Yanbu'a Tahsin Al-Qur'an"), true)
+assert.equal(adalahMapelUnggulanSmp('Tahsin'), true) // kata kunci: nama master pendek tetap unggulan
 assert.equal(adalahMapelUnggulanSmp('ICT'), false) // posisi Excel ICT = Unggul Office
 assert.equal(kategoriMapelSmp('Kelompok Muatan Lokal'), 'Muatan Keunggulan')
 assert.equal(kategoriMapelSmp('Muatan Keunggulan', 'Kelompok Muatan Lokal'), 'Muatan Keunggulan')
@@ -311,7 +322,7 @@ const excelSmp = kelompokRapor([
 assert.deepEqual(excelSmp.map(g => `${g.judul}:${g.baris.map(b => `${b.no}|${b.nama}`).join('/')}`), [
   'I. MUATAN NASIONAL:1|Pendidikan Agama Islam/2|Pendidikan Pancasila dan Kewarganegaraan/3|Bahasa Indonesia/4|Bahasa Inggris/5|Matematika',
   'II. MUATAN KEWILAYAHAN:6|Seni Budaya/7|Prakarya/8|Ilmu Pengetahuan Alam/9|Ilmu Pengetahuan Sosial/10|Pendidikan Jasmani, Olahraga dan Kesehatan/11|Teknologi Informasi dan Komunikasi',
-  "III. MUATAN UNGGULAN:12|Ubudiyah/13|Yanbu'a Tahsin Al-Qur'an/14|Tahfidz Al-Qur'an/15|Unggul Office/16|Unggul Bahasa"
+  "III. MUATAN UNGGULAN:12|Ubudiyah/13|Tahsin Al-Qur'an/14|Tahfidz Al-Qur'an/15|Unggul Office/16|Unggul Bahasa"
 ])
 // Nilai unggulan dari Agenda (PAS saja seperti Ubudiyah asli) ikut jumlah/rata-rata;
 // mapel unggulan kosong tidak menjatuhkan rata-rata, tetapi menahan Siap Cetak.
@@ -329,6 +340,20 @@ assert.equal(ua.jumlah, 85 + 85)
 assert.equal(ua.rataRata, 85) // kosong tidak dihitung, bukan dibagi 3
 assert.equal(ua.status, 'Belum Lengkap')
 assert.deepEqual(kolomLeger(unggulan, 'SMP').map(k => k.nama), ['Matematika', 'Ubudiyah', 'Unggul Office'])
+// Header leger layar SMP (kolomLeger) kelimanya persis Excel, urutan 12-16, tanpa singkatan;
+// kunci tetap nama master agar pencocokan nilai/manual tidak putus.
+const legerUnggulan = kolomLeger([{ mapel: [
+  { bukuId: 'ub', mapel: 'Ubudiyah', kategori: 'Muatan Keunggulan', kkm: 75 },
+  { bukuId: 'ts', mapel: "Yanbu'a Tahsin Al-Qur'an", kategori: 'Muatan Keunggulan', kkm: 75 },
+  { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kkm: 75 },
+  { bukuId: 'uo', mapel: 'Unggul Office', kategori: 'Muatan Keunggulan', kkm: 75 },
+  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kkm: 75 }
+] }], 'SMP')
+assert.deepEqual(legerUnggulan.map(k => k.nama), [...MAPEL_UNGGULAN_SMP])
+assert.deepEqual(legerUnggulan.map(k => k.kunci), ['ub:Ubudiyah', "ts:Yanbu'a Tahsin Al-Qur'an", "tf:Tahfidz Al-Qur'an", 'uo:Unggul Office', 'ubh:Unggul Bahasa'])
+// SMK tidak berubah: Mulok SMK tetap Tahsin Qur'an/Tahfidz Qur'an (bukan label Excel SMP).
+assert.deepEqual(kelompokRapor([mp("Tahsin Qur'an", 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp('Unggul Bahasa', 'Kelompok Muatan Lokal')], 'SMK')
+  .flatMap(g => g.baris.map(b => b.nama)), ["Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa'])
 console.log('raport: muatan unggulan SMP format Excel lulus')
 // Ekskul wajib SMP hanya Pramuka: Muhadoroh tidak disarankan, tidak dianggap wajib, tidak dinaikkan ke urutan pertama
 import { daftarEkskul, urutkanEkskul } from '../app/composables/raportCore.ts'

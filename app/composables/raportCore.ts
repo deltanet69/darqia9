@@ -436,8 +436,10 @@ export function pisahEkskul(ekskul: EkskulSiswa[], grade: 'SMP' | 'SMK') {
 export const jumlahEkskulPilihan = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   Math.max(1, ...siswa.map(s => pisahEkskul(s.ekskul, grade).pilihan.length))
 
-/** Kolom mapel leger rombel: urutan kelompok muatan raport, Mulok dengan awalan a., b., c. */
+/** Kolom mapel leger rombel: urutan kelompok muatan raport. nama = label tampil
+ *  (SMP unggulan persis Excel); kunci memakai nama master (m.mapel) + bukuId
+ *  agar pencocokan nilai/manual tidak berubah saat label tampil beda. */
 export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   siswa.length
-    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ kunci: `${b.m!.bukuId}:${b.nama}`, bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik, mulok: !!b.m!.mulok })))
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ kunci: `${b.m!.bukuId}:${b.m!.mapel}`, bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik, mulok: !!b.m!.mulok })))
     : []

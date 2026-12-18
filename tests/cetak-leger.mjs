@@ -63,11 +63,18 @@ const siswaSmp = siswa(30).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, 
   ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
 const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
 assert.match(htmlSmp, /SMP IT BCA/)
-for (const nama of ['Ubudiyah', 'Unggul Office', 'Unggul Bahasa']) assert.ok(htmlSmp.includes(nama), `kolom mapel ${nama}`)
+// Header cetak leger SMP kelimanya persis Excel urutan 12-16 (apostrof ter-escape &#39;),
+// nama master "Yanbu'a ..." tidak tampil; label tegak penuh tanpa singkatan.
+const LABEL_EXCEL_SMP = ['Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Tahfidz Al-Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
+for (const nama of LABEL_EXCEL_SMP) assert.ok(htmlSmp.includes(nama), `kolom mapel ${nama}`)
+assert.equal(LABEL_EXCEL_SMP.map(n => htmlSmp.indexOf(n)).every((v, i, a) => i === 0 || v > a[i - 1]), true, 'urutan kolom unggulan SMP 12-16')
+assert.doesNotMatch(htmlSmp, /Yanbu/)
 assert.doesNotMatch(htmlSmp, /Kokurikuler|Deskripsi kualitatif/)
 assert.equal((htmlSmp.match(/<tr><td class="c">\d+<\/td>/g) || []).length, 30, '30 baris siswa SMP')
 // SMK tidak berubah: tidak ada kolom kokurikuler, Mulok tetap kolom mapel.
 const htmlSmk = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })
 assert.doesNotMatch(htmlSmk, /Kokurikuler/)
 assert.ok(htmlSmk.includes('Praktik Ibadah'))
+assert.ok(htmlSmk.includes('Tahsin Qur&#39;an') && htmlSmk.includes('Tahfidz Qur&#39;an'), 'Mulok SMK tidak berubah')
+assert.ok(!htmlSmk.includes('Tahsin Al-Qur'), 'label Excel SMP tidak bocor ke SMK')
 console.log('cetak-leger OK')

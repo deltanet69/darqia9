@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PRAMUKA, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { namaTampilUnggulanSmp } from '~/composables/raportSmp'
 
 // Leger satu rombel SMP, susunan kolom mengikuti tab Leger raport SMP IT BCA:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -92,7 +93,7 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
   ringkasNilai(s)
   peringkatRombel(props.students)
   emit('berubah')
-  emit('toast', !pakaiOtomatis ? `Nilai ${m.mapel} ${s.name} disimpan manual.` : `Nilai ${m.mapel} ${s.name} kembali otomatis.`)
+  emit('toast', !pakaiOtomatis ? `Nilai ${namaTampilUnggulanSmp(m.mapel)} ${s.name} disimpan manual.` : `Nilai ${namaTampilUnggulanSmp(m.mapel)} ${s.name} kembali otomatis.`)
 }
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   const lama = s.keputusan
@@ -133,7 +134,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
       <p class="leger-petunjuk text-xs text-[#667085] mt-0.5">
-        Mapel Muatan Unggulan (Ubudiyah, Tahsin, Tahfidz, Unggul Office, Unggul Bahasa) masuk kolom Mata Pelajaran seperti format Excel.
+        Mapel Muatan Unggulan (Ubudiyah, Tahsin Al-Qur'an, Tahfidz Al-Qur'an, Unggul Office, Unggul Bahasa) masuk kolom Mata Pelajaran seperti format Excel.
       </p>
     </div>
 
