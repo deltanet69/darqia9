@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import {
   setelanBawaan, bangunSlotJam, waktuDariJamKe, jamKeDariWaktu,
   rentangTumpangTindih, cariBentrok, tingkatDariNamaKelas,
-  jamBerlangsung, hitungKejadian, warnaMapel, rincianBentrok
+  jamBerlangsung, hitungKejadian, warnaMapel, rincianBentrok,
+  durasiMenitEntri, jpDariDurasi
 } from '../app/composables/useJadwalPelajaran.ts'
 
 let lolos = 0
@@ -34,8 +35,21 @@ cek('waktuDariJamKe <-> jamKeDariWaktu konsisten (round-trip)', () => {
   assert.deepEqual(waktuDariJamKe(slots, 3, 4), { startsAt: '08:30', endsAt: '10:00' })
   assert.deepEqual(jamKeDariWaktu(slots, '07:00', '08:30'), { mulaiKe: 1, selesaiKe: 2 })
   assert.deepEqual(jamKeDariWaktu(slots, '08:30:00', '10:00:00'), { mulaiKe: 3, selesaiKe: 4 })
-  assert.equal(jamKeDariWaktu(slots, '07:10', '08:30'), null) // di luar pola -> ditandai null
+  // Jam manual bebas pola: dipetakan ke slot yang tumpang tindih / terdekat
+  assert.deepEqual(jamKeDariWaktu(slots, '07:10', '08:30'), { mulaiKe: 1, selesaiKe: 2 })
+  assert.deepEqual(jamKeDariWaktu(slots, '06:30', '07:00'), { mulaiKe: 1, selesaiKe: 1 }) // sebelum pola
+  assert.deepEqual(jamKeDariWaktu(slots, '14:00', '15:00'), { mulaiKe: 8, selesaiKe: 8 }) // sesudah pola
+  assert.deepEqual(jamKeDariWaktu(slots, '10:00', '10:20'), { mulaiKe: 5, selesaiKe: 5 }) // hanya di jeda istirahat
   assert.equal(waktuDariJamKe(slots, 1, 99), null)
+})
+
+cek('durasiMenitEntri & jpDariDurasi: JP dari menit asli, jeda istirahat tidak dihitung', () => {
+  assert.equal(durasiMenitEntri({ startsAt: '06:30', endsAt: '07:00' }), 30)
+  assert.equal(jpDariDurasi({ startsAt: '07:00', endsAt: '08:30' }, 45, slots), 2)
+  assert.equal(jpDariDurasi({ startsAt: '08:30', endsAt: '11:50' }, 45, slots), 4) // melewati istirahat 20 mnt
+  assert.equal(jpDariDurasi({ startsAt: '07:00', endsAt: '14:00' }, 45, slots), 8) // sehari penuh pola
+  assert.equal(jpDariDurasi({ startsAt: '06:30', endsAt: '07:00' }, 45, slots), 1) // manual 30 mnt, minimal 1
+  assert.equal(jpDariDurasi({ startsAt: '07:00', endsAt: '10:00' }, 45, slots), 4) // blok praktik 180 mnt
 })
 
 cek('rentangTumpangTindih: bersebelahan tidak dianggap bentrok', () => {

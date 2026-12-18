@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
 import {
-  HARI_NAMA, cariBentrok, waktuDariJamKe,
+  HARI_NAMA, cariBentrok, durasiMenitEntri, menitDariJam,
   type EntriInput, type JadwalEntri, type JadwalGuru, type JadwalKelas, type JadwalMapel, type SlotJam
 } from '~/composables/useJadwalPelajaran'
 
@@ -23,7 +23,7 @@ const emit = defineEmits<{
   hapus: [id: string]
 }>()
 
-const form = reactive({ classId: '', day: 1, mulaiKe: 1, selesaiKe: 1, subjectId: '', teacherId: '', room: '', notes: '' })
+const form = reactive({ classId: '', day: 1, startsAt: '07:00', endsAt: '07:45', subjectId: '', teacherId: '', room: '', notes: '' })
 
 watch(() => props.open, (terbuka) => {
   if (!terbuka) return
@@ -31,8 +31,8 @@ watch(() => props.open, (terbuka) => {
     const e = props.entriEdit
     form.classId = e.classId
     form.day = e.day
-    form.mulaiKe = e.mulaiKe ?? 1
-    form.selesaiKe = e.selesaiKe ?? e.mulaiKe ?? 1
+    form.startsAt = e.startsAt
+    form.endsAt = e.endsAt
     form.subjectId = e.subjectId
     form.teacherId = e.teacherId
     form.room = e.room
@@ -40,8 +40,10 @@ watch(() => props.open, (terbuka) => {
   } else {
     form.classId = props.awal.classId
     form.day = props.awal.day
-    form.mulaiKe = props.awal.ke
-    form.selesaiKe = props.awal.ke
+    // Prefill dari sel yang diklik; sesudah itu jam bebas diubah manual.
+    const slot = props.slots.find(s => s.ke === props.awal.ke)
+    form.startsAt = slot?.mulai ?? '07:00'
+    form.endsAt = slot?.selesai ?? '07:45'
     form.subjectId = props.mapelList[0]?.id ?? ''
     form.teacherId = ''
     form.room = ''
@@ -52,7 +54,6 @@ watch(() => props.open, (terbuka) => {
 const kelasGrup = computed(() => props.tingkatOrder
   .map(t => ({ tingkat: t, kelas: props.kelasList.filter(k => k.tingkat === t) }))
   .filter(g => g.kelas.length))
-const slotJam = computed(() => props.slots.filter(s => s.jenis === 'jam'))
 const namaKelas = (id: string) => props.kelasList.find(k => k.id === id)?.name ?? 'kelas lain'
 // Guru jenjang kelas ini + Yayasan di grup pertama; guru jenjang lain di grup kedua.
 const gradeKelas = computed(() => props.kelasList.find(k => k.id === form.classId)?.grade ?? '')
@@ -61,22 +62,22 @@ const guruLain = computed(() => props.guruList.filter(g => g.unit !== gradeKelas
 const namaGuru = (id: string) => props.guruList.find(g => g.id === id)?.name ?? 'Guru belum ditentukan'
 const namaMapel = (id: string) => props.mapelList.find(m => m.id === id)?.name ?? '—'
 
+const jamValid = computed(() => !!form.startsAt && !!form.endsAt && menitDariJam(form.endsAt) > menitDariJam(form.startsAt))
+const durasiMenit = computed(() => jamValid.value ? durasiMenitEntri({ startsAt: form.startsAt, endsAt: form.endsAt }) : 0)
 const bentrok = computed(() => {
-  const waktu = waktuDariJamKe(props.slots, Number(form.mulaiKe), Number(form.selesaiKe))
-  if (!waktu || !form.classId) return null
+  if (!jamValid.value || !form.classId) return null
   return cariBentrok(props.entriList, {
     classId: form.classId, teacherId: form.teacherId, subjectId: form.subjectId, day: Number(form.day),
-    startsAt: waktu.startsAt, endsAt: waktu.endsAt, room: form.room
+    startsAt: form.startsAt, endsAt: form.endsAt, room: form.room
   }, props.entriEdit?.id)
 })
 
 const pesanBentrok = computed<string | null>(() => {
-  if (Number(form.selesaiKe) < Number(form.mulaiKe)) return 'Jam selesai tidak boleh sebelum jam mulai.'
+  if (!jamValid.value) return 'Jam selesai harus setelah jam mulai.'
   const b = bentrok.value
   if (!b) return null
   const jamTeks = (j: JadwalEntri) => `${j.startsAt}–${j.endsAt}`
   if (b.guru) return `${namaGuru(b.guru.teacherId)} sudah mengajar ${namaMapel(b.guru.subjectId)} di kelas ${namaKelas(b.guru.classId)} pada hari ${HARI_NAMA[b.guru.day]} pukul ${jamTeks(b.guru)}. Pilih guru lain atau geser jamnya.`
-  if (b.kelas?.mulaiKe === null) return `Kelas ${namaKelas(b.kelas.classId)} masih menyimpan jadwal pola jam lama: ${namaMapel(b.kelas.subjectId)} (${namaGuru(b.kelas.teacherId)}) hari ${HARI_NAMA[b.kelas.day]} pukul ${jamTeks(b.kelas)}. Jadwal ini tidak tampil di grid. Hapus jadwal lama tersebut agar slot ini dapat diisi.`
   if (b.kelas) return `Kelas ${namaKelas(b.kelas.classId)} sudah terisi ${namaMapel(b.kelas.subjectId)} (${namaGuru(b.kelas.teacherId)}) pada hari ${HARI_NAMA[b.kelas.day]} pukul ${jamTeks(b.kelas)}.`
   if (b.ruangan) return `Ruangan ${b.ruangan.room} sedang dipakai kelas ${namaKelas(b.ruangan.classId)} (${namaMapel(b.ruangan.subjectId)}) pada hari ${HARI_NAMA[b.ruangan.day]} pukul ${jamTeks(b.ruangan)}. Pilih ruangan lain atau geser jamnya.`
   return null
@@ -86,7 +87,7 @@ const kirim = () => {
   if (pesanBentrok.value || !form.classId || !form.subjectId) return
   emit('simpan', {
     classId: form.classId, subjectId: form.subjectId, teacherId: form.teacherId,
-    day: Number(form.day), mulaiKe: Number(form.mulaiKe), selesaiKe: Number(form.selesaiKe),
+    day: Number(form.day), startsAt: form.startsAt, endsAt: form.endsAt,
     room: form.room.trim(), notes: form.notes.trim()
   }, props.entriEdit?.id)
 }
@@ -121,15 +122,14 @@ const kirim = () => {
         </div>
         <div>
           <label class="text-[12px] font-medium text-slate-600" for="jf-mulai">Jam Mulai *</label>
-          <select id="jf-mulai" v-model.number="form.mulaiKe" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-[13.5px] bg-white">
-            <option v-for="s in slotJam" :key="s.ke" :value="s.ke">Jam {{ s.ke }} · {{ s.mulai }}</option>
-          </select>
+          <input id="jf-mulai" v-model="form.startsAt" type="time" step="300" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-[13.5px] bg-white">
         </div>
         <div>
           <label class="text-[12px] font-medium text-slate-600" for="jf-selesai">Jam Selesai *</label>
-          <select id="jf-selesai" v-model.number="form.selesaiKe" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-[13.5px] bg-white">
-            <option v-for="s in slotJam" :key="s.ke" :value="s.ke">Jam {{ s.ke }} · s.d. {{ s.selesai }}</option>
-          </select>
+          <input id="jf-selesai" v-model="form.endsAt" type="time" step="300" class="mt-1 w-full border border-slate-200 rounded-lg px-3 py-2 text-[13.5px] bg-white">
+        </div>
+        <div class="col-span-2 -mt-1">
+          <p class="text-[11.5px] text-slate-400">Jam bebas diset manual, tidak harus mengikuti pola jam.<span v-if="durasiMenit"> Durasi {{ durasiMenit }} menit.</span></p>
         </div>
         <div class="col-span-2">
           <label class="text-[12px] font-medium text-slate-600" for="jf-mapel">Mata Pelajaran * <span class="text-slate-400 font-normal">(dari Master Mapel)</span></label>
@@ -165,7 +165,6 @@ const kirim = () => {
           <div>
             <div class="text-[12.5px] font-semibold text-red-600">Jadwal bentrok — tidak dapat disimpan</div>
             <p class="text-[12.5px] text-red-500 mt-0.5">{{ pesanBentrok }}</p>
-            <button v-if="bentrok?.kelas && bentrok.kelas.mulaiKe === null && !bentrok.guru" type="button" class="mt-2 text-[12px] font-medium bg-white border border-red-200 text-red-600 rounded-lg px-2.5 py-1.5 hover:border-red-300" :disabled="menyimpan" @click="emit('hapus', bentrok.kelas.id)">Hapus Jadwal Lama</button>
           </div>
         </div>
         <div v-else class="rounded-xl bg-emerald-50 border border-emerald-100 px-3.5 py-3 flex gap-2.5">

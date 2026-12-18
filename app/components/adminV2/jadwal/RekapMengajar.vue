@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { hitungKejadian, useJadwalPelajaran } from '~/composables/useJadwalPelajaran'
+import { bangunSlotJam, hitungKejadian, jpDariDurasi, useJadwalPelajaran } from '~/composables/useJadwalPelajaran'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 
 // Rekap Mengajar — tab di halaman Absensi Guru. Sumber: jadwal resmi
@@ -68,8 +68,8 @@ const barisRekap = computed(() => store.guruList.value
   const sesiGuru = sesiBulan.value.filter(s => s.teacher_id === g.id)
   const durasiSesi = (scheduleId: string) => {
     const j = entriGuru.find(e => e.id === scheduleId)
-    if (!j || j.mulaiKe === null || j.selesaiKe === null) return 0
-    return j.selesaiKe - j.mulaiKe + 1
+    if (!j) return 0
+    return jpDariDurasi(j, store.setelanDb.value.durasiJP, bangunSlotJam(store.setelanDb.value))
   }
   const dimulai = sesiGuru.filter(s => s.started_at).length
   const dimulaiLewat = sesiGuru.filter(s => s.started_at && s.session_date <= sampaiKemarin).length

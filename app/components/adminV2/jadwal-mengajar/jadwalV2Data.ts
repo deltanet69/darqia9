@@ -49,6 +49,8 @@ export interface LessonItem {
   di: DayIndex
   si: number // indeks slot mulai (0 = jam ke-1)
   siAkhir: number // indeks slot selesai (multi-JP: > si)
+  startsAt?: string // jam mulai asli (bisa manual, di luar pola)
+  endsAt?: string // jam selesai asli
   mapel: string
   guru: string
   ket?: string
@@ -131,8 +133,8 @@ export const terapkanJenjang = (j: Jenjang) => {
 
 export const kunciSesi = (scheduleId: string, tanggal: string): string => `${scheduleId}|${tanggal}`
 
-export const kunciPelajaran = (l: Pick<LessonItem, 'level' | 'kelas' | 'di' | 'si'>): string =>
-  `${l.level}|${l.kelas}|${l.di}|${l.si}`
+export const kunciPelajaran = (l: Pick<LessonItem, 'level' | 'kelas' | 'di' | 'si' | 'startsAt'>): string =>
+  `${l.level}|${l.kelas}|${l.di}|${l.si}|${l.startsAt ?? ''}`
 
 export const isoTanggalLokal = (d: Date): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -167,6 +169,13 @@ export const slotMin = (si: number): [number, number] => {
   return [menitDariTeks(mulai), menitDariTeks(selesai)]
 }
 
+// Rentang menit asli satu pelajaran; jatuh ke rentang slot pola bila jam
+// aslinya tidak dibawa (data lama).
+export const menitPelajaran = (l: LessonItem): [number, number] =>
+  l.startsAt && l.endsAt
+    ? [menitDariTeks(l.startsAt), menitDariTeks(l.endsAt)]
+    : [rentangSlot(l.level, l.si)[0], rentangSlot(l.level, l.siAkhir)[1]]
+
 export const fmtMin = (m: number): string => {
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
 }
@@ -189,7 +198,7 @@ export const genGrid = (
     .forEach(l => {
       for (let si = l.si; si <= l.siAkhir; si++) {
         const sel = g[l.di]?.[si]
-        if (sel) {
+        if (sel && !sel.mapel) {
           sel.mapel = l.mapel
           sel.guru = l.guru
           sel.ket = l.ket
@@ -221,7 +230,7 @@ export const lessonsOf = (
 ): LessonItem[] => {
   return allLessons(level)
     .filter(l => l.guru === guruName)
-    .sort((a, b) => a.di - b.di || rentangSlot(level, a.si)[0] - rentangSlot(level, b.si)[0])
+    .sort((a, b) => a.di - b.di || menitPelajaran(a)[0] - menitPelajaran(b)[0])
 }
 
 export const rosterOf = (level: Jenjang, kelasName: string): StudentRosterItem[] => {
@@ -273,7 +282,6 @@ export const guruStatus = (
   // Keterlambatan & akhir sesi dinilai dari rentang PELAJARAN (si..siAkhir),
   // bukan dari sel yang sedang dilihat — pelajaran 2 JP yang dimulai 08:52
   // untuk jam mulai 08:30 tetap terlambat di sel jam keduanya.
-  const [mulai] = rentangSlot(level, les.si)
-  const [, selesai] = rentangSlot(level, les.siAkhir)
+  const [mulai, selesai] = menitPelajaran(les)
   return statusGuruMurni({ adaJadwal: true, sesi, posisi, menitKini: simMin, mulai, selesai })
 }

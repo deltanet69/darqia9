@@ -4,7 +4,7 @@ import AdminV2Icon from '../../AdminV2Icon.vue'
 import JadwalTimetable from '../../jadwal/JadwalTimetable.vue'
 import JadwalFormModal from '../../jadwal/JadwalFormModal.vue'
 import {
-  useJadwalPelajaran, bangunSlotJam, waktuDariJamKe, jamBerlangsung, HARI_NAMA,
+  useJadwalPelajaran, bangunSlotJam, waktuDariJamKe, jamBerlangsung, durasiMenitEntri, HARI_NAMA,
   type EntriInput, type JadwalEntri
 } from '~/composables/useJadwalPelajaran'
 
@@ -39,11 +39,10 @@ const jamBerjalanKe = hariIni
 const hariAktif = ref(hariIni ?? 1)
 const jadwalHari = computed(() => daftar.value
   .filter(e => e.day === hariAktif.value)
-  .sort((a, b) => (a.mulaiKe ?? 99) - (b.mulaiKe ?? 99)))
+  .sort((a, b) => a.startsAt.localeCompare(b.startsAt)))
 
 const namaGuru = (id: string) => guruMap.value[id]?.name ?? 'Belum ada guru'
-const jpTeks = (mulai: number | null, selesai: number | null) =>
-  mulai === null ? '' : mulai === selesai ? `Jam ${mulai}` : `Jam ${mulai}–${selesai}`
+const durasiTeks = (e: JadwalEntri) => `${durasiMenitEntri(e)} menit`
 
 // ---- CRUD: memakai formulir & aturan bentrok yang sama dengan modul Jadwal Pelajaran ----
 const formTerbuka = ref(false)
@@ -174,9 +173,11 @@ const terapkanImpor = async () => {
   let berhasil = 0
   for (const b of barisValid.value) {
     try {
+      const waktu = waktuDariJamKe(slots.value, b.mulaiKe, b.selesaiKe)
+      if (!waktu) throw new Error('Jam Ke di luar pola jam pelajaran')
       await jp.simpanEntri(grade.value, {
         classId: props.classId, subjectId: b.subjectId, teacherId: b.teacherId,
-        day: b.day, mulaiKe: b.mulaiKe, selesaiKe: b.selesaiKe, room: b.room, notes: ''
+        day: b.day, startsAt: waktu.startsAt, endsAt: waktu.endsAt, room: b.room, notes: ''
       })
       berhasil++
     } catch (e: any) {
@@ -317,7 +318,7 @@ const aksen = computed(() => props.jenjang === 'smp' ? 'bg-[#16A34A] hover:bg-[#
               <span class="text-[13px] font-extrabold text-[#101828] break-words">{{ mapelMap[e.subjectId]?.name ?? '—' }}</span>
             </div>
             <p class="mt-1 text-[11.5px] font-semibold text-[#667085]">
-              {{ jpTeks(e.mulaiKe, e.selesaiKe) }} &middot; {{ e.startsAt }}–{{ e.endsAt }}
+              {{ durasiTeks(e) }} &middot; {{ e.startsAt }}–{{ e.endsAt }}
             </p>
             <p class="mt-0.5 text-[11.5px] text-[#475467] break-words">
               {{ namaGuru(e.teacherId) }}<template v-if="e.room"> &middot; {{ e.room }}</template>

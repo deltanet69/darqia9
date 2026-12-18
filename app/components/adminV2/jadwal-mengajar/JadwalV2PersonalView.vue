@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import {
   DAYS,
-  slotMin,
+  menitPelajaran,
   fmtMin,
   lessonsOf,
   type Jenjang,
@@ -36,7 +36,7 @@ const myLessons = computed<LessonItem[]>(() => {
 })
 
 const lessonKey = (l: LessonItem): string => {
-  return `${l.level}|${l.kelas}|${l.di}|${l.si}`
+  return `${l.level}|${l.kelas}|${l.di}|${l.si}|${l.startsAt ?? ''}`
 }
 
 // Lewat jendela ±10 menit = tidak hadir; hanya Superadmin yang masih bisa mencatat sesi (dijaga juga di database, 0065).
@@ -50,7 +50,7 @@ const getMulaiState = (l: LessonItem): 'done' | 'live' | 'other' | 'early' | 'wi
   if (l.di !== props.simDayIdx) {
     return 'other'
   }
-  const st = slotMin(l.si)[0]
+  const st = menitPelajaran(l)[0]
   if (props.simMin < st - 10) return 'early'
   if (props.simMin <= st + 10) return 'window'
   return 'late'
@@ -160,8 +160,8 @@ const schoolName = computed(() => {
           <!-- Jam & Action -->
           <div class="flex flex-col items-start gap-3 sm:items-end">
             <div class="text-left sm:text-right">
-              <span class="text-xl font-extrabold">{{ fmtMin(slotMin(activeHeroLesson.si)[0]) }}</span>
-              <span class="text-xs font-semibold text-[#B9CCF5]"> s.d. {{ fmtMin(slotMin(activeHeroLesson.siAkhir)[1]) }}</span>
+              <span class="text-xl font-extrabold">{{ fmtMin(menitPelajaran(activeHeroLesson)[0]) }}</span>
+              <span class="text-xs font-semibold text-[#B9CCF5]"> s.d. {{ fmtMin(menitPelajaran(activeHeroLesson)[1]) }}</span>
             </div>
 
             <!-- Tombol Mulai / Akhiri -->
@@ -215,10 +215,10 @@ const schoolName = computed(() => {
                 Lewat 10 menit dari jam mulai — tercatat tidak hadir{{ adalahSuperadmin ? '' : '. Hubungi Superadmin.' }}
               </span>
               <span v-else-if="getMulaiState(activeHeroLesson) === 'window'" class="text-[10.5px] font-semibold text-[#B9CCF5]">
-                Jendela mulai aktif s.d. {{ fmtMin(slotMin(activeHeroLesson.si)[0] + 10) }}
+                Jendela mulai aktif s.d. {{ fmtMin(menitPelajaran(activeHeroLesson)[0] + 10) }}
               </span>
               <span v-else-if="getMulaiState(activeHeroLesson) === 'early'" class="text-[10.5px] font-semibold text-[#B9CCF5]">
-                Aktif pukul {{ fmtMin(slotMin(activeHeroLesson.si)[0] - 10) }} (10 menit sebelum jam mulai)
+                Aktif pukul {{ fmtMin(menitPelajaran(activeHeroLesson)[0] - 10) }} (10 menit sebelum jam mulai)
               </span>
             </div>
           </div>
@@ -326,8 +326,8 @@ const schoolName = computed(() => {
               <!-- Info Kiri: Jam & Ruang/Mapel -->
               <div class="flex items-start gap-3.5">
                 <div class="flex w-20 shrink-0 flex-col items-center justify-center rounded-xl bg-[#F3F5F9] p-2.5 text-center">
-                  <b class="text-xs text-[#101828]">{{ fmtMin(slotMin(l.si)[0]) }}</b>
-                  <span class="text-[10px] font-semibold text-[#667085]">{{ fmtMin(slotMin(l.siAkhir)[1]) }}</span>
+                  <b class="text-xs text-[#101828]">{{ fmtMin(menitPelajaran(l)[0]) }}</b>
+                  <span class="text-[10px] font-semibold text-[#667085]">{{ fmtMin(menitPelajaran(l)[1]) }}</span>
                   <span class="mt-0.5 text-[9.5px] font-bold text-[#98A2B3]">Jam ke-{{ l.si + 1 }}{{ l.siAkhir > l.si ? '–' + (l.siAkhir + 1) : '' }}</span>
                 </div>
 
@@ -416,10 +416,10 @@ const schoolName = computed(() => {
 
                 <!-- Sub caption text -->
                 <span v-if="getMulaiState(l) === 'window'" class="text-[10px] font-semibold text-[#1B5FD9]">
-                  Batas jam: {{ fmtMin(slotMin(l.si)[0] + 10) }}
+                  Batas jam: {{ fmtMin(menitPelajaran(l)[0] + 10) }}
                 </span>
                 <span v-else-if="getMulaiState(l) === 'early'" class="text-[10px] font-semibold text-[#667085]">
-                  Aktif pukul {{ fmtMin(slotMin(l.si)[0] - 10) }}
+                  Aktif pukul {{ fmtMin(menitPelajaran(l)[0] - 10) }}
                 </span>
               </div>
             </article>

@@ -65,17 +65,40 @@ export const waktuDariJamKe = (slots: SlotJam[], mulaiKe: number, selesaiKe: num
   return { startsAt: a.mulai, endsAt: b.selesai }
 }
 
-// Waktu tersimpan -> jam ke- menurut pola aktif. Null bila jadwal tidak
-// mengikuti pola (data lama / pola berubah) — ditandai, bukan dibuang.
+// Waktu tersimpan -> rentang jam ke- yang tumpang tindih dengan jam aslinya.
+// Jam mapel bebas diset manual (tidak harus persis pola), jadi pemetaan ini
+// hanya untuk penempatan grid: jadwal yang seluruhnya di luar pola ditempel
+// ke jam terdekat (sebelum pola -> jam pertama, sesudah pola -> jam terakhir).
 export const jamKeDariWaktu = (slots: SlotJam[], startsAt: string, endsAt: string): { mulaiKe: number; selesaiKe: number } | null => {
-  const a = slots.find(s => s.jenis === 'jam' && s.mulai === String(startsAt).slice(0, 5))
-  const b = slots.find(s => s.jenis === 'jam' && s.selesai === String(endsAt).slice(0, 5))
-  if (!a?.ke || !b?.ke || b.ke < a.ke) return null
-  return { mulaiKe: a.ke, selesaiKe: b.ke }
+  const jam = slots.filter(s => s.jenis === 'jam' && s.ke)
+  if (!jam.length) return null
+  const mulai = menitDariJam(startsAt)
+  const selesai = menitDariJam(endsAt)
+  const a = jam.find(s => menitDariJam(s.selesai) > mulai)
+  const b = [...jam].reverse().find(s => menitDariJam(s.mulai) < selesai)
+  const mulaiKe = a?.ke ?? jam[jam.length - 1].ke!
+  const selesaiKe = Math.max(mulaiKe, b?.ke ?? jam[0].ke!)
+  return { mulaiKe, selesaiKe }
 }
 
 export const rentangTumpangTindih = (aMulai: string, aSelesai: string, bMulai: string, bSelesai: string): boolean =>
   menitDariJam(aMulai) < menitDariJam(bSelesai) && menitDariJam(bMulai) < menitDariJam(aSelesai)
+
+// Durasi asli satu jadwal dalam menit (jam manual apa adanya).
+export const durasiMenitEntri = (j: { startsAt: string; endsAt: string }): number =>
+  Math.max(0, menitDariJam(j.endsAt) - menitDariJam(j.startsAt))
+
+// Beban JP dari durasi menit dibagi durasi 1 JP jenjang; jeda istirahat yang
+// terlewati rentang jadwal tidak ikut dihitung. Minimal 1 JP.
+export const jpDariDurasi = (j: { startsAt: string; endsAt: string }, durasiJP: number, slots: SlotJam[] = []): number => {
+  let menit = durasiMenitEntri(j)
+  for (const s of slots) {
+    if (s.jenis !== 'istirahat') continue
+    const tumpang = Math.min(menitDariJam(j.endsAt), menitDariJam(s.selesai)) - Math.max(menitDariJam(j.startsAt), menitDariJam(s.mulai))
+    if (tumpang > 0) menit -= tumpang
+  }
+  return Math.max(1, Math.round(menit / Math.max(20, durasiJP)))
+}
 
 // Mesin anti-bentrok: guru yang sama, kelas yang sama, atau ruangan yang sama
 // pada hari yang sama dengan rentang waktu tumpang tindih.
@@ -162,7 +185,7 @@ export const hitungKejadian = (dayOfWeek: number, dari: string, sampai: string):
 
 export interface EntriInput {
   classId: string; subjectId: string; teacherId: string
-  day: number; mulaiKe: number; selesaiKe: number; room: string; notes: string
+  day: number; startsAt: string; endsAt: string; room: string; notes: string
 }
 
 export const useJadwalPelajaran = () => {
@@ -336,18 +359,22 @@ export const useJadwalPelajaran = () => {
   const simpanEntri = async (grade: 'SMP' | 'SMK', input: EntriInput, id?: string) => {
     wajibSuperadmin()
     const slots = bangunSlotJam(setelanDb.value)
-    const waktu = waktuDariJamKe(slots, input.mulaiKe, input.selesaiKe)
-    if (!waktu) throw new Error('Rentang jam tidak sesuai pola jam pelajaran.')
+    // Jam mulai/selesai diset manual oleh admin, bebas dari pola jam jenjang.
+    const startsAt = String(input.startsAt).slice(0, 5)
+    const endsAt = String(input.endsAt).slice(0, 5)
+    if (!startsAt || !endsAt || menitDariJam(endsAt) <= menitDariJam(startsAt)) {
+      throw new Error('Jam selesai harus setelah jam mulai.')
+    }
     const bentrok = cariBentrok(entriList.value, {
       classId: input.classId, teacherId: input.teacherId, subjectId: input.subjectId, day: input.day,
-      startsAt: waktu.startsAt, endsAt: waktu.endsAt, room: input.room
+      startsAt, endsAt, room: input.room
     }, id)
     if (bentrok.guru || bentrok.kelas || bentrok.ruangan) {
       throw new Error('Jadwal bentrok terdeteksi — periksa kembali pilihan guru, kelas, dan ruangan.')
     }
     const payload: Record<string, any> = {
       class_id: input.classId, subject_id: input.subjectId, teacher_id: input.teacherId || null,
-      day_of_week: input.day, starts_at: waktu.startsAt, ends_at: waktu.endsAt,
+      day_of_week: input.day, starts_at: startsAt, ends_at: endsAt,
       room: input.room || null
     }
     const kirim = async (denganNotes: boolean) => {

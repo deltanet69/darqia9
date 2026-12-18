@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import {
-  HARI_NAMA,
+  HARI_NAMA, durasiMenitEntri, rentangTumpangTindih,
   type JadwalEntri, type JadwalGuru, type JadwalKelas, type JadwalMapel, type SesiHariIni, type SlotJam
 } from '~/composables/useJadwalPelajaran'
 
-// Timetable digambar sebagai CSS grid murni (bukan tabel rowspan) agar tinggi
-// setiap baris jam terkunci dan setiap jadwal mulai/berakhir tepat di garisnya.
+// Timetable digambar sebagai CSS grid murni (bukan tabel rowspan). Barisnya
+// mengikuti pola jam jenjang; jadwal berjam manual ditempatkan di baris slot
+// yang tumpang tindih dengan jam aslinya, dan jadwal yang seluruhnya di luar
+// pola tampil di baris tambahan "Di luar pola" — tidak ada yang hilang.
 const props = defineProps<{
   slots: SlotJam[]
   daftar: JadwalEntri[]
@@ -29,21 +31,25 @@ interface Sel {
   row: number
   col: number
   span: number
-  jenis: 'labelJam' | 'labelIstirahat' | 'pitaIstirahat' | 'entri' | 'kosong'
+  jenis: 'labelJam' | 'labelIstirahat' | 'pitaIstirahat' | 'labelLuar' | 'entri' | 'kosong'
   slot?: SlotJam
   entri?: JadwalEntri
   day?: number
 }
 
-const indeksBaris = computed(() => {
-  const peta: Record<number, number> = {}
-  props.slots.forEach((s, i) => { if (s.ke) peta[s.ke] = i + 2 })
-  return peta
-})
+// Slot jam pola yang tumpang tindih dengan jam asli satu jadwal.
+const slotTumpang = (j: JadwalEntri) => props.slots
+  .map((s, i) => ({ s, i }))
+  .filter(({ s }) => s.jenis === 'jam' && rentangTumpangTindih(j.startsAt, j.endsAt, s.mulai, s.selesai))
+// Jadwal yang tidak menyentuh slot jam pola sama sekali (sebelum/sesudah pola
+// atau hanya di jeda istirahat) — tetap ditampilkan, di baris tambahan.
+const entriLuarPola = computed(() => props.daftar
+  .filter(j => !slotTumpang(j).length)
+  .sort((a, b) => a.day - b.day || a.startsAt.localeCompare(b.startsAt)))
 
 const gayaGrid = computed(() => ({
   gridTemplateColumns: '108px repeat(5, minmax(0, 1fr))',
-  gridTemplateRows: `auto ${props.slots.map(s => s.jenis === 'istirahat' ? '34px' : '78px').join(' ')}`
+  gridTemplateRows: `auto ${props.slots.map(s => s.jenis === 'istirahat' ? '34px' : '78px').join(' ')}${entriLuarPola.value.map(() => ' 78px').join('')}`
 }))
 
 const selList = computed<Sel[]>(() => {
@@ -60,18 +66,26 @@ const selList = computed<Sel[]>(() => {
   for (let day = 1; day <= 5; day++) {
     const col = day + 1
     const terisi = new Set<number>()
-    const milik = props.daftar.filter(j => j.day === day && j.mulaiKe !== null)
-    milik.forEach(j => { for (let k = j.mulaiKe!; k <= j.selesaiKe!; k++) terisi.add(k) })
-    milik.forEach(j => {
+    props.daftar.filter(j => j.day === day).forEach(j => {
+      const tumpang = slotTumpang(j)
+      if (!tumpang.length) return // di luar pola: ditangani baris tambahan di bawah
+      tumpang.forEach(({ s }) => { if (s.ke) terisi.add(s.ke) })
       hasil.push({
-        key: `e-${j.id}`, row: indeksBaris.value[j.mulaiKe!], col, span: j.selesaiKe! - j.mulaiKe! + 1,
+        key: `e-${j.id}`, row: tumpang[0].i + 2, col, span: tumpang[tumpang.length - 1].i - tumpang[0].i + 1,
         jenis: 'entri', entri: j, day
       })
     })
-    props.slots.filter(s => s.jenis === 'jam' && s.ke && !terisi.has(s.ke)).forEach(slot => {
-      hasil.push({ key: `k-${day}-${slot.ke}`, row: indeksBaris.value[slot.ke!], col, span: 1, jenis: 'kosong', slot, day })
+    props.slots.forEach((slot, i) => {
+      if (slot.jenis === 'jam' && slot.ke && !terisi.has(slot.ke)) {
+        hasil.push({ key: `k-${day}-${slot.ke}`, row: i + 2, col, span: 1, jenis: 'kosong', slot, day })
+      }
     })
   }
+  entriLuarPola.value.forEach((j, idx) => {
+    const row = props.slots.length + 2 + idx
+    hasil.push({ key: `ll-${j.id}`, row, col: 1, span: 1, jenis: 'labelLuar', entri: j })
+    hasil.push({ key: `e-${j.id}`, row, col: j.day + 1, span: 1, jenis: 'entri', entri: j, day: j.day })
+  })
   return hasil
 })
 
@@ -80,10 +94,12 @@ const barisKedua = (j: JadwalEntri): string => {
   return `${props.guruMap[j.teacherId]?.name.split(',')[0] ?? 'Belum ada guru'} · ${j.room || '—'}`
 }
 const jamTeks = (j: JadwalEntri): string =>
-  `${j.startsAt}–${j.endsAt} · ${j.mulaiKe !== null && j.selesaiKe !== null ? j.selesaiKe - j.mulaiKe + 1 : '?'} JP`
-const sedangLive = (j: JadwalEntri): boolean =>
-  props.hariIni !== null && j.day === props.hariIni && props.jamBerjalanKe !== null &&
-  j.mulaiKe !== null && j.mulaiKe <= props.jamBerjalanKe && props.jamBerjalanKe <= (j.selesaiKe ?? -1)
+  `${j.startsAt}–${j.endsAt} · ${durasiMenitEntri(j)} menit`
+const sedangLive = (j: JadwalEntri): boolean => {
+  if (props.hariIni === null || j.day !== props.hariIni || props.jamBerjalanKe === null) return false
+  const slot = props.slots.find(s => s.ke === props.jamBerjalanKe)
+  return !!slot && rentangTumpangTindih(j.startsAt, j.endsAt, slot.mulai, slot.selesai)
+}
 
 const chipSesi = (j: JadwalEntri): { teks: string; kelas: string } | null => {
   if (props.hariIni === null || j.day !== props.hariIni) return null
@@ -112,6 +128,11 @@ const chipSesi = (j: JadwalEntri): { teks: string; kelas: string } | null => {
           <div v-if="sel.slot!.ke === jamBerjalanKe" class="mt-1.5">
             <span class="inline-flex items-center gap-1 text-[9px] font-semibold text-white bg-blue-600 rounded px-1 py-0.5 whitespace-nowrap"><span class="w-1 h-1 rounded-full bg-white animate-pulse" />BERLANGSUNG</span>
           </div>
+        </div>
+
+        <div v-else-if="sel.jenis === 'labelLuar'" class="px-3 py-2 border-b border-slate-100 bg-amber-50/60" :style="{ gridRow: sel.row, gridColumn: sel.col }">
+          <div class="text-[12px] font-semibold text-amber-700">Di luar pola</div>
+          <div class="text-[11px] whitespace-nowrap text-amber-600">{{ sel.entri!.startsAt }}–{{ sel.entri!.endsAt }}</div>
         </div>
 
         <div v-else-if="sel.jenis === 'labelIstirahat'" class="px-3 flex items-center border-b border-slate-100 bg-slate-50/70 text-[11px] text-slate-400 whitespace-nowrap" :style="{ gridRow: sel.row, gridColumn: sel.col }">

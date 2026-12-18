@@ -20,7 +20,7 @@ import {
 } from '~/components/adminV2/jadwal-mengajar/jadwalV2Data'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useJadwalMengajar } from '~/composables/useJadwalMengajar'
-import { useJadwalPelajaran } from '~/composables/useJadwalPelajaran'
+import { bangunSlotJam, useJadwalPelajaran, waktuDariJamKe } from '~/composables/useJadwalPelajaran'
 
 definePageMeta({
   layout: false
@@ -218,14 +218,19 @@ const handleScheduleSaved = async (payload: {
   // Sel yang sudah terisi pada jam yang sama diganti (sesuai konfirmasi di modal)
   const lama = jp.entriList.value.find(j => j.classId === classId && j.day === payload.di + 1 && j.mulaiKe === payload.si + 1)
   // simpanEntri melempar galat bila gagal (bentrok/DB) dan tidak mengembalikan nilai bila sukses
+  const waktu = waktuDariJamKe(bangunSlotJam(jp.setelanDb.value), payload.si + 1, payload.si + 1)
+  if (!waktu) {
+    triggerToast('Slot jam di luar pola jam pelajaran.')
+    return
+  }
   try {
     await jp.simpanEntri(gradeDb, {
       classId,
       subjectId,
       teacherId,
       day: payload.di + 1,
-      mulaiKe: payload.si + 1,
-      selesaiKe: payload.si + 1,
+      startsAt: waktu.startsAt,
+      endsAt: waktu.endsAt,
       room: '',
       notes: payload.ket || ''
     }, lama?.id)

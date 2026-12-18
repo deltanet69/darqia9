@@ -6,7 +6,7 @@ import JadwalSetelanModal from './JadwalSetelanModal.vue'
 import JadwalGuruView from './JadwalGuruView.vue'
 import JadwalBentrokModal from './JadwalBentrokModal.vue'
 import {
-  HARI_NAMA, bangunSlotJam, rincianBentrok, jamBerlangsung,
+  HARI_NAMA, bangunSlotJam, rincianBentrok, jamBerlangsung, jpDariDurasi,
   useJadwalPelajaran,
   type EntriInput, type JadwalEntri, type JadwalSetelan, type SesiHariIni
 } from '~/composables/useJadwalPelajaran'
@@ -56,7 +56,6 @@ const kelasGrup = computed(() => {
 })
 
 const entriKelas = computed(() => kelasAktif.value ? store.entriList.value.filter(j => j.classId === kelasAktif.value!.id) : [])
-const entriDiLuarPola = computed(() => entriKelas.value.filter(j => j.mulaiKe === null))
 
 const hariIni = computed<number | null>(() => {
   const d = new Date().getDay()
@@ -65,11 +64,8 @@ const hariIni = computed<number | null>(() => {
 const slotBerjalan = computed(() => sekarang.value ? jamBerlangsung(slots.value, sekarang.value) : null)
 const jamBerjalanKe = computed(() => slotBerjalan.value?.jenis === 'jam' ? (slotBerjalan.value.ke ?? null) : null)
 
-const durasiJPEntri = (j: JadwalEntri): number => {
-  if (j.mulaiKe !== null && j.selesaiKe !== null) return j.selesaiKe - j.mulaiKe + 1
-  const beda = (Number(j.endsAt.slice(0, 2)) * 60 + Number(j.endsAt.slice(3, 5))) - (Number(j.startsAt.slice(0, 2)) * 60 + Number(j.startsAt.slice(3, 5)))
-  return Math.max(1, Math.round(beda / Math.max(20, store.setelanDb.value.durasiJP)))
-}
+const durasiJPEntri = (j: JadwalEntri): number =>
+  jpDariDurasi(j, store.setelanDb.value.durasiJP, slots.value)
 
 // Rincian bentrok kelas aktif (satu baris per pasangan jadwal); angka KPI diambil dari sini agar selalu sama dengan popup.
 const daftarBentrok = computed(() => rincianBentrok(store.entriList.value, entriKelas.value))
@@ -308,15 +304,6 @@ onUnmounted(() => { if (jamTimer) clearInterval(jamTimer) })
           />
         </div>
 
-        <div v-if="bolehKelola && entriDiLuarPola.length" class="mt-4 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3">
-          <div class="text-[12.5px] font-semibold text-amber-700">{{ entriDiLuarPola.length }} jadwal tidak mengikuti pola jam saat ini</div>
-          <p class="text-[12.5px] text-amber-600 mt-0.5">Jadwal berikut tersimpan dengan pola jam lama sehingga tidak tampil di grid. Klik untuk menyelaraskannya ke pola aktif.</p>
-          <div class="mt-2 flex flex-wrap gap-2">
-            <button v-for="j in entriDiLuarPola" :key="j.id" type="button" class="text-[12px] font-medium bg-white border border-amber-200 text-amber-700 rounded-lg px-2.5 py-1.5 hover:border-amber-300" @click="bukaUbah(j)">
-              {{ HARI_NAMA[j.day] }} {{ j.startsAt }}–{{ j.endsAt }} · {{ mapelMap[j.subjectId]?.name ?? '—' }}
-            </button>
-          </div>
-        </div>
 
         <div class="mt-4 bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
           <div class="flex items-baseline gap-2">

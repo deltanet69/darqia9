@@ -222,8 +222,10 @@ export function useJadwalMengajar() {
       if (!k || !m || !g) continue
       if (b.day_of_week < 1 || b.day_of_week > 5) continue
       const j = jenjangDariGrade(k.grade)
+      // Jam manual di luar pola tetap tampil: dipetakan ke slot pola yang
+      // tumpang tindih/terdekat, jam aslinya dibawa di startsAt/endsAt.
       const rentang = jamKeDariWaktu(pola[j], b.starts_at, b.ends_at)
-      if (!rentang) continue // di luar pola jam — diselaraskan dari Jadwal Pelajaran
+      if (!rentang) continue
       pelajaran.push({
         id: b.id,
         level: j,
@@ -232,6 +234,8 @@ export function useJadwalMengajar() {
         di: (b.day_of_week - 1) as LessonItem['di'],
         si: rentang.mulaiKe - 1,
         siAkhir: rentang.selesaiKe - 1,
+        startsAt: String(b.starts_at).slice(0, 5),
+        endsAt: String(b.ends_at).slice(0, 5),
         mapel: m.name,
         guru: g.name,
         ket: b.notes || undefined,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import JadwalTimetable from './JadwalTimetable.vue'
-import type { JadwalEntri, JadwalGuru, JadwalKelas, JadwalMapel, SesiHariIni, SlotJam } from '~/composables/useJadwalPelajaran'
+import { jpDariDurasi, menitDariJam, type JadwalEntri, type JadwalGuru, type JadwalKelas, type JadwalMapel, type SesiHariIni, type SlotJam } from '~/composables/useJadwalPelajaran'
 
 const props = defineProps<{
   guruList: JadwalGuru[]
@@ -31,7 +31,9 @@ const entriGuru = computed(() => props.entriList.filter(j => j.teacherId === gur
 const ringkasan = computed(() => {
   const daftar = entriGuru.value
   if (!daftar.length) return `Tidak memiliki jadwal mengajar di ${props.jenjang}`
-  const totalJP = daftar.reduce((a, j) => a + (j.mulaiKe !== null && j.selesaiKe !== null ? j.selesaiKe - j.mulaiKe + 1 : 0), 0)
+  const slotJamPertama = props.slots.find(s => s.jenis === 'jam')
+  const durasiJP = slotJamPertama ? menitDariJam(slotJamPertama.selesai) - menitDariJam(slotJamPertama.mulai) : 45
+  const totalJP = daftar.reduce((a, j) => a + jpDariDurasi(j, durasiJP, props.slots), 0)
   const kelas = [...new Set(daftar.map(j => props.kelasMap[j.classId]?.name).filter(Boolean))]
   const mapel = [...new Set(daftar.map(j => props.mapelMap[j.subjectId]?.name).filter(Boolean))]
   return `Mengampu ${mapel.join(', ')} · Total beban ${totalJP} JP/minggu · Mengajar di: ${kelas.join(', ')}`
