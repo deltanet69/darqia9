@@ -186,7 +186,9 @@ const muatKkmKelas = async () => {
     ])
     return {
       waliKelasId: (kelasRes.data as any)?.homeroom_teacher_id ?? '',
-      kkmOverride: !kkmRes.error && kkmRes.data ? Number((kkmRes.data as any).kkm) : null
+      // kkm boleh null (0176: rombel hanya diset min/maks-nya) -> ikut bawaan, bukan 0.
+      kkmOverride: !kkmRes.error && kkmRes.data && (kkmRes.data as any).kkm !== null && (kkmRes.data as any).kkm !== undefined
+        ? Number((kkmRes.data as any).kkm) : null
     }
   })
   if (kelasIdUntukKkm({ buku: currentBook.value, selectedClassId: selectedClassId.value, classOptions: classOptions.value, books: books.value }) !== kelasId) return
@@ -220,8 +222,18 @@ const simpanKkmKelas = async (kkm: number | null) => {
       return
     }
     const q = client.from('kkm_kelas' as any)
+    // Reset KKM hanya mengosongkan KKM: override nilai min/maks rombel (0176)
+    // di baris yang sama tidak boleh ikut terhapus. Sebelum 0176 kkm NOT NULL,
+    // update null ditolak -> hapus baris (perilaku lama, belum ada min/maks).
+    const resetKkm = async () => {
+      const ubah = await q.update({ kkm: null, updated_at: new Date().toISOString() })
+        .eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
+      return ubah.error
+        ? q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
+        : ubah
+    }
     const { error } = kkm === null
-      ? await q.delete().eq('kelas_id', kelasId).eq('tahun_ajaran', academicYear).eq('semester', semester.value)
+      ? await resetKkm()
       : await q.upsert(
           { kelas_id: kelasId, tahun_ajaran: academicYear, semester: semester.value, kkm, updated_at: new Date().toISOString() },
           { onConflict: 'kelas_id,tahun_ajaran,semester' })

@@ -73,7 +73,7 @@ export interface InputRaport {
   /** Katrol & KKM per tingkat-semester berlaku bila grade diisi (format Excel sekolah SMP & SMK). */
   grade?: 'SMP' | 'SMK'
   semester?: 1 | 2
-  kelas: { id: string; name: string; wali: string; waliNomor?: string; /** Override KKM rombel (kkm_kelas 0170); null/kosong = ketentuan tingkat-semester. */ kkmOverride?: number | null }[]
+  kelas: { id: string; name: string; wali: string; waliNomor?: string; /** Override KKM rombel (kkm_kelas 0170); null/kosong = ketentuan tingkat-semester. */ kkmOverride?: number | null; /** Override nilai minimum/maksimum katrol rombel (kkm_kelas 0176); null/kosong = bawaan tingkat-semester. */ nilaiMinOverride?: number | null; nilaiMaksOverride?: number | null }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
@@ -115,7 +115,8 @@ export function ketentuanNilai(namaKelas: string, semester: 1 | 2) {
 }
 
 /** KKM efektif satu rombel: override per rombel (0170) ?? ketentuan tingkat-semester raport ?? KKM mapel.
- *  Satu resolver untuk Agenda/Kelas Detail/raport-leger; CBT tetap subjects.kkm. Katrol tidak ikut berubah. */
+ *  Satu resolver untuk Agenda/Kelas Detail/raport-leger; CBT tetap subjects.kkm.
+ *  Rentang katrol diatur terpisah lewat rentangKatrol (override min/maks rombel, 0176). */
 export function kkmEfektif(override: number | null | undefined, namaKelas: string, semester: 1 | 2 | undefined, fallback: number): number {
   if (override !== null && override !== undefined) return override
   return (semester ? ketentuanNilai(namaKelas, semester)?.kkm : undefined) ?? fallback
@@ -148,6 +149,69 @@ export function pesanGalatSimpanKkm(error: { code?: string, message?: string } |
   return tabelBelumAda
     ? 'KKM belum bisa diubah: jalankan migrasi 0170_kkm_kelas.sql di Supabase SQL Editor.'
     : 'KKM gagal disimpan: ' + pesan
+}
+
+/** Pesan gagal simpan Pengaturan Rapor & Leger (0176): kolom/tabel baru yang
+ *  belum ada diarahkan ke migrasi 0176; error lain tampil apa adanya. */
+export function pesanGalatSimpanPengaturanRapor(error: { code?: string, message?: string } | null | undefined): string {
+  const pesan = error?.message || 'penyebab tidak diketahui'
+  // Nama tabel/kolom saja tidak cukup: pesan RLS juga menyebut nama tabelnya.
+  const belumMigrasi = error?.code === '42P01' || error?.code === 'PGRST205' || error?.code === '42703' || error?.code === 'PGRST204'
+    || /(relation|table|column)[^']*(raport_pengaturan|nilai_min|nilai_maks)[^']*does not exist|could not find[^']*(raport_pengaturan|nilai_min|nilai_maks)/i.test(pesan)
+  return belumMigrasi
+    ? 'Pengaturan belum bisa disimpan: jalankan migrasi 0176_pengaturan_rapor_leger.sql di Supabase SQL Editor.'
+    : 'Pengaturan gagal disimpan: ' + pesan
+}
+
+/** Rentang katrol efektif satu rombel: override nilai minimum/maksimum rombel
+ *  (0176, keduanya harus sah dan minimum < maksimum) menang atas bawaan
+ *  ketentuan tingkat-semester; override tidak lengkap/tidak sah = bawaan.
+ *  null bila tingkat tidak dikenali dan tidak ada override sah. */
+export function rentangKatrol(
+  namaKelas: string, semester: 1 | 2,
+  nilaiMinOverride?: number | null, nilaiMaksOverride?: number | null
+): { terendah: number; tertinggi: number } | null {
+  const sah = (v: number | null | undefined): v is number =>
+    v !== null && v !== undefined && Number.isInteger(v) && v >= 0 && v <= 100
+  if (sah(nilaiMinOverride) && sah(nilaiMaksOverride) && nilaiMinOverride < nilaiMaksOverride) {
+    return { terendah: nilaiMinOverride, tertinggi: nilaiMaksOverride }
+  }
+  const k = ketentuanNilai(namaKelas, semester)
+  return k ? { terendah: k.terendah, tertinggi: k.tertinggi } : null
+}
+
+/** Validasi isian Pengaturan Rapor & Leger per rombel: KKM/min/maks bilangan
+ *  bulat 0-100 dan minimum < maksimum (galat = simpan diblokir); KKM di luar
+ *  rentang min-maks hanya peringatan konfirmasi, bukan blokir mutlak. */
+export function validasiKetentuanRombel(kkm: unknown, nilaiMin: unknown, nilaiMaks: unknown): { galat: string; peringatan: string } {
+  const k = nilaiKkmDariInput(kkm)
+  const min = nilaiKkmDariInput(nilaiMin)
+  const maks = nilaiKkmDariInput(nilaiMaks)
+  if (k === null || min === null || maks === null) {
+    return { galat: 'KKM, nilai minimum, dan nilai maksimum wajib bilangan bulat 0 sampai 100.', peringatan: '' }
+  }
+  if (min >= maks) {
+    return { galat: `Nilai minimum (${min}) harus lebih kecil dari nilai maksimum (${maks}).`, peringatan: '' }
+  }
+  return {
+    galat: '',
+    peringatan: k < min || k > maks
+      ? `KKM ${k} berada di luar rentang nilai ${min}-${maks}. ${k > maks ? 'Tidak ada siswa yang bisa mencapai KKM (semua tampil remedial).' : 'Semua nilai katrol akan mencapai KKM.'} Tetap simpan?`
+      : ''
+  }
+}
+
+const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
+
+/** Tanggal ISO (YYYY-MM-DD dari kolom date) -> format Indonesia panjang,
+ *  mis. "2026-12-19" -> "19 Desember 2026". Kosong/tidak sah -> ''. */
+export function tanggalIndonesia(iso: string | null | undefined): string {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? '').trim())
+  if (!cocok) return ''
+  const [tahun, bulan, hari] = [Number(cocok[1]), Number(cocok[2]), Number(cocok[3])]
+  const d = new Date(Date.UTC(tahun, bulan - 1, hari))
+  if (d.getUTCFullYear() !== tahun || d.getUTCMonth() !== bulan - 1 || d.getUTCDate() !== hari) return ''
+  return `${hari} ${NAMA_BULAN[bulan - 1]} ${tahun}`
 }
 
 /** Rumus katrol Excel: sebar ulang nilai asli rombel ke rentang terendah-tertinggi. Semua sama -> nilai tertinggi. */
@@ -212,7 +276,8 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     const perBuku = kelompok(perSiswa0.flatMap(x => x.mapel), m => m.bukuId)
     for (const daftar of perBuku.values()) {
       const rombel = kelas.get(input.buku.find(b => b.id === daftar[0]!.bukuId)?.kelas_id ?? '')
-      const k = ketentuanNilai(rombel?.name ?? '', input.semester)
+      // Rentang katrol: override min/maks rombel (0176) bila ada, selain itu bawaan tingkat-semester.
+      const k = rentangKatrol(rombel?.name ?? '', input.semester, rombel?.nilaiMinOverride, rombel?.nilaiMaksOverride)
       const asli = daftar.filter(m => m.nilaiAsli !== null).map(m => m.nilaiAsli!)
       const min = Math.min(...asli)
       const max = Math.max(...asli)

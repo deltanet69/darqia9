@@ -431,3 +431,53 @@ assert.equal(mencapaiKkm(85, 85), true)
 assert.equal(mencapaiKkm(91, 85), true)
 assert.equal(mencapaiKkm(null, 85), false)
 console.log('raport: warna leger ambang KKM lulus')
+
+// ---- Pengaturan Rapor & Leger (0176): override nilai min/maks rombel ----
+// Rentang khusus rombel mengganti rentang katrol bawaan tingkat; KKM tetap
+// resolver lama. XI sem1 bawaan: KKM 80, rentang 77-88 -> katrol 88/83/77.
+import { rentangKatrol, tanggalIndonesia, validasiKetentuanRombel, pesanGalatSimpanPengaturanRapor } from '../app/composables/raportCore.ts'
+const buatRentang = (nilaiMinOverride, nilaiMaksOverride) => susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'XI TKJ 1', wali: 'W', nilaiMinOverride, nilaiMaksOverride }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1'), siswa('c', 'k1')],
+  buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', kategori: 'Muatan Nasional', guru: 'G', kkm: 75 }],
+  pertemuan: [{ buku_id: 'bi', pertemuan_ke: 1 }],
+  kehadiran: [],
+  nilai: [...nk('a', 100), ...nk('b', 50), ...nk('c', 0)]
+})
+const rentangKhusus = Object.fromEntries(buatRentang(70, 90).map(s => [s.id, s]))
+assert.deepEqual(['a', 'b', 'c'].map(id => rentangKhusus[id].mapel[0].nilai), [90, 80, 70]) // katrol ke 70-90
+assert.equal(rentangKhusus.a.mapel[0].kkm, 80) // KKM bawaan tingkat tidak ikut berubah
+assert.equal(rentangKhusus.c.ketuntasan, 'Remedial') // 70 < KKM 80
+// Override tidak lengkap / tidak sah = bawaan tingkat persis seperti sebelum 0176.
+for (const [min, maks] of [[null, null], [70, null], [null, 90], [90, 70], [80, 80], [-1, 90], [70, 101]]) {
+  const hasil = Object.fromEntries(buatRentang(min, maks).map(s => [s.id, s]))
+  assert.deepEqual(['a', 'b', 'c'].map(id => hasil[id].mapel[0].nilai), [88, 83, 77], `override ${min}/${maks} harus jatuh ke bawaan`)
+}
+assert.deepEqual(rentangKatrol('7.1', 1, null, null), { terendah: 72, tertinggi: 85 })
+assert.deepEqual(rentangKatrol('XII AK', 2, 80, 95), { terendah: 80, tertinggi: 95 })
+assert.equal(rentangKatrol('Kelas SPMB 2027', 1, null, null), null)
+assert.deepEqual(rentangKatrol('Kelas SPMB 2027', 1, 70, 90), { terendah: 70, tertinggi: 90 })
+// Validasi isian pengaturan: min >= maks diblokir; KKM di luar rentang = peringatan saja.
+assert.match(validasiKetentuanRombel(75, 85, 72).galat, /lebih kecil/)
+assert.match(validasiKetentuanRombel(75, 80, 80).galat, /lebih kecil/)
+assert.match(validasiKetentuanRombel('', 72, 85).galat, /bilangan bulat/)
+assert.match(validasiKetentuanRombel(75.5, 72, 85).galat, /bilangan bulat/)
+assert.equal(validasiKetentuanRombel(75, 72, 85).galat, '')
+assert.equal(validasiKetentuanRombel(75, 72, 85).peringatan, '')
+assert.match(validasiKetentuanRombel(90, 72, 85).peringatan, /di luar rentang/)
+assert.match(validasiKetentuanRombel(70, 72, 85).peringatan, /di luar rentang/)
+assert.equal(validasiKetentuanRombel(85, 72, 85).peringatan, '') // KKM = maksimum sah tanpa peringatan
+// Tanggal terbit format Indonesia panjang; kosong/tidak sah = '' (tampil "-").
+assert.equal(tanggalIndonesia('2026-12-19'), '19 Desember 2026')
+assert.equal(tanggalIndonesia('2027-06-20'), '20 Juni 2027')
+assert.equal(tanggalIndonesia('2026-12-19T00:00:00.000Z'), '19 Desember 2026')
+assert.equal(tanggalIndonesia(null), '')
+assert.equal(tanggalIndonesia(''), '')
+assert.equal(tanggalIndonesia('19-12-2026'), '')
+assert.equal(tanggalIndonesia('2026-02-30'), '')
+// Pesan gagal simpan pengaturan: belum migrasi diarahkan ke 0176, RLS apa adanya.
+assert.match(pesanGalatSimpanPengaturanRapor({ code: 'PGRST205', message: "Could not find the table 'public.raport_pengaturan' in the schema cache" }), /migrasi 0176/)
+assert.match(pesanGalatSimpanPengaturanRapor({ code: '42703', message: 'column kkm_kelas.nilai_min does not exist' }), /migrasi 0176/)
+assert.match(pesanGalatSimpanPengaturanRapor({ code: '42501', message: 'new row violates row-level security policy for table "raport_pengaturan"' }), /gagal disimpan: new row violates/)
+console.log('raport: pengaturan KKM/min/maks + tanggal terbit (0176) lulus')

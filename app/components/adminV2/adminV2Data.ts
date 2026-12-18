@@ -79,6 +79,7 @@ export const GROUPS: GroupItem[] = [
       ['Monitoring Database', 'Supabase self-hosted', 'i-grid'],
       ['Tiketing', 'Aduan & bantuan pengguna', 'i-mail'],
       ['Setup Absensi', 'Halaman A & B absensi', 'i-clock'],
+      ['Pengaturan Rapor & Leger', 'KKM, rentang nilai & tanggal terbit', 'i-doc'],
       ['Pengaturan', 'Konfigurasi', 'i-gear'],
       ['Profil saya', 'Akun admin', 'i-users']
     ]
@@ -111,6 +112,7 @@ export const ADMIN_DESTINATIONS: Record<string, string> = {
   'Monitoring Database': '/adminV2/monitoring-database',
   'Tiketing': '/adminV2/tiketing',
   'Setup Absensi': '/adminV2/setup-absensi',
+  'Pengaturan Rapor & Leger': '/adminV2/pengaturan-rapor',
   'Profil saya': '/adminV2/profil',
   'Pengaturan': '/adminV2/profil?tab=pengaturan'
 }

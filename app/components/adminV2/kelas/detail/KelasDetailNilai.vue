@@ -39,7 +39,8 @@ const muatKkmOverride = async () => {
   if (!props.classId || !props.academicYear) return
   const { data, error } = await supabase.from('kkm_kelas' as any).select('kkm')
     .eq('kelas_id', props.classId).eq('tahun_ajaran', props.academicYear).eq('semester', semester.value).maybeSingle()
-  if (!error && data) kkmOverride.value = Number((data as any).kkm)
+  // kkm boleh null (0176: rombel hanya diset min/maks-nya) -> ikut bawaan, bukan 0.
+  if (!error && data && (data as any).kkm !== null && (data as any).kkm !== undefined) kkmOverride.value = Number((data as any).kkm)
 }
 
 const muatBuku = async () => {

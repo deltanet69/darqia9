@@ -45,12 +45,12 @@ export const useRaportSiswa = () => {
   }
 
   // kelasId terisi = unduh data nilai rombel itu saja; kosong = seluruh jenjang (Semua Rombel).
-  const muatBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> => {
+  const muatBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null }> => {
     // Daftar rombel yang sudah dimuat halaman tidak diambil ulang.
     const kelas = daftarKelas?.length
       ? daftarKelas.filter(k => !kelasId || k.id === kelasId)
       : await ambilKelas(grade, tahunAjaran, kelasId)
-    if (!kelas.length) return { kelas: [], siswa: [] }
+    if (!kelas.length) return { kelas: [], siswa: [], tanggalRapor: null, tanggalLeger: null }
     const kelasIds = kelas.map(k => k.id)
 
     const [siswa, bukuRes, jadwalAsli, produktif, subjekRes] = await Promise.all([
@@ -168,7 +168,7 @@ export const useRaportSiswa = () => {
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
     // Satu gelombang: agenda + presensi + data opsional sekaligus, bukan 2 gelombang serial.
-    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kkmKelas] = await Promise.all([
+    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kkmKelas, pengaturan] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id, status', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
@@ -181,19 +181,45 @@ export const useRaportSiswa = () => {
       }))).flat())(),
       grade === 'SMK' ? ambilOpsional('raport_ujian_praktik', 'student_id, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       grade === 'SMK' ? ambilOpsional('raport_mulok', 'student_id, mulok, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
+      // Override KKM + nilai min/maks rombel (0170/0176). Kolom min/maks belum
+      // ada (migrasi 0176 belum jalan) -> ulangi select kolom lama; tabel belum
+      // ada sama sekali -> kosong, ketentuan bawaan tingkat yang berlaku.
       (async () => {
-        const r = await client.from('kkm_kelas' as any).select('kelas_id, kkm')
+        const baru = await client.from('kkm_kelas' as any).select('kelas_id, kkm, nilai_min, nilai_maks')
           .in('kelas_id', kelasIds).eq('tahun_ajaran', tahunAjaran).eq('semester', semester)
-        return (r.error ? [] : r.data ?? []) as any[]
+        if (!baru.error) return (baru.data ?? []) as any[]
+        const lama = await client.from('kkm_kelas' as any).select('kelas_id, kkm')
+          .in('kelas_id', kelasIds).eq('tahun_ajaran', tahunAjaran).eq('semester', semester)
+        return (lama.error ? [] : lama.data ?? []) as any[]
+      })(),
+      // Tanggal terbit rapor & leger per jenjang+TA+semester (0176, mengikuti
+      // dinas). Tabel belum ada / belum diset -> null, tanggal tampil kosong
+      // seperti sebelum fitur ini. Satu query ringan, gelombang yang sama.
+      (async () => {
+        const r = await client.from('raport_pengaturan' as any).select('tanggal_rapor, tanggal_leger')
+          .eq('jenjang', grade).eq('tahun_ajaran', tahunAjaran).eq('semester', semester).maybeSingle()
+        return (r.error ? null : r.data ?? null) as any
       })()
     ])
-    const kkmOverride = new Map(kkmKelas.map((r: any) => [r.kelas_id as string, Number(r.kkm)]))
-    const kelasKkm = kelas.map(k => ({ ...k, kkmOverride: kkmOverride.get(k.id) ?? null }))
+    // kkm/nilai_min/nilai_maks boleh null (0176: hanya sebagian yang diset
+    // khusus); null = ikut bawaan, BUKAN 0.
+    const angkaAtauNull = (v: any) => v === null || v === undefined ? null : Number(v)
+    const ketentuanOverride = new Map(kkmKelas.map((r: any) => [r.kelas_id as string, {
+      kkmOverride: angkaAtauNull(r.kkm),
+      nilaiMinOverride: angkaAtauNull(r.nilai_min),
+      nilaiMaksOverride: angkaAtauNull(r.nilai_maks)
+    }]))
+    const kelasKkm = kelas.map(k => ({ ...k, ...(ketentuanOverride.get(k.id) ?? { kkmOverride: null, nilaiMinOverride: null, nilaiMaksOverride: null }) }))
     const pertemuan = gabung(pertemuanMentah, r => `${r.buku_id}:${r.pertemuan_ke}`)
     const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
     const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok }) }
+    return {
+      kelas,
+      siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok }),
+      tanggalRapor: (pengaturan?.tanggal_rapor ?? null) as string | null,
+      tanggalLeger: (pengaturan?.tanggal_leger ?? null) as string | null
+    }
   }
 
   // Cache sesi (raportCache.ts): cakupan yang sudah berhasil dimuat tidak diunduh ulang
@@ -202,7 +228,7 @@ export const useRaportSiswa = () => {
   // ini menginvalidasi lewat invalidasiCache; F5 selalu mengambil data segar.
   const muatKelas = (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> =>
     cacheKelasRaport.ambil(kunciKelasRaport(grade, tahunAjaran), () => muatKelasBaru(grade, tahunAjaran))
-  const muat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[] }> =>
+  const muat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null }> =>
     cacheSiswaRaport.ambil(kunciSiswaRaport(grade, tahunAjaran, semester, kelasId), () => muatBaru(grade, tahunAjaran, semester, kelasId, daftarKelas))
   const kelasSudahDimuat = (grade: 'SMP' | 'SMK', tahunAjaran: string) =>
     cacheKelasRaport.punya(kunciKelasRaport(grade, tahunAjaran))

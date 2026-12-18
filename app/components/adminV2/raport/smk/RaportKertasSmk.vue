@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { vMuatSelRaport } from '~/composables/muatSelRaport'
-import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
+import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, tanggalIndonesia, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
 import { kelompokRaporSmk } from '~/composables/raportSmk'
 
 // Lembar raport 21 x 32 cm SMK mengikuti tab Rapor file raport SMK (Buku Laporan Hasil Asesmen).
@@ -10,6 +10,8 @@ const props = defineProps<{
   schoolName: string
   semester: 1 | 2
   academicYear: string
+  /** Tanggal terbit rapor ISO (raport_pengaturan 0176); kosong = "-". */
+  tanggalTerbit?: string | null
 }>()
 
 const judul = computed(() => props.semester === 1
@@ -131,7 +133,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
       </div>
       <div class="pl-[20mm] text-left">
         <p>Diberikan di : Bekasi</p>
-        <p>Tanggal : -</p>
+        <p>Tanggal : {{ tanggalIndonesia(tanggalTerbit) || '-' }}</p>
         <p>Wali Kelas</p>
       </div>
       <p class="mt-[11mm] font-bold underline">{{ student.orangTua || '' }}</p>

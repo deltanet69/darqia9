@@ -1,4 +1,4 @@
-import { EKSKUL_WAJIB, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, persenHari, pisahEkskul, type RaportSiswa } from './raportCore.ts'
+import { EKSKUL_WAJIB, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, persenHari, pisahEkskul, tanggalIndonesia, type RaportSiswa } from './raportCore.ts'
 
 // Dokumen cetak leger mandiri (landscape 1 halaman per rombel).
 // Named page di halaman portal tidak diterapkan Chrome user (leger tercetak
@@ -18,6 +18,8 @@ export interface MetaCetakLeger {
   className: string
   semester: 1 | 2
   academicYear: string
+  /** Tanggal terbit leger ISO (raport_pengaturan 0176); kosong = "Bekasi," saja. */
+  tanggalTerbit?: string | null
 }
 
 export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger): string {
@@ -127,7 +129,7 @@ ${Array.from({ length: nPilihan }, () => '<td class="c">Nama Ekskul</td><td clas
 </table>
 <div class="ttd">
 <div><p>Kepala ${kepala.sekolah}</p><p class="nama">${esc(kepala.kepala)}</p><p>${esc(kepala.nomor)}</p></div>
-<div><p>Bekasi,</p><p>Wali Kelas</p><p class="nama">${esc(wali || '…………………………')}</p><p>${esc(waliNomor)}</p></div>
+<div><p>Bekasi,${tanggalIndonesia(meta.tanggalTerbit) ? ` ${tanggalIndonesia(meta.tanggalTerbit)}` : ''}</p><p>Wali Kelas</p><p class="nama">${esc(wali || '…………………………')}</p><p>${esc(waliNomor)}</p></div>
 </div>
 </body></html>`
 }

@@ -77,6 +77,10 @@ const semester = useState<1 | 2>('raport-semester', () => Number(tanggalWib().sl
 const raport = useRaportSiswa()
 const classes = ref<{ id: string, name: string, waliId: string, jumlah?: number }[]>([])
 const reportStudents = ref<RaportSiswa[]>([])
+// Tanggal terbit rapor & leger jenjang+TA+semester terpilih (0176, satu sumber
+// dari Pengaturan Rapor & Leger); null = belum diset, tampil kosong/"-".
+const tanggalRapor = ref<string | null>(null)
+const tanggalLeger = ref<string | null>(null)
 const loading = ref(false)
 const loadError = ref('')
 
@@ -101,6 +105,8 @@ const loadReports = async () => {
     const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId, daftar)
     if (no !== loadNo) return
     reportStudents.value = res.siswa
+    tanggalRapor.value = res.tanggalRapor
+    tanggalLeger.value = res.tanggalLeger
   } catch (e: any) {
     if (no !== loadNo) return
     reportStudents.value = []
@@ -161,7 +167,7 @@ const handleBulkPrint = () => {
     // membuat Chrome mengabaikan orientasi (leger portrait ter-stretch).
     if (selectedClass.value === 'all' || !siswaLeger.value.length) { triggerToast('Pilih rombel dulu untuk mencetak leger.'); return }
     triggerToast('Mempersiapkan cetak leger rombel (landscape, 1 halaman)...')
-    cetakLeger(siswaLeger.value, { grade: grade.value, className: selectedClassName.value, semester: semester.value, academicYear: tahun.value })
+    cetakLeger(siswaLeger.value, { grade: grade.value, className: selectedClassName.value, semester: semester.value, academicYear: tahun.value, tanggalTerbit: tanggalLeger.value })
     return
   }
   triggerToast('Mempersiapkan dokumen cetak masal rapor siswa...')
@@ -509,6 +515,7 @@ const handleSelectModule = (title: string) => {
       :school-name="schoolName"
       :semester="semester"
       :academic-year="tahun"
+      :tanggal-terbit="tanggalRapor"
       @close="activePreviewStudent = null"
     />
 

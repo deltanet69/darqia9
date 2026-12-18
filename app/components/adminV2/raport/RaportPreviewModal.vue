@@ -11,6 +11,8 @@ interface Props {
   schoolName: string
   semester: 1 | 2
   academicYear: string
+  /** Tanggal terbit rapor ISO (raport_pengaturan 0176); kosong = "-". */
+  tanggalTerbit?: string | null
 }
 
 defineProps<Props>()
@@ -82,8 +84,8 @@ onBeforeUnmount(() => window.removeEventListener('resize', hitungSkala))
         <div class="min-h-0 flex-1 overflow-auto p-3 sm:p-5 print:overflow-visible print:p-0">
           <div class="mx-auto print:!w-auto" :style="{ width: `${210 * 3.7795 * skala}px` }">
             <div class="print:![zoom:1]" :style="{ zoom: skala }">
-              <RaportKertasSmp v-if="grade === 'SMP'" :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
-              <RaportKertasSmk v-else :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" />
+              <RaportKertasSmp v-if="grade === 'SMP'" :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" :tanggal-terbit="tanggalTerbit" />
+              <RaportKertasSmk v-else :student="student" :school-name="schoolName" :semester="semester" :academic-year="academicYear" :tanggal-terbit="tanggalTerbit" />
             </div>
           </div>
         </div>

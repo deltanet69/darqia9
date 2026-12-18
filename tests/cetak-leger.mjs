@@ -77,4 +77,9 @@ assert.doesNotMatch(htmlSmk, /Kokurikuler/)
 assert.ok(htmlSmk.includes('Praktik Ibadah'))
 assert.ok(htmlSmk.includes('Tahsin Qur&#39;an') && htmlSmk.includes('Tahfidz Qur&#39;an'), 'Mulok SMK tidak berubah')
 assert.ok(!htmlSmk.includes('Tahsin Al-Qur'), 'label Excel SMP tidak bocor ke SMK')
+// Tanggal terbit leger (0176): terisi -> "Bekasi, 19 Desember 2026";
+// kosong/belum diset -> "Bekasi," persis seperti sebelum fitur ini.
+const htmlTanggal = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027', tanggalTerbit: '2026-12-19' })
+assert.ok(htmlTanggal.includes('<p>Bekasi, 19 Desember 2026</p>'), 'tanggal terbit leger tampil')
+assert.ok(htmlSmk.includes('<p>Bekasi,</p>'), 'tanpa tanggal tetap Bekasi, saja')
 console.log('cetak-leger OK')
