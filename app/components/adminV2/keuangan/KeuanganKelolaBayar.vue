@@ -28,11 +28,12 @@ const simpan = async () => {
   galat.value = ''
   if (items.value.some(i => !i.keterangan.trim() || angka(i.nominal) <= 0)) { galat.value = 'Setiap baris wajib diisi nama & nominal di atas 0 (atau hapus barisnya).'; return }
   if (items.value.some(i => i.tingkat === null)) { galat.value = 'Pilih tingkat untuk setiap baris.'; return }
+  if (alasan.value.trim().length < 5) { galat.value = 'Alasan perubahan wajib diisi (minimal 5 karakter).'; return }
   sibuk.value = true
   try {
     await K.ubahBayar(props.bayar, {
       items: items.value.map(i => ({ keterangan: i.keterangan.trim(), nominal: angka(i.nominal), tingkat: i.tingkat })),
-      metode: metode.value, tanggalISO: tanggal.value, noInvoice: noInvoice.value
+      metode: metode.value, tanggalISO: tanggal.value, noInvoice: noInvoice.value, alasan: alasan.value
     })
     emit('selesai', `Pembayaran ${props.bayar.no} diperbarui. Total Dibayar & sisa tagihan siswa dihitung ulang.`)
   } catch (e: any) { galat.value = e?.message || 'Pembayaran gagal diperbarui.' } finally { sibuk.value = false }
@@ -108,10 +109,14 @@ const hapus = async () => {
         </div>
 
         <p class="mt-3 text-[12.5px] text-slate-600">Total baru: <b class="tabular-nums text-emerald-700">{{ rp(total) }}</b></p>
+
+        <label class="mt-4 mb-1 block text-[12px] font-semibold text-slate-700">Alasan perubahan (wajib)</label>
+        <textarea v-model="alasan" rows="2" placeholder="cth: salah input nominal, koreksi metode bayar..." class="w-full rounded-xl border border-slate-300 px-3 py-2 text-[13px] focus:border-[#1B5FD9] focus:outline-none" />
+        <p class="mt-1 text-[11.5px] text-slate-500">Nilai lama → baru beserta alasan ini tercatat di Log Aktivitas.</p>
         <p v-if="galat" class="mt-2 text-[12px] font-semibold text-[#B42318]">{{ galat }}</p>
         <div class="mt-4 flex justify-end gap-2">
           <button type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50" @click="emit('tutup')">Batal</button>
-          <button type="button" :disabled="sibuk" class="rounded-xl bg-[#1B5FD9] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#154cb0] disabled:opacity-50" @click="simpan">{{ sibuk ? 'Menyimpan…' : 'Simpan Perubahan' }}</button>
+          <button type="button" :disabled="sibuk || alasan.trim().length < 5" class="rounded-xl bg-[#1B5FD9] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#154cb0] disabled:opacity-50" @click="simpan">{{ sibuk ? 'Menyimpan…' : 'Simpan Perubahan' }}</button>
         </div>
       </template>
     </div>

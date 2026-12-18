@@ -166,6 +166,30 @@ export const ringkasKeterangan = (items: ItemBayar[], grade?: Grade): string => 
   return nama.length === 1 ? nama[0] : `${nama[0]} +${nama.length - 1} keterangan lain`
 }
 
+// Jejak audit ubah pembayaran untuk Log Aktivitas (detail maks 300 karakter):
+// hanya field yang berubah, format lama→baru, ditutup alasan perubahan.
+// Siapa & kapan dicatat Log Aktivitas (aktor + waktu) — sejajar soft delete.
+export const jejakUbahBayar = (
+  lama: Pembayaran,
+  baru: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noInvoice: string },
+  alasan: string
+): string => {
+  const teksItem = (items: ItemBayar[]) => items
+    .map(i => `${i.keterangan.trim()}${i.tingkat !== null && i.tingkat !== undefined ? ' ' + TINGKAT_SINGKAT[i.tingkat] : ''} ${rp(i.nominal)}`)
+    .join(', ')
+  const itemLama = lama.items?.length ? lama.items : [{ keterangan: lama.keterangan, nominal: lama.nominal, tingkat: lama.tingkat }]
+  const nominalBaru = baru.items.reduce((a, i) => a + i.nominal, 0)
+  const ubah: string[] = []
+  if (nominalBaru !== lama.nominal) ubah.push(`nominal ${rp(lama.nominal)}→${rp(nominalBaru)}`)
+  if (teksItem(itemLama) !== teksItem(baru.items)) ubah.push(`item [${teksItem(itemLama)}]→[${teksItem(baru.items)}]`)
+  if (baru.metode !== lama.metode) ubah.push(`metode ${lama.metode}→${baru.metode}`)
+  if (baru.tanggalISO !== lama.tanggalISO) ubah.push(`tanggal ${lama.tanggalISO}→${baru.tanggalISO}`)
+  if ((baru.noInvoice.trim() || '-') !== (lama.noInvoice || '-')) ubah.push(`invoice ${lama.noInvoice || '-'}→${baru.noInvoice.trim() || '-'}`)
+  const kepala = `${lama.no} NIS ${lama.nis} | ${ubah.length ? ubah.join('; ') : 'tanpa perubahan nilai'} | alasan: `
+  // Diff didahulukan; alasan dipotong bila perlu agar muat 300 karakter.
+  return (kepala + alasan.trim()).slice(0, 300)
+}
+
 // Nama pembayaran lengkap: jenis + tingkat yang dipilih kasir (cth: "SPP - Kelas X").
 export const namaItem = (it: ItemBayar, grade?: Grade): string => {
   const jenis = it.keterangan.trim()

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import {
   BAYAR_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  alokasiWaterfall, formatTanggal, hitungSiswa, labelAliran, nomorHalaman, potongHalaman, rekapPerKelas,
+  alokasiWaterfall, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, nomorHalaman, potongHalaman, rekapPerKelas,
   ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, statusTahap1, terbilangRupiah, totalPaket
 } from '../app/composables/keuanganCore.ts'
 
@@ -160,6 +160,17 @@ cek('statusTahap1: SPMB Tahap 1 = Tingkat 1 (nominal_1 + tambahan_1)', () => {
   assert.equal(statusTahap1(hitungSiswa(paket, [50000, 0, 0, 0], [{ nis: 'a', tingkat: null, dibayar: 1000000 }]).per[0]), 'Kurang')
   // uang yang diarahkan kasir ke Tingkat 2 tidak menutup Tahap 1
   assert.equal(statusTahap1(hitungSiswa(paket, [0, 0, 0, 0], [{ nis: 'a', tingkat: 1, dibayar: 500000, terarah: true }]).per[0]), 'Belum Bayar')
+})
+
+cek('jejakUbahBayar: hanya field berubah, lama→baru + alasan', () => {
+  const lama = { no: 'KEU-2026-0091', nis: '2526011067', grade: 'SMK', tingkat: 0, nominal: 500000, keterangan: 'SPP', items: [{ keterangan: 'SPP', nominal: 500000, tingkat: 0 }], metode: 'Tunai', petugas: 'Anis', tanggal: '28 Okt 2026', tanggalISO: '2026-10-28', cutoff: null, noInvoice: null }
+  const jejak = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'Transfer', tanggalISO: '2026-10-28', noInvoice: '' }, 'salah input nominal')
+  assert.equal(jejak, 'KEU-2026-0091 NIS 2526011067 | nominal Rp 500.000→Rp 750.000; item [SPP Tk. 1 Rp 500.000]→[SPP Tk. 1 Rp 750.000]; metode Tunai→Transfer | alasan: salah input nominal')
+  const sama = jejakUbahBayar(lama, { items: lama.items, metode: 'Tunai', tanggalISO: '2026-10-28', noInvoice: '' }, 'cek ulang data')
+  assert.match(sama, /tanpa perubahan nilai/)
+  const panjang = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'QRIS', tanggalISO: '2026-10-29', noInvoice: '01/01/12/2026' }, 'x'.repeat(400))
+  assert.ok(panjang.length <= 300)
+  assert.match(panjang, /nominal Rp 500\.000→Rp 750\.000/)
 })
 
 console.log(`\n${lulus} uji lulus`)

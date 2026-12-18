@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   BAYAR_CONTOH, CUTOFF_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  formatTanggal, hitungSiswa, ringkasKeterangan, selisihHari, statusDari,
+  formatTanggal, hitungSiswa, jejakUbahBayar, ringkasKeterangan, selisihHari, statusDari,
   type BarisSiswa, type Cutoff, type Grade, type ItemBayar, type PaketKeuangan, type Pembayaran,
   type PenetapanSiswa, type RekapBayar, type SiswaInduk
 } from './keuanganCore'
@@ -324,8 +324,10 @@ export const useKeuangan = () => {
   }
 
   // Ubah pembayaran (nominal, item, metode, tanggal, no invoice) — atomik lewat fungsi database.
-  const ubahBayar = async (b: Pembayaran, input: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noInvoice: string }) => {
+  // Alasan wajib; jejak nilai lama→baru + alasan masuk Log Aktivitas (siapa & kapan dari aktor log).
+  const ubahBayar = async (b: Pembayaran, input: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noInvoice: string, alasan: string }) => {
     if (b.cutoff) throw new Error('Transaksi sudah cut-off dan terkunci')
+    if (input.alasan.trim().length < 5) throw new Error('Alasan perubahan wajib diisi (minimal 5 karakter).')
     const items = input.items.filter(i => i.keterangan.trim() && i.nominal > 0)
     if (!items.length) throw new Error('Isi minimal satu keterangan pembayaran dengan nominal di atas 0.')
     const nominal = items.reduce((a, i) => a + i.nominal, 0)
@@ -343,7 +345,7 @@ export const useKeuangan = () => {
     if (error?.code === '23505') throw new Error(`No. Invoice ${noInvoice} sudah dipakai pembayaran lain.`)
     if (error) { tanganiGalat(error); throw error }
     await segarkanRekap(b.grade, b.nis)
-    catat('Keuangan', 'Ubah pembayaran', b.no)
+    catat('Keuangan', 'Ubah pembayaran', jejakUbahBayar(b, { items, metode: input.metode, tanggalISO: input.tanggalISO, noInvoice }, input.alasan))
   }
 
   const simpanPenetapan = async (grade: Grade, nis: string, kode: string, tambahan: [number, number, number, number]) => {
