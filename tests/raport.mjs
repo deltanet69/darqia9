@@ -609,3 +609,25 @@ assert.deepEqual(opsiProduktif.kTbsm.map(o => o.nama), ['Matematika', 'Produktif
 assert.deepEqual(opsiProduktif.kSmp.map(o => o.nama), ['Matematika'], 'tanpa jurusan tidak ditambah')
 assert.deepEqual(opsiAwal.kAkl.map(o => o.nama), ['Matematika'], 'opsi awal tidak diubah')
 console.log('raport: opsi Produktif Ujian Praktik per jurusan lulus')
+
+// TTD Orang Tua (0180): nama tercetak mengikuti pilihan admin; default
+// Ayah; nama pilihan kosong jatuh ayah -> ibu -> wali.
+const ttdHasil = susunRaport({
+  kelas: [{ id: 'k1', name: 'VIII-A', wali: 'Ust. A' }],
+  siswa: [
+    { id: 't1', nisn: 'T1', nis: null, name: 'Ttd Satu', gender: 'L', class_id: 'k1',
+      ttdPilihan: 'ibu', ttdNamaAyah: '(Alm) Budi', ttdNamaIbu: 'Siti', ttdNamaWali: 'Paman' },
+    { id: 't2', nisn: 'T2', nis: null, name: 'Ttd Dua', gender: 'P', class_id: 'k1',
+      ttdNamaAyah: 'Dedi', ttdNamaIbu: 'Lina', ttdNamaWali: '' },
+    { id: 't3', nisn: 'T3', nis: null, name: 'Ttd Tiga', gender: 'P', class_id: 'k1',
+      ttdPilihan: 'ayah', ttdNamaAyah: '', ttdNamaIbu: 'Maya', ttdNamaWali: 'Nenek', ttdHubunganWali: 'Nenek' }
+  ],
+  buku: [], pertemuan: [], kehadiran: [], nilai: []
+})
+const ttdPer = Object.fromEntries(ttdHasil.map(s => [s.id, s]))
+assert.equal(ttdPer.t1.orangTua, 'Siti', 'pilihan ibu tercetak nama ibu')
+assert.equal(ttdPer.t1.ttdPilihan, 'ibu')
+assert.equal(ttdPer.t2.orangTua, 'Dedi', 'tanpa pilihan default ayah')
+assert.equal(ttdPer.t2.ttdPilihan, 'ayah')
+assert.equal(ttdPer.t3.orangTua, 'Maya', 'nama ayah kosong jatuh ke ibu')
+console.log('raport: pilihan TTD Orang Tua (0180) lulus')

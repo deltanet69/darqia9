@@ -4,6 +4,7 @@
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
 import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kelompokRaporSmp, pecahMapelSmp, perluasMapelSmp } from './raportSmp.ts'
 import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MULOK, MULOK_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisMulok, barisUjianPraktik, kelompokRaporSmk, labelUjianPraktik } from './raportSmk.ts'
+import { namaTercetakTtd, normalisasiPilihanTtd, type PilihanTtdOrangTua } from '../utils/ttdOrangTua.ts'
 
 export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK, labelUjianPraktik }
 
@@ -61,7 +62,14 @@ export interface RaportSiswa {
   className: string
   waliKelas: string
   waliNomor: string
+  /** Nama Orang Tua/Wali yang tercetak di rapor (hasil pilihan TTD, 0180). */
   orangTua: string
+  /** Pilihan TTD Orang Tua: ayah (default) | ibu | wali. */
+  ttdPilihan: PilihanTtdOrangTua
+  ttdNamaAyah: string
+  ttdNamaIbu: string
+  ttdNamaWali: string
+  ttdHubunganWali: string
   hariEfektif: number
   mapel: RaportMapel[]
   jumlah: number | null
@@ -84,7 +92,7 @@ export interface InputRaport {
   grade?: 'SMP' | 'SMK'
   semester?: 1 | 2
   kelas: { id: string; name: string; wali: string; waliNomor?: string; /** Override KKM rombel (kkm_kelas 0170); null/kosong = ketentuan tingkat-semester. */ kkmOverride?: number | null; /** Override nilai minimum/maksimum katrol rombel (kkm_kelas 0176); null/kosong = bawaan tingkat-semester. */ nilaiMinOverride?: number | null; nilaiMaksOverride?: number | null }[]
-  siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
+  siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string; ttdPilihan?: string; ttdNamaAyah?: string; ttdNamaIbu?: string; ttdNamaWali?: string; ttdHubunganWali?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
   pertemuan: { buku_id: string; pertemuan_ke: number }[]
@@ -346,7 +354,16 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     return {
       id: st.id, nisn: st.nisn, nis: st.nis ?? '', name: st.name, gender: st.gender,
       classId: st.class_id, className: kelas.get(st.class_id)?.name ?? '—', waliKelas: kelas.get(st.class_id)?.wali ?? '',
-      waliNomor: kelas.get(st.class_id)?.waliNomor ?? '', orangTua: st.orangTua ?? '',
+      waliNomor: kelas.get(st.class_id)?.waliNomor ?? '',
+      // TTD Orang Tua (0180): nama tercetak mengikuti pilihan admin;
+      // nama pilihan kosong jatuh ayah -> ibu -> wali. Tanpa data TTD
+      // (pemanggil lama/tes) pakai orangTua apa adanya.
+      orangTua: (st.ttdNamaAyah || st.ttdNamaIbu || st.ttdNamaWali)
+        ? namaTercetakTtd({ ayah: st.ttdNamaAyah, ibu: st.ttdNamaIbu, wali: st.ttdNamaWali }, normalisasiPilihanTtd(st.ttdPilihan)).nama
+        : st.orangTua ?? '',
+      ttdPilihan: normalisasiPilihanTtd(st.ttdPilihan),
+      ttdNamaAyah: st.ttdNamaAyah ?? '', ttdNamaIbu: st.ttdNamaIbu ?? '',
+      ttdNamaWali: st.ttdNamaWali ?? '', ttdHubunganWali: st.ttdHubunganWali ?? '',
       hariEfektif: HARI_EFEKTIF,
       mapel,
       jumlah: null,

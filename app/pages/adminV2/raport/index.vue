@@ -18,6 +18,10 @@ import { urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCor
 import { kunciSiswaRaport } from '~/composables/raportCache'
 import { cetakLeger } from '~/composables/cetakLeger'
 import { tanggalWib } from '~/composables/dashboardCore'
+import {
+  PILIHAN_TTD_ORANG_TUA, ayahSudahAlm, bolehUbahTtdOrangTua, labelPilihanTtd,
+  namaPilihanTtd, namaTercetakTtd, type PilihanTtdOrangTua
+} from '~/utils/ttdOrangTua'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
 definePageMeta({
@@ -85,6 +89,15 @@ const tanggalRapor = ref<string | null>(null)
 const tanggalLeger = ref<string | null>(null)
 // Pilihan mapel Ujian Praktik per rombel + opsi dropdown leger (0178).
 const praktik = ref<{ tersedia: boolean; pilihan: Record<string, string>; opsi: Record<string, { id: string; nama: string }[]> }>({ tersedia: false, pilihan: {}, opsi: {} })
+// Pilihan TTD Orang Tua (0180): kolom tersimpan sudah ada di DB atau belum.
+// Belum ada = dropdown tetap bisa diganti untuk cetak sesi ini, toast jujur.
+const ttdTersedia = ref(false)
+const rbac = useRbac()
+const bolehUbahTtd = computed(() => bolehUbahTtdOrangTua({
+  adalahSuperadmin: rbac.adalahSuperadmin.value,
+  kunciPeran: rbac.peranSaya.value?.kunci,
+  penegakanAktif: rbac.penegakanAktif.value
+}))
 const loading = ref(false)
 const loadError = ref('')
 
@@ -112,6 +125,7 @@ const loadReports = async () => {
     tanggalRapor.value = res.tanggalRapor
     tanggalLeger.value = res.tanggalLeger
     praktik.value = res.praktik
+    ttdTersedia.value = res.ttdTersedia
   } catch (e: any) {
     if (no !== loadNo) return
     reportStudents.value = []
@@ -126,6 +140,43 @@ const loadReports = async () => {
 // dimuat ulang saat dibuka, bukan menampilkan nilai lama.
 const legerBerubah = () => {
   raport.invalidasiCache(kunciSiswaRaport(grade.value, tahun.value, semester.value, selectedClass.value))
+}
+
+// TTD Orang Tua (0180): nama tercetak + tanda per baris listing.
+const namaTtdSiswa = (s: RaportSiswa) => ({ ayah: s.ttdNamaAyah, ibu: s.ttdNamaIbu, wali: s.ttdNamaWali })
+const cetakTtd = (s: RaportSiswa) => namaTercetakTtd(namaTtdSiswa(s), s.ttdPilihan)
+const labelOpsiTtd = (s: RaportSiswa, pilihan: PilihanTtdOrangTua) => {
+  const hubungan = pilihan === 'wali' && s.ttdHubunganWali ? ` (${s.ttdHubunganWali})` : ''
+  const kosong = namaPilihanTtd(namaTtdSiswa(s), pilihan) ? '' : ' — nama kosong'
+  return labelPilihanTtd(pilihan) + hubungan + kosong
+}
+// Siswa rombel tampil yang ayahnya (Alm) tapi TTD masih Ayah: banner
+// pengingat di atas listing, tidak diganti otomatis.
+const jumlahAyahAlmBelumDiganti = computed(() => reportStudents.value.filter(s =>
+  (selectedClass.value === 'all' || s.classId === selectedClass.value)
+  && ayahSudahAlm(s.ttdNamaAyah) && s.ttdPilihan === 'ayah'
+).length)
+
+const gantiTtd = async (s: RaportSiswa, pilihanBaru: PilihanTtdOrangTua) => {
+  if (!bolehUbahTtd.value || pilihanBaru === s.ttdPilihan) return
+  const pilihanLama = s.ttdPilihan
+  s.ttdPilihan = pilihanBaru
+  s.orangTua = cetakTtd(s).nama
+  // Cakupan cache lain (Semua Rombel, semester lain) dimuat ulang saat
+  // dibuka; cakupan ini sudah berubah di tempat.
+  raport.invalidasiCache(kunciSiswaRaport(grade.value, tahun.value, semester.value, selectedClass.value))
+  if (!ttdTersedia.value) {
+    triggerToast(`TTD orang tua ${s.name} diganti ke ${labelPilihanTtd(pilihanBaru)} untuk cetak sesi ini. Belum tersimpan permanen — migrasi 0180 belum dijalankan.`)
+    return
+  }
+  const { error } = await raport.simpanPilihanTtd(s.id, pilihanBaru)
+  if (error) {
+    s.ttdPilihan = pilihanLama
+    s.orangTua = cetakTtd(s).nama
+    triggerToast(`Pilihan TTD ${s.name} gagal disimpan: ${error}`)
+    return
+  }
+  triggerToast(`TTD orang tua ${s.name} diganti ke ${labelPilihanTtd(pilihanBaru)} (${s.orangTua}). Tersimpan.`)
 }
 
 const pilihKelas = (id: string) => {
@@ -447,8 +498,20 @@ const handleSelectModule = (title: string) => {
         />
       </template>
 
+      <!-- Pengingat TTD: ayah (Alm) tapi pilihan masih Ayah -->
+      <div
+        v-if="tampilan === 'daftar' && jumlahAyahAlmBelumDiganti > 0"
+        class="flex items-start gap-2.5 bg-[#FEF6E7] border border-[#F5D9A8] text-[#7A3A06] rounded-2xl px-4 py-3 text-xs"
+      >
+        <span class="mt-1 w-2 h-2 rounded-full bg-[#E8930C] shrink-0" />
+        <p>
+          <b>{{ jumlahAyahAlmBelumDiganti }} siswa</b> nama ayahnya mengandung “(Alm)” tapi pilihan TTD Orang Tuanya masih Ayah.
+          Ganti ke Ibu/Wali di kolom TTD Orang Tua bila ayah tidak bisa tanda tangan.
+        </p>
+      </div>
+
       <!-- Report Table -->
-      <div v-else class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
+      <div v-if="tampilan === 'daftar'" class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-[#F8FAFC] text-[#475467] font-bold uppercase tracking-wider text-[10.5px] border-b border-[#E7EBF2]">
@@ -461,6 +524,7 @@ const handleSelectModule = (title: string) => {
                 <th class="py-3.5 px-4 text-center">Rata-rata</th>
                 <th class="py-3.5 px-4 text-center">Ketuntasan</th>
                 <th class="py-3.5 px-4 text-center">Status Rapor</th>
+                <th class="py-3.5 px-4">TTD Orang Tua</th>
                 <th class="py-3.5 px-4 text-right">Aksi</th>
               </tr>
             </thead>
@@ -514,6 +578,39 @@ const handleSelectModule = (title: string) => {
                     {{ s.status }}
                   </span>
                 </td>
+                <td class="py-3.5 px-4">
+                  <select
+                    :value="s.ttdPilihan"
+                    :disabled="!bolehUbahTtd"
+                    :aria-label="`Pilihan TTD orang tua ${s.name}`"
+                    class="text-xs font-bold text-[#101828] bg-white border border-[#E2E8F0] rounded-xl px-2.5 py-1.5 cursor-pointer disabled:cursor-not-allowed disabled:bg-[#F2F4F7] disabled:text-[#667085]"
+                    @change="gantiTtd(s, ($event.target as HTMLSelectElement).value as PilihanTtdOrangTua)"
+                  >
+                    <option
+                      v-for="p in PILIHAN_TTD_ORANG_TUA"
+                      :key="p.nilai"
+                      :value="p.nilai"
+                      :disabled="!namaPilihanTtd(namaTtdSiswa(s), p.nilai)"
+                    >
+                      {{ labelOpsiTtd(s, p.nilai) }}
+                    </option>
+                  </select>
+                  <p class="mt-1.5 text-[11px] text-[#667085] max-w-[220px]">
+                    Tercetak: <b class="text-[#101828]">{{ cetakTtd(s).nama || '(kosong)' }}</b>
+                  </p>
+                  <span
+                    v-if="ayahSudahAlm(s.ttdNamaAyah) && s.ttdPilihan === 'ayah'"
+                    class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#FEF6E7] text-[#B54708] border border-[#F5D9A8] whitespace-nowrap"
+                  >
+                    Ayah (Alm) — cek TTD
+                  </span>
+                  <span
+                    v-else-if="cetakTtd(s).fallback && cetakTtd(s).nama"
+                    class="inline-block mt-1 px-2 py-0.5 rounded-full text-[10.5px] font-bold bg-[#EFF2F7] text-[#475467] border border-[#E2E8F0] whitespace-nowrap"
+                  >
+                    Nama {{ labelPilihanTtd(s.ttdPilihan).toLowerCase() }} kosong — tampil nama {{ labelPilihanTtd(cetakTtd(s).dari).toLowerCase() }}
+                  </span>
+                </td>
                 <td class="py-3.5 px-4 text-right">
                   <button
                     type="button"
@@ -525,7 +622,7 @@ const handleSelectModule = (title: string) => {
                 </td>
               </tr>
               <tr v-if="filteredList.length === 0">
-                <td colspan="9" class="py-12 text-center text-[#98A2B3] font-medium">
+                <td colspan="10" class="py-12 text-center text-[#98A2B3] font-medium">
                   {{ loading ? 'Memuat data rapor…' : 'Tidak ada data rapor siswa ditemukan pada rombel ini.' }}
                 </td>
               </tr>
