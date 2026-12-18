@@ -23,7 +23,11 @@ const siswa = n => Array.from({ length: n }, (_, i) => ({
 
 for (const n of [30, 36, 44]) {
   const html = dokumenCetakLeger(siswa(n), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })
-  assert.match(html, /@page \{ size: A4 landscape;/, `${n} siswa: landscape`)
+  assert.match(html, /@page \{ size: 330mm 216mm; margin: 0;/, `${n} siswa: F4 landscape`)
+  assert.match(html, /\.ttd \{[^}]*margin-top: 2mm;/, 'jarak tabel ke blok TTD lega')
+  assert.match(html, /\.ttd \.nama \{ margin-top: 17mm;/, 'ruang tanda tangan jabatan ke nama luas')
+  assert.match(html, /body \{ margin: 0; padding: 5mm 6mm 4mm;/, 'tepi kertas dari padding body, margin halaman 0 tanpa header/footer Chrome')
+  assert.ok(html.includes('<div><p>&nbsp;</p><p>Kepala'), 'jabatan dan nama TTD kiri-kanan segaris')
   assert.match(html, /LEGER MATA PELAJARAN ASESMEN SUMATIF TENGAH SEMESTER \(ASTS\) GANJIL/)
   assert.match(html, /SMK IT ATTAQWA 9/)
   assert.match(html, /Kelas : X TKJ 1/)
@@ -45,7 +49,7 @@ for (const n of [30, 36, 44]) {
   const terpanjang = label['Projek IPAS (Ilmu Pengetahuan Alam dan Sosial)']
   const pendek = label['Matematika']
   // Baris lega seperti preview admin, teks ringan, warna lembut (user 17 Des).
-  assert.match(html, /padding: 0\.(55|42|28)mm/, 'padding vertikal baris lega')
+  assert.match(html, /padding: 0\.(45|35|22)mm/, 'padding vertikal baris lega')
   assert.doesNotMatch(html, /\.merah \{[^}]*font-weight: bold;/, 'merah tidak bold pekat')
   assert.match(html, /\.hijau \{ background: #F2FBF5;/, 'hijau lembut')
   assert.match(html, /\.merah \{ background: #FFF6F5;/, 'merah lembut')
@@ -79,7 +83,7 @@ for (const n of [30, 44]) {
     ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
   const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
   assert.match(htmlSmp, /SMP IT BCA/)
-  assert.match(htmlSmp, /@page \{ size: A4 landscape;/, `${n} siswa SMP landscape`)
+  assert.match(htmlSmp, /@page \{ size: 330mm 216mm; margin: 0;/, `${n} siswa SMP F4 landscape`)
   // Sub-header kelompok: II 7 kolom (termasuk Ujian Praktik), III 3, IV 5.
   assert.ok(htmlSmp.includes('<th colspan="7">II. MUATAN KEWILAYAHAN</th>'), 'sub-header II + Ujian Praktik')
   assert.ok(htmlSmp.includes('>Ujian Praktik (Bahasa Indonesia)</span>'), 'label praktik terpilih di cetak SMP')

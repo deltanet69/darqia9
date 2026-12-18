@@ -1,6 +1,6 @@
 import { EKSKUL_WAJIB, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, persenHari, pisahEkskul, tanggalIndonesia, type RaportSiswa } from './raportCore.ts'
 
-// Dokumen cetak leger mandiri (landscape 1 halaman per rombel).
+// Dokumen cetak leger mandiri (F4 216x330mm landscape, 1 halaman per rombel).
 // Named page di halaman portal tidak diterapkan Chrome user (leger tercetak
 // portrait ter-stretch), jadi Cetak Leger mencetak dokumen ini lewat iframe,
 // bukan halaman portal. Susunan mengikuti contoh leger Excel sekolah: judul,
@@ -40,13 +40,13 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   // Baris lega seperti preview admin (user 17 Des): padding vertikal mengisi
   // halaman, kelas kecil tidak menyisakan ruang kosong besar di bawah.
   const font = n > 44 ? 4.7 : n > 36 ? 5.1 : n > 30 ? 5.5 : 5.9
-  const pad = n > 44 ? '0.2mm 1px' : n > 36 ? '0.28mm 1px' : n > 30 ? '0.42mm 1.2px' : '0.55mm 1.2px'
+  const pad = n > 44 ? '0.16mm 1px' : n > 36 ? '0.22mm 1px' : n > 30 ? '0.35mm 1.2px' : '0.45mm 1.2px'
   // Tinggi header label tegak (mm). Nama mapel WAJIB satu baris lurus tanpa
   // wrap (permintaan user 17 Des): font label mengecil per panjang nama agar
   // muat; label rata bawah seperti contoh Excel (ujung bawah sejajar di atas
   // baris KKM, nama pendek mulai lebih bawah) lewat .sel-tegak.
   // muat tinggi ini, seperti teks raport yang mengecil bila terlalu panjang.
-  const tegak = n > 44 ? 28 : n > 36 ? 30 : n > 30 ? 32 : 34
+  const tegak = n > 44 ? 24 : n > 36 ? 26 : n > 30 ? 28 : 30
   const fontTegakDasar = n > 44 ? 6.0 : n > 36 ? 6.2 : n > 30 ? 6.5 : 6.8
   const labelTegak = (nama: string) => {
     // Lebar rata-rata huruf Arial tebal ±0,54em; 1mm = 2,8346pt.
@@ -86,7 +86,7 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   }).join('')
 
   // SMP 20 kolom mapel (I-IV + Ujian Praktik di II): kolom identitas/ekskul
-  // dipangkas agar kolom nilai tetap >=1,8% (~5,1mm di A4 landscape, angka
+  // dipangkas agar kolom nilai tetap >=1,8% (~5,7mm di F4 landscape, angka
   // 2 digit muat), total lebar 100%, tabel tetap 1 halaman. SMK lebar lama.
   const padat = grade === 'SMP' && kolom.length >= 19
   const L = padat
@@ -104,12 +104,12 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
 <title>Leger ${esc(className)} ${esc(academicYear)}</title>
 <style>
-@page { size: A4 landscape; margin: 6mm; }
+@page { size: 330mm 216mm; margin: 0; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; padding: 5mm 6mm 4mm; font-family: Arial, Helvetica, sans-serif; color: #000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 h1 { font-size: 10.5pt; text-align: center; margin: 0; letter-spacing: .02em; }
-h2 { font-size: 9pt; text-align: center; margin: .3mm 0 0; }
-.kelas { font-size: 7.8pt; font-weight: bold; margin: 1mm 0 .7mm; }
+h2 { font-size: 9pt; text-align: center; margin: .5mm 0 0; }
+.kelas { font-size: 7.8pt; font-weight: bold; margin: .6mm 0 .4mm; }
 table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: ${font}pt; line-height: 1.12; }
 th, td { border: .4pt solid #B6C0CE; padding: ${pad}; overflow: hidden; overflow-wrap: anywhere; vertical-align: middle; }
 thead th { background: #fff; font-weight: 600; text-align: center; }
@@ -121,8 +121,8 @@ thead th { background: #fff; font-weight: 600; text-align: center; }
 .teks-hijau { color: #2E7D52; } .teks-merah { color: #C4453C; }
 .sel-tegak { vertical-align: bottom; padding-bottom: 1.1mm; }
 .tegak { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; line-height: 1.1; white-space: nowrap; }
-.ttd { display: flex; justify-content: space-between; margin-top: 1.2mm; font-size: 7.8pt; } .ttd p { margin: 0; }
-.ttd .nama { margin-top: 3.5mm; font-weight: bold; text-decoration: underline; }
+.ttd { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 7.8pt; } .ttd p { margin: 0; }
+.ttd .nama { margin-top: 17mm; font-weight: bold; text-decoration: underline; }
 </style></head><body>
 <h1>${judul}</h1>
 <h2>${kepala.sekolah}</h2>
@@ -147,7 +147,7 @@ ${Array.from({ length: nPilihan }, () => '<td class="c">Nama Ekskul</td><td clas
 <tbody>${baris || '<tr><td colspan="99" class="c">Belum ada siswa di rombel ini.</td></tr>'}</tbody>
 </table>
 <div class="ttd">
-<div><p>Kepala ${kepala.sekolah}</p><p class="nama">${esc(kepala.kepala)}</p><p>${esc(kepala.nomor)}</p></div>
+<div><p>&nbsp;</p><p>Kepala ${kepala.sekolah}</p><p class="nama">${esc(kepala.kepala)}</p><p>${esc(kepala.nomor)}</p></div>
 <div><p>Bekasi,${tanggalIndonesia(meta.tanggalTerbit) ? ` ${tanggalIndonesia(meta.tanggalTerbit)}` : ''}</p><p>Wali Kelas</p><p class="nama">${esc(wali || '…………………………')}</p><p>${esc(waliNomor)}</p></div>
 </div>
 </body></html>`

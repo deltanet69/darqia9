@@ -187,13 +187,13 @@
   .tabel-kartu .truncate, .tabel-kartu [class*='max-w-['] { max-width: 100%; white-space: normal; overflow: visible; }
 }
 
-/* Cetak Leger Rombel: A4 landscape, tepat 1 halaman per rombel.
+/* Cetak Leger Rombel: F4 216x330mm landscape, tepat 1 halaman per rombel.
    Named page supaya cetak lain (rapor F4, keuangan) tidak berubah orientasi.
    Kepadatan bertahap dipilih komponen menurut jumlah siswa (leger-padat dst). */
-@page leger-rombel { size: A4 landscape; margin: 6mm; }
+@page leger-rombel { size: 330mm 216mm; margin: 0; }
 @media print {
   .leger-rombel {
-    page: leger-rombel;
+    page: leger-rombel; padding: 6mm;
     border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
     overflow: visible !important;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
