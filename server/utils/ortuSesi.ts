@@ -71,7 +71,7 @@ export async function muatBarisMaster(db: any, studentId: string): Promise<{ sis
 }
 
 // Status yang tidak digerbang lengkapi data master (sudah bukan siswa berjalan).
-const STATUS_TANPA_GERBANG_MASTER = ['Lulus', 'Pindah', 'Nonaktif', 'Keluar']
+const STATUS_TANPA_GERBANG_MASTER = ['Lulus', 'Pindah', 'Nonaktif']
 
 // Penjaga semua endpoint /api/ortu/* (kecuali login/logout). 401 tanpa sesi; 403 GANTI_PASSWORD selama kata sandi awal belum diganti.
 // 403 LENGKAPI_DATA: Calon Siswa yang data SPMB-nya belum lengkap (mis. hasil impor TU) wajib melengkapinya dulu

@@ -11,6 +11,8 @@ import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import StudentFormModal from '~/components/admin/siswa/StudentFormModal.vue'
 import StudentImportModal from '~/components/admin/siswa/StudentImportModal.vue'
 import OrtuAksesModal from '~/components/adminV2/siswa/OrtuAksesModal.vue'
+import UbahStatusSiswaModal from '~/components/adminV2/siswa/UbahStatusSiswaModal.vue'
+import { TAB_STATUS_SISWA, badgeStatusSiswa, labelStatusSiswa, type UbahStatusInput } from '~/utils/statusSiswa'
 import { useAdminStudents, type StudentItem } from '~/composables/useAdminStudents'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
@@ -99,10 +101,29 @@ const handleImportStudents = async (payload: { students: StudentItem[]; mode: 'a
 
 const handleSyncSheets = async () => triggerToast((await studentsStore.syncSheets()).message)
 
-const handleDeactivateStudent = async () => {
-  const result = await studentsStore.executeDelete()
-  triggerToast(result.message)
+// Ubah Status & arsip: satu jalur untuk Nonaktif/Pindah/Lulus/kembali Aktif.
+const menyimpanStatus = ref(false)
+const handleUbahStatus = async (input: UbahStatusInput) => {
+  const item = studentsStore.statusModalStudent.value
+  if (!item) return
+  menyimpanStatus.value = true
+  try {
+    const result = await studentsStore.ubahStatusSiswa(item, input)
+    triggerToast(result.message)
+  } finally {
+    menyimpanStatus.value = false
+  }
 }
+const hitunganTab = (nilai: string) => ({
+  Aktif: studentsStore.stats.value.activeCount,
+  Nonaktif: studentsStore.stats.value.nonaktifCount,
+  Pindah: studentsStore.stats.value.pindahCount,
+  Lulus: studentsStore.stats.value.lulusCount,
+  all: studentsStore.stats.value.total
+} as Record<string, number>)[nilai] ?? 0
+const tanggalSingkat = (v?: string) => v
+  ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(v + 'T00:00:00'))
+  : ''
 
 // Akses Portal Orang Tua: siswa dicentang (bertahan antarhalaman tabel) atau satu kelas.
 const terpilih = ref<string[]>([])
@@ -289,10 +310,10 @@ onMounted(() => {
             </span>
           </div>
           <div class="text-3xl font-extrabold text-[#101828] tracking-tight mt-3 mb-1">
-            {{ studentsStore.stats.value.total }}
+            {{ studentsStore.stats.value.activeCount }}
           </div>
           <div class="text-xs font-medium text-[#667085]">
-            Peserta Didik Terdaftar Aktif
+            Siswa Aktif · Total Master {{ studentsStore.stats.value.total }} (termasuk arsip)
           </div>
         </div>
 
@@ -345,12 +366,37 @@ onMounted(() => {
             </span>
           </div>
           <div class="text-3xl font-extrabold text-[#101828] tracking-tight mt-3 mb-1">
-            {{ studentsStore.stats.value.rfidCount }} <span class="text-sm font-semibold text-[#667085]">/ {{ studentsStore.stats.value.total }}</span>
+            {{ studentsStore.stats.value.rfidCount }} <span class="text-sm font-semibold text-[#667085]">/ {{ studentsStore.stats.value.activeCount }}</span>
           </div>
           <div class="text-xs font-medium text-[#667085]">
             Siap Absensi Tap Kartu RFID
           </div>
         </div>
+      </div>
+
+      <!-- TAB STATUS & ARSIP: Aktif operasional, Nonaktif/Pindah/Lulus arsip -->
+      <div class="min-w-0">
+        <div class="flex gap-1 overflow-x-auto rounded-2xl border border-[#E7EBF2] bg-white p-1.5 shadow-xs" role="tablist" aria-label="Status siswa">
+          <button
+            v-for="tab in TAB_STATUS_SISWA" :key="tab.nilai" type="button" role="tab"
+            :aria-selected="studentsStore.selectedStatus.value === tab.nilai"
+            class="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-xs font-bold transition cursor-pointer"
+            :class="studentsStore.selectedStatus.value === tab.nilai ? 'bg-[#1B5FD9] text-white' : 'text-[#667085] hover:bg-[#F8FAFD]'"
+            @click="studentsStore.selectedStatus.value = tab.nilai"
+          >
+            {{ tab.label }}
+            <span
+              class="inline-flex min-w-6 items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-bold"
+              :class="studentsStore.selectedStatus.value === tab.nilai ? 'bg-white/20 text-white' : 'bg-[#F2F4F7] text-[#475467]'"
+            >{{ hitunganTab(tab.nilai) }}</span>
+          </button>
+        </div>
+        <p v-if="studentsStore.stats.value.calonCount" class="mt-2 text-xs font-medium text-[#667085]">
+          {{ studentsStore.stats.value.calonCount }} Calon Siswa dari SPMB tidak masuk tab ini — kelola di Manajemen SPMB.
+        </p>
+        <p v-if="studentsStore.selectedStatus.value !== 'Aktif'" class="mt-2 text-xs font-medium text-[#667085]">
+          Siswa arsip tidak tampil di operasional (CBT, agenda, rapor, tagihan aktif, portal orang tua); data dan riwayatnya tetap tersimpan.
+        </p>
       </div>
 
       <!-- FILTER & SEARCH BAR (Persis 1:1 dengan admin portal) -->
@@ -544,9 +590,12 @@ onMounted(() => {
                 <td class="px-4 py-3.5 text-center">
                   <span
                     class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold"
-                    :class="s.status === 'Aktif' ? 'bg-[#ECFDF5] text-[#047857] border border-[#A7F3D0]' : 'bg-[#FFF1F2] text-[#BE123C] border border-[#FECDD3]'"
+                    :class="badgeStatusSiswa(s.status)"
                   >
-                    {{ s.status }}
+                    {{ labelStatusSiswa(s.status) }}
+                  </span>
+                  <span v-if="s.status !== 'Aktif' && (s.statusDate || s.transferSchool || s.statusReason)" class="mt-1 block text-[11px] font-medium text-[#667085]">
+                    {{ [tanggalSingkat(s.statusDate), s.transferSchool, s.statusReason].filter(Boolean).join(' · ') }}
                   </span>
                   <span
                     v-if="s.status === 'Aktif'"
@@ -576,12 +625,13 @@ onMounted(() => {
                       <AdminV2Icon name="pencil" :size="15" />
                     </button>
                     <button
+                      v-if="studentsStore.bolehUbahStatus.value"
                       type="button"
-                      class="p-1.5 rounded-lg text-[#64748B] hover:text-[#E11D48] hover:bg-[#FFF1F2] transition cursor-pointer"
-                      title="Hapus Siswa"
-                      @click="studentsStore.confirmDelete(s)"
+                      class="px-2 py-1.5 rounded-lg text-[11px] font-bold text-[#64748B] hover:text-[#1B5FD9] hover:bg-[#EFF6FF] transition cursor-pointer"
+                      :title="s.status === 'Aktif' ? 'Ubah status siswa' : 'Ubah status / kembalikan ke Aktif'"
+                      @click="studentsStore.openStatusModal(s)"
                     >
-                      <AdminV2Icon name="trash" :size="15" />
+                      Ubah Status
                     </button>
                   </div>
                 </td>
@@ -645,27 +695,13 @@ onMounted(() => {
       @selesai="triggerToast"
     />
 
-    <!-- MODAL KONFIRMASI HAPUS SISWA (Persis 1:1) -->
-    <Teleport to="body">
-      <div v-if="studentsStore.deleteConfirmStudent.value" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="studentsStore.cancelDelete" />
-        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden z-10 p-6 space-y-4">
-          <div class="flex items-center justify-between">
-            <h3 class="text-base font-bold text-slate-900">Nonaktifkan Siswa?</h3>
-            <button class="p-1 text-slate-400 hover:text-slate-600 rounded-lg transition cursor-pointer" type="button" aria-label="Tutup" @click="studentsStore.cancelDelete">
-              <AdminV2Icon name="x" :size="18" />
-            </button>
-          </div>
-          <p class="text-sm text-slate-600 leading-relaxed">
-            Siswa <b class="text-slate-900">{{ studentsStore.deleteConfirmStudent.value.name }}</b> (NISN: {{ studentsStore.deleteConfirmStudent.value.nisn }}) akan dinonaktifkan tanpa menghapus riwayat datanya.
-          </p>
-          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-            <button class="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800 transition cursor-pointer" type="button" @click="studentsStore.cancelDelete">Batal</button>
-            <button class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-xl shadow-sm transition cursor-pointer" type="button" @click="handleDeactivateStudent">Nonaktifkan</button>
-          </div>
-        </div>
-      </div>
-    </Teleport>
+    <!-- MODAL UBAH STATUS & ARSIP -->
+    <UbahStatusSiswaModal
+      :student="studentsStore.statusModalStudent.value"
+      :menyimpan="menyimpanStatus"
+      @close="studentsStore.closeStatusModal"
+      @save="handleUbahStatus"
+    />
 
     <!-- BOTTOM NAV (Mobile) -->
     <AdminV2BottomNav

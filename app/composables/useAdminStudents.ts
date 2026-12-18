@@ -1,6 +1,11 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { KOLOM_BARU_0163, KOLOM_BARU_0164, kekuranganMaster } from '~/utils/dataMasterSiswa'
+import { useRbac } from '~/composables/useRbac'
+import {
+  barisRiwayatStatus, bolehUbahStatusSiswa, idNonaktifImporReplace, labelStatusSiswa,
+  payloadUbahStatus, validasiUbahStatus, type StatusSiswa, type UbahStatusInput
+} from '~/utils/statusSiswa'
 
 export interface StudentItem {
   id: string
@@ -114,7 +119,11 @@ export interface StudentItem {
   entryDate?: string
   rfidUid?: string
   hasRfid: boolean
-  status: 'Aktif' | 'Lulus' | 'Pindah' | 'Nonaktif'
+  status: StatusSiswa
+  statusDate?: string
+  statusReason?: string
+  transferSchool?: string
+  transferLetterNo?: string
   attendancePct: number
   entryYear: string
   notes?: string
@@ -157,8 +166,14 @@ const mutationErrorMessage = (prefix: string, cause: any) => {
   return prefix + message
 }
 
-interface StudentSummary { total: number, boys: number, girls: number, activeCount: number, rfidCount: number }
-const EMPTY_SUMMARY: StudentSummary = { total: 0, boys: 0, girls: 0, activeCount: 0, rfidCount: 0 }
+interface StudentSummary {
+  total: number, boys: number, girls: number, activeCount: number, rfidCount: number
+  nonaktifCount: number, pindahCount: number, lulusCount: number, calonCount: number
+}
+const EMPTY_SUMMARY: StudentSummary = {
+  total: 0, boys: 0, girls: 0, activeCount: 0, rfidCount: 0,
+  nonaktifCount: 0, pindahCount: 0, lulusCount: 0, calonCount: 0
+}
 
 // Kolom daftar: yang tampil di tabel/kartu + kolom wajib master untuk badge
 // Lengkap/Belum lengkap (tetap paginasi ringan). Detail/formulir mengambil baris lengkap.
@@ -168,10 +183,12 @@ const LIST_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grad
 const FULL_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, transportation, phone, father_name, father_birth_year, father_education, father_job, father_income, father_nik, father_phone, father_email, mother_name, mother_birth_year, mother_education, mother_job, mother_income, mother_nik, mother_phone, mother_email, previous_school, previous_diploma_number, birth_order, siblings_count, weight_kg, height_cm, head_circumference_cm, distance_km, hobby, ambition, entry_date, student_status, active, attendance_pct, entry_year, notes, rfid_cards(uid, active)'
 // Migrasi 0163/0164 belum jalan: kolom barunya hanya ikut select/payload bila
 // probe membuktikan ada di DB (bertoleransi bertingkat, pola 0163 diperluas).
-interface KolomBaruAda { ada0163: boolean, ada0164: boolean }
+interface KolomBaruAda { ada0163: boolean, ada0164: boolean, ada0179: boolean }
+const KOLOM_BARU_0179 = ['status_date', 'status_reason', 'transfer_school', 'transfer_letter_no']
 const kolomSelect = (kolom: string, ada: KolomBaruAda, penuh = false) => kolom
   + (ada.ada0163 ? ', ' + KOLOM_BARU_0163.join(', ') : '')
   + (ada.ada0164 ? ', ' + (penuh ? KOLOM_BARU_0164 : KOLOM_WAJIB_0164).join(', ') : '')
+  + (ada.ada0179 ? ', ' + KOLOM_BARU_0179.join(', ') : '')
 
 export const STUDENT_CSV_HEADERS = ['NIS', 'NISN', 'NIK', 'NoKK', 'Nama', 'Gender', 'Jenjang', 'Kelas', 'Jurusan', 'TempatLahir', 'TanggalLahir', 'Agama', 'Alamat', 'RT', 'RW', 'Kelurahan', 'Kecamatan', 'Kota', 'JenisTinggal', 'Transportasi', 'NoHPSiswa', 'NamaAyah', 'NIKAyah', 'TahunLahirAyah', 'PendidikanAyah', 'PekerjaanAyah', 'PenghasilanAyah', 'NoHPAyah', 'NamaIbu', 'NIKIbu', 'TahunLahirIbu', 'PendidikanIbu', 'PekerjaanIbu', 'PenghasilanIbu', 'NoHPIbu', 'SekolahAsal', 'NoIjazah', 'AnakKe', 'JmlSaudara', 'TinggiBadan', 'BeratBadan', 'LingkarKepala', 'JarakKM', 'Hobi', 'CitaCita', 'Status', 'RFID_UID', 'Presensi', 'TahunAngkatan', 'TanggalMasuk', 'Catatan']
 
@@ -189,7 +206,8 @@ export const useAdminStudents = () => {
   const selectedClass = ref('all')
   const selectedMajor = ref('all')
   const selectedGender = ref('all')
-  const selectedStatus = ref('all')
+  // Tab status Data Siswa: default Aktif (operasional), arsip di tab lain.
+  const selectedStatus = ref<StatusSiswa | 'all'>('Aktif')
   const selectedRfid = ref('all')
   const page = ref(1)
   const pageSize = ref<20 | 50 | 100>(20)
@@ -250,6 +268,8 @@ export const useAdminStudents = () => {
       rfidUid: row.rfid_cards?.find((card: any) => card.active)?.uid ?? '',
       hasRfid: Boolean(row.rfid_cards?.some((card: any) => card.active)),
       status: row.student_status ?? (row.active ? 'Aktif' : 'Nonaktif'),
+      statusDate: row.status_date ?? '', statusReason: row.status_reason ?? '',
+      transferSchool: row.transfer_school ?? '', transferLetterNo: row.transfer_letter_no ?? '',
       attendancePct: Number(row.attendance_pct ?? 0), entryYear: row.entry_year ? String(row.entry_year) : '',
       notes: row.notes ?? ''
     }
@@ -260,15 +280,16 @@ export const useAdminStudents = () => {
     return classes.value.find(item => item.grade === level && item.name.trim().toLocaleLowerCase('id-ID') === target)
   }
 
-  // Kolom migrasi 0163/0164 hanya ikut select/payload bila sudah ada di DB (probe sekali per migrasi).
+  // Kolom migrasi 0163/0164/0179 hanya ikut select/payload bila sudah ada di DB (probe sekali per migrasi).
   let kolomBaruAda: KolomBaruAda | null = null
   const cekKolomBaru = async (): Promise<KolomBaruAda> => {
     if (kolomBaruAda === null) {
-      const [a, b] = await Promise.all([
+      const [a, b, c] = await Promise.all([
         supabase.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1),
-        supabase.from('students').select(KOLOM_BARU_0164.join(', ')).limit(1)
+        supabase.from('students').select(KOLOM_BARU_0164.join(', ')).limit(1),
+        supabase.from('students').select(KOLOM_BARU_0179.join(', ')).limit(1)
       ])
-      kolomBaruAda = { ada0163: !a.error, ada0164: !b.error }
+      kolomBaruAda = { ada0163: !a.error, ada0164: !b.error, ada0179: !c.error }
     }
     return kolomBaruAda
   }
@@ -278,7 +299,7 @@ export const useAdminStudents = () => {
      ['city', 'City'], ['province', 'Province'], ['postal_code', 'PostalCode']]
       .map(([kolom, camel]) => [`${awal}_${kolom}`, textOrNull((data as any)[awal + camel])])
   )
-  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, ada: KolomBaruAda = { ada0163: false, ada0164: false }) => ({
+  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, ada: KolomBaruAda = { ada0163: false, ada0164: false, ada0179: false }) => ({
     ...(ada.ada0163 ? {
       province: textOrNull(data.province), postal_code: textOrNull(data.postalCode), email: textOrNull(data.email),
       previous_school_npsn: textOrNull(data.prevSchoolNpsn), previous_school_address: textOrNull(data.prevSchoolAddress),
@@ -340,14 +361,21 @@ export const useAdminStudents = () => {
     const rfidCountPromise = rfidIdsPromise.then(ids => ids.length
       ? count().eq('student_status', 'Aktif').in('id', ids)
       : { count: 0, error: null })
-    const [totalResult, boysResult, girlsResult, activeResult, rfidCountResult] = await Promise.all([
-      count(), count().eq('gender', 'L'), count().eq('gender', 'P'), count().eq('student_status', 'Aktif'), rfidCountPromise
+    const calonCount = () => supabase.from('students').select('id', { count: 'exact', head: true })
+      .eq('grade', level).eq('student_status', 'Calon Siswa')
+    const [totalResult, boysResult, girlsResult, activeResult, rfidCountResult, nonaktifResult, pindahResult, lulusResult, calonResult] = await Promise.all([
+      count(), count().eq('gender', 'L'), count().eq('gender', 'P'), count().eq('student_status', 'Aktif'), rfidCountPromise,
+      count().eq('student_status', 'Nonaktif'), count().eq('student_status', 'Pindah'),
+      count().eq('student_status', 'Lulus'), calonCount()
     ])
     const failed = totalResult.error || boysResult.error || girlsResult.error || activeResult.error || rfidCountResult.error
+      || nonaktifResult.error || pindahResult.error || lulusResult.error || calonResult.error
     if (failed) throw failed
     return {
       total: totalResult.count ?? 0, boys: boysResult.count ?? 0, girls: girlsResult.count ?? 0,
-      activeCount: activeResult.count ?? 0, rfidCount: rfidCountResult.count ?? 0
+      activeCount: activeResult.count ?? 0, rfidCount: rfidCountResult.count ?? 0,
+      nonaktifCount: nonaktifResult.count ?? 0, pindahCount: pindahResult.count ?? 0,
+      lulusCount: lulusResult.count ?? 0, calonCount: calonResult.count ?? 0
     }
   }
 
@@ -452,7 +480,9 @@ export const useAdminStudents = () => {
     return {
       total: summary.value.total, boys: summary.value.boys, girls: summary.value.girls, rfidCount,
       rfidPct: active ? Math.round(rfidCount / active * 100) : 0,
-      activeCount: active, totalClasses: classOptions.value.length
+      activeCount: active, totalClasses: classOptions.value.length,
+      nonaktifCount: summary.value.nonaktifCount, pindahCount: summary.value.pindahCount,
+      lulusCount: summary.value.lulusCount, calonCount: summary.value.calonCount
     }
   })
 
@@ -555,6 +585,15 @@ export const useAdminStudents = () => {
       error.value = mutationErrorMessage('Data siswa gagal disimpan: ', result.error)
       return { success: false, message: error.value }
     }
+    // Status berubah lewat form edit: catat riwayat yang sama seperti aksi
+    // Ubah Status (sesudah 0179), supaya tidak ada jalur tanpa jejak.
+    const statusLamaForm = formModalMode.value === 'edit' ? formStudent.value.status : undefined
+    if (statusLamaForm && data.status && data.status !== statusLamaForm) {
+      await catatRiwayatStatus(result.data.id, statusLamaForm, {
+        statusBaru: data.status, tanggalEfektif: new Date().toISOString().slice(0, 10),
+        alasan: 'Diubah lewat form edit data siswa'
+      })
+    }
     const rfidResult = await syncRfid(result.data.id, data.rfidUid)
     if (rfidResult.error) {
       error.value = 'Data siswa tersimpan, tetapi RFID gagal disinkronkan: ' + rfidResult.error.message
@@ -567,21 +606,78 @@ export const useAdminStudents = () => {
     return { success: true, message: operationMessage.value }
   }
 
-  const confirmDelete = (item: StudentItem) => { deleteConfirmStudent.value = item }
-  const cancelDelete = () => { deleteConfirmStudent.value = null }
-  const executeDelete = async (): Promise<StudentMutationResult> => {
-    const item = deleteConfirmStudent.value
-    if (!item) return { success: false, message: 'Siswa tidak ditemukan.' }
-    const result = await supabase.from('students').update({ active: false, student_status: 'Nonaktif' }).eq('id', item.id)
+  // ===== Status & arsip siswa (0179) =====
+  // Hanya Superadmin + Admin TU (staff_adm) yang boleh mengubah status;
+  // tombol disembunyikan untuk peran lain dan jalur simpan menolak di sini.
+  const rbac = useRbac()
+  const bolehUbahStatus = computed(() => bolehUbahStatusSiswa({
+    adalahSuperadmin: rbac.adalahSuperadmin.value,
+    kunciPeran: rbac.peranSaya.value?.kunci,
+    penegakanAktif: rbac.penegakanAktif.value
+  }))
+  const statusModalStudent = ref<StudentItem | null>(null)
+  const openStatusModal = (item: StudentItem) => { statusModalStudent.value = item }
+  const closeStatusModal = () => { statusModalStudent.value = null }
+
+  // Tulis baris riwayat bila tabel 0179 sudah ada. Mengembalikan false bila
+  // migrasi belum jalan / ditolak RLS — pemanggil wajib jujur ke pengguna,
+  // tidak mengklaim keterangan tersimpan.
+  const catatRiwayatStatus = async (studentId: string, statusLama: string, input: UbahStatusInput): Promise<boolean> => {
+    const ada = await cekKolomBaru()
+    if (!ada.ada0179) return false
+    const { data: sesi } = await supabase.auth.getSession()
+    const hasil = await supabase.from('student_status_history')
+      .insert(barisRiwayatStatus(studentId, statusLama, input, sesi?.session?.user?.id ?? null))
+    return !hasil.error
+  }
+
+  const ubahStatusSiswa = async (item: StudentItem, input: UbahStatusInput): Promise<StudentMutationResult> => {
+    if (!bolehUbahStatus.value) {
+      return { success: false, message: 'Hanya Superadmin dan Admin TU yang boleh mengubah status siswa.' }
+    }
+    const tidakValid = validasiUbahStatus(item.status, input)
+    if (tidakValid) return { success: false, message: tidakValid }
+    const ada = await cekKolomBaru()
+    const result = await supabase.from('students')
+      .update(payloadUbahStatus(input, ada.ada0179)).eq('id', item.id)
     if (result.error) {
-      error.value = 'Siswa gagal dinonaktifkan: ' + result.error.message
+      error.value = 'Status siswa gagal diubah: ' + result.error.message
       return { success: false, message: error.value }
     }
-    deleteConfirmStudent.value = null
+    const riwayatTersimpan = await catatRiwayatStatus(item.id, item.status, input)
+    closeStatusModal()
     await load(true)
     syncSheetsLater()
-    operationMessage.value = item.name + ' berhasil dinonaktifkan.'
+    operationMessage.value = item.name + ' sekarang berstatus ' + labelStatusSiswa(input.statusBaru) + '.'
+      + (ada.ada0179 && riwayatTersimpan ? ' Keterangan dan riwayat tersimpan di arsip.'
+        : ' Keterangan/riwayat belum tersimpan karena migrasi 0179 belum dijalankan.')
     return { success: true, message: operationMessage.value }
+  }
+
+  // Timeline riwayat untuk detail siswa. Tabel belum ada (0179 belum jalan)
+  // -> adaTabel false, halaman menampilkan status saat ini saja tanpa error.
+  const fetchStatusHistory = async (studentId: string): Promise<{ adaTabel: boolean, rows: any[] }> => {
+    const ada = await cekKolomBaru()
+    if (!ada.ada0179) return { adaTabel: false, rows: [] }
+    const result = await supabase.from('student_status_history')
+      .select('id, status_lama, status_baru, tanggal_efektif, alasan, sekolah_tujuan, nomor_surat, created_at')
+      .eq('student_id', studentId).order('created_at', { ascending: false })
+    if (result.error) return { adaTabel: false, rows: [] }
+    return { adaTabel: true, rows: result.data ?? [] }
+  }
+
+  // Jalur lama "Nonaktifkan" dilebur ke Ubah Status: satu perilaku saja.
+  const confirmDelete = (item: StudentItem) => { openStatusModal(item) }
+  const cancelDelete = () => { deleteConfirmStudent.value = null; closeStatusModal() }
+  const executeDelete = async (): Promise<StudentMutationResult> => {
+    const item = deleteConfirmStudent.value ?? statusModalStudent.value
+    if (!item) return { success: false, message: 'Siswa tidak ditemukan.' }
+    const hasil = await ubahStatusSiswa(item, {
+      statusBaru: 'Nonaktif', tanggalEfektif: new Date().toISOString().slice(0, 10),
+      alasan: 'Dinonaktifkan dari Data Siswa'
+    })
+    if (hasil.success) deleteConfirmStudent.value = null
+    return hasil
   }
 
   const importStudents = async (items: StudentItem[], mode: 'append' | 'replace' = 'append'): Promise<StudentMutationResult> => {
@@ -592,7 +688,7 @@ export const useAdminStudents = () => {
     const seenNis = new Set<string>()
     // NISN unik lintas jenjang di database: cek semua jenjang agar impor tidak menimpa/menabrak siswa jenjang lain.
     const [allResult, nikResult] = await Promise.all([
-      supabase.from('students').select('id, nis, nisn, grade'),
+      supabase.from('students').select('id, nis, nisn, grade, student_status'),
       supabase.from('students').select('nik, nisn').not('nik', 'is', null)
     ])
     if (allResult.error) {
@@ -673,7 +769,8 @@ export const useAdminStudents = () => {
     })
     if (mode === 'replace') {
       const retained = payloads.map(item => item.nisn)
-      const staleIds = existingStudents.filter((item: any) => !retained.includes(item.nisn)).map((item: any) => item.id)
+      // Arsip Pindah/Lulus (dan Calon SPMB) tidak tertimpa jadi Nonaktif.
+      const staleIds = idNonaktifImporReplace(existingStudents, retained)
       if (staleIds.length) {
         const staleResult = await supabase.from('students').update({ active: false, student_status: 'Nonaktif' }).in('id', staleIds)
         if (staleResult.error) failedRows.push('Data lama gagal dinonaktifkan: ' + staleResult.error.message)
@@ -745,7 +842,7 @@ export const useAdminStudents = () => {
 
   const resetFilters = () => {
     searchQuery.value = ''; selectedClass.value = 'all'; selectedMajor.value = 'all'
-    selectedGender.value = 'all'; selectedStatus.value = 'all'; selectedRfid.value = 'all'
+    selectedGender.value = 'all'; selectedStatus.value = 'Aktif'; selectedRfid.value = 'all'
   }
   const openImportModal = () => { isImportModalOpen.value = true }
   const closeImportModal = () => { isImportModalOpen.value = false }
@@ -817,6 +914,7 @@ export const useAdminStudents = () => {
     loading, error, operationMessage, creatingClasses, load, viewDetail, closeDetail, openAddModal, openEditModal,
     closeFormModal, openEditById, openImportModal, closeImportModal, importStudents, downloadTemplate,
     exportStudentsCsv, createRecommendedClasses, saveStudent, confirmDelete, cancelDelete, executeDelete, updateStudentClass,
+    bolehUbahStatus, statusModalStudent, openStatusModal, closeStatusModal, ubahStatusSiswa, fetchStatusHistory,
     deactivateStudent, resetFilters, syncSheets, syncingSheets, sheetsError
   }
 }
