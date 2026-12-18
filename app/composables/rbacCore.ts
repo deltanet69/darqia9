@@ -81,8 +81,46 @@ export const RBAC_DAUN: string[] = RBAC_MODUL.flatMap(m => RBAC_SUBMODUL[m]?.len
 
 export type CakupanRbac = 'semua' | 'sendiri'
 export type CakupanPeran = Record<string, CakupanRbac>
-// Modul yang cakupan datanya sudah ditegakkan di aplikasi ('sendiri' = kelas/mapel yang diampu menurut jadwal & wali kelas).
-export const RBAC_MODUL_CAKUPAN: string[] = ['Manajemen CBT', 'LMS']
+// Modul yang cakupan datanya sudah ditegakkan di aplikasi dan bisa diatur
+// per peran di panel Hak Akses (RBAC): 'semua' = semua data di jenjangnya,
+// 'sendiri' = hanya milik sendiri (CBT/LMS: kelas/mapel yang diampu menurut
+// jadwal & wali kelas; Raport Siswa: hanya rombel yang diwalikan).
+export const RBAC_MODUL_CAKUPAN: string[] = ['Manajemen CBT', 'LMS', 'Raport Siswa']
+
+// Cakupan bawaan per kunci peran (keputusan user 18 Des 2026): khusus rapor,
+// hanya Superadmin/pimpinan yang melihat semua kelas; wali kelas hanya
+// rombelnya supaya fokus. Operator/Admin TU/staff tidak diberi akses rapor
+// secara bawaan (lihat RBAC_SEED_IZIN). Semua ini adjustable di panel RBAC:
+// ubah izin Lihat + Cakupan data modul Raport Siswa per peran. Nilai di
+// database diatur migrasi 0181; seed ini untuk instalasi baru/cadangan lokal.
+export const RBAC_SEED_CAKUPAN: Record<string, CakupanPeran> = {
+  ketua_yayasan: { 'Raport Siswa': 'semua' },
+  kepala_sekolah: { 'Raport Siswa': 'semua' },
+  wakil_kepala_sekolah: { 'Raport Siswa': 'semua' },
+  operator: { 'Raport Siswa': 'sendiri' },
+  staff_adm: { 'Raport Siswa': 'sendiri' },
+  wali_kelas: { 'Raport Siswa': 'sendiri' },
+  guru_pengajar: { 'Raport Siswa': 'sendiri' },
+  staff_sekolah: { 'Raport Siswa': 'sendiri' }
+}
+
+export type CakupanRapor = 'semua' | 'rombel-saya' | 'tidak-ada'
+
+// Cakupan daftar rapor akun yang sedang login, mengikuti setting RBAC
+// perannya: Superadmin selalu semua kelas; belum ditugaskan peran = masa
+// peralihan, tidak dibatasi (pola penegakan RBAC yang sudah jalan); tanpa
+// izin Lihat Raport Siswa = tidak ada akses; cakupan 'sendiri' = hanya
+// rombel yang diwalikan; selain itu semua kelas.
+export function cakupanRaporDariRbac(opts: {
+  adalahSuperadmin: boolean
+  penegakanAktif: boolean
+  bolehLihatRapor: boolean
+  cakupan: CakupanRbac
+}): CakupanRapor {
+  if (opts.adalahSuperadmin || !opts.penegakanAktif) return 'semua'
+  if (!opts.bolehLihatRapor) return 'tidak-ada'
+  return opts.cakupan === 'sendiri' ? 'rombel-saya' : 'semua'
+}
 
 export const RBAC_AKSI: Array<{ kunci: AksiRbac; label: string }> = [
   { kunci: 'lihat', label: 'Lihat' },
@@ -184,6 +222,10 @@ function Z(...baris: string[]): IzinPeran {
 }
 
 const AKADEMIK = ['Data Siswa', 'Absensi Siswa', 'Manajemen Kelas', 'Jadwal Pelajaran', 'Master Mapel', 'Raport Siswa']
+// Khusus rapor (18 Des 2026): Operator/Admin TU tidak diberi akses bawaan;
+// hanya Superadmin/pimpinan (semua kelas) + wali kelas (rombelnya).
+// Adjustable di panel RBAC bila sekolah berubah pikiran.
+const AKADEMIK_TANPA_RAPOR = AKADEMIK.filter(m => m !== 'Raport Siswa')
 const semuaLihat = () => RBAC_MODUL.map(m => `${m}:L`)
 
 // Hak Guru Pengajar (brief aksesaplikasi.md, 13 Nov 2026). Update 9 Des 2026: Guru Pengajar &
@@ -211,9 +253,9 @@ export const RBAC_SEED_IZIN: Record<string, IzinPeran> = {
   ketua_yayasan: Z(...semuaLihat(), 'Tiketing:LC'),
   kepala_sekolah: Z(...semuaLihat(), 'Tiketing:LC'),
   wakil_kepala_sekolah: Z(...semuaLihat(), 'Tiketing:LC'),
-  operator: Z('Dashboard:L', ...[...AKADEMIK, 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital'].map(m => `${m}:LCUD`),
+  operator: Z('Dashboard:L', ...[...AKADEMIK_TANPA_RAPOR, 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital'].map(m => `${m}:LCUD`),
     ...KEPEGAWAIAN_GURU, 'Tiketing:LC'),
-  staff_adm: Z('Dashboard:L', ...[...AKADEMIK, 'Keuangan Sekolah', 'Tabungan Siswa'].map(m => `${m}:LCUD`), 'Perpustakaan Digital:L', 'Tiketing:LC'),
+  staff_adm: Z('Dashboard:L', ...[...AKADEMIK_TANPA_RAPOR, 'Keuangan Sekolah', 'Tabungan Siswa'].map(m => `${m}:LCUD`), 'Perpustakaan Digital:L', 'Tiketing:LC'),
   // Wali Kelas = Guru Pengajar + kelola kelasnya, raport kelasnya, dan presensi siswa kelasnya secara rinci.
   wali_kelas: Z(...GURU, 'Manajemen Kelas:LU', 'Raport Siswa:LCUD', 'Absensi Siswa:L'),
   guru_pengajar: Z(...GURU),

@@ -16,6 +16,7 @@ import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import { urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
+import { cakupanRaporDariRbac } from '~/composables/rbacCore'
 import { cetakLeger } from '~/composables/cetakLeger'
 import { tanggalWib } from '~/composables/dashboardCore'
 import {
@@ -98,6 +99,26 @@ const bolehUbahTtd = computed(() => bolehUbahTtdOrangTua({
   kunciPeran: rbac.peranSaya.value?.kunci,
   penegakanAktif: rbac.penegakanAktif.value
 }))
+// Cakupan daftar rapor mengikuti setting RBAC peran ini (adjustable di
+// panel Hak Akses: izin Lihat + Cakupan data modul Raport Siswa).
+// Bawaan 18 Des 2026: Superadmin/pimpinan semua kelas, wali kelas hanya
+// rombelnya, peran lain tanpa akses rapor.
+const cakupanRapor = computed(() => cakupanRaporDariRbac({
+  adalahSuperadmin: rbac.adalahSuperadmin.value,
+  penegakanAktif: rbac.penegakanAktif.value,
+  bolehLihatRapor: rbac.bisaSaya('Raport Siswa', 'lihat'),
+  cakupan: rbac.cakupanSaya('Raport Siswa')
+}))
+const kelasTermuat = ref(false)
+// Rombel yang boleh ditampilkan akun ini: semua, atau hanya rombel yang
+// diwalikan (homeroom_teacher_id = teachers.id akun ini).
+const kelasTampil = computed(() => cakupanRapor.value === 'semua'
+  ? classes.value
+  : cakupanRapor.value === 'rombel-saya'
+    ? classes.value.filter(k => !!k.waliId && k.waliId === rbac.state.value.subjekSaya)
+    : [])
+const aksesRaporKosong = computed(() => cakupanRapor.value === 'tidak-ada'
+  || (cakupanRapor.value === 'rombel-saya' && kelasTermuat.value && kelasTampil.value.length === 0))
 const loading = ref(false)
 const loadError = ref('')
 
@@ -114,12 +135,23 @@ const loadReports = async () => {
     const daftar = await raport.muatKelas(grade.value, tahun.value)
     if (no !== loadNo) return
     classes.value = daftar
-    if (selectedClass.value !== 'all' && !daftar.some(k => k.id === selectedClass.value)) {
+    kelasTermuat.value = true
+    // Cakupan RBAC: wali kelas hanya rombelnya — rombel lain tidak dipilih
+    // dan data nilainya tidak ikut diunduh; tanpa akses = tidak unduh nilai.
+    const tampil = kelasTampil.value
+    if (cakupanRapor.value === 'tidak-ada' || (cakupanRapor.value === 'rombel-saya' && !tampil.length)) {
+      reportStudents.value = []
+      selectedClass.value = ''
+      return
+    }
+    if (cakupanRapor.value === 'rombel-saya') {
+      if (!tampil.some(k => k.id === selectedClass.value)) selectedClass.value = tampil[0]!.id
+    } else if (selectedClass.value !== 'all' && !daftar.some(k => k.id === selectedClass.value)) {
       selectedClass.value = daftar[0]?.id ?? 'all'
     }
     const kelasId = selectedClass.value === 'all' ? null : selectedClass.value
     if (!raport.sudahDimuat(grade.value, tahun.value, semester.value, kelasId)) loading.value = true
-    const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId, daftar)
+    const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId, tampil)
     if (no !== loadNo) return
     reportStudents.value = res.siswa
     tanggalRapor.value = res.tanggalRapor
@@ -181,17 +213,26 @@ const gantiTtd = async (s: RaportSiswa, pilihanBaru: PilihanTtdOrangTua) => {
 
 const pilihKelas = (id: string) => {
   if (selectedClass.value === id) return
+  // Di luar cakupan RBAC akun ini tidak bisa dipilih (termasuk Semua Rombel
+  // untuk wali kelas), apa pun yang dikirim UI.
+  if (cakupanRapor.value === 'tidak-ada') return
+  if (cakupanRapor.value === 'rombel-saya' && !kelasTampil.value.some(k => k.id === id)) return
   selectedClass.value = id
   void loadReports()
 }
 
 onMounted(loadReports)
 watch([grade, tahun, semester], () => { void loadReports() })
+// Setting RBAC berubah (panel Hak Akses) / identitas guru baru termuat:
+// cakupan rapor mengikuti tanpa muat ulang halaman.
+watch([cakupanRapor, () => rbac.state.value.subjekSaya], () => { void loadReports() })
 
 // Class Pill Options with Count
 const classPills = computed(() => [
-  { label: 'Semua Rombel', value: 'all', count: classes.value.reduce((n, c) => n + (c.jumlah ?? 0), 0) },
-  ...classes.value.map(c => ({ label: c.name, value: c.id, count: c.jumlah ?? 0 }))
+  ...(cakupanRapor.value === 'semua'
+    ? [{ label: 'Semua Rombel', value: 'all', count: kelasTampil.value.reduce((n, c) => n + (c.jumlah ?? 0), 0) }]
+    : []),
+  ...kelasTampil.value.map(c => ({ label: c.name, value: c.id, count: c.jumlah ?? 0 }))
 ])
 
 // Filtered List: urut abjad nama A-Z per rombel (bukan peringkat); kolom
@@ -211,7 +252,7 @@ const completedCount = computed(() => filteredList.value.filter(s => s.ketuntasa
 const completionRate = computed(() => gradedCount.value ? Math.round((completedCount.value / gradedCount.value) * 100) : 0)
 const readyCount = computed(() => filteredList.value.filter(s => s.status === 'Siap Cetak').length)
 const incompleteCount = computed(() => filteredList.value.length - readyCount.value)
-const selectedClassName = computed(() => classes.value.find(c => c.id === selectedClass.value)?.name ?? '')
+const selectedClassName = computed(() => kelasTampil.value.find(c => c.id === selectedClass.value)?.name ?? '')
 
 const openPreview = (s: RaportSiswa) => {
   activePreviewStudent.value = s
@@ -224,6 +265,7 @@ const openPreview = (s: RaportSiswa) => {
 const cetakMasalSiswa = ref<RaportSiswa[] | null>(null)
 
 const handleBulkPrint = async () => {
+  if (aksesRaporKosong.value) return
   if (loading.value) { triggerToast('Data rapor masih dimuat, tunggu sebentar.'); return }
   if (tampilan.value === 'leger') {
     // Dokumen cetak mandiri landscape 1 halaman; mencetak halaman portal
@@ -339,7 +381,7 @@ const handleSelectModule = (title: string) => {
         </div>
 
         <!-- Action Button -->
-        <div class="flex items-center gap-2.5 self-start sm:self-auto">
+        <div v-if="!aksesRaporKosong" class="flex items-center gap-2.5 self-start sm:self-auto">
           <button
             type="button"
             class="px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] shadow-2xs flex items-center gap-2 transition cursor-pointer"
@@ -351,8 +393,24 @@ const handleSelectModule = (title: string) => {
         </div>
       </div>
 
+      <!-- Tanpa akses rapor / bukan wali rombel mana pun -->
+      <div v-if="aksesRaporKosong" class="bg-white border border-[#E7EBF2] rounded-3xl px-6 py-14 text-center">
+        <p class="text-sm font-bold text-[#101828]">
+          {{ cakupanRapor === 'tidak-ada' ? 'Peran Anda tidak memiliki akses ke Raport Siswa' : 'Anda belum terdaftar sebagai wali kelas rombel mana pun' }}
+        </p>
+        <p class="text-xs text-[#667085] mt-1.5 max-w-md mx-auto">
+          {{ cakupanRapor === 'tidak-ada'
+            ? 'Khusus rapor, hanya Superadmin/pimpinan yang melihat semua kelas dan wali kelas yang melihat rombelnya. Hubungi Superadmin bila akses ini perlu diubah di panel Hak Akses (RBAC).'
+            : 'Daftar rapor hanya menampilkan rombel yang Anda walikan di jenjang ini. Bila seharusnya Anda wali kelas, hubungi Superadmin untuk memeriksa penugasan wali rombelnya.' }}
+        </p>
+      </div>
+
+      <p v-else-if="cakupanRapor === 'rombel-saya'" class="text-xs font-semibold text-[#475467]">
+        Menampilkan rombel yang Anda walikan saja.
+      </p>
+
       <!-- Class Selection Bar (Berdasarkan Kelas) -->
-      <div class="bg-white border border-[#E7EBF2] rounded-2xl p-1.5 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <div v-if="!aksesRaporKosong" class="bg-white border border-[#E7EBF2] rounded-2xl p-1.5 shadow-xs flex items-center gap-1.5 overflow-x-auto no-scrollbar">
         <span class="text-[11px] font-extrabold text-[#98A2B3] shrink-0 mx-2 uppercase tracking-wider">
           Pilih Rombel:
         </span>
@@ -377,7 +435,7 @@ const handleSelectModule = (title: string) => {
       </div>
 
       <!-- 4 KPI Cards -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+      <div v-if="!aksesRaporKosong" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
         <div class="p-4 sm:p-5 rounded-3xl bg-white border border-[#E7EBF2] shadow-xs">
           <span class="text-[10.5px] font-extrabold uppercase tracking-wider text-[#98A2B3] block">Total Siswa Terdaftar</span>
           <b class="text-2xl sm:text-3xl font-mono font-extrabold text-[#101828] block mt-1.5">{{ loading && !filteredList.length ? '…' : filteredList.length }} Siswa</b>
@@ -406,7 +464,7 @@ const handleSelectModule = (title: string) => {
       </div>
 
       <!-- Toolbar / Filter Bar -->
-      <div class="bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-center gap-3">
+      <div v-if="!aksesRaporKosong" class="bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs flex flex-col sm:flex-row items-center gap-3">
         <div class="relative flex-1 w-full">
           <input
             v-model="searchQuery"
@@ -422,8 +480,8 @@ const handleSelectModule = (title: string) => {
           class="w-full sm:w-48 px-3.5 py-2.5 text-xs bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl outline-none focus:bg-white focus:border-[#1B5FD9] font-bold text-[#344054] cursor-pointer"
           @change="pilihKelas(($event.target as HTMLSelectElement).value)"
         >
-          <option value="all">Semua Rombel</option>
-          <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
+          <option v-if="cakupanRapor === 'semua'" value="all">Semua Rombel</option>
+          <option v-for="c in kelasTampil" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
 
         <select
@@ -448,7 +506,7 @@ const handleSelectModule = (title: string) => {
 
       <p v-if="loadError" class="text-xs font-semibold text-[#D92D20] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3 py-2">{{ loadError }}</p>
 
-      <div class="inline-flex rounded-xl border border-[#E2E8F0] p-1 bg-white" role="group" aria-label="Tampilan">
+      <div v-if="!aksesRaporKosong" class="inline-flex rounded-xl border border-[#E2E8F0] p-1 bg-white" role="group" aria-label="Tampilan">
         <button
           v-for="t in ([['daftar', 'Daftar Raport'], ['leger', 'Leger Rombel']] as const)" :key="t[0]"
           type="button"
@@ -461,7 +519,7 @@ const handleSelectModule = (title: string) => {
         </button>
       </div>
 
-      <template v-if="tampilan === 'leger'">
+      <template v-if="!aksesRaporKosong && tampilan === 'leger'">
         <p v-if="loading" class="bg-white border border-[#E7EBF2] rounded-3xl py-12 px-4 text-center text-xs text-[#667085] font-medium">
           Memuat data nilai rombel…
         </p>
@@ -500,7 +558,7 @@ const handleSelectModule = (title: string) => {
 
       <!-- Pengingat TTD: ayah (Alm) tapi pilihan masih Ayah -->
       <div
-        v-if="tampilan === 'daftar' && jumlahAyahAlmBelumDiganti > 0"
+        v-if="!aksesRaporKosong && tampilan === 'daftar' && jumlahAyahAlmBelumDiganti > 0"
         class="flex items-start gap-2.5 bg-[#FEF6E7] border border-[#F5D9A8] text-[#7A3A06] rounded-2xl px-4 py-3 text-xs"
       >
         <span class="mt-1 w-2 h-2 rounded-full bg-[#E8930C] shrink-0" />
@@ -511,7 +569,7 @@ const handleSelectModule = (title: string) => {
       </div>
 
       <!-- Report Table -->
-      <div v-if="tampilan === 'daftar'" class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
+      <div v-if="!aksesRaporKosong && tampilan === 'daftar'" class="bg-white border border-[#E7EBF2] rounded-3xl shadow-xs overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left text-xs">
             <thead class="bg-[#F8FAFC] text-[#475467] font-bold uppercase tracking-wider text-[10.5px] border-b border-[#E7EBF2]">

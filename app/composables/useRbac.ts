@@ -13,7 +13,7 @@ import { useState } from 'nuxt/app'
 import { computed, watchEffect, type Ref } from 'vue'
 import { useAdminGrade } from './useAdminGrade'
 import {
-  RBAC_BATAS_BAWAAN, RBAC_KUNCI, RBAC_SEED_IZIN, RBAC_SEED_PERAN, agregatModul, bisaAkses, izinKosong,
+  RBAC_BATAS_BAWAAN, RBAC_KUNCI, RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, RBAC_SEED_IZIN, RBAC_SEED_PERAN, agregatModul, bisaAkses, izinKosong,
   kunciSub, lengkapiSub, modulDariJudul, penugasanDari, jenjangAkun, lintasJenjang,
   type AksiRbac, type CakupanPeran, type CakupanRbac, type IzinPeran, type JenjangRbac, type PenugasanRbac, type PeranRbac
 } from './rbacCore'
@@ -43,11 +43,15 @@ interface RbacState {
 
 const seedState = (): RbacState => {
   const izin: Record<string, IzinPeran> = {}
-  for (const peran of RBAC_SEED_PERAN) izin[peran.id] = JSON.parse(JSON.stringify(RBAC_SEED_IZIN[peran.kunci] || izinKosong()))
+  const cakupan: Record<string, CakupanPeran> = {}
+  for (const peran of RBAC_SEED_PERAN) {
+    izin[peran.id] = JSON.parse(JSON.stringify(RBAC_SEED_IZIN[peran.kunci] || izinKosong()))
+    cakupan[peran.id] = { ...(RBAC_SEED_CAKUPAN[peran.kunci] || {}) }
+  }
   return {
     peran: JSON.parse(JSON.stringify(RBAC_SEED_PERAN)),
     izin,
-    cakupan: {},
+    cakupan,
     cakupanSiap: false,
     penugasan: [],
     kandidat: [],
@@ -125,6 +129,15 @@ export const useRbac = () => {
         // Baris yang belum pernah disimpan mengikuti perilaku sebelum update RBAC.
         for (const [k, aksi] of RBAC_BATAS_BAWAAN) if (!ada(k)) for (const x of aksi) izin[id]![k]![x] = false
         if (!ada('Tiketing')) izin[id]!['Tiketing'] = { lihat: true, buat: true, ubah: false, hapus: false }
+        // Cakupan bawaan (mis. Raport Siswa wali kelas = rombelnya saja)
+        // hanya untuk baris modul yang belum pernah disimpan di DB; baris
+        // yang sudah ada mengikuti setting panel RBAC apa adanya.
+        const kunciPeran = state.value.peran.find(r => r.id === id)?.kunci || ''
+        for (const modul of RBAC_MODUL_CAKUPAN) {
+          if (!ada(modul) && RBAC_SEED_CAKUPAN[kunciPeran]?.[modul]) {
+            cakupan[id]![modul] = RBAC_SEED_CAKUPAN[kunciPeran]![modul]
+          }
+        }
       }
       state.value.izin = izin
       state.value.cakupan = cakupan

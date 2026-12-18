@@ -4,14 +4,15 @@ import {
   RBAC_MODUL, RBAC_SEED_IZIN, RBAC_SEED_PERAN, hitungIzin, izinKosong,
   terapkanCentang, kolomPenuh, penugasanDari, dalamCakupan, bisaAkses,
   modulDariJudul, modulDariPath, subDariPath, lengkapiSub, agregatModul, kunciSub,
-  RBAC_SUBMODUL, RBAC_KUNCI, RBAC_DAUN, jenjangAkun, lintasJenjang
+  RBAC_SUBMODUL, RBAC_KUNCI, RBAC_DAUN, jenjangAkun, lintasJenjang,
+  RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, cakupanRaporDariRbac
 } from '../app/composables/rbacCore.ts'
 
 let lulus = 0
 const cek = (nama, fn) => { fn(); lulus++; console.log('ok -', nama) }
 
-cek('24 modul (termasuk Tiketing), 9 peran bawaan, superadmin terkunci', () => {
-  assert.equal(RBAC_MODUL.length, 24)
+cek('25 modul (termasuk Tiketing & Monitoring Database), 9 peran bawaan, superadmin terkunci', () => {
+  assert.equal(RBAC_MODUL.length, 25)
   assert.equal(RBAC_SEED_PERAN.length, 9)
   assert.equal(RBAC_SEED_PERAN[0].kunci, 'superadmin')
   assert.equal(RBAC_SEED_PERAN[0].terkunci, true)
@@ -19,14 +20,19 @@ cek('24 modul (termasuk Tiketing), 9 peran bawaan, superadmin terkunci', () => {
 
 cek('izin bawaan sesuai brief aksesaplikasi.md', () => {
   const I = RBAC_SEED_IZIN
-  assert.equal(hitungIzin(I.superadmin), 96)
+  assert.equal(hitungIzin(I.superadmin), 100)
   // Yayasan/Kepsek/Wakasek: baca seluruh modul, tanpa ubah (kecuali buat tiket)
   for (const p of ['ketua_yayasan', 'kepala_sekolah', 'wakil_kepala_sekolah']) {
     assert.ok(RBAC_MODUL.every(m => I[p][m].lihat), p)
     assert.ok(RBAC_MODUL.every(m => !I[p][m].ubah && !I[p][m].hapus), p)
   }
-  // Operator: CRUD Akademik, CBT, LMS, Konten, SPMB, Perpus; tanpa Keuangan & menu Sistem
-  for (const m of ['Data Siswa', 'Raport Siswa', 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital']) assert.equal(I.operator[m].hapus, true, m)
+  // Operator: CRUD Akademik, CBT, LMS, Konten, SPMB, Perpus; tanpa Keuangan & menu Sistem.
+  // Khusus rapor (18 Des 2026): Operator/Admin TU tanpa akses bawaan.
+  for (const m of ['Data Siswa', 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital']) assert.equal(I.operator[m].hapus, true, m)
+  for (const p of ['operator', 'staff_adm']) {
+    assert.equal(I[p]['Raport Siswa'].lihat, false, p)
+    assert.equal(I[p]['Raport Siswa'].ubah, false, p)
+  }
   assert.equal(I.operator['Manajemen CBT/rooms'].buat, true)
   for (const m of ['Keuangan Sekolah', 'Manajemen User', 'Hak Akses (RBAC)']) assert.equal(I.operator[m].lihat, false, m)
   assert.equal(I.operator['Agenda Mengajar'].buat, true)
@@ -151,7 +157,7 @@ cek('seed guru (brief): CBT lihat ujian/ruang/kartu, bank soal CRUD, LMS buat uj
 
 cek('kunci izin = modul + semua sub-modul; daun tanpa modul yang punya sub', () => {
   const jumlahSub = Object.values(RBAC_SUBMODUL).reduce((n, a) => n + a.length, 0)
-  assert.equal(RBAC_KUNCI.length, 24 + jumlahSub)
+  assert.equal(RBAC_KUNCI.length, 25 + jumlahSub)
   assert.ok(!RBAC_DAUN.includes('Manajemen CBT'))
   assert.ok(RBAC_DAUN.includes('Dashboard') && RBAC_DAUN.includes('LMS/seb'))
 })
@@ -177,6 +183,37 @@ cek('switcher jenjang: penugasan SMK + SMP, atau berjadwal di SMP & SMK', () => 
   for (const kunci of ['superadmin', 'ketua_yayasan', 'kepala_sekolah', 'wakil_kepala_sekolah', 'operator', 'staff_adm']) assert.ok(lintasJenjang({ kunci }))
   assert.ok(!lintasJenjang({ kunci: 'guru_pengajar' }))
   assert.ok(!lintasJenjang({ kunci: 'khusus_bdbceee5' }))
+})
+
+
+
+cek('cakupan rapor adjustable via RBAC: bawaan pimpinan semua, wali rombelnya', () => {
+  assert.ok(RBAC_MODUL_CAKUPAN.includes('Raport Siswa'))
+  for (const p of ['ketua_yayasan', 'kepala_sekolah', 'wakil_kepala_sekolah']) {
+    assert.equal(RBAC_SEED_CAKUPAN[p]['Raport Siswa'], 'semua', p)
+    assert.equal(RBAC_SEED_IZIN[p]['Raport Siswa'].lihat, true, p)
+  }
+  assert.equal(RBAC_SEED_CAKUPAN.wali_kelas['Raport Siswa'], 'sendiri')
+  assert.equal(RBAC_SEED_IZIN.wali_kelas['Raport Siswa'].lihat, true)
+  for (const p of ['operator', 'staff_adm', 'guru_pengajar', 'staff_sekolah']) {
+    assert.equal(RBAC_SEED_CAKUPAN[p]['Raport Siswa'], 'sendiri', p)
+    assert.equal(RBAC_SEED_IZIN[p]['Raport Siswa'].lihat, false, p)
+  }
+})
+
+cek('cakupanRaporDariRbac mengikuti setting RBAC peran', () => {
+  const dasar = { adalahSuperadmin: false, penegakanAktif: true, bolehLihatRapor: true, cakupan: 'semua' }
+  // Superadmin selalu semua kelas, apa pun settingnya.
+  assert.equal(cakupanRaporDariRbac({ ...dasar, adalahSuperadmin: true, bolehLihatRapor: false, cakupan: 'sendiri' }), 'semua')
+  // Belum ditugaskan peran = masa peralihan, tidak dibatasi.
+  assert.equal(cakupanRaporDariRbac({ ...dasar, penegakanAktif: false, bolehLihatRapor: false, cakupan: 'sendiri' }), 'semua')
+  // Pimpinan: Lihat + cakupan semua.
+  assert.equal(cakupanRaporDariRbac(dasar), 'semua')
+  // Wali kelas: Lihat + cakupan sendiri = rombelnya saja.
+  assert.equal(cakupanRaporDariRbac({ ...dasar, cakupan: 'sendiri' }), 'rombel-saya')
+  // Operator/Admin TU bawaan: tanpa Lihat = tidak ada akses.
+  assert.equal(cakupanRaporDariRbac({ ...dasar, bolehLihatRapor: false }), 'tidak-ada')
+  assert.equal(cakupanRaporDariRbac({ ...dasar, bolehLihatRapor: false, cakupan: 'sendiri' }), 'tidak-ada')
 })
 
 console.log(`\n${lulus} tes lulus`)
