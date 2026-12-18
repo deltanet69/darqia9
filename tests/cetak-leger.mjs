@@ -18,7 +18,7 @@ const siswa = n => Array.from({ length: n }, (_, i) => ({
   jumlahDiperingkat: n, ketuntasan: 'Tuntas', status: 'Siap Cetak', kehadiranKbm: 100,
   absen: { sakit: 0, izin: 0, alpa: 0 },
   ekskul: [{ nama: 'Muhadoroh', nilai: 'A' }, { nama: 'Futsal', nilai: 'B' }],
-  keputusan: '', kokurikuler: {}
+  keputusan: ''
 }))
 
 for (const n of [30, 36, 44]) {
@@ -51,4 +51,23 @@ for (const n of [30, 36, 44]) {
   assert.match(html, /\.merah \{ background: #FFF6F5;/, 'merah lembut')
   assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
+// Leger SMP: kokurikuler/mulok masuk kolom Mata Pelajaran (Muatan Unggulan),
+// tidak ada lagi kolom Kokurikuler/Deskripsi kualitatif terpisah.
+const NAMA_SMP = ['Pendidikan Agama Islam', 'Matematika', 'Ubudiyah', "Yanbu'a Tahsin Al-Qur'an",
+  "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa']
+const mapelSmp = NAMA_SMP.map((nama, i) => ({
+  bukuId: `s${i}`, mapel: nama, kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false,
+  kategori: i < 2 ? 'Muatan Nasional' : 'Muatan Keunggulan'
+}))
+const siswaSmp = siswa(30).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, jumlah: 560, rataRata: 80,
+  ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
+const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
+assert.match(htmlSmp, /SMP IT BCA/)
+for (const nama of ['Ubudiyah', 'Unggul Office', 'Unggul Bahasa']) assert.ok(htmlSmp.includes(nama), `kolom mapel ${nama}`)
+assert.doesNotMatch(htmlSmp, /Kokurikuler|Deskripsi kualitatif/)
+assert.equal((htmlSmp.match(/<tr><td class="c">\d+<\/td>/g) || []).length, 30, '30 baris siswa SMP')
+// SMK tidak berubah: tidak ada kolom kokurikuler, Mulok tetap kolom mapel.
+const htmlSmk = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })
+assert.doesNotMatch(htmlSmk, /Kokurikuler/)
+assert.ok(htmlSmk.includes('Praktik Ibadah'))
 console.log('cetak-leger OK')

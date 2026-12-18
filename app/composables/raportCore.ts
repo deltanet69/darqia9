@@ -65,8 +65,6 @@ export interface RaportSiswa {
   ekskul: EkskulSiswa[]
   /** Ket. Naik/Lulus tahun ajaran ini ('' = belum diputuskan). */
   keputusan: string
-  /** SMP: deskripsi Kelompok Kokurikuler per kegiatan (raport_kokurikuler, 0129). */
-  kokurikuler: Record<string, string>
 }
 
 export interface EkskulSiswa { nama: string; nilai: string | null }
@@ -89,8 +87,6 @@ export interface InputRaport {
   ujianPraktik?: { student_id: string; nilai: number }[]
   /** Nilai Mulok SMK semester ini (0131). */
   mulok?: { student_id: string; mulok: string; nilai: number }[]
-  /** Deskripsi Kokurikuler SMP semester ini (0129). */
-  kokurikuler?: { student_id: string; kegiatan: string; deskripsi: string }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -251,7 +247,6 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
 
   const ekskulPerSiswa = kelompok([...(input.ekskul ?? [])].sort((a, b) => (a.urutan ?? 0) - (b.urutan ?? 0)), e => e.student_id)
   const keputusanPerSiswa = new Map((input.keputusan ?? []).map(k => [k.student_id, k.keputusan]))
-  const kokurikulerPerSiswa = kelompok(input.kokurikuler ?? [], k => k.student_id)
   const hasil = perSiswa0.map(({ st, mapel }): RaportSiswa => {
     const totalPertemuan = mapel.reduce((n, m) => n + m.pertemuan, 0)
     return {
@@ -269,8 +264,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       kehadiranKbm: totalPertemuan ? satuDesimal(mapel.reduce((n, m) => n + m.hadir, 0) / totalPertemuan * 100) : null,
       absen: { sakit: 0, izin: 0, alpa: 0 },
       ekskul: (daftar => input.grade ? urutkanEkskul(daftar, input.grade) : daftar)((ekskulPerSiswa.get(st.id) ?? []).map(e => ({ nama: e.nama, nilai: e.nilai }))),
-      keputusan: keputusanPerSiswa.get(st.id) ?? '',
-      kokurikuler: Object.fromEntries((kokurikulerPerSiswa.get(st.id) ?? []).map(k => [k.kegiatan, k.deskripsi]))
+      keputusan: keputusanPerSiswa.get(st.id) ?? ''
     }
   })
 

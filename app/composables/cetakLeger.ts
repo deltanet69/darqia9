@@ -1,5 +1,4 @@
 import { EKSKUL_WAJIB, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, persenHari, pisahEkskul, type RaportSiswa } from './raportCore.ts'
-import { KOKURIKULER_SMP } from './raportSmp.ts'
 
 // Dokumen cetak leger mandiri (landscape 1 halaman per rombel).
 // Named page di halaman portal tidak diterapkan Chrome user (leger tercetak
@@ -26,7 +25,6 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   const kolom = kolomLeger(students, grade)
   // Contoh leger sekolah selalu Ekskul Pilihan 1-3; rombel dengan lebih banyak mengikuti datanya.
   const nPilihan = Math.max(3, jumlahEkskulPilihan(students, grade))
-  const kokurikuler = grade === 'SMP' ? KOKURIKULER_SMP : []
   const urut = [...students].sort((a, b) => a.name.localeCompare(b.name))
   const kkmRombel = kolom[0]?.kkm ?? 0
   const wali = urut[0]?.waliKelas || ''
@@ -65,23 +63,21 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
     const ekskul = pisahEkskul(s.ekskul, grade)
     const pilihan = Array.from({ length: nPilihan }, (_, j) =>
       `<td class="kiri">${esc(ekskul.pilihan[j]?.nama || '-')}</td><td class="c b">${esc(ekskul.pilihan[j]?.nilai || '-')}</td>`).join('')
-    const koko = kokurikuler.map(k => `<td class="kiri kecil">${esc(s.kokurikuler[k] || '-')}</td>`).join('')
     return `<tr><td class="c">${i + 1}</td><td class="mono">${esc(s.nis || '-')}</td><td class="mono">${esc(s.nisn || '-')}</td>`
       + `<td class="kiri b">${esc(s.name)}</td>`
       + kolom.map(k => selNilai(nilai(s, k.bukuId), k.kkm)).join('')
       + `<td class="c b">${s.jumlah ?? '-'}</td>`
       + `<td class="c b ${s.rataRata === null ? '' : s.rataRata >= kkmRombel ? 'teks-hijau' : 'teks-merah'}">${s.rataRata ?? '-'}</td>`
-      + `<td class="c">${s.peringkat ?? '-'}</td><td class="c b">${esc(ekskul.wajib || '-')}</td>${pilihan}${koko}`
+      + `<td class="c">${s.peringkat ?? '-'}</td><td class="c b">${esc(ekskul.wajib || '-')}</td>${pilihan}`
       + `<td class="c">${persen(s.absen.sakit, s)}</td><td class="c">${persen(s.absen.izin, s)}</td><td class="c">${persen(s.absen.alpa, s)}</td>`
       + `<td class="c">${esc(s.keputusan || '-')}</td></tr>`
   }).join('')
 
-  const lebarMapel = Math.max(2.2, (100 - 2 - 5.4 - 6.4 - 16.2 - 3.2 - 3.2 - 2.7 - 2.8 - nPilihan * 7.4 - kokurikuler.length * 5.5 - 6.9 - 5.5) / Math.max(1, kolom.length))
+  const lebarMapel = Math.max(2.2, (100 - 2 - 5.4 - 6.4 - 16.2 - 3.2 - 3.2 - 2.7 - 2.8 - nPilihan * 7.4 - 6.9 - 5.5) / Math.max(1, kolom.length))
   const cols = `<col style="width:2%"><col style="width:5.4%"><col style="width:6.4%"><col style="width:16.2%">`
     + kolom.map(() => `<col style="width:${lebarMapel.toFixed(2)}%">`).join('')
     + `<col style="width:3.2%"><col style="width:3.2%"><col style="width:2.7%"><col style="width:2.8%">`
     + Array.from({ length: nPilihan }, () => '<col style="width:4.8%"><col style="width:2.6%">').join('')
-    + kokurikuler.map(() => '<col style="width:5.5%">').join('')
     + '<col style="width:2.3%"><col style="width:2.3%"><col style="width:2.3%"><col style="width:5.5%">'
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
@@ -116,17 +112,16 @@ thead th { background: #fff; font-weight: 600; text-align: center; }
 <tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2">NISN</th><th rowspan="2">Nama Siswa</th>
 <th colspan="${kolom.length || 1}">Mata Pelajaran</th>
 <th rowspan="2" class="sel-tegak">${labelTegak('Jumlah')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rata-rata')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rangking')}</th>
-<th colspan="${1 + nPilihan * 2}">Ekskul</th>${kokurikuler.length ? `<th colspan="${kokurikuler.length}">Kokurikuler</th>` : ''}
+<th colspan="${1 + nPilihan * 2}">Ekskul</th>
 <th colspan="3">Absensi</th><th rowspan="2">Ket. Naik/Lulus</th></tr>
 <tr>${kolom.map(k => `<th class="sel-tegak">${labelTegak(k.nama)}</th>`).join('') || '<th>-</th>'}
 <th class="sel-tegak">${labelTegak(EKSKUL_WAJIB[grade])}</th>
 ${Array.from({ length: nPilihan }, (_, j) => `<th colspan="2">Ekskul Pilihan ${j + 1}</th>`).join('')}
-${kokurikuler.map(k => `<th class="sel-tegak">${labelTegak(k)}</th>`).join('')}
 <th>Sakit</th><th>Izin</th><th>Alpa</th></tr>
 <tr><td colspan="4" class="c b">KKM</td>${kolom.map(k => `<td class="c b">${k.kkm}</td>`).join('') || '<td></td>'}
 <td colspan="3"></td><td></td>
 ${Array.from({ length: nPilihan }, () => '<td class="c">Nama Ekskul</td><td class="c">Nilai</td>').join('')}
-${kokurikuler.map(() => '<td></td>').join('')}<td colspan="3"></td><td></td></tr>
+<td colspan="3"></td><td></td></tr>
 </thead>
 <tbody>${baris || '<tr><td colspan="99" class="c">Belum ada siswa di rombel ini.</td></tr>'}</tbody>
 </table>

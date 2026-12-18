@@ -5,6 +5,14 @@ import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
 
 const MULOK = 'Kelompok Muatan Lokal'
 const KEUNGGULAN = 'Muatan Keunggulan'
+
+// Mapel III. MUATAN UNGGULAN raport SMP sesuai Master Raport SMP (Excel) urutan 12-16:
+// mulok + kokurikuler jadi mata pelajaran bernilai angka, bukan tabel deskripsi terpisah.
+// Nama dicocokkan per kata kunci agar "Yanbu'a Tahsin Al-Qur'an" = Tahsin Excel.
+export const MAPEL_UNGGULAN_SMP = ['Ubudiyah', 'Tahsin', 'Tahfidz', 'Unggul Office', 'Unggul Bahasa'] as const
+export const adalahMapelUnggulanSmp = (nama: string) =>
+  MAPEL_UNGGULAN_SMP.some(k => nama.toLowerCase().includes(k.toLowerCase()))
+
 const ROMAWI = ['I', 'II', 'III', 'IV', 'V', 'VI']
 
 // Ketentuan nilai per tingkat & semester [KKM, nilai tertinggi, nilai terendah] (tabel Ketentuan Nilai, Format Nilai SMP).
@@ -20,15 +28,13 @@ export const TINGKAT_BERIKUT_SMP: Record<number, string | null> = { 7: '8 (Delap
 /** Ekskul wajib SMP: kolom tetap di leger & baris pertama Pengembangan Diri. */
 export const PRAMUKA = 'Pramuka'
 
-/** Tabel Kelompok Kokurikuler (di bawah tabel nilai): deskripsi kualitatif per kegiatan, diisi wali kelas di Leger (0129). */
-export const KOKURIKULER_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz'] as const
-
 // Pramuka & slot "Ekskul" terjadwal seperti mapel, tetapi dinilai di kolom Ekskul.
 export const BUKAN_MAPEL_SMP = /^\s*(pramuka|ekskul)\s*$/i
 
-/** Tahfidz & Unggul Bahasa (Keunggulan + tambahan Muatan Lokal) dicetak di IV Kelompok Muatan Lokal seperti raport Excel. */
+/** Mulok SMP masuk III. MUATAN UNGGULAN (18 Des 2026): kategori Muatan Lokal
+ *  (termasuk tambahan Tahfidz & Unggul Bahasa) digabung ke Muatan Keunggulan. */
 export const kategoriMapelSmp = (kategori: string, kategoriTambahan?: string) =>
-  kategoriTambahan === MULOK ? MULOK : kategori
+  kategori === MULOK || kategoriTambahan === MULOK ? KEUNGGULAN : kategori
 
 /** "Seni dan Prakarya" jadi dua baris Seni Budaya & Prakarya bernilai sama, ikut dijumlah dua kali (Leger Excel kolom K & L). */
 export const pecahMapelSmp = (m: RaportMapel): RaportMapel[] =>
@@ -38,8 +44,8 @@ export const pecahMapelSmp = (m: RaportMapel): RaportMapel[] =>
 const URUTAN_MAPEL_SMP = [
   'Pendidikan Agama Islam', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Bahasa Inggris', 'Matematika',
   'Seni Budaya', 'Prakarya', 'Ilmu Pengetahuan Alam', 'Ilmu Pengetahuan Sosial', 'Pendidikan Jasmani',
-  'Teknologi Informasi dan Komunikasi', 'ICT',
-  'Ubudiyah', 'Tahsin', 'Tahfidz', 'Unggul Office', 'Unggul Bahasa'
+  'Teknologi Informasi dan Komunikasi',
+  'Ubudiyah', 'Tahsin', 'Tahfidz', 'Unggul Office', 'Unggul Bahasa', 'ICT'
 ].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
 
 const rankMapel = (nama: string) => {
@@ -50,22 +56,24 @@ const rankMapel = (nama: string) => {
 }
 
 /**
- * Susunan raport SMP: judul "I. MUATAN NASIONAL", III Muatan Unggulan selalu ada ("-" bila rombel tanpa mapel unggulan),
- * IV Kelompok Muatan Lokal bernomor biasa, lalu baris "Mulok***)" bernomor tanpa nilai.
+ * Susunan raport SMP sesuai Master Raport SMP (Excel): I Muatan Nasional,
+ * II Muatan Kewilayahan, III. MUATAN UNGGULAN (mulok + kokurikuler sebagai
+ * mapel 12-16: Ubudiyah, Tahsin, Tahfidz, Unggul Office, Unggul Bahasa).
+ * Tidak ada kelompok IV dan tidak ada baris "Mulok***)".
+ * III selalu ada ("-" bila rombel tanpa mapel unggulan).
  */
 export function kelompokRaporSmp(semua: RaportMapel[]): KelompokRapor[] {
   if (!semua.length) return []
   const mapel = [...semua].sort((a, b) => rankMapel(a.mapel) - rankMapel(b.mapel))
+  const kategori = (m: RaportMapel) => m.kategori === MULOK ? KEUNGGULAN : m.kategori
   const dasar = KATEGORI_PER_JENJANG.SMP.filter(k => k !== MULOK) as string[]
-  const lain = [...new Set(mapel.map(m => m.kategori))].filter(k => k !== MULOK && !dasar.includes(k))
+  const lain = [...new Set(mapel.map(kategori))].filter(k => !dasar.includes(k))
   let no = 0
-  const hasil = [...dasar, ...lain, MULOK]
-    .map(k => ({ k, isi: mapel.filter(m => m.kategori === k) }))
+  return [...dasar, ...lain]
+    .map(k => ({ k, isi: mapel.filter(m => kategori(m) === k) }))
     .filter(g => g.isi.length || g.k === KEUNGGULAN)
     .map((g, i): KelompokRapor => ({
       judul: `${ROMAWI[i]}. ${g.k === KEUNGGULAN ? 'MUATAN UNGGULAN' : g.k.toUpperCase()}`,
       baris: g.isi.length ? g.isi.map(m => ({ no: String(++no), nama: m.mapel, m })) : [{ no: '', nama: '-', m: null }]
     }))
-  hasil[hasil.length - 1]!.baris.push({ no: String(++no), nama: 'Mulok***)', m: null })
-  return hasil
 }

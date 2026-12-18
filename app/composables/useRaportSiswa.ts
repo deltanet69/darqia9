@@ -2,6 +2,7 @@ import { ambilSemua } from './useAbsensiData'
 import { susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
 import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
+import { adalahMapelUnggulanSmp } from './raportSmp'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -71,9 +72,7 @@ export const useRaportSiswa = () => {
         .select('class_id, subject_id, teacher_id, subjects(name, kkm, category, category_tambahan), teachers(name)')
         .in('class_id', kelasIds).eq('active', true).order('id').range(dari, sampai)),
       grade === 'SMK' ? produktifStore.muat() : Promise.resolve<DataProduktif>({ siap: false, baris: [], mapelPaket: {} }),
-      grade === 'SMK'
-        ? client.from('subjects').select('id, name, kkm, category, category_tambahan').eq('active', true)
-        : Promise.resolve({ data: [], error: null })
+      client.from('subjects').select('id, name, grade, kkm, category, category_tambahan').eq('active', true)
     ])
     if (bukuRes.error) throw bukuRes.error
     // Produktif SMK (0132): sub mapel menggantikan mapel produktif jadwal (mis. "Produktif AK") di kelas yang sudah diatur,
@@ -97,8 +96,12 @@ export const useRaportSiswa = () => {
     // dipilih buku yang gurunya cocok jadwal; data buku lain digabung ke buku itu.
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
     const aktifKelasMapel = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}`))
+    // SMP: mapel III. MUATAN UNGGULAN (Ubudiyah, Tahsin, Tahfidz, Unggul Office,
+    // Unggul Bahasa) tidak semua terjadwal, tetapi buku Agenda-nya ada per rombel
+    // dan nilainya harus masuk raport/leger seperti mapel lain (format Excel).
     const kandidat = ((bukuRes.data ?? []) as any[])
-      .filter(b => aktifKelasMapel.has(`${b.kelas_id}:${b.mapel_id}`))
+      .filter(b => aktifKelasMapel.has(`${b.kelas_id}:${b.mapel_id}`)
+        || (grade === 'SMP' && adalahMapelUnggulanSmp(b.subjects?.name ?? '')))
       .sort((a, b) => Number(aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`)) - Number(aktif.has(`${a.kelas_id}:${a.mapel_id}:${a.guru_id}`))
         || Number(!!b.guru_id) - Number(!!a.guru_id))
     const bukuAktif: any[] = []
@@ -128,6 +131,20 @@ export const useRaportSiswa = () => {
         guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
       })
     }
+    // Rombel yang belum punya buku mapel unggulan tetap menampilkan baris 12-16
+    // (kolom kosong tanpa buku, sama seperti mapel jadwal tanpa buku Agenda).
+    if (grade === 'SMP') {
+      const unggulan = ((subjekRes as any).data ?? []).filter((x: any) => x.grade === 'SMP' && adalahMapelUnggulanSmp(x.name ?? ''))
+      for (const k of kelas) for (const s of unggulan) {
+        const kunci = `${k.id}:${s.id}`
+        if (adaBuku.has(kunci)) continue
+        adaBuku.add(kunci)
+        buku.push({
+          id: `jadwal:${kunci}`, kelas_id: k.id, mapel: s.name, kategori: s.category ?? '',
+          kategoriTambahan: s.category_tambahan ?? '', guru: '', kkm: Number(s.kkm) || 75, tanpaBuku: true
+        })
+      }
+    }
     const bukuIds = kandidat.map(b => b.id as string)
     // Data buku duplikat (kelas+mapel sama) digabung ke buku terpilih; baris yang
     // sama persis dari buku terpilih menang, sisanya melengkapi yang kosong.
@@ -151,7 +168,7 @@ export const useRaportSiswa = () => {
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
     // Satu gelombang: agenda + presensi + data opsional sekaligus, bukan 2 gelombang serial.
-    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler, kkmKelas] = await Promise.all([
+    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kkmKelas] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id, status', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
@@ -164,7 +181,6 @@ export const useRaportSiswa = () => {
       }))).flat())(),
       grade === 'SMK' ? ambilOpsional('raport_ujian_praktik', 'student_id, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       grade === 'SMK' ? ambilOpsional('raport_mulok', 'student_id, mulok, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
-      grade === 'SMP' ? ambilOpsional('raport_kokurikuler', 'student_id, kegiatan, deskripsi', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       (async () => {
         const r = await client.from('kkm_kelas' as any).select('kelas_id, kkm')
           .in('kelas_id', kelasIds).eq('tahun_ajaran', tahunAjaran).eq('semester', semester)
@@ -177,7 +193,7 @@ export const useRaportSiswa = () => {
     const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
     const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok }) }
   }
 
   // Cache sesi (raportCache.ts): cakupan yang sudah berhasil dimuat tidak diunduh ulang

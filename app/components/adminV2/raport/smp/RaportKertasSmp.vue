@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { vMuatSelRaport } from '~/composables/muatSelRaport'
 import { barisEkskulRapor, deskripsiKemajuan, kalimatKeputusan, keteranganEkskul, persenHari, terbilangNilai, type RaportSiswa } from '~/composables/raportCore'
-import { KOKURIKULER_SMP, kelompokRaporSmp } from '~/composables/raportSmp'
+import { kelompokRaporSmp } from '~/composables/raportSmp'
 
 // Lembar raport 21 x 32 cm SMP mengikuti tab Rapor file raport SMP IT BCA (Buku Laporan Hasil Asesmen).
 const props = defineProps<{
@@ -97,18 +97,6 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
           </tr>
         </template>
         <tr v-if="!kelompok.length"><td colspan="6" :class="[TENGAH, '!p-[4mm]']">Belum ada mata pelajaran dengan buku Agenda Mengajar untuk rombel ini pada semester ini.</td></tr>
-      </tbody>
-    </table>
-
-    <!-- Kelompok Kokurikuler: deskripsi kualitatif tanpa angka, diisi wali kelas di Leger (0129). -->
-    <table class="mb-[2mm] w-full border-collapse">
-      <thead><tr><th :class="[TH, 'w-[9mm]']">No</th><th :class="[TH, 'w-[44mm]']">Kelompok Kokurikuler</th><th :class="TH">Deskripsi</th></tr></thead>
-      <tbody>
-        <tr v-for="(k, i) in KOKURIKULER_SMP" :key="k" class="[break-inside:avoid]">
-          <td :class="TENGAH">{{ i + 1 }}</td>
-          <td :class="SEL">{{ k }}</td>
-          <td :class="student.kokurikuler[k] ? SEL : TENGAH">{{ student.kokurikuler[k] || '-' }}</td>
-        </tr>
       </tbody>
     </table>
 
