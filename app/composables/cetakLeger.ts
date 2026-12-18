@@ -56,7 +56,17 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   }
 
   const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.hariEfektif); return p === null ? '-' : `${p}%` }
-  const nilai = (s: RaportSiswa, bukuId: string) => s.mapel.find(m => m.bukuId === bukuId)?.nilai ?? null
+  // Kolom dibedakan kelompok+buku+mapel: Unggul Bahasa/Tahfidz SMP tampil
+  // di III dan IV dengan nilai berbeda dari buku yang sama.
+  const nilai = (s: RaportSiswa, k: (typeof kolom)[number]) =>
+    s.mapel.find(m => m.bukuId === k.bukuId && m.mapel === k.mapel && m.kelompokSmp === k.kelompokSmp)?.nilai ?? null
+  // Sub-header kelompok III/IV cetak SMP; SMK tetap satu header Mata Pelajaran.
+  const spanKelompok: { kelompok: string; jumlah: number }[] = []
+  if (grade === 'SMP') for (const k of kolom) {
+    const akhir = spanKelompok[spanKelompok.length - 1]
+    if (akhir && akhir.kelompok === k.kelompok) akhir.jumlah++
+    else spanKelompok.push({ kelompok: k.kelompok, jumlah: 1 })
+  }
   const selNilai = (v: number | null, kkm: number) => v === null
     ? '<td class="c">-</td>'
     : `<td class="c ${mencapaiKkm(v, kkm) ? 'hijau' : 'merah'}">${v}</td>`
@@ -67,7 +77,7 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
       `<td class="kiri">${esc(ekskul.pilihan[j]?.nama || '-')}</td><td class="c b">${esc(ekskul.pilihan[j]?.nilai || '-')}</td>`).join('')
     return `<tr><td class="c">${i + 1}</td><td class="mono">${esc(s.nis || '-')}</td><td class="mono">${esc(s.nisn || '-')}</td>`
       + `<td class="kiri b">${esc(s.name)}</td>`
-      + kolom.map(k => selNilai(nilai(s, k.bukuId), k.kkm)).join('')
+      + kolom.map(k => selNilai(nilai(s, k), k.kkm)).join('')
       + `<td class="c b">${s.jumlah ?? '-'}</td>`
       + `<td class="c b ${s.rataRata === null ? '' : s.rataRata >= kkmRombel ? 'teks-hijau' : 'teks-merah'}">${s.rataRata ?? '-'}</td>`
       + `<td class="c">${s.peringkat ?? '-'}</td><td class="c b">${esc(ekskul.wajib || '-')}</td>${pilihan}`
@@ -75,12 +85,21 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
       + `<td class="c">${esc(s.keputusan || '-')}</td></tr>`
   }).join('')
 
-  const lebarMapel = Math.max(2.2, (100 - 2 - 5.4 - 6.4 - 16.2 - 3.2 - 3.2 - 2.7 - 2.8 - nPilihan * 7.4 - 6.9 - 5.5) / Math.max(1, kolom.length))
-  const cols = `<col style="width:2%"><col style="width:5.4%"><col style="width:6.4%"><col style="width:16.2%">`
+  // SMP 19 kolom mapel (III+IV): kolom identitas/ekskul dipangkas agar kolom
+  // nilai tetap >=1,8% (~5,1mm di A4 landscape, angka 2 digit muat) dan tabel
+  // tetap 1 halaman. SMK memakai lebar lama persis.
+  const padat = grade === 'SMP' && kolom.length >= 19
+  const L = padat
+    ? { no: 1.7, nis: 4.8, nisn: 5.6, nama: 13, jumlah: 2.9, rata: 2.9, rangking: 2.4, wajib: 2.5, ekskulNama: 4.2, ekskulNilai: 2, absensi: 2, keputusan: 4.6 }
+    : { no: 2, nis: 5.4, nisn: 6.4, nama: 16.2, jumlah: 3.2, rata: 3.2, rangking: 2.7, wajib: 2.8, ekskulNama: 4.8, ekskulNilai: 2.6, absensi: 2.3, keputusan: 5.5 }
+  const tetap = L.no + L.nis + L.nisn + L.nama + L.jumlah + L.rata + L.rangking + L.wajib
+    + nPilihan * (L.ekskulNama + L.ekskulNilai) + 3 * L.absensi + L.keputusan
+  const lebarMapel = Math.max(padat ? 1.8 : 2.2, (100 - tetap) / Math.max(1, kolom.length))
+  const cols = `<col style="width:${L.no}%"><col style="width:${L.nis}%"><col style="width:${L.nisn}%"><col style="width:${L.nama}%">`
     + kolom.map(() => `<col style="width:${lebarMapel.toFixed(2)}%">`).join('')
-    + `<col style="width:3.2%"><col style="width:3.2%"><col style="width:2.7%"><col style="width:2.8%">`
-    + Array.from({ length: nPilihan }, () => '<col style="width:4.8%"><col style="width:2.6%">').join('')
-    + '<col style="width:2.3%"><col style="width:2.3%"><col style="width:2.3%"><col style="width:5.5%">'
+    + `<col style="width:${L.jumlah}%"><col style="width:${L.rata}%"><col style="width:${L.rangking}%"><col style="width:${L.wajib}%">`
+    + Array.from({ length: nPilihan }, () => `<col style="width:${L.ekskulNama}%"><col style="width:${L.ekskulNilai}%">`).join('')
+    + `<col style="width:${L.absensi}%"><col style="width:${L.absensi}%"><col style="width:${L.absensi}%"><col style="width:${L.keputusan}%">`
 
   return `<!DOCTYPE html><html lang="id"><head><meta charset="utf-8">
 <title>Leger ${esc(className)} ${esc(academicYear)}</title>
@@ -112,7 +131,7 @@ thead th { background: #fff; font-weight: 600; text-align: center; }
 <table><colgroup>${cols}</colgroup>
 <thead>
 <tr><th rowspan="2">No</th><th rowspan="2">NIS</th><th rowspan="2">NISN</th><th rowspan="2">Nama Siswa</th>
-<th colspan="${kolom.length || 1}">Mata Pelajaran</th>
+${spanKelompok.length ? spanKelompok.map(g => `<th colspan="${g.jumlah}">${esc(g.kelompok)}</th>`).join('') : `<th colspan="${kolom.length || 1}">Mata Pelajaran</th>`}
 <th rowspan="2" class="sel-tegak">${labelTegak('Jumlah')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rata-rata')}</th><th rowspan="2" class="sel-tegak">${labelTegak('Rangking')}</th>
 <th colspan="${1 + nPilihan * 2}">Ekskul</th>
 <th colspan="3">Absensi</th><th rowspan="2">Ket. Naik/Lulus</th></tr>

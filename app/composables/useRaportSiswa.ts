@@ -2,7 +2,7 @@ import { ambilSemua } from './useAbsensiData'
 import { susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
 import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
-import { adalahMapelUnggulanSmp } from './raportSmp'
+import { adalahMapelKhususSmp } from './raportSmp'
 
 // Daftar id dipecah agar URL filter .in() tidak kepanjangan.
 const potong = <T>(daftar: T[], ukuran = 100): T[][] =>
@@ -96,12 +96,13 @@ export const useRaportSiswa = () => {
     // dipilih buku yang gurunya cocok jadwal; data buku lain digabung ke buku itu.
     const aktif = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}:${j.teacher_id}`))
     const aktifKelasMapel = new Set(jadwal.map((j: any) => `${j.class_id}:${j.subject_id}`))
-    // SMP: mapel III. MUATAN UNGGULAN (Ubudiyah, Tahsin, Tahfidz, Unggul Office,
-    // Unggul Bahasa) tidak semua terjadwal, tetapi buku Agenda-nya ada per rombel
-    // dan nilainya harus masuk raport/leger seperti mapel lain (format Excel).
+    // SMP: subjek III. Muatan Unggulan + IV. Kelompok Muatan Lokal (Unggul
+    // Bahasa, ICT, Tahfidz Al-Qur'an, Ubudiyah, Yanbu'a Tahsin, Unggul Office)
+    // tidak semua terjadwal, tetapi buku Agenda-nya ada per rombel dan
+    // nilainya harus masuk raport/leger (III dari Agenda, IV fallback Agenda).
     const kandidat = ((bukuRes.data ?? []) as any[])
       .filter(b => aktifKelasMapel.has(`${b.kelas_id}:${b.mapel_id}`)
-        || (grade === 'SMP' && adalahMapelUnggulanSmp(b.subjects?.name ?? '')))
+        || (grade === 'SMP' && adalahMapelKhususSmp(b.subjects?.name ?? '')))
       .sort((a, b) => Number(aktif.has(`${b.kelas_id}:${b.mapel_id}:${b.guru_id}`)) - Number(aktif.has(`${a.kelas_id}:${a.mapel_id}:${a.guru_id}`))
         || Number(!!b.guru_id) - Number(!!a.guru_id))
     const bukuAktif: any[] = []
@@ -131,11 +132,11 @@ export const useRaportSiswa = () => {
         guru: j.teachers?.name ?? '', kkm: Number(j.subjects?.kkm) || 75, tanpaBuku: true
       })
     }
-    // Rombel yang belum punya buku mapel unggulan tetap menampilkan baris 12-16
-    // (kolom kosong tanpa buku, sama seperti mapel jadwal tanpa buku Agenda).
+    // Rombel yang belum punya buku subjek III/IV tetap menampilkan baris 12-19
+    // (kolom kosong tanpa buku; IV tetap bisa diisi ujian lisan manual).
     if (grade === 'SMP') {
-      const unggulan = ((subjekRes as any).data ?? []).filter((x: any) => x.grade === 'SMP' && adalahMapelUnggulanSmp(x.name ?? ''))
-      for (const k of kelas) for (const s of unggulan) {
+      const khusus = ((subjekRes as any).data ?? []).filter((x: any) => x.grade === 'SMP' && adalahMapelKhususSmp(x.name ?? ''))
+      for (const k of kelas) for (const s of khusus) {
         const kunci = `${k.id}:${s.id}`
         if (adaBuku.has(kunci)) continue
         adaBuku.add(kunci)
@@ -168,7 +169,7 @@ export const useRaportSiswa = () => {
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
     // Satu gelombang: agenda + presensi + data opsional sekaligus, bukan 2 gelombang serial.
-    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kkmKelas, pengaturan] = await Promise.all([
+    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, mulokSmp, kkmKelas, pengaturan] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id, status', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
@@ -181,6 +182,10 @@ export const useRaportSiswa = () => {
       }))).flat())(),
       grade === 'SMK' ? ambilOpsional('raport_ujian_praktik', 'student_id, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       grade === 'SMK' ? ambilOpsional('raport_mulok', 'student_id, mulok, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
+      // Nilai ujian lisan IV SMP (raport_mulok yang sama dengan Mulok SMK;
+      // nama item SMP perlu migrasi 0177). Tabel/constraint belum ada ->
+      // kosong, IV tampil fallback Agenda seperti sebelum fitur ini.
+      grade === 'SMP' ? ambilOpsional('raport_mulok', 'student_id, mulok, nilai', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)) : [],
       // Override KKM + nilai min/maks rombel (0170/0176). Kolom min/maks belum
       // ada (migrasi 0176 belum jalan) -> ulangi select kolom lama; tabel belum
       // ada sama sekali -> kosong, ketentuan bawaan tingkat yang berlaku.
@@ -216,7 +221,7 @@ export const useRaportSiswa = () => {
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
     return {
       kelas,
-      siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok }),
+      siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, mulokSmp }),
       tanggalRapor: (pengaturan?.tanggal_rapor ?? null) as string | null,
       tanggalLeger: (pengaturan?.tanggal_leger ?? null) as string | null
     }

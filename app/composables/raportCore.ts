@@ -2,7 +2,7 @@
 // Sumber = buku Agenda Mengajar (agenda_buku/pertemuan/kehadiran/nilai); Tugas berisi ujian harian (0090),
 // PTS/PAS berisi hasil CBT (0107) atau isian guru. Rumus nilai = calculateAgendaScore, sama dengan rekap guru.
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
-import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kategoriMapelSmp, kelompokRaporSmp, pecahMapelSmp } from './raportSmp.ts'
+import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kelompokRaporSmp, pecahMapelSmp, perluasMapelSmp } from './raportSmp.ts'
 import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MULOK, MULOK_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisMulok, barisUjianPraktik, kelompokRaporSmk } from './raportSmk.ts'
 
 export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK }
@@ -14,6 +14,8 @@ export interface RaportMapel {
   bukuId: string
   mapel: string
   kategori: string
+  /** Kategori tambahan master (mis. Unggul Bahasa: Keunggulan + tambahan Mulok SMP). */
+  kategoriTambahan?: string
   guru: string
   kkm: number
   mode: AgendaMode
@@ -29,6 +31,14 @@ export interface RaportMapel {
   nilaiOtomatis: number | null
   /** true bila nilai diisi manual di Leger (raport_nilai_manual, 0127). */
   manual: boolean
+  /** true bila manual Leger per buku Agenda (0127) yang menimpa nilai otomatis. */
+  manualBuku?: boolean
+  /** Baris SMP kelompok III Muatan Unggulan / IV Kelompok Muatan Lokal (perluasMapelSmp). */
+  kelompokSmp?: 'unggulan' | 'mulok'
+  /** Nama item IV SMP (ujian lisan, raport_mulok); kosong = bukan baris ujian lisan. */
+  mulokSmp?: string
+  /** true bila nilai IV SMP dari isian ujian lisan manual, bukan fallback Agenda. */
+  manualMulok?: boolean
   /** Mapel jadwal rombel tanpa buku Agenda Mengajar: nilai kosong, tidak bisa diisi manual. */
   tanpaBuku?: boolean
   /** Baris Ujian Praktik SMK (raport_ujian_praktik, 0128): diisi manual di Leger, tanpa buku Agenda. */
@@ -87,6 +97,8 @@ export interface InputRaport {
   ujianPraktik?: { student_id: string; nilai: number }[]
   /** Nilai Mulok SMK semester ini (0131). */
   mulok?: { student_id: string; mulok: string; nilai: number }[]
+  /** Nilai ujian lisan IV Kelompok Muatan Lokal SMP semester ini (raport_mulok, 0177). */
+  mulokSmp?: { student_id: string; mulok: string; nilai: number }[]
 }
 
 const satuDesimal = (n: number) => Math.round(n * 10) / 10
@@ -258,9 +270,9 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
         pas: angka('pas'),
         mode
       })
-      const kategori = input.grade === 'SMP' ? kategoriMapelSmp(b.kategori ?? '', b.kategoriTambahan) : b.kategori ?? ''
+      const kategori = b.kategori ?? ''
       return {
-        bukuId: b.id, mapel: b.mapel, kategori, guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku,
+        bukuId: b.id, mapel: b.mapel, kategori, kategoriTambahan: b.kategoriTambahan ?? '', guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
         nilaiAsli: h.finalScore, nilaiOtomatis: h.finalScore, manual: false, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
@@ -294,8 +306,19 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     for (const { st, mapel } of perSiswa0) {
       for (const m of mapel) {
         const v = manual.get(`${st.id}:${m.bukuId}`)
-        if (v !== undefined) { m.nilai = v; m.manual = true }
+        if (v !== undefined) { m.nilai = v; m.manual = true; m.manualBuku = true }
       }
+    }
+  }
+
+  // SMP: perluas jadi 19 baris (III Unggulan dari Agenda + IV Mulok ujian
+  // lisan manual, kosong ikut Agenda). Sesudah katrol + manual buku agar
+  // fallback IV = nilai Agenda final; sebelum ringkasan agar 19 baris
+  // terhitung masing-masing di jumlah/rata-rata/ranking/remedial/status.
+  if (input.grade === 'SMP') {
+    const lisan = kelompok(input.mulokSmp ?? [], n => n.student_id)
+    for (const x of perSiswa0) {
+      x.mapel = perluasMapelSmp(x.mapel, new Map((lisan.get(x.st.id) ?? []).map(n => [n.mulok, Number(n.nilai)])))
     }
   }
 
@@ -502,9 +525,15 @@ export const jumlahEkskulPilihan = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') 
   Math.max(1, ...siswa.map(s => pisahEkskul(s.ekskul, grade).pilihan.length))
 
 /** Kolom mapel leger rombel: urutan kelompok muatan raport. nama = label tampil
- *  (SMP unggulan persis Excel); kunci memakai nama master (m.mapel) + bukuId
- *  agar pencocokan nilai/manual tidak berubah saat label tampil beda. */
+ *  (SMP III/IV persis daftar user); kunci memakai kelompok SMP + nama master
+ *  (m.mapel) + bukuId agar dua kolom Unggul Bahasa/Tahfidz SMP tidak tabrakan
+ *  dan pencocokan nilai/manual tidak berubah saat label tampil beda.
+ *  kelompok = judul kelompok raport kolom ini (sub-header leger). */
 export const kolomLeger = (siswa: RaportSiswa[], grade: 'SMP' | 'SMK') =>
   siswa.length
-    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({ kunci: `${b.m!.bukuId}:${b.m!.mapel}`, bukuId: b.m!.bukuId, nama: b.nama, kkm: b.m!.kkm, tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik, mulok: !!b.m!.mulok })))
+    ? kelompokRapor(siswa[0]!.mapel, grade).flatMap(g => g.baris.filter(b => b.m).map(b => ({
+        kunci: b.m!.kelompokSmp ? `${b.m!.kelompokSmp}:${b.m!.bukuId}:${b.m!.mapel}` : `${b.m!.bukuId}:${b.m!.mapel}`, bukuId: b.m!.bukuId, mapel: b.m!.mapel, nama: b.nama, kkm: b.m!.kkm,
+        tanpaBuku: !!b.m!.tanpaBuku, ujianPraktik: !!b.m!.ujianPraktik, mulok: !!b.m!.mulok,
+        kelompok: g.judul, kelompokSmp: b.m!.kelompokSmp, mulokSmp: b.m!.mulokSmp
+      })))
     : []

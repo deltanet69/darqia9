@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PRAMUKA, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
-import { namaTampilUnggulanSmp } from '~/composables/raportSmp'
 
 // Leger satu rombel SMP, susunan kolom mengikuti tab Leger raport SMP IT BCA:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -24,6 +23,18 @@ const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanA
 const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
 
 const kolom = computed(() => kolomLeger(props.students, 'SMP'))
+type Kolom = ReturnType<typeof kolomLeger>[number]
+// Sub-header kelompok (I/II/III/IV) di atas kolom mapel: dua kolom Unggul
+// Bahasa dan Tahfidz/Tahfidz Al-Qur'an dibedakan kelompoknya.
+const spanKelompok = computed(() => {
+  const hasil: { kelompok: string; jumlah: number }[] = []
+  for (const k of kolom.value) {
+    const akhir = hasil[hasil.length - 1]
+    if (akhir && akhir.kelompok === k.kelompok) akhir.jumlah++
+    else hasil.push({ kelompok: k.kelompok, jumlah: 1 })
+  }
+  return hasil
+})
 // Ekskul seperti tab Leger: kolom Pramuka + Ekskul Pilihan 1..n (Nama Ekskul | Nilai), n mengikuti rombel.
 const nPilihan = computed(() => jumlahEkskulPilihan(props.students, 'SMP'))
 const ekskulSiswa = (s: RaportSiswa) => pisahEkskul(s.ekskul, 'SMP')
@@ -53,13 +64,15 @@ const warnaNilai = (v: number | null, kkm: number) => v === null
 const urut = computed(() => [...props.students].sort((a, b) => a.name.localeCompare(b.name)))
 const opsi = computed(() => opsiKeputusan(props.className))
 const persen = (hari: number, s: RaportSiswa) => { const p = persenHari(hari, s.hariEfektif); return p === null ? '-' : `${p}%` }
-const nilaiMapel = (s: RaportSiswa, bukuId: string) => s.mapel.find(m => m.bukuId === bukuId)?.nilai ?? null
+const nilaiMapel = (s: RaportSiswa, k: Kolom) => mapelSiswa(s, k)?.nilai ?? null
 
 const menyimpan = ref('')
 
-const mapelSiswa = (s: RaportSiswa, bukuId: string) => s.mapel.find(m => m.bukuId === bukuId)
-const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) => {
-  const m = mapelSiswa(s, bukuId)
+const mapelSiswa = (s: RaportSiswa, k: Kolom) =>
+  s.mapel.find(m => m.bukuId === k.bukuId && m.mapel === k.mapel && m.kelompokSmp === k.kelompokSmp)
+const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
+  const bukuId = k.bukuId
+  const m = mapelSiswa(s, k)
   if (!m) return
   const teks = el.value.trim()
   // Kosong atau sama dengan nilai otomatis = kembali ke otomatis (baris manual dihapus).
@@ -70,30 +83,61 @@ const ubahNilai = async (s: RaportSiswa, bukuId: string, el: HTMLInputElement) =
     return
   }
   const pakaiOtomatis = baru === null || baru === m.nilaiOtomatis
-  if (pakaiOtomatis ? !m.manual : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
-  const kunci = `${s.id}:${bukuId}`
+  const manualAktif = k.mulokSmp ? m.manualMulok : m.manualBuku
+  if (pakaiOtomatis ? !manualAktif : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
+  const kunci = `${s.id}:${k.kunci}`
   menyimpan.value = kunci
-  // Nilai manual per buku Agenda (raport_nilai_manual, 0127).
-  const r = pakaiOtomatis
-    ? await supabase.from('raport_nilai_manual').delete().eq('student_id', s.id).eq('buku_id', bukuId)
-    : await supabase.from('raport_nilai_manual').upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
+  // IV Kelompok Muatan Lokal: nilai ujian lisan manual terpisah
+  // (raport_mulok; nama item SMP perlu migrasi 0177). Kosong/sama dengan
+  // nilai Agenda = baris dihapus, IV kembali ikut nilai Agenda.
+  // Kolom lain: nilai manual per buku Agenda (raport_nilai_manual, 0127).
+  const r = k.mulokSmp
+    ? pakaiOtomatis
+      ? await supabase.from('raport_mulok').delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear).eq('semester', props.semester).eq('mulok', k.mulokSmp)
+      : await supabase.from('raport_mulok').upsert({ student_id: s.id, tahun_ajaran: props.academicYear, semester: props.semester, mulok: k.mulokSmp, nilai: baru })
+    : pakaiOtomatis
+      ? await supabase.from('raport_nilai_manual').delete().eq('student_id', s.id).eq('buku_id', bukuId)
+      : await supabase.from('raport_nilai_manual').upsert({ student_id: s.id, buku_id: bukuId, nilai: baru })
   menyimpan.value = ''
   if (r.error) {
     el.value = m.nilai === null ? '' : String(m.nilai)
-    emit('toast', r.error.message.includes('raport_nilai_manual')
-      ? 'Tabel nilai manual belum ada. Jalankan migrasi 0127_raport_nilai_manual.sql di Supabase.'
-      : 'Nilai gagal disimpan: ' + r.error.message)
+    const belumMigrasiMulok = k.mulokSmp && (r.error.code === '23514' || r.error.code === '42P01' || r.error.code === 'PGRST205'
+      || /raport_mulok/.test(r.error.message))
+    emit('toast', belumMigrasiMulok
+      ? 'Nilai ujian lisan belum bisa disimpan: jalankan migrasi 0177_raport_mulok_smp.sql di Supabase SQL Editor.'
+      : r.error.message.includes('raport_nilai_manual')
+        ? 'Tabel nilai manual belum ada. Jalankan migrasi 0127_raport_nilai_manual.sql di Supabase.'
+        : 'Nilai gagal disimpan: ' + r.error.message)
     return
   }
-  // Satu buku bisa tampil di dua kolom: Seni Budaya & Prakarya dari "Seni dan Prakarya".
-  for (const x of s.mapel.filter(x => x.bukuId === bukuId)) {
-    x.manual = !pakaiOtomatis
-    x.nilai = pakaiOtomatis ? x.nilaiOtomatis : baru
+  if (k.mulokSmp) {
+    m.manualMulok = !pakaiOtomatis
+    m.manual = !pakaiOtomatis || !!m.manualBuku
+    m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
+  } else {
+    // Satu buku bisa tampil di dua kolom: Seni Budaya & Prakarya dari
+    // "Seni dan Prakarya", dan III/IV dari subjek dwi-kategori. Kolom IV
+    // tanpa nilai lisan ikut nilai Agenda final yang baru.
+    const nilaiAgenda = pakaiOtomatis ? m.nilaiOtomatis : baru
+    for (const x of s.mapel.filter(x => x.bukuId === bukuId)) {
+      if (x.mulokSmp) {
+        x.nilaiOtomatis = nilaiAgenda
+        x.manualBuku = !pakaiOtomatis
+        x.manual = !!x.manualMulok || !pakaiOtomatis
+        if (!x.manualMulok) x.nilai = nilaiAgenda
+      } else {
+        x.manualBuku = !pakaiOtomatis
+        x.manual = !pakaiOtomatis
+        x.nilai = nilaiAgenda
+      }
+    }
   }
   ringkasNilai(s)
   peringkatRombel(props.students)
   emit('berubah')
-  emit('toast', !pakaiOtomatis ? `Nilai ${namaTampilUnggulanSmp(m.mapel)} ${s.name} disimpan manual.` : `Nilai ${namaTampilUnggulanSmp(m.mapel)} ${s.name} kembali otomatis.`)
+  emit('toast', k.mulokSmp
+    ? !pakaiOtomatis ? `Nilai ujian lisan ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} kembali ikut nilai Agenda.`
+    : !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan manual.` : `Nilai ${k.nama} ${s.name} kembali otomatis.`)
 }
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
   const lama = s.keputusan
@@ -134,7 +178,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
       <p class="leger-petunjuk text-xs text-[#667085] mt-0.5">
-        Mapel Muatan Unggulan (Ubudiyah, Tahsin Al-Qur'an, Tahfidz Al-Qur'an, Unggul Office, Unggul Bahasa) masuk kolom Mata Pelajaran seperti format Excel.
+        III. Muatan Unggulan (Unggul Bahasa, ICT, Tahfidz) nilai mapel Agenda. IV. Kelompok Muatan Lokal (Ubudiyah, Tahsin Al-Qur'an, Tahfidz Al-Qur'an, Unggul Office, Unggul Bahasa) nilai ujian lisan manual; dikosongkan kembali ikut nilai Agenda.
       </p>
     </div>
 
@@ -157,7 +201,8 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <th rowspan="2" :class="[TH_KIRI, KUNCI.nis, 'md:z-[2]']">NIS</th>
             <th rowspan="2" :class="[TH_KIRI, KUNCI.nisn, 'md:z-[2]']">NISN</th>
             <th rowspan="2" :class="[TH_KIRI, KUNCI.nama, 'md:z-[2]']">Nama Siswa</th>
-            <th :colspan="kolom.length || 1" :class="TH">Mata Pelajaran</th>
+            <th v-for="g in spanKelompok" :key="g.kelompok" :colspan="g.jumlah" :class="[TH, 'whitespace-normal leading-tight']">{{ g.kelompok }}</th>
+            <th v-if="!kolom.length" :class="TH">Mata Pelajaran</th>
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Jumlah</span></th>
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rata-rata</span></th>
             <th rowspan="2" :class="TEGAK"><span :class="TEKS_TEGAK">Rangking</span></th>
@@ -168,7 +213,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
           <tr>
             <th
               v-for="k in kolom" :key="k.kunci" :class="TEGAK"
-              :title="k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
+              :title="k.mulokSmp ? `${k.nama}: nilai ujian lisan manual, kosong ikut nilai Agenda (KKM ${k.kkm})` : k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
             >
               <span :class="TEKS_TEGAK">{{ k.nama }}</span>
             </th>
@@ -199,22 +244,22 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td :class="[TD_KIRI, KUNCI.nama, 'font-bold text-[#101828]']">{{ s.name }}</td>
             <td
               v-for="k in kolom" :key="k.kunci"
-              :class="warnaNilai(nilaiMapel(s, k.bukuId), k.kkm)"
-              :title="mapelSiswa(s, k.bukuId)?.manual ? `Nilai manual (otomatis: ${mapelSiswa(s, k.bukuId)?.nilaiOtomatis ?? '-'})` : undefined"
+              :class="warnaNilai(nilaiMapel(s, k), k.kkm)"
+              :title="mapelSiswa(s, k)?.manualMulok ? `Nilai ujian lisan manual (ikut Agenda: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : mapelSiswa(s, k)?.manualBuku && !k.mulokSmp ? `Nilai manual (otomatis: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
-                v-if="bolehUbahNilai && mapelSiswa(s, k.bukuId) && !k.tanpaBuku"
-                :value="nilaiMapel(s, k.bukuId) ?? ''"
+                v-if="bolehUbahNilai && mapelSiswa(s, k) && (!!k.mulokSmp || !k.tanpaBuku)"
+                :value="nilaiMapel(s, k) ?? ''"
                 type="text"
                 inputmode="numeric"
                 maxlength="3"
-                :disabled="menyimpan === `${s.id}:${k.bukuId}`"
+                :disabled="menyimpan === `${s.id}:${k.kunci}`"
                 :aria-label="`Nilai ${k.nama} ${s.name}`"
                 class="w-[3.25rem] px-1 py-[3px] text-center tabular-nums text-inherit [font-weight:inherit] bg-transparent border border-transparent rounded-md hover:border-[#E2E8F0] focus:outline-none focus:border-[#1B5FD9] focus:bg-white"
-                @change="ubahNilai(s, k.bukuId, $event.target as HTMLInputElement)"
+                @change="ubahNilai(s, k, $event.target as HTMLInputElement)"
                 @keydown.enter="($event.target as HTMLInputElement).blur()"
               >
-              <template v-else>{{ nilaiMapel(s, k.bukuId) ?? '-' }}</template>
+              <template v-else>{{ nilaiMapel(s, k) ?? '-' }}</template>
             </td>
             <td v-if="!kolom.length" :class="TD">-</td>
             <td :class="[TD, 'font-bold']">{{ s.jumlah ?? '-' }}</td>

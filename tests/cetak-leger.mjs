@@ -51,29 +51,56 @@ for (const n of [30, 36, 44]) {
   assert.match(html, /\.merah \{ background: #FFF6F5;/, 'merah lembut')
   assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
-// Leger SMP: kokurikuler/mulok masuk kolom Mata Pelajaran (Muatan Unggulan),
-// tidak ada lagi kolom Kokurikuler/Deskripsi kualitatif terpisah.
-const NAMA_SMP = ['Pendidikan Agama Islam', 'Matematika', 'Ubudiyah', "Yanbu'a Tahsin Al-Qur'an",
-  "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa']
-const mapelSmp = NAMA_SMP.map((nama, i) => ({
-  bukuId: `s${i}`, mapel: nama, kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false,
-  kategori: i < 2 ? 'Muatan Nasional' : 'Muatan Keunggulan'
-}))
-const siswaSmp = siswa(30).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, jumlah: 560, rataRata: 80,
-  ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
-const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
-assert.match(htmlSmp, /SMP IT BCA/)
-// Header cetak leger SMP kelimanya persis Excel urutan 12-16 (apostrof ter-escape &#39;),
-// nama master "Yanbu'a ..." tidak tampil; label tegak penuh tanpa singkatan.
-const LABEL_EXCEL_SMP = ['Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Tahfidz Al-Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
-for (const nama of LABEL_EXCEL_SMP) assert.ok(htmlSmp.includes(nama), `kolom mapel ${nama}`)
-assert.equal(LABEL_EXCEL_SMP.map(n => htmlSmp.indexOf(n)).every((v, i, a) => i === 0 || v > a[i - 1]), true, 'urutan kolom unggulan SMP 12-16')
-assert.doesNotMatch(htmlSmp, /Yanbu/)
-assert.doesNotMatch(htmlSmp, /Kokurikuler|Deskripsi kualitatif/)
-assert.equal((htmlSmp.match(/<tr><td class="c">\d+<\/td>/g) || []).length, 30, '30 baris siswa SMP')
+// Leger SMP 19 kolom mapel: I-II 11 mapel, III Muatan Unggulan (Unggul
+// Bahasa/ICT/Tahfidz, nilai Agenda), IV Kelompok Muatan Lokal (Ubudiyah/
+// Tahsin/Tahfidz Al-Qur'an/Unggul Office/Unggul Bahasa, ujian lisan).
+// Unggul Bahasa & Tahfidz tampil dua kali dengan nilai berbeda dari buku sama.
+const DASAR_SMP = ['Pendidikan Agama Islam', 'Pendidikan Pancasila dan Kewarganegaraan', 'Bahasa Indonesia',
+  'Bahasa Inggris', 'Matematika', 'Seni Budaya', 'Prakarya', 'Ilmu Pengetahuan Alam',
+  'Ilmu Pengetahuan Sosial', 'Pendidikan Jasmani, Olahraga dan Kesehatan', 'Teknologi Informasi dan Komunikasi']
+const mapelSmp = [
+  ...DASAR_SMP.map((nama, i) => ({
+    bukuId: `d${i}`, mapel: nama, kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false,
+    kategori: i < 5 ? 'Muatan Nasional' : 'Muatan Kewilayahan'
+  })),
+  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 81, nilaiOtomatis: 81, manual: false },
+  { bukuId: 'ict', mapel: 'ICT', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 82, nilaiOtomatis: 82, manual: false },
+  { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 83, nilaiOtomatis: 83, manual: false },
+  { bukuId: 'ubu', mapel: 'Ubudiyah', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Ubudiyah', kkm: 75, nilai: 90, nilaiOtomatis: 85, manual: true, manualMulok: true },
+  { bukuId: 'ts', mapel: "Yanbu'a Tahsin Al-Qur'an", kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Tahsin Al-Qur'an", kkm: 75, nilai: 84, nilaiOtomatis: 84, manual: false },
+  { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Tahfidz Al-Qur'an", kkm: 75, nilai: 93, nilaiOtomatis: 83, manual: true, manualMulok: true },
+  { bukuId: 'uo', mapel: 'Unggul Office', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', kkm: 75, nilai: null, nilaiOtomatis: null, manual: false },
+  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Bahasa', kkm: 75, nilai: 91, nilaiOtomatis: 81, manual: true, manualMulok: true }
+]
+for (const n of [30, 44]) {
+  const siswaSmp = siswa(n).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, jumlah: 1520, rataRata: 80,
+    ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
+  const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
+  assert.match(htmlSmp, /SMP IT BCA/)
+  assert.match(htmlSmp, /@page \{ size: A4 landscape;/, `${n} siswa SMP landscape`)
+  // Sub-header kelompok III (3 kolom) & IV (5 kolom) membedakan kolom dobel.
+  assert.ok(htmlSmp.includes('<th colspan="3">III. MUATAN UNGGULAN</th>'), 'sub-header III')
+  assert.ok(htmlSmp.includes('<th colspan="5">IV. KELOMPOK MUATAN LOKAL</th>'), 'sub-header IV')
+  const LABEL_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz', 'Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Tahfidz Al-Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
+  const posisi = []
+  let dari = 0
+  for (const nama of LABEL_SMP) { const i = htmlSmp.indexOf(`>${nama}</span>`, dari); assert.ok(i > dari, `kolom ${nama}`); posisi.push(i); dari = i + 1 }
+  assert.doesNotMatch(htmlSmp, /Yanbu/)
+  assert.doesNotMatch(htmlSmp, /Kokurikuler|Deskripsi kualitatif/)
+  // Nilai III dan IV beda tampil di kolom masing-masing (81 vs 91, 83 vs 93).
+  for (const v of [81, 82, 83, 90, 84, 93, 91]) assert.ok(htmlSmp.includes(`class="c hijau">${v}</td>`), `nilai ${v}`)
+  assert.equal((htmlSmp.match(/<tr><td class="c">\d+<\/td>/g) || []).length, n, `${n} baris siswa SMP`)
+  // 19 kolom mapel: lebar tiap kolom nilai >=1,8% dan total lebar kolom 100%.
+  const lebar = [...htmlSmp.matchAll(/<col style="width:([\d.]+)%">/g)].map(m => Number(m[1]))
+  assert.equal(lebar.length, 4 + 19 + 4 + 6 + 3 + 1, 'jumlah kolom cetak SMP')
+  assert.ok(Math.abs(lebar.reduce((a, b) => a + b, 0) - 100) < 0.5, `total lebar ${lebar.reduce((a, b) => a + b, 0)}`)
+  assert.ok(Math.min(...lebar.slice(4, 23)) >= 1.8, `kolom mapel tersempit ${Math.min(...lebar.slice(4, 23))}%`)
+}
 // SMK tidak berubah: tidak ada kolom kokurikuler, Mulok tetap kolom mapel.
 const htmlSmk = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })
 assert.doesNotMatch(htmlSmk, /Kokurikuler/)
+assert.ok(htmlSmk.includes('>Mata Pelajaran</th>'), 'header SMK tetap Mata Pelajaran')
+assert.doesNotMatch(htmlSmk, /MUATAN UNGGULAN/)
 assert.ok(htmlSmk.includes('Praktik Ibadah'))
 assert.ok(htmlSmk.includes('Tahsin Qur&#39;an') && htmlSmk.includes('Tahfidz Qur&#39;an'), 'Mulok SMK tidak berubah')
 assert.ok(!htmlSmk.includes('Tahsin Al-Qur'), 'label Excel SMP tidak bocor ke SMK')
