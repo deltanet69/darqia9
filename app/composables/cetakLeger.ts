@@ -85,12 +85,12 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
       + `<td class="c">${esc(s.keputusan || '-')}</td></tr>`
   }).join('')
 
-  // SMP 19 kolom mapel (III+IV): kolom identitas/ekskul dipangkas agar kolom
-  // nilai tetap >=1,8% (~5,1mm di A4 landscape, angka 2 digit muat) dan tabel
-  // tetap 1 halaman. SMK memakai lebar lama persis.
+  // SMP 20 kolom mapel (I-IV + Ujian Praktik di II): kolom identitas/ekskul
+  // dipangkas agar kolom nilai tetap >=1,8% (~5,1mm di A4 landscape, angka
+  // 2 digit muat), total lebar 100%, tabel tetap 1 halaman. SMK lebar lama.
   const padat = grade === 'SMP' && kolom.length >= 19
   const L = padat
-    ? { no: 1.7, nis: 4.8, nisn: 5.6, nama: 13, jumlah: 2.9, rata: 2.9, rangking: 2.4, wajib: 2.5, ekskulNama: 4.2, ekskulNilai: 2, absensi: 2, keputusan: 4.6 }
+    ? { no: 1.7, nis: 4.8, nisn: 5.4, nama: 12.4, jumlah: 2.9, rata: 2.9, rangking: 2.4, wajib: 2.5, ekskulNama: 4, ekskulNilai: 2, absensi: 2, keputusan: 4.4 }
     : { no: 2, nis: 5.4, nisn: 6.4, nama: 16.2, jumlah: 3.2, rata: 3.2, rangking: 2.7, wajib: 2.8, ekskulNama: 4.8, ekskulNilai: 2.6, absensi: 2.3, keputusan: 5.5 }
   const tetap = L.no + L.nis + L.nisn + L.nama + L.jumlah + L.rata + L.rangking + L.wajib
     + nPilihan * (L.ekskulNama + L.ekskulNilai) + 3 * L.absensi + L.keputusan

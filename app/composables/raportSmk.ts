@@ -26,9 +26,15 @@ export const BUKAN_MAPEL_SMK = /muhad\w*roh/i
 /** Id kolom Ujian Praktik di leger/raport (bukan buku Agenda). */
 export const UJIAN_PRAKTIK = 'ujian-praktik'
 
-/** Baris Ujian Praktik (raport_ujian_praktik, 0128) di II Muatan Kewilayahan; nilainya diisi manual di Leger. */
-export const barisUjianPraktik = (kkm: number, nilai: number | null): RaportMapel => ({
-  bukuId: UJIAN_PRAKTIK, mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', guru: '', kkm, mode: 'akhir',
+/** Label tampil Ujian Praktik: mapel praktik terpilih per rombel (0178) masuk
+ *  nama baris/kolom, mis. "Ujian Praktik (Bahasa Indonesia)"; belum dipilih polos. */
+export const labelUjianPraktik = (mapelPraktik?: string | null): string =>
+  mapelPraktik ? `Ujian Praktik (${mapelPraktik})` : 'Ujian Praktik'
+
+/** Baris Ujian Praktik SMP+SMK (raport_ujian_praktik, 0128) di II Muatan
+ *  Kewilayahan; mapel praktik dipilih per rombel di Leger (0178), nilai manual. */
+export const barisUjianPraktik = (kkm: number, nilai: number | null, mapelPraktik?: string | null): RaportMapel => ({
+  bukuId: UJIAN_PRAKTIK, mapel: labelUjianPraktik(mapelPraktik), kategori: 'Muatan Kewilayahan', guru: '', kkm, mode: 'akhir',
   hadir: 0, pertemuan: 0, kehadiran: 0, tugas: null, jumlahTugas: 0, pts: null, pas: null,
   nilaiAsli: null, nilaiOtomatis: null, manual: nilai !== null, nilai, kurang: '', predikat: '', ujianPraktik: true
 })
@@ -60,6 +66,9 @@ const URUTAN_MAPEL_SMK = [
 ].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
 
 const rankMapel = (nama: string) => {
+  // Label terpilih "Ujian Praktik (Bahasa Indonesia)" tetap di posisi Ujian
+  // Praktik, bukan ikut nama mapel di dalam kurung.
+  if (/^ujian praktik\b/i.test(nama.trim())) return URUTAN_MAPEL_SMK.indexOf('ujianpraktik')
   const k = nama.toLowerCase().replace(/[^a-z0-9]/g, '')
   const i = URUTAN_MAPEL_SMK.indexOf(k)
   const j = i >= 0 ? i : URUTAN_MAPEL_SMK.findIndex(u => k.includes(u))

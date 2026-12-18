@@ -51,7 +51,8 @@ for (const n of [30, 36, 44]) {
   assert.match(html, /\.merah \{ background: #FFF6F5;/, 'merah lembut')
   assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
-// Leger SMP 19 kolom mapel: I-II 11 mapel, III Muatan Unggulan (Unggul
+// Leger SMP 20 kolom mapel: I-II 11 mapel + Ujian Praktik (Bahasa Indonesia)
+// di akhir II, III Muatan Unggulan (Unggul
 // Bahasa/ICT/Tahfidz, nilai Agenda), IV Kelompok Muatan Lokal (Ubudiyah/
 // Tahsin/Tahfidz Al-Qur'an/Unggul Office/Unggul Bahasa, ujian lisan).
 // Unggul Bahasa & Tahfidz tampil dua kali dengan nilai berbeda dari buku sama.
@@ -63,6 +64,7 @@ const mapelSmp = [
     bukuId: `d${i}`, mapel: nama, kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false,
     kategori: i < 5 ? 'Muatan Nasional' : 'Muatan Kewilayahan'
   })),
+  { bukuId: 'ujian-praktik', mapel: 'Ujian Praktik (Bahasa Indonesia)', kategori: 'Muatan Kewilayahan', ujianPraktik: true, kkm: 75, nilai: 86, nilaiOtomatis: null, manual: true },
   { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 81, nilaiOtomatis: 81, manual: false },
   { bukuId: 'ict', mapel: 'ICT', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 82, nilaiOtomatis: 82, manual: false },
   { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 83, nilaiOtomatis: 83, manual: false },
@@ -78,7 +80,9 @@ for (const n of [30, 44]) {
   const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
   assert.match(htmlSmp, /SMP IT BCA/)
   assert.match(htmlSmp, /@page \{ size: A4 landscape;/, `${n} siswa SMP landscape`)
-  // Sub-header kelompok III (3 kolom) & IV (5 kolom) membedakan kolom dobel.
+  // Sub-header kelompok: II 7 kolom (termasuk Ujian Praktik), III 3, IV 5.
+  assert.ok(htmlSmp.includes('<th colspan="7">II. MUATAN KEWILAYAHAN</th>'), 'sub-header II + Ujian Praktik')
+  assert.ok(htmlSmp.includes('>Ujian Praktik (Bahasa Indonesia)</span>'), 'label praktik terpilih di cetak SMP')
   assert.ok(htmlSmp.includes('<th colspan="3">III. MUATAN UNGGULAN</th>'), 'sub-header III')
   assert.ok(htmlSmp.includes('<th colspan="5">IV. KELOMPOK MUATAN LOKAL</th>'), 'sub-header IV')
   const LABEL_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz', 'Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Tahfidz Al-Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
@@ -90,11 +94,11 @@ for (const n of [30, 44]) {
   // Nilai III dan IV beda tampil di kolom masing-masing (81 vs 91, 83 vs 93).
   for (const v of [81, 82, 83, 90, 84, 93, 91]) assert.ok(htmlSmp.includes(`class="c hijau">${v}</td>`), `nilai ${v}`)
   assert.equal((htmlSmp.match(/<tr><td class="c">\d+<\/td>/g) || []).length, n, `${n} baris siswa SMP`)
-  // 19 kolom mapel: lebar tiap kolom nilai >=1,8% dan total lebar kolom 100%.
+  // 20 kolom mapel: lebar tiap kolom nilai >=1,8% dan total lebar kolom 100%.
   const lebar = [...htmlSmp.matchAll(/<col style="width:([\d.]+)%">/g)].map(m => Number(m[1]))
-  assert.equal(lebar.length, 4 + 19 + 4 + 6 + 3 + 1, 'jumlah kolom cetak SMP')
+  assert.equal(lebar.length, 4 + 20 + 4 + 6 + 3 + 1, 'jumlah kolom cetak SMP')
   assert.ok(Math.abs(lebar.reduce((a, b) => a + b, 0) - 100) < 0.5, `total lebar ${lebar.reduce((a, b) => a + b, 0)}`)
-  assert.ok(Math.min(...lebar.slice(4, 23)) >= 1.8, `kolom mapel tersempit ${Math.min(...lebar.slice(4, 23))}%`)
+  assert.ok(Math.min(...lebar.slice(4, 24)) >= 1.8, `kolom mapel tersempit ${Math.min(...lebar.slice(4, 24))}%`)
 }
 // SMK tidak berubah: tidak ada kolom kokurikuler, Mulok tetap kolom mapel.
 const htmlSmk = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027' })

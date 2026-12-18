@@ -3,9 +3,9 @@
 // PTS/PAS berisi hasil CBT (0107) atau isian guru. Rumus nilai = calculateAgendaScore, sama dengan rekap guru.
 import { calculateAgendaScore, type AgendaMode } from './useAgendaMengajar.ts'
 import { BUKAN_MAPEL_SMP, KETENTUAN_SMP, PRAMUKA, TINGKAT_BERIKUT_SMP, kelompokRaporSmp, pecahMapelSmp, perluasMapelSmp } from './raportSmp.ts'
-import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MULOK, MULOK_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisMulok, barisUjianPraktik, kelompokRaporSmk } from './raportSmk.ts'
+import { BUKAN_MAPEL_SMK, KETENTUAN_SMK, MULOK, MULOK_SMK, MUHADOROH, TINGKAT_BERIKUT_SMK, UJIAN_PRAKTIK, barisMulok, barisUjianPraktik, kelompokRaporSmk, labelUjianPraktik } from './raportSmk.ts'
 
-export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK }
+export { MUHADOROH, PRAMUKA, UJIAN_PRAKTIK, labelUjianPraktik }
 
 export type Ketuntasan = 'Tuntas' | 'Remedial' | 'Belum Dinilai'
 export type StatusRapor = 'Siap Cetak' | 'Belum Lengkap' | 'Belum Ada Nilai'
@@ -41,7 +41,7 @@ export interface RaportMapel {
   manualMulok?: boolean
   /** Mapel jadwal rombel tanpa buku Agenda Mengajar: nilai kosong, tidak bisa diisi manual. */
   tanpaBuku?: boolean
-  /** Baris Ujian Praktik SMK (raport_ujian_praktik, 0128): diisi manual di Leger, tanpa buku Agenda. */
+  /** Baris Ujian Praktik SMP+SMK (raport_ujian_praktik, 0128): mapel praktik dipilih per rombel di Leger (0178), nilai manual, tanpa buku Agenda. */
   ujianPraktik?: boolean
   /** Baris Mulok SMK (raport_mulok, 0131): diisi manual di Leger, tanpa buku Agenda. */
   mulok?: boolean
@@ -93,8 +93,10 @@ export interface InputRaport {
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
   keputusan?: { student_id: string; keputusan: string }[]
   nilaiManual?: { student_id: string; buku_id: string; nilai: number }[]
-  /** Nilai Ujian Praktik SMK semester ini (0128). */
+  /** Nilai Ujian Praktik SMP+SMK semester ini (0128). */
   ujianPraktik?: { student_id: string; nilai: number }[]
+  /** Mapel praktik terpilih per rombel semester ini (0178); nama mapel master. */
+  ujianPraktikMapel?: { kelas_id: string; mapel: string }[]
   /** Nilai Mulok SMK semester ini (0131). */
   mulok?: { student_id: string; mulok: string; nilai: number }[]
   /** Nilai ujian lisan IV Kelompok Muatan Lokal SMP semester ini (raport_mulok, 0177). */
@@ -311,10 +313,10 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
-  // SMP: perluas jadi 19 baris (III Unggulan dari Agenda + IV Mulok ujian
-  // lisan manual, kosong ikut Agenda). Sesudah katrol + manual buku agar
-  // fallback IV = nilai Agenda final; sebelum ringkasan agar 19 baris
-  // terhitung masing-masing di jumlah/rata-rata/ranking/remedial/status.
+  // SMP: perluas III Unggulan dari Agenda + IV Mulok ujian lisan manual
+  // (kosong ikut Agenda). Sesudah katrol + manual buku agar fallback IV =
+  // nilai Agenda final; sebelum ringkasan agar semua baris terhitung
+  // masing-masing di jumlah/rata-rata/ranking/remedial/status.
   if (input.grade === 'SMP') {
     const lisan = kelompok(input.mulokSmp ?? [], n => n.student_id)
     for (const x of perSiswa0) {
@@ -322,14 +324,18 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
-  // SMK: Ujian Praktik (II Muatan Kewilayahan) & Mulok (IV Muatan Lokal), nilainya diisi manual di Leger.
-  if (input.grade === 'SMK') {
+  // SMP+SMK: satu Ujian Praktik di II Muatan Kewilayahan, mapel praktik
+  // dipilih per rombel di Leger (0178), nilai manual per siswa. Label
+  // "Ujian Praktik (<Mapel>)"; belum dipilih label polos, nilai tetap bisa
+  // diisi. SMK sekalian Mulok (IV Muatan Lokal) manual.
+  if (input.grade) {
     const praktik = new Map((input.ujianPraktik ?? []).map(n => [n.student_id, Number(n.nilai)]))
+    const mapelPraktik = new Map((input.ujianPraktikMapel ?? []).map(n => [n.kelas_id, n.mapel]))
     const mulok = new Map((input.mulok ?? []).map(n => [`${n.student_id}:${n.mulok}`, Number(n.nilai)]))
     for (const { st, mapel } of perSiswa0) {
       const kkm = kkmEfektif(kelas.get(st.class_id)?.kkmOverride, kelas.get(st.class_id)?.name ?? '', input.semester, 75)
-      mapel.push(barisUjianPraktik(kkm, praktik.get(st.id) ?? null))
-      mapel.push(...MULOK_SMK.map(n => barisMulok(n, kkm, mulok.get(`${st.id}:${n}`) ?? null)))
+      mapel.push(barisUjianPraktik(kkm, praktik.get(st.id) ?? null, mapelPraktik.get(st.class_id)))
+      if (input.grade === 'SMK') mapel.push(...MULOK_SMK.map(n => barisMulok(n, kkm, mulok.get(`${st.id}:${n}`) ?? null)))
     }
   }
 

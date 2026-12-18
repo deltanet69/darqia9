@@ -81,6 +81,8 @@ const reportStudents = ref<RaportSiswa[]>([])
 // dari Pengaturan Rapor & Leger); null = belum diset, tampil kosong/"-".
 const tanggalRapor = ref<string | null>(null)
 const tanggalLeger = ref<string | null>(null)
+// Pilihan mapel Ujian Praktik per rombel + opsi dropdown leger (0178).
+const praktik = ref<{ tersedia: boolean; pilihan: Record<string, string>; opsi: Record<string, { id: string; nama: string }[]> }>({ tersedia: false, pilihan: {}, opsi: {} })
 const loading = ref(false)
 const loadError = ref('')
 
@@ -107,6 +109,7 @@ const loadReports = async () => {
     reportStudents.value = res.siswa
     tanggalRapor.value = res.tanggalRapor
     tanggalLeger.value = res.tanggalLeger
+    praktik.value = res.praktik
   } catch (e: any) {
     if (no !== loadNo) return
     reportStudents.value = []
@@ -406,6 +409,10 @@ const handleSelectModule = (title: string) => {
           :academic-year="tahun"
           :class-name="selectedClassName"
           :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
+          :class-id="selectedClass"
+          :praktik-tersedia="praktik.tersedia"
+          :praktik-pilihan="praktik.pilihan[selectedClass] ?? ''"
+          :praktik-opsi="praktik.opsi[selectedClass] ?? []"
           @toast="triggerToast"
           @berubah="legerBerubah"
         />
@@ -416,6 +423,10 @@ const handleSelectModule = (title: string) => {
           :academic-year="tahun"
           :class-name="selectedClassName"
           :wali-id="classes.find(c => c.id === selectedClass)?.waliId ?? ''"
+          :class-id="selectedClass"
+          :praktik-tersedia="praktik.tersedia"
+          :praktik-pilihan="praktik.pilihan[selectedClass] ?? ''"
+          :praktik-opsi="praktik.opsi[selectedClass] ?? []"
           @toast="triggerToast"
           @berubah="legerBerubah"
         />

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { PRAMUKA, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { computed, ref, watch } from 'vue'
+import { PRAMUKA, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, labelUjianPraktik, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel SMP, susunan kolom mengikuti tab Leger raport SMP IT BCA:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -11,6 +11,14 @@ const props = defineProps<{
   className: string
   /** teachers.id wali kelas rombel ini (untuk izin ubah nilai manual). */
   waliId: string
+  /** classes.id rombel ini (kunci pilihan mapel Ujian Praktik, 0178). */
+  classId: string
+  /** false = migrasi 0178 belum jalan: pemilih mapel praktik nonaktif. */
+  praktikTersedia: boolean
+  /** subjects.id mapel praktik terpilih rombel ini; '' = belum dipilih. */
+  praktikPilihan: string
+  /** Opsi dropdown: mapel terjadwal rombel ini. */
+  praktikOpsi: { id: string; nama: string }[]
 }>()
 const emit = defineEmits<{ toast: [pesan: string], berubah: [] }>()
 
@@ -21,6 +29,42 @@ const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanA
 
 // Nilai manual: hanya Superadmin dan wali kelas rombel ini (sama dengan aturan tabel raport_nilai_manual, 0127).
 const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
+// Ujian Praktik: pilih mapel praktik rombel ini langsung dari leger
+// (raport_ujian_praktik_mapel, 0178), lalu set nilai per siswa di kolomnya.
+// Label baris/kolom jadi "Ujian Praktik (<Mapel>)" di leger, rapor, cetak.
+// Ganti mapel sesudah nilai terisi: konfirmasi, nilai tetap, label berubah.
+const pilihanPraktik = ref(props.praktikPilihan)
+watch(() => props.praktikPilihan, v => { pilihanPraktik.value = v })
+const menyimpanPraktik = ref(false)
+const ubahPilihanPraktik = async (el: HTMLSelectElement) => {
+  const baru = el.value
+  const lama = pilihanPraktik.value
+  if (baru === lama) return
+  const adaNilai = props.students.some(s => s.mapel.find(m => m.ujianPraktik)?.nilai !== null && s.mapel.find(m => m.ujianPraktik)?.nilai !== undefined)
+  if (adaNilai && lama && !confirm('Ganti mapel Ujian Praktik rombel ini? Nilai yang sudah terisi tetap, hanya label mapelnya yang berubah.')) {
+    el.value = lama
+    return
+  }
+  menyimpanPraktik.value = true
+  const kunciPilihan = { kelas_id: props.classId, tahun_ajaran: props.academicYear, semester: props.semester, urutan: 1 }
+  const r = baru
+    ? await supabase.from('raport_ujian_praktik_mapel').upsert({ ...kunciPilihan, subject_id: baru })
+    : await supabase.from('raport_ujian_praktik_mapel').delete().match(kunciPilihan)
+  menyimpanPraktik.value = false
+  if (r.error) {
+    el.value = lama
+    emit('toast', /raport_ujian_praktik_mapel/.test(r.error.message) || r.error.code === '42P01' || r.error.code === 'PGRST205'
+      ? 'Mapel Ujian Praktik belum bisa disimpan: jalankan migrasi 0178_ujian_praktik_mapel.sql di Supabase SQL Editor.'
+      : 'Mapel Ujian Praktik gagal disimpan: ' + r.error.message)
+    return
+  }
+  pilihanPraktik.value = baru
+  const nama = props.praktikOpsi.find(o => o.id === baru)?.nama
+  for (const s of props.students) for (const m of s.mapel) if (m.ujianPraktik) m.mapel = labelUjianPraktik(nama)
+  emit('berubah')
+  emit('toast', nama ? `Mapel Ujian Praktik rombel ini: ${nama}. Isi nilainya di kolom Ujian Praktik (${nama}).` : 'Pilihan mapel Ujian Praktik dikosongkan.')
+}
+
 
 const kolom = computed(() => kolomLeger(props.students, 'SMP'))
 type Kolom = ReturnType<typeof kolomLeger>[number]
@@ -83,7 +127,7 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
     return
   }
   const pakaiOtomatis = baru === null || baru === m.nilaiOtomatis
-  const manualAktif = k.mulokSmp ? m.manualMulok : m.manualBuku
+  const manualAktif = k.ujianPraktik ? m.manual : k.mulokSmp ? m.manualMulok : m.manualBuku
   if (pakaiOtomatis ? !manualAktif : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
   const kunci = `${s.id}:${k.kunci}`
   menyimpan.value = kunci
@@ -91,7 +135,13 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
   // (raport_mulok; nama item SMP perlu migrasi 0177). Kosong/sama dengan
   // nilai Agenda = baris dihapus, IV kembali ikut nilai Agenda.
   // Kolom lain: nilai manual per buku Agenda (raport_nilai_manual, 0127).
-  const r = k.mulokSmp
+  // Ujian Praktik (0128, SMP+SMK): nilai manual per siswa per semester,
+  // kosongkan = hapus; kosong tidak menahan status rapor.
+  const r = k.ujianPraktik
+    ? pakaiOtomatis
+      ? await supabase.from('raport_ujian_praktik').delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear).eq('semester', props.semester)
+      : await supabase.from('raport_ujian_praktik').upsert({ student_id: s.id, tahun_ajaran: props.academicYear, semester: props.semester, nilai: baru })
+    : k.mulokSmp
     ? pakaiOtomatis
       ? await supabase.from('raport_mulok').delete().eq('student_id', s.id).eq('tahun_ajaran', props.academicYear).eq('semester', props.semester).eq('mulok', k.mulokSmp)
       : await supabase.from('raport_mulok').upsert({ student_id: s.id, tahun_ajaran: props.academicYear, semester: props.semester, mulok: k.mulokSmp, nilai: baru })
@@ -105,12 +155,17 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
       || /raport_mulok/.test(r.error.message))
     emit('toast', belumMigrasiMulok
       ? 'Nilai ujian lisan belum bisa disimpan: jalankan migrasi 0177_raport_mulok_smp.sql di Supabase SQL Editor.'
+      : r.error.message.includes('raport_ujian_praktik')
+        ? 'Tabel nilai Ujian Praktik belum ada. Jalankan migrasi 0128_raport_ujian_praktik.sql di Supabase.'
       : r.error.message.includes('raport_nilai_manual')
         ? 'Tabel nilai manual belum ada. Jalankan migrasi 0127_raport_nilai_manual.sql di Supabase.'
         : 'Nilai gagal disimpan: ' + r.error.message)
     return
   }
-  if (k.mulokSmp) {
+  if (k.ujianPraktik) {
+    m.manual = !pakaiOtomatis
+    m.nilai = pakaiOtomatis ? null : baru
+  } else if (k.mulokSmp) {
     m.manualMulok = !pakaiOtomatis
     m.manual = !pakaiOtomatis || !!m.manualBuku
     m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
@@ -135,7 +190,9 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
   ringkasNilai(s)
   peringkatRombel(props.students)
   emit('berubah')
-  emit('toast', k.mulokSmp
+  emit('toast', k.ujianPraktik
+    ? !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} dikosongkan.`
+    : k.mulokSmp
     ? !pakaiOtomatis ? `Nilai ujian lisan ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} kembali ikut nilai Agenda.`
     : !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan manual.` : `Nilai ${k.nama} ${s.name} kembali otomatis.`)
 }
@@ -177,6 +234,21 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       <p v-if="bolehUbahNilai" class="leger-petunjuk text-xs text-[#667085] mt-0.5">
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
+      <div class="leger-petunjuk flex flex-wrap items-center gap-2 mt-2">
+        <label class="text-xs font-bold text-[#344054]" :for="`praktik-${classId}`">Mapel Ujian Praktik</label>
+        <select
+          :id="`praktik-${classId}`"
+          :value="pilihanPraktik"
+          :disabled="!bolehUbahNilai || !praktikTersedia || menyimpanPraktik"
+          class="px-2 py-1 text-xs font-bold bg-white border border-[#E2E8F0] rounded-lg text-[#344054] focus:outline-none focus:border-[#1B5FD9] cursor-pointer disabled:opacity-60"
+          @change="ubahPilihanPraktik($event.target as HTMLSelectElement)"
+        >
+          <option value="">Belum dipilih</option>
+          <option v-for="o in praktikOpsi" :key="o.id" :value="o.id">{{ o.nama }}</option>
+        </select>
+        <span v-if="!praktikTersedia" class="text-xs text-[#B54708]">Pilih mapel praktik perlu migrasi 0178_ujian_praktik_mapel.sql; nilai Ujian Praktik tetap bisa diisi.</span>
+        <span v-else class="text-xs text-[#667085]">Pilih mapelnya, lalu set nilai per siswa di kolom Ujian Praktik. Nama mapel masuk rapor.</span>
+      </div>
       <p class="leger-petunjuk text-xs text-[#667085] mt-0.5">
         III. Muatan Unggulan (Unggul Bahasa, ICT, Tahfidz) nilai mapel Agenda. IV. Kelompok Muatan Lokal (Ubudiyah, Tahsin Al-Qur'an, Tahfidz Al-Qur'an, Unggul Office, Unggul Bahasa) nilai ujian lisan manual; dikosongkan kembali ikut nilai Agenda.
       </p>
@@ -213,7 +285,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
           <tr>
             <th
               v-for="k in kolom" :key="k.kunci" :class="TEGAK"
-              :title="k.mulokSmp ? `${k.nama}: nilai ujian lisan manual, kosong ikut nilai Agenda (KKM ${k.kkm})` : k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
+              :title="k.ujianPraktik ? `${k.nama}: nilai manual di leger (KKM ${k.kkm})` : k.mulokSmp ? `${k.nama}: nilai ujian lisan manual, kosong ikut nilai Agenda (KKM ${k.kkm})` : k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
             >
               <span :class="TEKS_TEGAK">{{ k.nama }}</span>
             </th>
@@ -248,7 +320,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
               :title="mapelSiswa(s, k)?.manualMulok ? `Nilai ujian lisan manual (ikut Agenda: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : mapelSiswa(s, k)?.manualBuku && !k.mulokSmp ? `Nilai manual (otomatis: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
-                v-if="bolehUbahNilai && mapelSiswa(s, k) && (!!k.mulokSmp || !k.tanpaBuku)"
+                v-if="bolehUbahNilai && mapelSiswa(s, k) && (!!k.mulokSmp || !!k.ujianPraktik || !k.tanpaBuku)"
                 :value="nilaiMapel(s, k) ?? ''"
                 type="text"
                 inputmode="numeric"

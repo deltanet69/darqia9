@@ -8,7 +8,8 @@ const KEUNGGULAN = 'Muatan Keunggulan'
 
 // Struktur rapor SMP keputusan user 18 Des 2026 (menggantikan gabungan satu
 // kelompok III format Excel di 82d889c/5fc3883): III dan IV adalah nilai yang
-// BERBEDA dan dihitung masing-masing (total 19 baris).
+// BERBEDA dan dihitung masing-masing. Ujian Praktik SMP+SMK di akhir
+// II Muatan Kewilayahan (baris 12 SMP), total rapor SMP 20 baris.
 // III. MUATAN UNGGULAN = mapel beneran berkategori Muatan Keunggulan, nilai
 // dari Agenda (manual Leger per buku bisa menimpa, seperti mapel lain).
 // IV. KELOMPOK MUATAN LOKAL = nilai ujian lisan manual terpisah per siswa
@@ -72,10 +73,13 @@ export const pecahMapelSmp = (m: RaportMapel): RaportMapel[] =>
 const URUTAN_MAPEL_SMP = [
   'Pendidikan Agama Islam', 'Pendidikan Pancasila', 'Bahasa Indonesia', 'Bahasa Inggris', 'Matematika',
   'Seni Budaya', 'Prakarya', 'Ilmu Pengetahuan Alam', 'Ilmu Pengetahuan Sosial', 'Pendidikan Jasmani',
-  'Teknologi Informasi dan Komunikasi'
+  'Teknologi Informasi dan Komunikasi', 'Ujian Praktik'
 ].map(n => n.toLowerCase().replace(/[^a-z0-9]/g, ''))
 
 const rankMapel = (nama: string) => {
+  // Ujian Praktik SMP di akhir II Muatan Kewilayahan (sesudah TIK); label
+  // terpilih "Ujian Praktik (Bahasa Indonesia)" tidak ikut nama dalam kurung.
+  if (/^ujian praktik\b/i.test(nama.trim())) return URUTAN_MAPEL_SMP.indexOf('ujianpraktik')
   const k = nama.toLowerCase().replace(/[^a-z0-9]/g, '')
   const i = URUTAN_MAPEL_SMP.indexOf(k)
   const j = i >= 0 ? i : URUTAN_MAPEL_SMP.findIndex(u => k.includes(u))

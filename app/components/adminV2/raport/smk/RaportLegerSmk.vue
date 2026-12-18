@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { MUHADOROH, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
+import { computed, ref, watch } from 'vue'
+import { MUHADOROH, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, opsiKeputusan, pisahEkskul, labelUjianPraktik, peringkatRombel, persenHari, ringkasNilai, type RaportSiswa } from '~/composables/raportCore'
 
 // Leger satu rombel SMK, susunan kolom mengikuti tab Legger Master Data SMK:
 // nilai raport per mapel, Jumlah, Rata-rata, Rangking, Ekskul, Absensi, Ket. Naik/Lulus (diisi di semester genap).
@@ -11,6 +11,14 @@ const props = defineProps<{
   className: string
   /** teachers.id wali kelas rombel ini (untuk izin ubah nilai manual). */
   waliId: string
+  /** classes.id rombel ini (kunci pilihan mapel Ujian Praktik, 0178). */
+  classId: string
+  /** false = migrasi 0178 belum jalan: pemilih mapel praktik nonaktif. */
+  praktikTersedia: boolean
+  /** subjects.id mapel praktik terpilih rombel ini; '' = belum dipilih. */
+  praktikPilihan: string
+  /** Opsi dropdown: mapel terjadwal rombel ini. */
+  praktikOpsi: { id: string; nama: string }[]
 }>()
 const emit = defineEmits<{ toast: [pesan: string], berubah: [] }>()
 
@@ -21,6 +29,42 @@ const bolehUbah = computed(() => rbac.adalahSuperadmin.value || (rbac.penegakanA
 
 // Nilai manual: hanya Superadmin dan wali kelas rombel ini (sama dengan aturan tabel raport_nilai_manual, 0127).
 const bolehUbahNilai = computed(() => rbac.adalahSuperadmin.value || (!!props.waliId && rbac.state.value.subjekSaya === props.waliId))
+// Ujian Praktik: pilih mapel praktik rombel ini langsung dari leger
+// (raport_ujian_praktik_mapel, 0178), lalu set nilai per siswa di kolomnya.
+// Label baris/kolom jadi "Ujian Praktik (<Mapel>)" di leger, rapor, cetak.
+// Ganti mapel sesudah nilai terisi: konfirmasi, nilai tetap, label berubah.
+const pilihanPraktik = ref(props.praktikPilihan)
+watch(() => props.praktikPilihan, v => { pilihanPraktik.value = v })
+const menyimpanPraktik = ref(false)
+const ubahPilihanPraktik = async (el: HTMLSelectElement) => {
+  const baru = el.value
+  const lama = pilihanPraktik.value
+  if (baru === lama) return
+  const adaNilai = props.students.some(s => s.mapel.find(m => m.ujianPraktik)?.nilai !== null && s.mapel.find(m => m.ujianPraktik)?.nilai !== undefined)
+  if (adaNilai && lama && !confirm('Ganti mapel Ujian Praktik rombel ini? Nilai yang sudah terisi tetap, hanya label mapelnya yang berubah.')) {
+    el.value = lama
+    return
+  }
+  menyimpanPraktik.value = true
+  const kunciPilihan = { kelas_id: props.classId, tahun_ajaran: props.academicYear, semester: props.semester, urutan: 1 }
+  const r = baru
+    ? await supabase.from('raport_ujian_praktik_mapel').upsert({ ...kunciPilihan, subject_id: baru })
+    : await supabase.from('raport_ujian_praktik_mapel').delete().match(kunciPilihan)
+  menyimpanPraktik.value = false
+  if (r.error) {
+    el.value = lama
+    emit('toast', /raport_ujian_praktik_mapel/.test(r.error.message) || r.error.code === '42P01' || r.error.code === 'PGRST205'
+      ? 'Mapel Ujian Praktik belum bisa disimpan: jalankan migrasi 0178_ujian_praktik_mapel.sql di Supabase SQL Editor.'
+      : 'Mapel Ujian Praktik gagal disimpan: ' + r.error.message)
+    return
+  }
+  pilihanPraktik.value = baru
+  const nama = props.praktikOpsi.find(o => o.id === baru)?.nama
+  for (const s of props.students) for (const m of s.mapel) if (m.ujianPraktik) m.mapel = labelUjianPraktik(nama)
+  emit('berubah')
+  emit('toast', nama ? `Mapel Ujian Praktik rombel ini: ${nama}. Isi nilainya di kolom Ujian Praktik (${nama}).` : 'Pilihan mapel Ujian Praktik dikosongkan.')
+}
+
 
 const kolom = computed(() => kolomLeger(props.students, 'SMK'))
 // Ekskul seperti tab Legger: kolom Muhadoroh + Ekskul Pilihan 1..n (Nama Ekskul | Nilai), n mengikuti rombel.
@@ -137,6 +181,21 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
       <p v-if="bolehUbahNilai" class="leger-petunjuk text-xs text-[#667085] mt-0.5">
         Nilai bisa diubah manual (0–100). Kosongkan kolom untuk kembali ke nilai otomatis. Arahkan kursor ke sel untuk melihat nilai otomatisnya bila nilai diubah manual.
       </p>
+      <div class="leger-petunjuk flex flex-wrap items-center gap-2 mt-2">
+        <label class="text-xs font-bold text-[#344054]" :for="`praktik-${classId}`">Mapel Ujian Praktik</label>
+        <select
+          :id="`praktik-${classId}`"
+          :value="pilihanPraktik"
+          :disabled="!bolehUbahNilai || !praktikTersedia || menyimpanPraktik"
+          class="px-2 py-1 text-xs font-bold bg-white border border-[#E2E8F0] rounded-lg text-[#344054] focus:outline-none focus:border-[#1B5FD9] cursor-pointer disabled:opacity-60"
+          @change="ubahPilihanPraktik($event.target as HTMLSelectElement)"
+        >
+          <option value="">Belum dipilih</option>
+          <option v-for="o in praktikOpsi" :key="o.id" :value="o.id">{{ o.nama }}</option>
+        </select>
+        <span v-if="!praktikTersedia" class="text-xs text-[#B54708]">Pilih mapel praktik perlu migrasi 0178_ujian_praktik_mapel.sql; nilai Ujian Praktik tetap bisa diisi.</span>
+        <span v-else class="text-xs text-[#667085]">Pilih mapelnya, lalu set nilai per siswa di kolom Ujian Praktik. Nama mapel masuk rapor.</span>
+      </div>
     </div>
 
     <p v-if="!students.length" class="py-12 text-center text-xs text-[#98A2B3] font-medium">Belum ada siswa di rombel ini.</p>
