@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminV2Header from '~/components/adminV2/AdminV2Header.vue'
 import AdminV2MegaPanel from '~/components/adminV2/AdminV2MegaPanel.vue'
@@ -10,6 +10,8 @@ import AdminV2Toast from '~/components/adminV2/AdminV2Toast.vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import AdminV2Breadcrumb from '~/components/adminV2/AdminV2Breadcrumb.vue'
 import RaportPreviewModal from '~/components/adminV2/raport/RaportPreviewModal.vue'
+import RaportKertasSmp from '~/components/adminV2/raport/smp/RaportKertasSmp.vue'
+import RaportKertasSmk from '~/components/adminV2/raport/smk/RaportKertasSmk.vue'
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import { urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
@@ -164,7 +166,13 @@ const openPreview = (s: RaportSiswa) => {
   activePreviewStudent.value = s
 }
 
-const handleBulkPrint = () => {
+// Cetak masal: lembar rapor seluruh siswa pada daftar yang tampil (urutan
+// sama persis dengan daftar: rombel lalu abjad nama), dirender khusus cetak
+// di luar halaman portal. window.print() halaman portal mencetak daftarnya,
+// bukan rapornya.
+const cetakMasalSiswa = ref<RaportSiswa[] | null>(null)
+
+const handleBulkPrint = async () => {
   if (loading.value) { triggerToast('Data rapor masih dimuat, tunggu sebentar.'); return }
   if (tampilan.value === 'leger') {
     // Dokumen cetak mandiri landscape 1 halaman; mencetak halaman portal
@@ -174,10 +182,17 @@ const handleBulkPrint = () => {
     cetakLeger(siswaLeger.value, { grade: grade.value, className: selectedClassName.value, semester: semester.value, academicYear: tahun.value, tanggalTerbit: tanggalLeger.value })
     return
   }
-  triggerToast('Mempersiapkan dokumen cetak masal rapor siswa...')
-  setTimeout(() => {
-    window.print()
-  }, 300)
+  if (cetakMasalSiswa.value) return
+  if (!filteredList.value.length) { triggerToast('Tidak ada siswa pada daftar ini untuk dicetak.'); return }
+  cetakMasalSiswa.value = [...filteredList.value]
+  triggerToast(`Mempersiapkan ${cetakMasalSiswa.value.length} rapor untuk dicetak...`)
+  await nextTick()
+  // Beri waktu font + logo lembar rapor termuat (pengecilan teks sel diukur
+  // dari lebar tampil) sebelum dialog cetak dibuka.
+  await document.fonts?.ready
+  await new Promise(resolve => setTimeout(resolve, 300))
+  window.addEventListener('afterprint', () => { cetakMasalSiswa.value = null }, { once: true })
+  window.print()
 }
 
 // Global Nav & Mega Menu
@@ -520,6 +535,17 @@ const handleSelectModule = (title: string) => {
       </div>
     </main>
 
+    <!-- CETAK MASAL: satu lembar rapor 21 x 32 cm per siswa, urutan sama
+         dengan daftar yang tampil; hanya muncul saat mencetak. -->
+    <Teleport to="body">
+      <div v-if="cetakMasalSiswa" class="rapor-cetak-masal">
+        <div v-for="s in cetakMasalSiswa" :key="s.id" class="rapor-lembar">
+          <RaportKertasSmp v-if="grade === 'SMP'" :student="s" :school-name="schoolName" :semester="semester" :academic-year="tahun" :tanggal-terbit="tanggalRapor" />
+          <RaportKertasSmk v-else :student="s" :school-name="schoolName" :semester="semester" :academic-year="tahun" :tanggal-terbit="tanggalRapor" />
+        </div>
+      </div>
+    </Teleport>
+
     <!-- MODAL PRATINJAU RAPOR DIGITAL -->
     <RaportPreviewModal
       :student="activePreviewStudent"
@@ -567,3 +593,18 @@ const handleSelectModule = (title: string) => {
     />
   </div>
 </template>
+
+<style>
+/* Cetak masal rapor: kertas 21 x 32 cm sama dengan cetak rapor satuan,
+   satu siswa satu lembar, halaman portal disembunyikan saat mencetak.
+   Di layar lembar digeser keluar viewport (bukan display:none) agar
+   pengecilan teks sel tetap terukur dari lebar kolom aslinya. */
+.rapor-cetak-masal { position: absolute; left: -10000px; top: 0; visibility: hidden; }
+@media print {
+  @page { size: 210mm 320mm; margin: 0; }
+  .rapor-cetak-masal { position: static; visibility: visible; }
+  body:has(> .rapor-cetak-masal) > :not(.rapor-cetak-masal) { display: none !important; }
+  .rapor-lembar { break-after: page; }
+  .rapor-lembar:last-child { break-after: auto; }
+}
+</style>
