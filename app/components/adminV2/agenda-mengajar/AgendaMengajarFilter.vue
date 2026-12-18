@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
-import { capTampilan, labelPilihKelas, pesanKelasKosong, type AgendaBook } from '~/composables/useAgendaMengajar'
+import { capTampilan, labelPilihKelas, pesanKelasKosong, progresPertemuan, type AgendaBook } from '~/composables/useAgendaMengajar'
 import { nilaiKkmDariInput } from '~/composables/raportCore'
 
 type OpenFilter = 'kelas' | 'mapel' | 'semester' | 'meeting' | null
@@ -18,6 +18,8 @@ const props = defineProps<{
   selectedClassId: string
   selectedBookId: string
   filledMeetingCount: number
+  /** Total pertemuan buku (naik saat Tambah Pertemuan); penyebut progres, min 20. */
+  totalMeetingCount: number
   filledTaskCount: number
   /** KKM efektif rombel terpilih (override 0170 ?? ketentuan tingkat-semester ?? KKM mapel). */
   kkmEfektif: number
@@ -42,6 +44,8 @@ const emit = defineEmits<{
 const toggle = (filter: Exclude<OpenFilter, null>) => {
   emit('update:openFilter', props.openFilter === filter ? null : filter)
 }
+
+const progres = computed(() => progresPertemuan(props.filledMeetingCount, props.totalMeetingCount))
 
 // v-model input type=number menghasilkan number sesudah diketik, bukan string.
 const kkmInput = ref<string | number>('')
@@ -138,7 +142,7 @@ const simpanKkm = () => {
     <div v-if="currentBook" class="progress-strip">
       <div class="progress-item">
         <span class="progress-icon"><AdminV2Icon name="cal" :size="15" /></span>
-        <div><span>Pertemuan <b>{{ capTampilan(filledMeetingCount, 20) }}/20</b></span><i><span :style="{ width: `${capTampilan(filledMeetingCount, 20) / 20 * 100}%` }" /></i></div>
+        <div><span>Pertemuan <b>{{ progres.terisi }}/{{ progres.target }}</b></span><i><span :style="{ width: `${Math.min(progres.terisi / progres.target * 100, 100)}%` }" /></i></div>
       </div>
       <div class="progress-item">
         <span class="progress-icon"><AdminV2Icon name="doc" :size="15" /></span>

@@ -786,6 +786,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
         :selected-class-id="selectedClassId"
         :selected-book-id="selectedBookId"
         :filled-meeting-count="filledMeetingCount"
+        :total-meeting-count="totalPertemuan"
         :filled-task-count="filledTaskCount"
         :kkm-efektif="kkmKelasIni"
         :kkm-disesuaikan="kkmOverride !== null"

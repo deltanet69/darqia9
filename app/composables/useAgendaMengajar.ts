@@ -109,9 +109,16 @@ export interface AgendaCalculation {
 
 const roundOne = (value: number) => Math.round(value * 10) / 10
 
-/** Cap TAMPILAN progres (pertemuan 20, tugas 5): terisi di atas target sah (mapel 2x/minggu),
- *  tampilan mentok target/target; penyebut nilai kehadiran tetap jumlah riil. */
+/** Cap TAMPILAN progres tugas (5): terisi di atas target sah, tampilan mentok 5/5. */
 export const capTampilan = (terisi: number, target: number) => Math.min(Math.max(terisi, 0), target)
+
+/** Progres pertemuan: penyebut mengikuti total riil buku, tidak mentok 20.
+ *  Buku 22 pertemuan terisi 20 tampil 20/22; normal tetap /20. Murni tampilan —
+ *  penyebut nilai kehadiran memang sudah jumlah riil. */
+export const progresPertemuan = (terisi: number, total: number) => {
+  const t = Math.max(Math.trunc(terisi) || 0, 0)
+  return { terisi: t, target: Math.max(20, Math.trunc(total) || 0, t) }
+}
 
 // Label dropdown kelas: selama context dimuat tampil "Memuat kelas…", bukan
 // "Pilih kelas"/kosong palsu; teks kosong asli hanya sesudah muat selesai.

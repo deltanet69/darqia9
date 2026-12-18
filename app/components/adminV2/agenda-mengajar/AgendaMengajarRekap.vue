@@ -86,7 +86,7 @@ const tanggal = (nilai: string | null) => nilai
               <span class="text-[11px] font-semibold text-[#667085]">Kelas {{ row.kelas_nama }}</span>
             </div>
             <span class="text-xs font-bold lg:text-center"><span class="font-medium text-[#667085] lg:hidden">Siswa: </span>{{ row.jumlah_siswa }}</span>
-            <span class="text-xs font-bold lg:text-center" :class="row.pertemuan === 0 ? 'text-[#B54708]' : ''"><span class="font-medium text-[#667085] lg:hidden">Pertemuan: </span>{{ Math.min(row.pertemuan, 20) }}</span>
+            <span class="text-xs font-bold lg:text-center" :class="row.pertemuan === 0 ? 'text-[#B54708]' : ''"><span class="font-medium text-[#667085] lg:hidden">Pertemuan: </span>{{ row.pertemuan }}</span>
             <span class="text-xs font-bold lg:text-center"><span class="font-medium text-[#667085] lg:hidden">Tugas: </span>{{ row.tugas }}</span>
             <span class="text-xs font-bold lg:text-center"><span class="font-medium text-[#667085] lg:hidden">PTS: </span>{{ row.pts_terisi }}/{{ row.jumlah_siswa }}</span>
             <span class="text-xs font-bold lg:text-center"><span class="font-medium text-[#667085] lg:hidden">PAS: </span>{{ row.pas_terisi }}/{{ row.jumlah_siswa }}</span>
