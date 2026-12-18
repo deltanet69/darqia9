@@ -1,5 +1,5 @@
 import { ambilSemua } from './useAbsensiData'
-import { rentangSemester, susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
+import { susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
 import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
 
@@ -129,7 +129,6 @@ export const useRaportSiswa = () => {
       })
     }
     const bukuIds = kandidat.map(b => b.id as string)
-    const { dari, sampai } = rentangSemester(tahunAjaran, semester)
     // Data buku duplikat (kelas+mapel sama) digabung ke buku terpilih; baris yang
     // sama persis dari buku terpilih menang, sisanya melengkapi yang kosong.
     const gabung = (rows: any[], kunci: (r: any) => string) => {
@@ -152,16 +151,10 @@ export const useRaportSiswa = () => {
         return (r.error ? [] : r.data ?? []) as any[]
       }))).flat()
     // Satu gelombang: agenda + presensi + data opsional sekaligus, bukan 2 gelombang serial.
-    const [pertemuanMentah, kehadiranMentah, nilaiMentah, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler, kkmKelas] = await Promise.all([
+    const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler, kkmKelas] = await Promise.all([
       ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
-      ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id', bukuIds),
+      ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id, status', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
-      (async () => (await Promise.all(potong(idSiswa).map(ids =>
-        ambilSemua((d, s) => client.from('attendance')
-          .select('student_id, status')
-          .in('student_id', ids).in('status', ['sakit', 'izin', 'alpa']).is('deleted_at', null)
-          .gte('attendance_date', dari).lte('attendance_date', sampai).order('id').range(d, s))
-      ))).flat())(),
       ambilOpsional('nilai_ekskul', 'student_id, nama, nilai, urutan', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)),
       ambilOpsional('raport_keputusan', 'student_id, keputusan', q => q.eq('tahun_ajaran', tahunAjaran)),
       (async () => (await Promise.all(potong(bukuIds).map(async ids => {
@@ -184,7 +177,7 @@ export const useRaportSiswa = () => {
     const kehadiran = gabung(kehadiranMentah, r => `${r.buku_id}:${r.siswa_id}:${r.pertemuan_ke}`)
     const nilai = gabung(nilaiMentah, r => `${r.buku_id}:${r.siswa_id}:${r.jenis}:${r.nomor ?? ''}`)
     const siswaRaport = siswa.map((s: any) => ({ ...s, orangTua: s.father_name || s.mother_name || '' }))
-    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, absenHarian, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
+    return { kelas, siswa: susunRaport({ grade, semester, kelas: kelasKkm, siswa: siswaRaport, buku, pertemuan, kehadiran, nilai, ekskul, keputusan, nilaiManual, ujianPraktik, mulok, kokurikuler }) }
   }
 
   // Cache sesi (raportCache.ts): cakupan yang sudah berhasil dimuat tidak diunduh ulang

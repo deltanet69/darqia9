@@ -60,7 +60,7 @@ const raport = susunRaport({
     { id: 'b1', kelas_id: 'k1', mapel: 'Matematika', guru: 'G', kkm: 75 },
     { id: 'b2', kelas_id: 'k1', mapel: 'Bahasa Indonesia', guru: 'G', kkm: 70 }
   ],
-  pertemuan: [], kehadiran: [], nilai: [], absenHarian: []
+  pertemuan: [], kehadiran: [], nilai: []
 })
 assert.ok(raport[0].mapel.length >= 2)
 assert.ok(raport[0].mapel.every(m => m.kkm === 82), 'semua mapel raport KKM 82: ' + raport[0].mapel.map(m => m.mapel + '=' + m.kkm).join(','))

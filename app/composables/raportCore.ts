@@ -80,9 +80,8 @@ export interface InputRaport {
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
   pertemuan: { buku_id: string; pertemuan_ke: number }[]
-  kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string }[]
+  kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string; status?: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
-  absenHarian: { student_id: string; status: string }[]
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
   keputusan?: { student_id: string; keputusan: string }[]
   nilaiManual?: { student_id: string; buku_id: string; nilai: number }[]
@@ -276,10 +275,13 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   })
 
   hasil.forEach(ringkasNilai)
+  // Ketidakhadiran leger & rapor: total tanda S/I/A Agenda Guru apa adanya.
   const perSiswa = new Map(hasil.map(s => [s.id, s]))
-  for (const a of input.absenHarian) {
-    const s = perSiswa.get(a.student_id)
-    if (s && (a.status === 'sakit' || a.status === 'izin' || a.status === 'alpa')) s.absen[a.status]++
+  const kunciAbsen = { S: 'sakit', I: 'izin', A: 'alpa' } as const
+  for (const a of input.kehadiran) {
+    const s = perSiswa.get(a.siswa_id)
+    const kunci = kunciAbsen[a.status as keyof typeof kunciAbsen]
+    if (s && kunci) s.absen[kunci]++
   }
 
   peringkatRombel(hasil)
