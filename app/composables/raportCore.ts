@@ -35,6 +35,10 @@ export interface RaportMapel {
   manualBuku?: boolean
   /** Baris SMP kelompok III Muatan Unggulan / IV Kelompok Muatan Lokal (perluasMapelSmp). */
   kelompokSmp?: 'unggulan' | 'mulok'
+  /** SMP: mapel Muatan Unggulan terjadwal di rombel ini (class_schedules aktif).
+   *  false = belum diinput admin ke jadwal, baris III tidak tampil di rapor/leger
+   *  (IV ujian lisan subjek dwi-kategori tetap tampil). Kosong = anggap terjadwal. */
+  unggulanTerjadwal?: boolean
   /** Nama item IV SMP (ujian lisan, raport_mulok); kosong = bukan baris ujian lisan. */
   mulokSmp?: string
   /** true bila nilai IV SMP dari isian ujian lisan manual, bukan fallback Agenda. */
@@ -86,7 +90,7 @@ export interface InputRaport {
   kelas: { id: string; name: string; wali: string; waliNomor?: string; /** Override KKM rombel (kkm_kelas 0170); null/kosong = ketentuan tingkat-semester. */ kkmOverride?: number | null; /** Override nilai minimum/maksimum katrol rombel (kkm_kelas 0176); null/kosong = bawaan tingkat-semester. */ nilaiMinOverride?: number | null; nilaiMaksOverride?: number | null }[]
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
-  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
+  buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number; unggulanTerjadwal?: boolean }[]
   pertemuan: { buku_id: string; pertemuan_ke: number }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string; status?: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
@@ -274,7 +278,7 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
       })
       const kategori = b.kategori ?? ''
       return {
-        bukuId: b.id, mapel: b.mapel, kategori, kategoriTambahan: b.kategoriTambahan ?? '', guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku,
+        bukuId: b.id, mapel: b.mapel, kategori, kategoriTambahan: b.kategoriTambahan ?? '', guru: b.guru, kkm: b.kkm, mode, tanpaBuku: !!b.tanpaBuku, unggulanTerjadwal: b.unggulanTerjadwal,
         hadir: h.present, pertemuan: h.meetingCount, kehadiran: h.attendanceNormalized,
         tugas: h.taskNormalized, jumlahTugas: h.taskCount, pts: h.pts, pas: h.pas,
         nilaiAsli: h.finalScore, nilaiOtomatis: h.finalScore, manual: false, nilai: h.finalScore, kurang: h.missing, predikat: teks('predikat')
