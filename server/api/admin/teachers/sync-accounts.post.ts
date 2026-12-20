@@ -82,6 +82,18 @@ export default defineEventHandler(async (event) => {
       continue
     }
 
+    // Akun lama yang sudah tertaut ke guru LAIN tidak boleh dipindah/dipakai
+    // ulang — lewati baris ini, akun guru lain tidak disentuh.
+    const { data: pemilik } = await supabase
+      .from('teachers')
+      .select('id')
+      .eq('user_id', uid)
+      .maybeSingle()
+    if (pemilik && pemilik.id !== guru.id) {
+      gagal.push(`${nama}: email ini sudah tertaut ke data guru lain.`)
+      continue
+    }
+
     // Akun baru: trigger database membuat profil berperan 'admin'; turunkan ke 'guru'.
     // Akun lama (mis. admin yang juga guru) tidak diubah perannya.
     const { error: errProfil } = baru

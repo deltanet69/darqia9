@@ -25,7 +25,7 @@ const petaPeran = ref(new Map<string, { nama: string, jenjang: string[] }>())
 const memuat = ref(false)
 const guru = ref<GuruBaris[]>([])
 const terpilih = ref<Set<string>>(new Set())
-const password = ref('Darqia9')
+const password = ref('Darqia2026')
 const peranId = ref('')
 
 // Peran bawaan impor: peran Guru — dipilih begitu daftar peran RBAC tersedia
@@ -50,7 +50,7 @@ const muatGuru = async () => {
   memuat.value = true
   hasil.value = []
   pesan.value = ''
-  password.value = 'Darqia9'
+  password.value = 'Darqia2026'
   try {
     const { data, error } = await client
       .from('teachers')
@@ -147,7 +147,7 @@ const kelasInput = 'w-full min-h-11 px-3.5 rounded-xl border border-[#D0D5DD] bg
           <div>
             <label class="block text-xs font-bold text-[#344054] mb-1.5" for="ui-pass">Kata sandi awal (semua akun)</label>
             <input id="ui-pass" v-model="password" type="text" :class="kelasInput" placeholder="Minimal 8 karakter">
-            <p class="text-[11px] text-[#98A2B3] mt-1">Bawaan: Darqia9 — setiap guru wajib menggantinya saat pertama kali masuk.</p>
+            <p class="text-[11px] text-[#98A2B3] mt-1">Bawaan sama dengan impor guru — setiap guru wajib menggantinya saat pertama kali masuk.</p>
           </div>
           <div>
             <label class="block text-xs font-bold text-[#344054] mb-1.5" for="ui-peran">Peran RBAC</label>
@@ -185,19 +185,21 @@ const kelasInput = 'w-full min-h-11 px-3.5 rounded-xl border border-[#D0D5DD] bg
           <li v-if="!baris.length" class="px-4 py-8 text-center text-sm text-[#667085]">Tidak ada data guru aktif.</li>
         </ul>
 
-        <div v-if="hasil.length" class="border border-[#E7EBF2] rounded-xl p-4 space-y-1.5 max-h-44 overflow-y-auto">
+      </div>
+
+      <div class="p-5 sm:p-6 border-t border-[#E7EBF2] shrink-0 space-y-3">
+        <div v-if="hasil.length" class="border border-[#E7EBF2] rounded-xl p-4 space-y-1.5 max-h-32 overflow-y-auto">
           <p v-for="(h, i) in hasil" :key="i" class="text-xs" :class="h.ok ? 'text-[#027A48]' : 'text-[#B42318]'">
             {{ h.ok ? '✓' : '✗' }} {{ h.nama }} — {{ h.pesan }}
           </p>
         </div>
-        <p v-if="pesan" class="text-sm text-[#344054] bg-[#F8FAFC] border border-[#E7EBF2] rounded-xl px-3.5 py-2.5">{{ pesan }}</p>
-      </div>
-
-      <div class="p-5 sm:p-6 border-t border-[#E7EBF2] flex gap-2.5 shrink-0">
-        <button type="button" class="flex-1 min-h-11 px-4 rounded-xl border border-[#D0D5DD] bg-white text-sm font-bold text-[#344054] hover:bg-[#F8FAFC]" @click="emit('tutup')">Tutup</button>
-        <button type="button" :disabled="berjalan || !jumlahDipilih" class="flex-1 min-h-11 px-4 rounded-xl bg-[#101828] text-white text-sm font-bold hover:bg-[#1D2939] disabled:opacity-60" @click="jalankanImpor">
-          {{ berjalan ? 'Mengimpor…' : `Impor ${jumlahDipilih} Akun` }}
-        </button>
+        <p v-if="pesan" class="text-sm text-[#344054] bg-[#F8FAFC] border border-[#E7EBF2] rounded-xl px-3.5 py-2.5" role="alert">{{ pesan }}</p>
+        <div class="flex gap-2.5">
+          <button type="button" class="flex-1 min-h-11 px-4 rounded-xl border border-[#D0D5DD] bg-white text-sm font-bold text-[#344054] hover:bg-[#F8FAFC]" @click="emit('tutup')">Tutup</button>
+          <button type="button" :disabled="berjalan || !jumlahDipilih" class="flex-1 min-h-11 px-4 rounded-xl bg-[#101828] text-white text-sm font-bold hover:bg-[#1D2939] disabled:opacity-60" @click="jalankanImpor">
+            {{ berjalan ? 'Mengimpor…' : `Impor ${jumlahDipilih} Akun` }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

@@ -25,6 +25,29 @@ export default defineEventHandler(async (event) => {
     })
   }
 
+  // Impor dari data guru: periksa dulu SEBELUM akun dibuat. Guru yang sudah
+  // punya akun tidak disentuh sama sekali (tidak dibuat ulang, kata sandi
+  // tidak direset, tautan tidak dipindah).
+  if (guruId) {
+    const { data: guru } = await supabase
+      .from('teachers')
+      .select('id, user_id, email, active')
+      .eq('id', guruId)
+      .maybeSingle()
+    if (!guru) {
+      throw createError({ statusCode: 400, statusMessage: 'Data guru tidak ditemukan.' })
+    }
+    if (guru.user_id) {
+      throw createError({ statusCode: 409, statusMessage: 'Guru ini sudah punya akun portal.' })
+    }
+    if (!guru.active) {
+      throw createError({ statusCode: 400, statusMessage: 'Guru ini tidak aktif.' })
+    }
+    if (guru.email && String(guru.email).trim().toLowerCase() !== email) {
+      throw createError({ statusCode: 400, statusMessage: 'Email tidak sama dengan email di data guru.' })
+    }
+  }
+
   const { data, error } = await supabase.auth.admin.createUser({
     email,
     password,
@@ -56,7 +79,25 @@ export default defineEventHandler(async (event) => {
   // guru di RBAC) dan record guru ditautkan ke uid auth barunya.
   let subjek = uidBaru
   if (guruId) {
-    await supabase.from('teachers').update({ user_id: uidBaru }).eq('id', guruId)
+    // Profil wajib ada (is_staff/RBAC membaca profiles); jalur impor guru
+    // sebelumnya melewatkannya. Akun ini baru, jadi peran dasarnya guru.
+    const { error: errProfil } = await supabase.from('profiles').upsert(
+      { id: uidBaru, email, name: nama, role: 'guru', scope: jenjang.length === 1 ? jenjang[0]!.toLowerCase() : 'yayasan' },
+      { onConflict: 'id' }
+    )
+    // Tautkan hanya bila masih kosong — jangan pernah memindah tautan guru lain.
+    const { data: tertaut, error: errTaut } = errProfil
+      ? { data: null, error: null }
+      : await supabase.from('teachers').update({ user_id: uidBaru }).eq('id', guruId).is('user_id', null).select('id').maybeSingle()
+    if (errProfil || errTaut || !tertaut) {
+      await supabase.auth.admin.deleteUser(uidBaru) // jangan sisakan akun setengah jadi
+      throw createError({
+        statusCode: 422,
+        statusMessage: errProfil
+          ? `Profil gagal disimpan: ${errProfil.message}`
+          : 'Guru gagal ditautkan ke akun (mungkin baru saja dibuatkan akun).'
+      })
+    }
     subjek = guruId
   }
 
@@ -73,10 +114,17 @@ export default defineEventHandler(async (event) => {
   }
 
   if (peranId && !sudahDitugaskan) {
-    await supabase.from('rbac_assignments').upsert(
+    const { error: errPeran } = await supabase.from('rbac_assignments').upsert(
       { subjek_id: subjek, nama, peran_id: peranId, jenjang: jenjang.length ? jenjang : ['SMK', 'SMP'] },
       { onConflict: 'subjek_id' }
     )
+    if (errPeran) {
+      // Batalkan akun setengah jadi; penugasan guru lain tidak disentuh.
+      if (guruId) await supabase.from('teachers').update({ user_id: null }).eq('id', guruId).eq('user_id', uidBaru)
+      await supabase.from('profiles').delete().eq('id', uidBaru)
+      await supabase.auth.admin.deleteUser(uidBaru)
+      throw createError({ statusCode: 422, statusMessage: `Peran gagal disimpan: ${errPeran.message}` })
+    }
   }
 
   await catatLogServer(supabase, { id: konteks.uid, nama: konteks.caller.user_metadata?.name || konteks.email }, 'Manajemen User', 'buat akun', `${guruId ? 'Akun guru dibuat' : 'Akun dibuat'}: ${nama} (${email})`)

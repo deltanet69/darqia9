@@ -160,7 +160,8 @@ const handleSubmit = () => {
 
   emit('save', {
     ...formData.value,
-    isUserSynced: syncUserAccount.value || formData.value.isUserSynced,
+    // Terhubung hanya dari data DB (user_id), bukan dari checkbox.
+    isUserSynced: formData.value.isUserSynced,
     syncUser: syncUserAccount.value
   })
 }
@@ -528,7 +529,7 @@ const handleSubmit = () => {
                 <div class="text-xs">
                   <b class="text-[#166534] block font-bold">Sinkronkan ke Manajemen Pengguna (User Management)</b>
                   <span class="text-[#15803D]">
-                    Otomatis daftarkan akun login guru menggunakan email (atau NIP) agar guru bisa mengakses modul CBT dan administrasi.
+                    Sesudah data tersimpan, akun login dibuat dari email guru (kata sandi awal diminta berikutnya). Akun yang sudah terhubung tidak diubah.
                   </span>
                 </div>
               </label>

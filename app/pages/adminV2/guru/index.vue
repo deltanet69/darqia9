@@ -139,49 +139,55 @@ const openDetailModal = (s: StaffItem) => {
   isDetailModalOpen.value = true
 }
 
-// Sinkronisasi Guru ke User Management
-const syncStaffToUserManagement = (staff: StaffItem) => {
-  const username = staff.email || staff.nip
-  // Cek apakah akun sudah ada
-  const existingUser = systemStore.users.value.find(u => u.username === username)
-  if (!existingUser) {
-    systemStore.addUser(staff.name, username, 'Guru')
-    systemStore.addLog('Administrator', 'Super Admin', `membuat akun pengguna portal untuk ${staff.name}`, 'Pengguna')
-  }
+// Buat akun portal guru lewat API beneran (/api/admin/teachers/sync-accounts).
+// Guru yang sudah terhubung TIDAK disentuh: tidak dibuat ulang, kata sandi
+// tidak direset, peran tidak ditimpa (server juga melewati yang sudah punya
+// akun). Status Terhubung hanya berubah sesudah daftar dimuat ulang dari DB.
+const akunTarget = ref<StaffItem[]>([])
+const akunPassword = ref('Darqia2026')
+const akunBerjalan = ref(false)
+const akunGalat = ref('')
 
-  // Tandai di profil guru
-  const target = staffList.value.find(s => s.id === staff.id)
-  if (target) {
-    target.isUserSynced = true
+const bukaBuatAkun = (targets: StaffItem[]) => {
+  const belum = targets.filter(s => !s.isUserSynced)
+  if (!belum.length) {
+    triggerToast('Seluruh guru yang dipilih sudah terhubung dengan Manajemen Pengguna.')
+    return
   }
-  if (viewingStaff.value && viewingStaff.value.id === staff.id) {
-    viewingStaff.value.isUserSynced = true
-  }
-
-  triggerToast(`Akun portal untuk ${staff.name} berhasil dibuat di Manajemen Pengguna.`)
+  akunTarget.value = belum
+  akunPassword.value = 'Darqia2026'
+  akunGalat.value = ''
 }
 
-// Batch Sync Semua Guru ke User Management
-const syncAllToUserManagement = () => {
-  let count = 0
-  staffList.value.forEach((staff) => {
-    if (!staff.isUserSynced) {
-      const username = staff.email || staff.nip
-      const existing = systemStore.users.value.find(u => u.username === username)
-      if (!existing) {
-        systemStore.addUser(staff.name, username, 'Guru')
-      }
-      staff.isUserSynced = true
-      count++
-    }
-  })
+const syncStaffToUserManagement = (staff: StaffItem) => bukaBuatAkun([staff])
 
-  if (count > 0) {
-    systemStore.addLog('Administrator', 'Super Admin', `sinkronisasi massal ${count} akun guru ke Manajemen Pengguna`, 'Pengguna')
-    triggerToast(`${count} akun guru berhasil disinkronkan ke Manajemen Pengguna.`)
-  } else {
-    triggerToast('Seluruh data guru sudah terhubung dengan Manajemen Pengguna.')
+const syncAllToUserManagement = () => bukaBuatAkun(staffList.value)
+
+const jalankanBuatAkun = async () => {
+  if (akunPassword.value.length < 8) {
+    akunGalat.value = 'Kata sandi awal minimal 8 karakter.'
+    return
   }
+  akunBerjalan.value = true
+  akunGalat.value = ''
+  const res = await syncTeacherAccounts(akunTarget.value, akunPassword.value)
+  akunBerjalan.value = false
+  if (!res.success) {
+    akunGalat.value = res.error || 'Akun gagal dibuat. Coba lagi.'
+    return
+  }
+  if (viewingStaff.value) {
+    viewingStaff.value = staffList.value.find(s => s.id === viewingStaff.value?.id) || viewingStaff.value
+  }
+  const dibuat = res.accounts.length
+  const lewat = res.skipped ? `, ${res.skipped} dilewati (sudah punya akun/email belum terisi)` : ''
+  if (res.gagal.length) {
+    akunGalat.value = res.gagal.join('; ')
+    triggerToast(`${dibuat} akun dibuat${lewat}, ${res.gagal.length} gagal.`, 12000)
+    return
+  }
+  akunTarget.value = []
+  triggerToast(dibuat ? `${dibuat} akun portal guru berhasil dibuat${lewat}.` : `Tidak ada akun baru dibuat${lewat}.`, 8000)
 }
 
 // Simpan Data Guru (Tambah / Edit)
@@ -200,10 +206,6 @@ const handleSaveStaff = async (data: Omit<StaffItem, 'id'> & { id?: string; sync
       staffList.value[idx] = updated
       syncAttendanceFromStaff(updated)
       targetStaff = updated
-
-      if (data.syncUser) {
-        syncStaffToUserManagement(updated)
-      }
       triggerToast(`Data guru ${data.name} berhasil diperbarui.`)
     } else {
       return
@@ -216,10 +218,6 @@ const handleSaveStaff = async (data: Omit<StaffItem, 'id'> & { id?: string; sync
     staffList.value.unshift(newItem)
     syncAttendanceFromStaff(newItem)
     targetStaff = newItem
-
-    if (data.syncUser) {
-      syncStaffToUserManagement(newItem)
-    }
     triggerToast(`Data guru baru ${data.name} berhasil ditambahkan.`)
   }
   isModalOpen.value = false
@@ -228,6 +226,15 @@ const handleSaveStaff = async (data: Omit<StaffItem, 'id'> & { id?: string; sync
   const dbRes = await saveStaffToDb(targetStaff)
   if (!dbRes.success) {
     triggerToast(`Tersimpan lokal. Status database: ${dbRes.error || 'Perlu migrasi Supabase'}`)
+    return
+  }
+  // Checkbox sinkron akun: akun dibuat SESUDAH data guru tersimpan, lewat
+  // modal kata sandi awal. Guru yang sudah terhubung tidak disentuh.
+  if (data.syncUser && !targetStaff.isUserSynced) {
+    const segar = staffList.value.find(s => s.id === targetStaff.id)
+      || staffList.value.find(s => !!s.email && s.email === targetStaff.email)
+      || targetStaff
+    bukaBuatAkun([segar])
   }
 }
 
@@ -722,6 +729,39 @@ onMounted(() => {
           <div class="flex justify-end gap-2 pt-2 border-t border-[#F2F4F7]">
             <button class="px-3.5 py-2 text-xs font-semibold text-[#475467] hover:text-[#101828] transition cursor-pointer" type="button" @click="deletingStaff = null">Batal</button>
             <button class="px-4 py-2 bg-[#D92D20] hover:bg-[#B42318] text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer" type="button" @click="executeDelete">Hapus Pendidik</button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- MODAL BUAT AKUN PORTAL GURU -->
+    <Teleport to="body">
+      <div v-if="akunTarget.length" class="fixed inset-0 z-[100] flex items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div class="fixed inset-0 bg-[#0C111D]/60 backdrop-blur-xs" @click="akunTarget = []" />
+        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden z-10 p-6 space-y-4 border border-[#E7EBF2]">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-[#101828]">Buat Akun Portal Guru</h3>
+            <button class="p-1 text-[#98A2B3] hover:text-[#101828] rounded-lg transition cursor-pointer" type="button" aria-label="Tutup" @click="akunTarget = []">
+              <AdminV2Icon name="x" :size="18" />
+            </button>
+          </div>
+          <ul class="divide-y divide-[#EFF2F7] border border-[#E7EBF2] rounded-xl overflow-hidden max-h-44 overflow-y-auto">
+            <li v-for="s in akunTarget" :key="s.id" class="px-4 py-2.5">
+              <p class="text-sm font-bold text-[#101828] truncate">{{ s.name }}</p>
+              <p class="text-xs truncate" :class="s.email ? 'text-[#667085]' : 'text-[#B54708] font-semibold'">{{ s.email || 'Email belum terisi — guru ini akan dilewati' }}</p>
+            </li>
+          </ul>
+          <div>
+            <label class="block text-xs font-bold text-[#344054] mb-1.5" for="akun-pass">Kata sandi awal</label>
+            <input id="akun-pass" v-model="akunPassword" type="text" placeholder="Minimal 8 karakter" class="w-full min-h-11 px-3.5 rounded-xl border border-[#D0D5DD] bg-white text-sm text-[#101828] outline-none focus:border-[#1B5FD9] focus:ring-2 focus:ring-[#1B5FD9]/15">
+            <p class="text-[11px] text-[#98A2B3] mt-1">Guru wajib menggantinya saat pertama kali masuk. Akun guru yang sudah terhubung tidak diubah sama sekali.</p>
+          </div>
+          <p v-if="akunGalat" class="text-sm text-[#B42318] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3.5 py-2.5" role="alert">{{ akunGalat }}</p>
+          <div class="flex justify-end gap-2 pt-2 border-t border-[#F2F4F7]">
+            <button class="px-3.5 py-2 text-xs font-semibold text-[#475467] hover:text-[#101828] transition cursor-pointer" type="button" :disabled="akunBerjalan" @click="akunTarget = []">Batal</button>
+            <button class="px-4 py-2 bg-[#1B5FD9] hover:bg-[#154db0] disabled:opacity-60 text-white text-xs font-semibold rounded-xl shadow-xs transition cursor-pointer" type="button" :disabled="akunBerjalan" @click="jalankanBuatAkun">
+              {{ akunBerjalan ? 'Membuat…' : `Buat ${akunTarget.length} Akun` }}
+            </button>
           </div>
         </div>
       </div>
