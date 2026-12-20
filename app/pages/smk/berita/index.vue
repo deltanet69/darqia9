@@ -200,7 +200,7 @@ onMounted(async () => {
               Berita &amp; <span class="bg-gradient-to-r from-[#7DB9F5] to-[#FCD34D] bg-clip-text text-transparent">Artikel</span>
             </h1>
             <p class="text-[#B9CBE8] max-w-[650px] text-[15.5px] md:text-[16.5px] leading-relaxed">
-              Kabar terkini seputar kegiatan kejuruan, capaian prestasi santri, gagasan edukasi Kurikulum Merdeka, serta pengumuman resmi SMK IT Attaqwa 9.
+              Kabar terkini seputar kegiatan kejuruan, capaian prestasi siswa, gagasan edukasi Kurikulum Merdeka, serta pengumuman resmi SMK IT Attaqwa 9.
             </p>
           </div>
 

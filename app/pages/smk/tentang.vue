@@ -33,7 +33,7 @@ definePageMeta({ layout: 'smk' })
             <span class="bg-gradient-to-r from-[#7DB9F5] via-[#A8C8FA] to-[#FCD34D] bg-clip-text text-transparent">SMK IT Attaqwa 9</span>
           </h1>
           <p class="text-[#C9D8F2] text-[16px] md:text-[17.5px] leading-relaxed">
-            Pusat pendidikan vokasi unggulan berlandaskan nilai pesantren — mencetak santri profesional yang benar akhlaknya, pintar ilmunya, dan terampil keahliannya.
+            Pusat pendidikan vokasi unggulan berlandaskan nilai pesantren — mencetak siswa profesional yang benar akhlaknya, pintar ilmunya, dan terampil keahliannya.
           </p>
         </div>
       </div>
@@ -284,7 +284,7 @@ definePageMeta({ layout: 'smk' })
                 </div>
                 <h4 class="text-[17px] font-extrabold text-[#061A3E] mb-1.5">Membentuk Pribadi Terampil &amp; Mandiri</h4>
                 <p class="text-[14.5px] text-[#5A6B8C] leading-relaxed">
-                  Membentuk pribadi santri yang <b class="text-[#0A2A5C]">terampil</b>, memiliki kecakapan hidup (*life skills*), daya saing industri, serta berjiwa wirausaha tangguh.
+                  Membentuk pribadi siswa yang <b class="text-[#0A2A5C]">terampil</b>, memiliki kecakapan hidup (*life skills*), daya saing industri, serta berjiwa wirausaha tangguh.
                 </p>
               </div>
             </div>
@@ -418,14 +418,14 @@ definePageMeta({ layout: 'smk' })
                   <span class="inline-flex items-center justify-center w-11 h-11 rounded-full bg-gradient-to-r from-[#F0B429] to-[#C98A12] text-white font-black text-[14px] shadow-[0_6px_16px_rgba(240,180,41,0.4)] group-hover:scale-110 transition-transform">
                     Kini
                   </span>
-                  <span class="text-[11.5px] font-bold text-[#B45309] bg-[#FEF3C7] px-2.5 py-1 rounded-md">316+ Santri</span>
+                  <span class="text-[11.5px] font-bold text-[#B45309] bg-[#FEF3C7] px-2.5 py-1 rounded-md">316+ Siswa</span>
                 </div>
 
                 <h3 class="text-[18px] font-black text-[#061A3E] leading-snug mb-2.5 group-hover:text-[#1B5FD9] transition-colors">
                   Ekosistem Vokasi Digital
                 </h3>
                 <p class="text-[14px] text-[#5A6B8C] leading-relaxed">
-                  Mendidik lebih dari 316 santri di 6 konsentrasi keahlian dengan ujian CBT modern, tahfidz Qur'an, dan bursa kerja khusus.
+                  Mendidik lebih dari 316 siswa di 6 konsentrasi keahlian dengan ujian CBT modern, tahfidz Qur'an, dan bursa kerja khusus.
                 </p>
               </div>
 
@@ -525,7 +525,7 @@ definePageMeta({ layout: 'smk' })
         <div class="text-center max-w-[720px] mx-auto mb-11">
           <span class="inline-flex items-center gap-1.5 text-[12px] font-extrabold tracking-[0.16em] text-[#1B5FD9] uppercase py-1 px-3.5 rounded-full bg-[#E8F0FE] mb-3">
             <svg class="w-3.5 h-3.5 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M8 4h8v4.5a4 4 0 01-8 0V4z"/><path d="M8 5.5H4.5a3.5 3.5 0 003.6 5.5M16 5.5h3.5a3.5 3.5 0 01-3.6 5.5"/><path d="M12 12.5V16M8.5 20h7M10 16.5h4"/></svg>
-            Prestasi Santri
+            Prestasi Siswa
           </span>
           <h2 class="text-[clamp(26px,3.6vw,38px)] font-black tracking-[-0.02em] leading-tight text-[#061A3E]">
             Catatan <span class="bg-gradient-to-r from-[#1B5FD9] via-[#2B7CD8] to-[#4C8DFF] bg-clip-text text-transparent">Kebanggaan</span>

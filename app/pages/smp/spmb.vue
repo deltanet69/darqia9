@@ -244,7 +244,7 @@ const brosur = computed(() => konten.value?.brosur ?? null)
 
               <div class="bg-[#F2F9F5] border border-[#D1E7DD] rounded-[20px] p-5">
                 <strong class="text-[16px] font-black text-[#063826] block mb-1">Yatim &amp; Anak Guru</strong>
-                <p class="text-[13px] text-[#55705F]">Gratis SPP penuh untuk santri yatim dan putra/putri guru.</p>
+                <p class="text-[13px] text-[#55705F]">Gratis SPP penuh untuk siswa yatim dan putra/putri guru.</p>
               </div>
 
               <div class="bg-[#F2F9F5] border border-[#D1E7DD] rounded-[20px] p-5">

@@ -134,7 +134,7 @@ const ekskulList = [
           Akademik &amp; <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Ekstrakurikuler</span>
         </h1>
         <p class="text-[#C4E4D4] max-w-[720px] text-[16px] leading-relaxed">
-          Kurikulum terpadu berbasis ICT, kelas gender dengan metode CTL, 7 program unggulan, serta 13 pilihan ekstrakurikuler santri SMP IT BCA.
+          Kurikulum terpadu berbasis ICT, kelas gender dengan metode CTL, 7 program unggulan, serta 13 pilihan ekstrakurikuler siswa SMP IT BCA.
         </p>
       </div>
     </section>
@@ -240,13 +240,13 @@ const ekskulList = [
           <div class="rv bg-[#F2F9F5] border border-[#D1E7DD] rounded-[22px] p-6 shadow-sm">
             <span class="w-10 h-10 rounded-xl bg-[#0E7A4E] text-white flex items-center justify-center font-black text-sm mb-4">5</span>
             <h3 class="text-[17.5px] font-black text-[#063826] mb-1.5">Pendalaman Fiqih &amp; Ubudiyah</h3>
-            <p class="text-[13.5px] text-[#55705F]">Kajian fiqih praktis agar ibadah santri benar sesuai tuntunan syariat.</p>
+            <p class="text-[13.5px] text-[#55705F]">Kajian fiqih praktis agar ibadah siswa benar sesuai tuntunan syariat.</p>
           </div>
 
           <div class="rv bg-[#F2F9F5] border border-[#D1E7DD] rounded-[22px] p-6 shadow-sm">
             <span class="w-10 h-10 rounded-xl bg-[#0E7A4E] text-white flex items-center justify-center font-black text-sm mb-4">6</span>
             <h3 class="text-[17.5px] font-black text-[#063826] mb-1.5">Talent &amp; Entrepreneur Day</h3>
-            <p class="text-[13.5px] text-[#55705F]">Pengembangan bakat dan pelatihan jiwa wirausaha santri sejak dini.</p>
+            <p class="text-[13.5px] text-[#55705F]">Pengembangan bakat dan pelatihan jiwa wirausaha siswa sejak dini.</p>
           </div>
 
           <div class="rv md:col-span-2 lg:col-span-3 bg-[#063826] text-white rounded-[22px] p-6 shadow-md flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -281,7 +281,7 @@ const ekskulList = [
               13 Pilihan <span class="bg-gradient-to-r from-[#0E7A4E] to-[#34C77B] bg-clip-text text-transparent">Ekstrakurikuler</span>
             </h2>
             <p class="text-[#55705F] text-[15.5px] mt-2">
-              Wadah menyalurkan bakat seni Islami, ketangkasan fisik, kematangan spiritual, dan kepemimpinan santri.
+              Wadah menyalurkan bakat seni Islami, ketangkasan fisik, kematangan spiritual, dan kepemimpinan siswa.
             </p>
           </div>
 
@@ -344,7 +344,7 @@ const ekskulList = [
           <div class="bg-white border border-[#D1E7DD] rounded-[22px] p-7 shadow-sm">
             <h4 class="text-[17px] font-black text-[#063826] mb-1.5">Mekanisme Pendaftaran Ekskul</h4>
             <p class="text-[14px] text-[#55705F] leading-relaxed">
-              Pendaftaran dibuka setiap awal tahun ajaran melalui OSIS dan wali kelas. Santri dapat memilih maksimal 2 kegiatan yang tidak bertubrukan jadwal latihannya.
+              Pendaftaran dibuka setiap awal tahun ajaran melalui OSIS dan wali kelas. Siswa dapat memilih maksimal 2 kegiatan yang tidak bertubrukan jadwal latihannya.
             </p>
           </div>
           <div class="bg-white border border-[#D1E7DD] rounded-[22px] p-7 shadow-sm">

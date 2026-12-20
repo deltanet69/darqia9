@@ -32,7 +32,7 @@ const profilePic = computed(() => feed.value?.profilePic || '')
 const pillTeks = computed(() => props.jenjang === 'smp' ? `Instagram Resmi @${username.value}` : 'Instagram Resmi Sekolah')
 const subjudul = computed(() => props.jenjang === 'smp'
   ? 'Ikuti liputan kegiatan belajar, pembiasaan ibadah, dan karya kreatif siswa langsung di akun Instagram kami.'
-  : 'Ikuti liputan kegiatan santri SMP IT BCA & SMK IT Attaqwa 9 langsung dari akun Instagram resmi sekolah.')
+  : 'Ikuti liputan kegiatan siswa SMP IT BCA & SMK IT Attaqwa 9 langsung dari akun Instagram resmi sekolah.')
 const chipSub = computed(() => props.jenjang === 'smp' ? 'SMP IT BCA (Official)' : 'Yayasan Darqia Attaqwa')
 const tautanProfil = computed(() => props.jenjang === 'smp'
   ? `https://www.instagram.com/${username.value}/?hl=id`
@@ -53,7 +53,7 @@ const tautanProfil = computed(() => props.jenjang === 'smp'
             {{ pillTeks }}
           </span>
           <h2 class="text-[clamp(24px,3.4vw,34px)] font-black tracking-[-0.02em] leading-tight text-[#061A3E]">
-            Kilas Cerita &amp; <span class="bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">Aktivitas Santri</span>
+            Kilas Cerita &amp; <span class="bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">Aktivitas Siswa</span>
           </h2>
           <p class="text-[#5A6B8C] text-[15.5px] mt-2 leading-relaxed">
             {{ subjudul }}

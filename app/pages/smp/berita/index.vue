@@ -160,7 +160,7 @@ onMounted(async () => {
           <div>
             <span class="inline-flex items-center gap-1.5 text-[12px] font-extrabold tracking-[0.16em] text-[#7EE2AE] uppercase py-1 px-3.5 rounded-full bg-white/10 backdrop-blur-md mb-3 border border-white/15">
               <svg class="w-3.5 h-3.5 stroke-current stroke-[2.2] fill-none" viewBox="0 0 24 24"><path d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z"/></svg>
-              Publikasi &amp; Kabar Santri
+              Publikasi &amp; Kabar Siswa
             </span>
             <h1 class="text-[clamp(32px,4.5vw,48px)] font-black tracking-[-0.02em] leading-tight mb-2.5">
               Berita &amp; <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Artikel</span>
@@ -201,7 +201,7 @@ onMounted(async () => {
             <input 
               v-model="searchQuery"
               type="text" 
-              placeholder="Cari berita, pengumuman, atau topik santri..." 
+              placeholder="Cari berita, pengumuman, atau topik siswa..." 
               class="w-full pl-11 pr-10 py-3 rounded-xl bg-[#F2F9F5] border border-[#D1E7DD] focus:border-[#0E7A4E] focus:bg-white focus:ring-4 focus:ring-[#0E7A4E]/10 text-[14.5px] text-[#0E241B] placeholder-[#55705F] transition-all outline-none"
             />
             <button 

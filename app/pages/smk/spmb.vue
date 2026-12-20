@@ -280,7 +280,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
             Prosedur Masuk
           </span>
           <h2 class="text-[clamp(26px,3.6vw,38px)] font-black tracking-[-0.02em] leading-tight text-[#061A3E]">
-            4 Langkah Mudah <span class="bg-gradient-to-r from-[#1B5FD9] via-[#2B7CD8] to-[#4C8DFF] bg-clip-text text-transparent">Pendaftaran Santri</span>
+            4 Langkah Mudah <span class="bg-gradient-to-r from-[#1B5FD9] via-[#2B7CD8] to-[#4C8DFF] bg-clip-text text-transparent">Pendaftaran Siswa</span>
           </h2>
           <p class="text-[#5A6B8C] text-[16px] mt-2.5">
             Proses seleksi transparan, berbasis Computer Based Test (CBT) mandiri dan penilaian karakter Islami.
@@ -332,7 +332,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
               </div>
               <h3 class="text-[17.5px] font-black text-[#061A3E] mb-2">Test CBT &amp; Wawancara</h3>
               <p class="text-[13.5px] text-[#5A6B8C] leading-relaxed">
-                Mengikuti Test CBT sebagai ujian akademik, tes baca/tahfidz Al-Qur'an, dan sesi wawancara kesiapan belajar orang tua/wali santri.
+                Mengikuti Test CBT sebagai ujian akademik, tes baca/tahfidz Al-Qur'an, dan sesi wawancara kesiapan belajar orang tua/wali siswa.
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#EEF3FA] text-[12.5px] font-bold text-[#0A2A5C]">
@@ -353,7 +353,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
               </p>
             </div>
             <div class="pt-4 mt-4 border-t border-[#EEF3FA] text-[12.5px] font-bold text-[#166534]">
-              Resmi Santri Attaqwa
+              Resmi Siswa Attaqwa
             </div>
           </div>
 
@@ -420,7 +420,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
                 </div>
                 <h4 class="text-[16px] font-black text-[#061A3E] mb-1">Gratis Uang Pangkal</h4>
                 <p class="text-[13px] text-[#5A6B8C] leading-relaxed">
-                  Pembebasan biaya uang gedung/pangkal untuk seluruh santri penerima beasiswa afirmasi.
+                  Pembebasan biaya uang gedung/pangkal untuk seluruh siswa penerima beasiswa afirmasi.
                 </p>
               </div>
 
@@ -440,7 +440,7 @@ const activeTab = ref<'jadwal' | 'syarat' | 'beasiswa' | 'alur'>('jadwal')
                 </div>
                 <h4 class="text-[16px] font-black text-[#061A3E] mb-1">Yatim &amp; Anak Guru</h4>
                 <p class="text-[13px] text-[#5A6B8C] leading-relaxed">
-                  Pembebasan SPP penuh bagi santri yatim serta apresiasi khusus bagi putra/putri tenaga pendidik.
+                  Pembebasan SPP penuh bagi siswa yatim serta apresiasi khusus bagi putra/putri tenaga pendidik.
                 </p>
               </div>
 

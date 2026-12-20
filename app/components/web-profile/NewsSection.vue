@@ -132,7 +132,7 @@ const beritaList = [
     category: 'berita',
     date: 'Mei 2026',
     title: 'HUT PGRI: Apresiasi untuk Para Pendidik Inspiratif',
-    excerpt: 'Siswa dan dewan guru merayakan Hari Guru dengan upacara khidmat serta persembahan karya seni santri.',
+    excerpt: 'Siswa dan dewan guru merayakan Hari Guru dengan upacara khidmat serta persembahan karya seni siswa.',
     link: 'https://www.instagram.com/smkit.attaqwa9',
     bgGradient: 'from-[#E11D48] to-[#FB7185]'
   }

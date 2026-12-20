@@ -8,10 +8,10 @@
           Kultur Pesantren Modern
         </div>
         <h2 class="gsap-rv text-[clamp(26px,4.6vw,40px)] font-extrabold text-[#0F1E38] tracking-[-0.5px] leading-[1.2] mb-[12px]">
-          Pembiasaan Harian <span class="bg-gradient-to-r from-[#1B5FD9] to-[#4C8DFF] bg-clip-text text-transparent">Santri di Kampus</span>
+          Pembiasaan Harian <span class="bg-gradient-to-r from-[#1B5FD9] to-[#4C8DFF] bg-clip-text text-transparent">Siswa di Kampus</span>
         </h2>
         <p class="gsap-rv text-[#5A6B8C] text-[clamp(15px,2.4vw,17.5px)] leading-[1.6]">
-          Pendidikan karakter tidak sekadar teori di dalam kelas, melainkan pembiasaan terstruktur dari pagi hingga kepulangan santri.
+          Pendidikan karakter tidak sekadar teori di dalam kelas, melainkan pembiasaan terstruktur dari pagi hingga kepulangan siswa.
         </p>
       </div>
 
@@ -69,7 +69,7 @@
             Kedisiplinan &amp; Kerapihan
           </h3>
           <p class="gsap-rv text-[#5A6B8C] text-[14px] leading-[1.6]">
-            Standar penampilan santri yang rapi, tertata, serta etika kesopanan tinggi dalam interaksi antar-siswa dan dengan dewan guru.
+            Standar penampilan siswa yang rapi, tertata, serta etika kesopanan tinggi dalam interaksi antar-siswa dan dengan dewan guru.
           </p>
         </div>
 

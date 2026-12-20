@@ -51,7 +51,7 @@ const ekskulList = [
     category: 'keagamaan',
     categoryLabel: 'Keagamaan & Retorika',
     name: 'Muhadhoroh & Public Speaking',
-    desc: 'Latihan retorika pidato dakwah 3 bahasa (Indonesia, Arab, Inggris), kultum santri, dan pembentukan kepercayaan diri di mimbar.',
+    desc: 'Latihan retorika pidato dakwah 3 bahasa (Indonesia, Arab, Inggris), kultum siswa, dan pembentukan kepercayaan diri di mimbar.',
     schedule: 'Kamis Malam',
     icon: 'mic'
   },
@@ -216,7 +216,7 @@ function scrollToSection(id: string) {
             Kurikulum Merdeka + <span class="bg-gradient-to-r from-[#1B5FD9] via-[#2B7CD8] to-[#4C8DFF] bg-clip-text text-transparent">Deep Learning</span>
           </h2>
           <p class="text-[#5A6B8C] text-[16px] md:text-[17px] mt-3 leading-relaxed">
-            Kami mengimplementasikan Kurikulum Merdeka melalui pendekatan *Deep Learning* — mendorong santri menguasai konsep secara mendalam, berpikir analitis, dan mengaitkan materi belajar dengan kebutuhan dunia industri nyata, bukan sekadar menghafal.
+            Kami mengimplementasikan Kurikulum Merdeka melalui pendekatan *Deep Learning* — mendorong siswa menguasai konsep secara mendalam, berpikir analitis, dan mengaitkan materi belajar dengan kebutuhan dunia industri nyata, bukan sekadar menghafal.
           </p>
         </div>
 
@@ -561,7 +561,7 @@ function scrollToSection(id: string) {
               <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M9.5 18.5h5M10.5 21.5h3"/><path d="M12 3a6 6 0 00-3.4 10.9c.8.6 1.4 1.3 1.4 2.6h4c0-1.3.6-2 1.4-2.6A6 6 0 0012 3z"/></svg>
             </div>
             <h3 class="text-[17.5px] font-extrabold text-[#061A3E] mb-1.5">9. Technopreneur Kewirausahaan</h3>
-            <p class="text-[14px] text-[#5A6B8C] leading-relaxed">Pelatihan wirausaha terapan dan teaching factory agar santri mampu merintis usaha bengkel, kantor, atau studio desain mandiri.</p>
+            <p class="text-[14px] text-[#5A6B8C] leading-relaxed">Pelatihan wirausaha terapan dan teaching factory agar siswa mampu merintis usaha bengkel, kantor, atau studio desain mandiri.</p>
           </div>
 
         </div>
@@ -680,7 +680,7 @@ function scrollToSection(id: string) {
             <div>
               <h4 class="text-[17px] font-extrabold text-[#061A3E] mb-1.5">Mekanisme Pendaftaran Ekskul</h4>
               <p class="text-[14px] text-[#5A6B8C] leading-relaxed">
-                Pendaftaran dibuka setiap awal semester ganjil melalui OSIS dan wali kelas. Santri dapat memilih maksimal 2 kegiatan ekstrakurikuler yang tidak bertubrukan jadwal latihannya.
+                Pendaftaran dibuka setiap awal semester ganjil melalui OSIS dan wali kelas. Siswa dapat memilih maksimal 2 kegiatan ekstrakurikuler yang tidak bertubrukan jadwal latihannya.
               </p>
             </div>
           </div>

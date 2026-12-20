@@ -176,7 +176,7 @@ onUnmounted(() => { window.removeEventListener('scroll', onScroll) })
         <!-- CTA SPMB -->
         <div class="mb-10 rounded-[20px] p-6 sm:p-8 text-center text-white" :class="kelas.cta">
           <h2 class="text-[21px] lg:text-[25px] font-extrabold leading-snug mb-2">Pendaftaran SPMB 2027/2028 Sudah Dibuka</h2>
-          <p class="text-[14px] leading-relaxed text-[#C7D6F5] mb-[18px]">Kuota terbatas 7 rombel untuk 3 gelombang pendaftaran. Biaya registrasi hanya Rp50.000 — gratis bagi yatim dan santri berprestasi.</p>
+          <p class="text-[14px] leading-relaxed text-[#C7D6F5] mb-[18px]">Kuota terbatas 7 rombel untuk 3 gelombang pendaftaran. Biaya registrasi hanya Rp50.000 — gratis bagi yatim dan siswa berprestasi.</p>
           <NuxtLink :to="`/${jenjang}/spmb`" class="inline-block bg-[#F59E0B] text-[#1A1202] font-extrabold text-[14.5px] py-3 px-6 rounded-full">Daftar SPMB Sekarang</NuxtLink>
         </div>
       </article>

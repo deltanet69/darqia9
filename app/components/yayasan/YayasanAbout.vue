@@ -52,7 +52,7 @@
             Kedisiplinan &amp; Keteladanan
           </h3>
           <p class="gsap-rv text-[#5A6B8C] text-[14.5px] leading-[1.65]">
-            Dimulai setiap pagi dengan Apel Komando Semangat Pagi pukul 06.45, aturan kedisiplinan penampilan yang tertib, dan keteladanan dewan guru dalam mendampingi keseharian santri.
+            Dimulai setiap pagi dengan Apel Komando Semangat Pagi pukul 06.45, aturan kedisiplinan penampilan yang tertib, dan keteladanan dewan guru dalam mendampingi keseharian siswa.
           </p>
         </div>
       </div>

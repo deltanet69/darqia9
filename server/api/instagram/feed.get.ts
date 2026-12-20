@@ -64,8 +64,8 @@ const FALLBACK_POSTS: FormattedFeedItem[] = [
   },
   {
     id: 'fb-2',
-    caption: 'Showcase karya digital: UI/UX aplikasi mobile & animasi santri',
-    hashtags: '#KaryaSantri #DesainGrafis #Attaqwa9',
+    caption: 'Showcase karya digital: UI/UX aplikasi mobile & animasi siswa',
+    hashtags: '#KaryaSiswa #DesainGrafis #Attaqwa9',
     imageUrl: '/asset/SMK/ig-2.webp',
     badge: 'Galeri',
     badgeType: 'gallery',
@@ -79,7 +79,7 @@ const FALLBACK_POSTS: FormattedFeedItem[] = [
   {
     id: 'fb-3',
     caption: "Sima'an Al-Qur'an dan doa bersama. Fondasi IMTAQ yang kokoh melahirkan generasi berakhlak mulia",
-    hashtags: '#IMTAQ #Tahfidz #SantriVokasi',
+    hashtags: '#IMTAQ #Tahfidz #SiswaVokasi',
     imageUrl: '/asset/SMK/ig-3.webp',
     badge: 'IMTAQ',
     badgeType: 'custom',
@@ -92,8 +92,8 @@ const FALLBACK_POSTS: FormattedFeedItem[] = [
   },
   {
     id: 'fb-4',
-    caption: 'Alhamdulillah, santri SMK IT Attaqwa 9 meraih Juara LKS Tingkat Wilayah',
-    hashtags: '#PrestasiSantri #JuaraLKS #SMKBisa',
+    caption: 'Alhamdulillah, siswa SMK IT Attaqwa 9 meraih Juara LKS Tingkat Wilayah',
+    hashtags: '#PrestasiSiswa #JuaraLKS #SMKBisa',
     imageUrl: '/asset/SMK/ig-4.webp',
     badge: 'Juara',
     badgeType: 'custom',

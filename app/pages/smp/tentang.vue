@@ -24,7 +24,7 @@ definePageMeta({ layout: 'smp' })
           Tentang <span class="bg-gradient-to-r from-[#7EE2AE] to-[#FCD34D] bg-clip-text text-transparent">Sekolah</span>
         </h1>
         <p class="text-[#C4E4D4] max-w-[700px] text-[16px] leading-relaxed">
-          Mengenal lebih dekat SMP IT Bina Cendekia Assalam (BCA) — sejarah berdirinya, visi misi pendidikan, serta sarana penunjang kenyamanan belajar santri.
+          Mengenal lebih dekat SMP IT Bina Cendekia Assalam (BCA) — sejarah berdirinya, visi misi pendidikan, serta sarana penunjang kenyamanan belajar siswa.
         </p>
       </div>
     </section>
@@ -50,7 +50,7 @@ definePageMeta({ layout: 'smp' })
               SMP IT Bina Cendekia Assalam (BCA) adalah sekolah menengah pertama Islam terpadu di bawah naungan <strong>مؤسسة دار القهار (Yayasan Darqia)</strong>, berlokasi di Ujung Harapan, Babelan, Kabupaten Bekasi. Didirikan pada 16 April 2021 dan kini memasuki milad ke-6.
             </p>
             <p class="text-[15.5px] text-[#55705F] leading-relaxed mb-6">
-              Sekolah ini menerapkan model <strong>kelas khusus gender</strong> — memisahkan ruang belajar putra dan putri dengan metode CTL (Contextual Teaching and Learning). Didukung 7 program unggulan dan kemitraan public speaking global, lebih dari 1000 santri telah dibimbing menjadi generasi Qur'ani yang terpercaya, cerdas, dan mandiri.
+              Sekolah ini menerapkan model <strong>kelas khusus gender</strong> — memisahkan ruang belajar putra dan putri dengan metode CTL (Contextual Teaching and Learning). Didukung 7 program unggulan dan kemitraan public speaking global, lebih dari 1000 siswa telah dibimbing menjadi generasi Qur'ani yang terpercaya, cerdas, dan mandiri.
             </p>
 
             <div class="flex items-center gap-3">
@@ -149,7 +149,7 @@ definePageMeta({ layout: 'smp' })
               <div>
                 <strong class="text-[16px] font-extrabold text-[#063826] block mb-1">Keterampilan &amp; Kecakapan Hidup</strong>
                 <p class="text-[14.5px] text-[#55705F] leading-relaxed">
-                  Membentuk pribadi santri yang <strong>terampil</strong>, memiliki kecakapan hidup (*life skills*), serta berdaya saing global.
+                  Membentuk pribadi siswa yang <strong>terampil</strong>, memiliki kecakapan hidup (*life skills*), serta berdaya saing global.
                 </p>
               </div>
             </div>
@@ -226,7 +226,7 @@ definePageMeta({ layout: 'smp' })
               2026 — Milad ke-6
             </span>
             <div class="bg-white border border-[#D1E7DD] rounded-[20px] p-6 shadow-sm hover:shadow-md transition-all">
-              <strong class="text-[17px] font-black text-[#063826] block mb-1">Mendidik Lebih dari 1000 Santri</strong>
+              <strong class="text-[17px] font-black text-[#063826] block mb-1">Mendidik Lebih dari 1000 Siswa</strong>
               <p class="text-[14px] text-[#55705F] leading-relaxed">
                 Memasuki usia 6 tahun dengan 7 program unggulan, 13 pilihan ekstrakurikuler, dan kepercayaan tinggi dari masyarakat Bekasi.
               </p>
@@ -324,7 +324,7 @@ definePageMeta({ layout: 'smp' })
               <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M9.5 18.5h5M10.5 21.5h3"/><path d="M12 3a6 6 0 00-3.4 10.9c.8.6 1.4 1.3 1.4 2.6h4c0-1.3.6-2 1.4-2.6A6 6 0 0012 3z"/></svg>
             </div>
             <h3 class="text-[17.5px] font-black text-[#063826] mb-1.5">3. Lab. MIPA Sains</h3>
-            <p class="text-[14px] text-[#55705F] leading-relaxed">Peralatan eksperimen biologi, fisika, dan kimia untuk mengasah nalar kritis santri.</p>
+            <p class="text-[14px] text-[#55705F] leading-relaxed">Peralatan eksperimen biologi, fisika, dan kimia untuk mengasah nalar kritis siswa.</p>
           </div>
 
           <div class="rv bg-white border border-[#D1E7DD] rounded-[20px] p-6 shadow-sm hover:shadow-md transition-all">
@@ -356,7 +356,7 @@ definePageMeta({ layout: 'smp' })
               <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M4 11h16v6a2 2 0 01-2 2H6a2 2 0 01-2-2v-6z"/><path d="M7 11V8a5 5 0 0110 0v3"/></svg>
             </div>
             <h3 class="text-[17.5px] font-black text-[#063826] mb-1.5">7. Kantin Sehat &amp; Gazebo</h3>
-            <p class="text-[14px] text-[#55705F] leading-relaxed">Area istirahat bersih dan higienis dengan sajian makanan sehat bagi santri.</p>
+            <p class="text-[14px] text-[#55705F] leading-relaxed">Area istirahat bersih dan higienis dengan sajian makanan sehat bagi siswa.</p>
           </div>
 
           <div class="rv bg-white border border-[#D1E7DD] rounded-[20px] p-6 shadow-sm hover:shadow-md transition-all">
@@ -372,7 +372,7 @@ definePageMeta({ layout: 'smp' })
               <svg class="w-6 h-6 stroke-current stroke-[2] fill-none" viewBox="0 0 24 24"><path d="M9.5 17.5V6l10-2v11.5"/><circle cx="7" cy="17.5" r="2.5"/><circle cx="17" cy="15.5" r="2.5"/></svg>
             </div>
             <h3 class="text-[17.5px] font-black text-[#063826] mb-1.5">9. Ruang Kesenian &amp; Hadroh</h3>
-            <p class="text-[14px] text-[#55705F] leading-relaxed">Studio latihan marawis, hadroh, seni musik Islami, dan kaligrafi santri.</p>
+            <p class="text-[14px] text-[#55705F] leading-relaxed">Studio latihan marawis, hadroh, seni musik Islami, dan kaligrafi siswa.</p>
           </div>
 
         </div>

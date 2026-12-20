@@ -43,7 +43,7 @@ const faqs = [
   },
   {
     q: 'Berapa biaya pendaftaran awal?',
-    a: 'Biaya formulir dan registrasi seleksi adalah Rp50.000. Biaya digratiskan 100% khusus bagi calon santri berprestasi (juara lomba/tahfidz) serta santri yatim piatu.'
+    a: 'Biaya formulir dan registrasi seleksi adalah Rp50.000. Biaya digratiskan 100% khusus bagi calon siswa berprestasi (juara lomba/tahfidz) serta siswa yatim piatu.'
   },
   {
     q: 'Apa saja 6 konsentrasi keahlian (jurusan) yang tersedia?',
@@ -51,7 +51,7 @@ const faqs = [
   },
   {
     q: 'Bagaimana cara mengajukan beasiswa di SMK IT Attaqwa 9?',
-    a: 'Calon santri dapat memilih skema beasiswa saat mengisi formulir SPMB dengan melampirkan sertifikat kejuaraan/syahadah tahfidz, atau dokumen KETM/KIP/PKH bagi program afirmasi ekonomi.'
+    a: 'Calon siswa dapat memilih skema beasiswa saat mengisi formulir SPMB dengan melampirkan sertifikat kejuaraan/syahadah tahfidz, atau dokumen KETM/KIP/PKH bagi program afirmasi ekonomi.'
   },
   {
     q: 'Di mana lokasi Sekolah dan bagaimana akses transportasinya?',
@@ -379,7 +379,7 @@ const faqs = [
             Pertanyaan yang Sering Diajukan (FAQ)
           </h2>
           <p class="text-[#5A6B8C] text-[15.5px] mt-2">
-            Jawaban ringkas dan resmi atas pertanyaan yang kerap ditanyakan oleh calon wali santri.
+            Jawaban ringkas dan resmi atas pertanyaan yang kerap ditanyakan oleh calon wali siswa.
           </p>
         </div>
 

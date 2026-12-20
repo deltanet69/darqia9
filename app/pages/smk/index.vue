@@ -619,7 +619,7 @@ const beritaBeranda = computed<ArtikelPublik[]>(() => {
               Instagram Resmi @smkit.attaqwa9
             </span>
             <h2 class="text-[clamp(24px,3.4vw,34px)] font-black tracking-[-0.02em] leading-tight text-[#061A3E]">
-              Kilas Cerita &amp; <span class="bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">Aktivitas Santri</span>
+              Kilas Cerita &amp; <span class="bg-gradient-to-r from-[#F58529] via-[#DD2A7B] to-[#8134AF] bg-clip-text text-transparent">Aktivitas Siswa</span>
             </h2>
             <p class="text-[#5A6B8C] text-[15.5px] mt-2 leading-relaxed">
               Ikuti liputan kegiatan praktikum, pembiasaan ibadah, dan karya kreatif siswa langsung di akun Instagram kami.
