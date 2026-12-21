@@ -351,8 +351,16 @@ const JUDUL_KE_MODUL: Record<string, string | null> = {
   'monitoring database': 'Monitoring Database',
   'pengaturan': 'Pengaturan',
   'tiketing': 'Tiketing',
+  'pengaturan rapor & leger': 'Pengaturan Rapor & Leger',
   'profil saya': null
 }
+
+// Modul yang HANYA boleh dibuka Superadmin (keputusan owner 21 Des 2026):
+// guru dan peran lain tidak boleh, dan ini pagar keras — bukan centang RBAC
+// yang bisa dibuka lagi dari panel Hak Akses.
+export const MODUL_SUPERADMIN_SAJA: string[] = ['Pengaturan Rapor & Leger']
+export const modulSuperadminSaja = (modul: string | null): boolean =>
+  !!modul && MODUL_SUPERADMIN_SAJA.includes(modul)
 
 export function modulDariJudul(judul: string): string | null {
   const kunci = judul.toLowerCase().trim()
@@ -384,6 +392,7 @@ const PATH_KE_MODUL: Array<[string, string | null]> = [
   ['/adminv2/log-aktivitas', 'Log Aktivitas'],
   ['/adminv2/monitoring-database', 'Monitoring Database'],
   ['/adminv2/tiketing', 'Tiketing'],
+  ['/adminv2/pengaturan-rapor', 'Pengaturan Rapor & Leger'],
   ['/adminv2/profil', null],
   ['/adminv2/profile', null]
 ]

@@ -5,7 +5,8 @@ import {
   terapkanCentang, kolomPenuh, penugasanDari, dalamCakupan, bisaAkses,
   modulDariJudul, modulDariPath, subDariPath, lengkapiSub, agregatModul, kunciSub,
   RBAC_SUBMODUL, RBAC_KUNCI, RBAC_DAUN, jenjangAkun, lintasJenjang,
-  RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, cakupanRaporDariRbac
+  RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, cakupanRaporDariRbac,
+  MODUL_SUPERADMIN_SAJA, modulSuperadminSaja
 } from '../app/composables/rbacCore.ts'
 
 let lulus = 0
@@ -214,6 +215,19 @@ cek('cakupanRaporDariRbac mengikuti setting RBAC peran', () => {
   // Operator/Admin TU bawaan: tanpa Lihat = tidak ada akses.
   assert.equal(cakupanRaporDariRbac({ ...dasar, bolehLihatRapor: false }), 'tidak-ada')
   assert.equal(cakupanRaporDariRbac({ ...dasar, bolehLihatRapor: false, cakupan: 'sendiri' }), 'tidak-ada')
+})
+
+cek('Pengaturan Rapor & Leger hanya Superadmin (menu + rute terpetakan, bukan selalu boleh)', () => {
+  assert.deepEqual(MODUL_SUPERADMIN_SAJA, ['Pengaturan Rapor & Leger'])
+  assert.equal(modulDariJudul('Pengaturan Rapor & Leger'), 'Pengaturan Rapor & Leger')
+  assert.equal(modulDariPath('/adminV2/pengaturan-rapor'), 'Pengaturan Rapor & Leger')
+  assert.equal(modulSuperadminSaja(modulDariJudul('Pengaturan Rapor & Leger')), true)
+  assert.equal(modulSuperadminSaja(modulDariPath('/adminV2/pengaturan-rapor')), true)
+  // Modul lain tidak ikut terkunci; Profil saya tetap selalu boleh.
+  assert.equal(modulSuperadminSaja(modulDariJudul('Agenda mengajar')), false)
+  assert.equal(modulDariJudul('Profil saya'), null)
+  // Bukan modul centang RBAC: tidak bisa dibuka untuk guru dari panel Hak Akses.
+  assert.equal(RBAC_MODUL.includes('Pengaturan Rapor & Leger'), false)
 })
 
 console.log(`\n${lulus} tes lulus`)

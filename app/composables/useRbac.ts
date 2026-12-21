@@ -14,7 +14,7 @@ import { computed, watchEffect, type Ref } from 'vue'
 import { useAdminGrade } from './useAdminGrade'
 import {
   RBAC_BATAS_BAWAAN, RBAC_KUNCI, RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, RBAC_SEED_IZIN, RBAC_SEED_PERAN, agregatModul, bisaAkses, izinKosong,
-  kunciSub, lengkapiSub, modulDariJudul, penugasanDari, jenjangAkun, lintasJenjang,
+  kunciSub, lengkapiSub, modulDariJudul, modulSuperadminSaja, penugasanDari, jenjangAkun, lintasJenjang,
   type AksiRbac, type CakupanPeran, type CakupanRbac, type IzinPeran, type JenjangRbac, type PenugasanRbac, type PeranRbac
 } from './rbacCore'
 
@@ -364,6 +364,9 @@ export const useRbac = () => {
   })
 
   const bisaSaya = (modul: string, aksi: AksiRbac): boolean => {
+    // Pagar keras Superadmin saja: berlaku juga untuk akun yang belum
+    // ditugaskan peran (masa peralihan tidak membuka modul ini).
+    if (modulSuperadminSaja(modul)) return adalahSuperadmin.value
     if (!penegakanAktif.value) return true
     if (!jenjangDiizinkan.value.includes(grade.value as JenjangRbac)) return false
     return bisaAkses(peranSaya.value, peranSaya.value ? state.value.izin[peranSaya.value.id] : null, modul, aksi)

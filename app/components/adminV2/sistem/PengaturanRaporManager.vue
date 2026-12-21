@@ -14,8 +14,10 @@ import { tanggalWib } from '~/composables/dashboardCore'
 // 2) Tanggal terbit rapor & leger per jenjang+TA+semester (raport_pengaturan,
 //    mengikuti dinas; SMP/SMK bisa beda).
 // Dibaca Agenda Mengajar, Kelas Detail Nilai, Leger layar+cetak, dan Rapor
-// pratinjau+cetak lewat resolver yang sama. Tanggal hanya Superadmin;
-// KKM/min/maks Superadmin atau wali rombel itu (RLS server yang memutuskan).
+// pratinjau+cetak lewat resolver yang sama. Halaman ini HANYA Superadmin
+// (keputusan owner 21 Des 2026): guru dan peran lain tidak boleh membuka,
+// menu disembunyikan + rute dijaga middleware. KKM wali kelas di Agenda
+// Mengajar adalah permukaan terpisah dan tidak diubah di sini.
 // Sebelum migrasi 0176 dijalankan: banner tampil, angka bawaan tetap berlaku,
 // dan simpan gagal dengan pesan jelas (tidak pernah gagal diam-diam).
 
@@ -66,8 +68,7 @@ const sumberLabel = (r: RombelAtur) => {
   const t = tingkatKelas(r.name)
   return e.bawaan && t ? `Bawaan tingkat ${LABEL_TINGKAT[t]}` : 'Tingkat tidak dikenali'
 }
-const bolehUbah = (r: RombelAtur) =>
-  adalahSuperadmin.value || (!!guruSayaId.value && guruSayaId.value === r.waliId)
+const bolehUbah = (_r: RombelAtur) => adalahSuperadmin.value
 const berubah = (r: RombelAtur) => {
   const d = draf.value[r.id]
   const e = efektif(r)
@@ -198,8 +199,11 @@ const resetRombel = async (r: RombelAtur) => {
 }
 
 onMounted(async () => {
+  await rbac.muat()
+  // Bukan Superadmin: jangan muat data pengaturan sama sekali.
+  if (!adalahSuperadmin.value) return
   await muatOpsi()
-  const [, guru] = await Promise.all([rbac.muat(), client.rpc('agenda_current_teacher_id')])
+  const guru = await client.rpc('agenda_current_teacher_id')
   guruSayaId.value = typeof (guru as any).data === 'string' ? (guru as any).data : ''
   await muat()
 })
@@ -210,7 +214,11 @@ const labelPeriode = computed(() => `${grade.value} · Tahun Ajaran ${tahun.valu
 </script>
 
 <template>
-  <div class="space-y-4">
+  <div v-if="!adalahSuperadmin" class="bg-white border border-[#E7EBF2] rounded-[18px] p-6 shadow-xs">
+    <h2 class="text-[16px] font-semibold text-[#101828]">Khusus Superadmin</h2>
+    <p class="text-[13px] text-[#667085] mt-1 font-medium">Pengaturan Rapor &amp; Leger hanya dapat diakses Superadmin.</p>
+  </div>
+  <div v-else class="space-y-4">
     <div class="bg-white border border-[#E7EBF2] rounded-[18px] p-5 shadow-xs">
       <h2 class="text-[16px] font-semibold text-[#101828]">Pengaturan Rapor &amp; Leger — {{ grade }}</h2>
       <p class="text-[12.5px] text-[#667085] mt-1 font-medium leading-relaxed">
@@ -271,7 +279,7 @@ const labelPeriode = computed(() => `${grade.value} · Tahun Ajaran ${tahun.valu
       <p class="text-[12px] text-[#667085] font-medium mt-0.5">
         Nilai minimum–maksimum adalah rentang katrol nilai rapor rombel itu.
         Rombel yang belum diset khusus mengikuti bawaan tingkat + semester.
-        Yang dapat mengubah: Superadmin, atau wali rombelnya sendiri.
+        Yang dapat mengubah: hanya Superadmin.
       </p>
       <div class="mt-4 overflow-x-auto">
         <table class="w-full min-w-[640px] text-left text-[13px]">
@@ -306,7 +314,7 @@ const labelPeriode = computed(() => `${grade.value} · Tahun Ajaran ${tahun.valu
                     Reset
                   </button>
                 </template>
-                <span v-else class="text-[11.5px] text-[#98A2B3] font-medium">Hanya wali / Superadmin</span>
+                <span v-else class="text-[11.5px] text-[#98A2B3] font-medium">Hanya Superadmin</span>
                 <p v-if="pesanRombel && pesanRombel.id === r.id" class="mt-1.5 text-[12px] font-semibold whitespace-normal" :class="pesanRombel.jenis === 'ok' ? 'text-[#067647]' : 'text-[#B42318]'">{{ pesanRombel.teks }}</p>
               </td>
             </tr>
