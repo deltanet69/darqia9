@@ -150,7 +150,7 @@ export function renderTemplateFlow(
   isi: string,
   r: BarisRegFlow,
   g: BarisGelombang | null,
-  ekstra?: { skor?: number | null }
+  ekstra?: { skor?: number | null, variabel?: Record<string, string> }
 ): string {
   const peta: Record<string, string> = {
     '{nama_wali}': r.o_nama || '',
@@ -162,7 +162,13 @@ export function renderTemplateFlow(
     '{jadwal_tes}': g ? fmtJadwalTes(g.tes_at) : '(jadwal belum diatur panitia)',
     '{jenjang}': NAMA_SEKOLAH[jenjangKeyDariJenjang(r.jenjang)],
     '{jurusan}': r.jurusan || '',
-    '{skor_tes}': ekstra?.skor != null ? String(ekstra.skor) : ''
+    '{skor_tes}': ekstra?.skor != null ? String(ekstra.skor) : '',
+    // Variabel Pembayaran Tahap Awal ({nominal_tahap_awal} dkk.) diisi pemanggil
+    // dari setingan + konteks keuangan calon; kosong bila tidak diberikan.
+    '{nominal_tahap_awal}': ekstra?.variabel?.['{nominal_tahap_awal}'] || '',
+    '{batas_bayar}': ekstra?.variabel?.['{batas_bayar}'] || '',
+    '{cara_bayar}': ekstra?.variabel?.['{cara_bayar}'] || '',
+    '{tanggal_bayar}': ekstra?.variabel?.['{tanggal_bayar}'] || ''
   }
   return Object.entries(peta).reduce((teks, [tag, nilai]) => teks.split(tag).join(nilai), isi || '')
 }

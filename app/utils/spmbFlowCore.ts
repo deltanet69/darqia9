@@ -92,6 +92,7 @@ export const FUNGSI_WA = [
   { id: 'tes', nama: 'Tes & Wawancara', warna: '#d97706' },
   { id: 'hasil', nama: 'Hasil / Keputusan', warna: '#128c4b' },
   { id: 'akses', nama: 'Akses Portal Orang Tua', warna: '#0891b2' },
+  { id: 'pembayaran', nama: 'Pembayaran Tahap Awal', warna: '#b45309' },
   { id: 'pengumuman', nama: 'Pengumuman', warna: '#64748b' }
 ] as const
 export type FungsiWa = (typeof FUNGSI_WA)[number]['id']
@@ -108,6 +109,9 @@ const FUNGSI_DARI_KUNCI: Record<string, FungsiWa> = {
   hasil_lulus: 'hasil',
   hasil_tidak: 'hasil',
   akses_portal: 'akses',
+  tahap_awal_tagihan: 'pembayaran',
+  tahap_awal_pengingat: 'pembayaran',
+  tahap_awal_lunas: 'pembayaran',
   info: 'pengumuman',
   alert: 'pengumuman'
 }
@@ -125,6 +129,9 @@ export function fungsiWaDariLabel(label: string, kunci?: string | null): { fungs
   if (k) return { fungsi: 'pengumuman', templateKunci: k } // template manual: kunci = id template
   const l = String(label || '').trim().toLowerCase()
   if (l.startsWith('bukti pendaftaran')) return { fungsi: 'pendaftaran', templateKunci: 'bukti_pendaftaran' }
+  if (l.startsWith('pembayaran tahap awal lunas')) return { fungsi: 'pembayaran', templateKunci: 'tahap_awal_lunas' }
+  if (l.startsWith('tagihan pembayaran tahap awal')) return { fungsi: 'pembayaran', templateKunci: 'tahap_awal_tagihan' }
+  if (l.startsWith('pengingat pembayaran tahap awal')) return { fungsi: 'pembayaran', templateKunci: 'tahap_awal_pengingat' }
   if (l.startsWith('akses portal')) return { fungsi: 'akses', templateKunci: 'akses_portal' }
   if (l.startsWith('hasil') && l.includes('tidak')) return { fungsi: 'hasil', templateKunci: 'hasil_tidak' }
   if (l.startsWith('hasil')) return { fungsi: 'hasil', templateKunci: 'hasil_lulus' }

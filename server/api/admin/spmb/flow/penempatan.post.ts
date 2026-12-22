@@ -2,6 +2,7 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { jenjangKeyDariJenjang, nisSementaraDariId, ortuSiswaDariReg } from '../../../../utils/spmbFlow'
 import { KOLOM_BARU_0163, KOLOM_BARU_0164, calonDariSpmb, selaraskanMasterDariSpmb } from '../../../../../app/utils/dataMasterSiswa'
+import { kirimTagihanTahapAwalOtomatis } from '../../../../utils/spmbTahapAwal'
 
 // POST /api/admin/spmb/flow/penempatan
 // Langkah terakhir alur SPMB: pendaftar yang LULUS dibuatkan data di tabel
@@ -126,7 +127,16 @@ export default defineEventHandler(async (event) => {
         : await pasangTahap1(admin, jenjang, nis, paket.kode)
     hasil.push({ id, keadaan: lama ? 'tertaut_siswa_lama' : 'ditempatkan', nis, kode: kodeHasil })
   }
-  return { ok: true, hasil }
+  // Tercatat sebagai Siswa SPMB: tagihan Pembayaran Tahap Awal masuk antrean
+  // WA (saklar otomatis + setingan lengkap; dedupe sama dengan pemicu
+  // keputusan Lulus, jadi tidak pernah dobel).
+  const baruTercatat = hasil
+    .filter(h => ['ditempatkan', 'tertaut_siswa_lama', 'sudah_ditempatkan'].includes(h.keadaan))
+    .map(h => h.id)
+  const tagihanTahapAwal = baruTercatat.length
+    ? await kirimTagihanTahapAwalOtomatis(admin, baruTercatat)
+    : null
+  return { ok: true, hasil, tagihanTahapAwal }
 })
 
 // ignoreDuplicates: penetapan kode & rilis yang sudah ada tidak ditimpa (idempoten).

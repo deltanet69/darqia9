@@ -1,6 +1,7 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { ringkasRiwayatWa } from '../../../../utils/spmbFlow'
+import { ambilSetinganTahapAwal } from '../../../../utils/spmbTahapAwal'
 import { hitungSiswa, statusTahap1, type PaketKeuangan } from '../../../../../app/composables/keuanganCore'
 
 // GET /api/admin/spmb/flow/data
@@ -51,6 +52,7 @@ export default defineEventHandler(async (event) => {
     kode: p.kode, nama: p.nama, grade: p.grade, nominal: [p.nominal_1, p.nominal_2, p.nominal_3, p.nominal_akhir], aktif: p.aktif
   }))
   const keuangan = await keuanganSiswaSpmb(admin, (regs.data || []) as any[], paket)
+  const tahapAwal = await ambilSetinganTahapAwal(admin)
 
   return {
     siap: true,
@@ -62,14 +64,15 @@ export default defineEventHandler(async (event) => {
     alur: alurMap,
     riwayat,
     paket: paket.map(p => ({ kode: p.kode, nama: p.nama, grade: p.grade, aktif: p.aktif })),
-    keuangan
+    keuangan,
+    tahapAwal
   }
 })
 
 // Per pendaftaran yang sudah jadi siswa: status siswa, NIS terkini, kode keuangan, dan status Tahap 1.
 // Kueri per potongan 150 NIS agar URL tetap pendek dan rekap (maks. ~5 baris/siswa) di bawah batas 1000 baris.
 async function keuanganSiswaSpmb(admin: any, regs: Array<{ id: string, student_id: string | null }>, paket: PaketKeuangan[]) {
-  const hasil: Record<string, { status: string, nis: string, kode: string, tahap1: string }> = {}
+  const hasil: Record<string, { status: string, nis: string, kode: string, tahap1: string, total1: number, sisa1: number }> = {}
   const ids = regs.map(r => r.student_id).filter(Boolean) as string[]
   if (!ids.length) return hasil
   const potong = <T>(arr: T[]) => Array.from({ length: Math.ceil(arr.length / 150) }, (_, i) => arr.slice(i * 150, i * 150 + 150))
@@ -94,7 +97,7 @@ async function keuanganSiswaSpmb(admin: any, regs: Array<{ id: string, student_i
     const t = tetap.find(x => x.grade === s.grade && x.nis === s.nis)
     const h = hitungSiswa(t ? petaPaket.get(t.kode) : undefined, t ? [t.tambahan_1, t.tambahan_2, t.tambahan_3, t.tambahan_akhir] : [0, 0, 0, 0],
       rekap.filter(x => x.grade === s.grade && x.nis === s.nis).map(x => ({ nis: x.nis, tingkat: x.tingkat, dibayar: Number(x.dibayar), terarah: !!x.terarah })))
-    hasil[r.id] = { status: s.student_status || '', nis: s.nis || '', kode: t?.kode || '', tahap1: t ? statusTahap1(h.per[0]) : '' }
+    hasil[r.id] = { status: s.student_status || '', nis: s.nis || '', kode: t?.kode || '', tahap1: t ? statusTahap1(h.per[0]) : '', total1: h.per[0]!.total, sisa1: h.per[0]!.sisa }
   }
   return hasil
 }

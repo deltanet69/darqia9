@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { JENIS_TEMPLATE, TAG_AKSES, TAG_TEMPLATE, type SpmbFlow, type Tpl, type WaLogRow } from '~/composables/useSpmbFlow'
 import { FUNGSI_WA, dalamJamKirim, estimasiKirimWa, labelSumberWa, penjelasanGalatWa } from '~/utils/spmbFlowCore'
+import PanelTahapAwal from './PanelTahapAwal.vue'
 
 // Langkah 2 — Notifikasi WhatsApp dalam 3 tab (Template / Kirim WA / Log WA)
 // supaya tidak menumpuk panjang ke bawah. Restruktur tampilan saja: logika
@@ -11,7 +12,7 @@ const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
 const flow = props.flow
 onMounted(() => { void flow.muatLog() })
 
-const tab = ref<'template' | 'kirim' | 'log'>('kirim')
+const tab = ref<'template' | 'kirim' | 'log' | 'tahapawal'>('kirim')
 const isiEl = ref<HTMLTextAreaElement | null>(null)
 
 const warnaTpl = (t: Tpl) =>
@@ -50,7 +51,8 @@ const FILTER_WA = [
   { id: 'belumtes', l: 'Belum Tes' },
   { id: 'diingatkan', l: 'Diingatkan tapi Belum Tes' },
   { id: 'belumwawancara', l: 'Belum Wawancara' },
-  { id: 'terbayar', l: 'Terbayar' }
+  { id: 'terbayar', l: 'Terbayar' },
+  { id: 'belumlunas', l: 'Lulus, Belum Lunas Tahap Awal' }
 ] as const
 const cariWa = ref('')
 const filterWa = ref<string>('semua')
@@ -66,6 +68,7 @@ const barisTampil = computed(() => {
     if (filterWa.value === 'belumtes' && b.tes) return false
     if (filterWa.value === 'diingatkan' && (b.tes || (b.riw?.pengingat || 0) < 1)) return false
     if (filterWa.value === 'belumwawancara' && b.waw?.status === 'Selesai') return false
+    if (filterWa.value === 'belumlunas' && (b.keputusan !== 'Lulus' || flow.keuMap[b.id]?.tahap1 === 'Lunas')) return false
     if (q && !`${b.r.s_nama} ${b.r.o_nama} ${b.id} ${b.r.o_hp}`.toLowerCase().includes(q)) return false
     return true
   })
@@ -152,7 +155,7 @@ const jamSaja = (iso: string | null | undefined) => {
     </div>
 
     <!-- tab utama -->
-    <div class="mt-4 grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5" role="tablist" aria-label="Bagian Notifikasi WA">
+    <div class="mt-4 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100 p-1.5 sm:grid-cols-4" role="tablist" aria-label="Bagian Notifikasi WA">
       <button type="button" role="tab" :aria-selected="tab === 'template'" class="min-w-0 rounded-xl px-3 py-2.5 text-left transition" :class="tab === 'template' ? 'bg-white shadow-sm' : 'hover:bg-white/60'" @click="tab = 'template'">
         <span class="flex items-center justify-between gap-2 text-sm font-semibold">1 · Template <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="tab === 'template' ? pill.biru : pill.mut">{{ flow.templates.length }}</span></span>
         <span class="mt-0.5 hidden text-xs font-normal text-slate-500 sm:block">Isi pesan, jarang diubah</span>
@@ -164,6 +167,10 @@ const jamSaja = (iso: string | null | undefined) => {
       <button type="button" role="tab" :aria-selected="tab === 'log'" class="min-w-0 rounded-xl px-3 py-2.5 text-left transition" :class="tab === 'log' ? 'bg-white shadow-sm' : 'hover:bg-white/60'" @click="tab = 'log'">
         <span class="flex items-center justify-between gap-2 text-sm font-semibold">3 · Log WA <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="tab === 'log' ? pill.biru : pill.mut">{{ flow.logRingkas?.total ?? flow.logTotal }}</span></span>
         <span class="mt-0.5 hidden text-xs font-normal text-slate-500 sm:block">Antrean, terkirim, gagal</span>
+      </button>
+      <button type="button" role="tab" :aria-selected="tab === 'tahapawal'" class="min-w-0 rounded-xl px-3 py-2.5 text-left transition" :class="tab === 'tahapawal' ? 'bg-white shadow-sm' : 'hover:bg-white/60'" @click="tab = 'tahapawal'">
+        <span class="flex items-center justify-between gap-2 text-sm font-semibold">4 · Tahap Awal <span class="rounded-full px-2 py-0.5 text-xs font-medium" :class="tab === 'tahapawal' ? pill.biru : pill.mut">Setingan</span></span>
+        <span class="mt-0.5 hidden text-xs font-normal text-slate-500 sm:block">Nominal, batas &amp; cara bayar</span>
       </button>
     </div>
 
@@ -203,7 +210,7 @@ const jamSaja = (iso: string | null | undefined) => {
         <p class="mt-3 text-sm font-medium">Isi Pesan <span class="font-normal text-slate-500">— klik tombol kode untuk menyisipkan data otomatis</span></p>
         <div class="mt-2 flex flex-wrap gap-1.5">
           <button
-            v-for="tag in (flow.tplTerpilih?.kunci === 'akses_portal' ? [...TAG_TEMPLATE, ...TAG_AKSES] : TAG_TEMPLATE)" :key="tag" type="button"
+            v-for="tag in (['akses_portal', 'tahap_awal_lunas'].includes(flow.tplTerpilih?.kunci || '') ? [...TAG_TEMPLATE, ...TAG_AKSES] : TAG_TEMPLATE)" :key="tag" type="button"
             class="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 font-mono text-xs text-[#123A7D] transition hover:bg-blue-100"
             @click="flow.sisipTag(tag, isiEl)"
           >{{ tag }}</button>
@@ -325,10 +332,15 @@ const jamSaja = (iso: string | null | undefined) => {
         <span class="flex-1" />
         <button type="button" class="rounded-lg border border-white/30 px-3 py-2 font-medium transition hover:bg-white/10" @click="flow.pilihCepat('kosong')">Kosongkan</button>
         <button type="button" class="rounded-lg border border-white/30 px-3 py-2 font-medium transition hover:bg-white/10" @click="flow.cetakKartu([...flow.pilihWa])">Cetak Kartu Tes ({{ flow.pilihWa.size }})</button>
+        <button type="button" :disabled="flow.sedangKirimTahapAwal" class="rounded-lg border border-amber-300/60 px-3 py-2 font-medium text-amber-100 transition hover:bg-white/10 disabled:opacity-50" @click="flow.kirimTahapAwal([...flow.pilihWa], 'tagihan')">Tagihan Tahap Awal</button>
+        <button type="button" :disabled="flow.sedangKirimTahapAwal" class="rounded-lg border border-amber-300/60 px-3 py-2 font-medium text-amber-100 transition hover:bg-white/10 disabled:opacity-50" @click="flow.kirimTahapAwal([...flow.pilihWa], 'pengingat')">Pengingat Tahap Awal</button>
         <button type="button" :disabled="flow.mengirimWa" class="rounded-lg bg-[#128C4B] px-4 py-2 font-semibold transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimWa()">{{ flow.mengirimWa ? 'Memproses…' : `Kirim WA Sekarang (${flow.pilihWa.size})` }}</button>
       </div>
       <p v-else class="mt-3 text-xs text-slate-500">Centang penerima dulu — pilihan tidak hilang saat pindah halaman. Setelah klik Kirim, pesan masuk antrean dan dikirim otomatis satu per satu (jeda acak 15–30 detik, pukul 06.00–21.00 WIB).</p>
     </div>
+
+    <!-- ===== TAB SETINGAN PEMBAYARAN TAHAP AWAL ===== -->
+    <PanelTahapAwal v-else-if="tab === 'tahapawal'" :flow="flow" />
 
     <!-- ===== TAB LOG WA ===== -->
     <div v-else class="mt-5 min-w-0">

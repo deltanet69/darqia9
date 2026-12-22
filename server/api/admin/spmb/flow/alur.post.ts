@@ -1,5 +1,6 @@
 import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
+import { kirimTagihanTahapAwalOtomatis } from '../../../../utils/spmbTahapAwal'
 
 const KEPUTUSAN = ['Belum Diputuskan', 'Lulus', 'Tidak Lulus', 'Cadangan']
 
@@ -21,7 +22,16 @@ export default defineEventHandler(async (event) => {
   }
   if (!Object.keys(ubah).length) throw createError({ statusCode: 400, statusMessage: 'Tidak ada perubahan.' })
   const admin = await serverSupabaseServiceRole(event)
+  const { data: sebelum } = ubah.keputusan_tes
+    ? await admin.from('spmb_registrations').select('keputusan_tes').eq('id', id).maybeSingle()
+    : { data: null }
   const { error } = await admin.from('spmb_registrations').update(ubah).eq('id', id)
   if (error) throw createError({ statusCode: 502, statusMessage: 'Perubahan gagal disimpan: ' + error.message })
-  return { ok: true }
+  // Baru dinyatakan Lulus: tagihan Pembayaran Tahap Awal masuk antrean WA
+  // (bila saklar otomatis nyala + setingan lengkap; anti-dobel per calon).
+  let tagihanTahapAwal = null
+  if (ubah.keputusan_tes === 'Lulus' && sebelum?.keputusan_tes !== 'Lulus') {
+    tagihanTahapAwal = await kirimTagihanTahapAwalOtomatis(admin, [id])
+  }
+  return { ok: true, tagihanTahapAwal }
 })

@@ -6,6 +6,7 @@ import {
   FUNGSI_WA
 } from '~/utils/spmbFlowCore'
 import { buatKartuSpmbPng, cetakKartuSpmb, unduhKartuSpmbPng, type KartuSpmb } from '~/utils/spmbKartuCetak'
+import { LABEL_WA_LUNAS, normalisasiSetinganTahapAwal, type SetinganTahapAwal } from '~/utils/spmbTahapAwalCore'
 import { bacaSoalSpmb, barisDocxSoal, buatDocx, CONTOH_SOAL } from '~/utils/spmbWordBank'
 
 // State + aksi alur SPMB ("Tes & Kelulusan"): satu GET /api/admin/spmb/flow/data
@@ -33,7 +34,7 @@ export interface WaLogRingkas extends WaLogHitung {
 }
 export interface PaketRow { kode: string, nama: string, grade: string, aktif: boolean }
 // tahap1: '' = kode keuangan belum dipasang; selain itu StatusBayar Tingkat 1 (Lunas / Kurang / Belum Bayar).
-export interface KeuRow { status: string, nis: string, kode: string, tahap1: string }
+export interface KeuRow { status: string, nis: string, kode: string, tahap1: string, total1?: number, sisa1?: number }
 export interface Baris {
   r: SpmbAdminRecord
   id: string
@@ -55,7 +56,8 @@ export type ModePilihCepat = 'semua' | 'kosong' | 'belumtes' | 'diingatkan' | 'b
 
 export const TAG_TEMPLATE = [
   '{nama_wali}', '{nama_anak}', '{no_pendaftaran}', '{link_tes}', '{link_hasil}',
-  '{jadwal_tes}', '{jenjang}', '{jurusan}', '{skor_tes}', '{link_kartu}'
+  '{jadwal_tes}', '{jenjang}', '{jurusan}', '{skor_tes}', '{link_kartu}',
+  '{nominal_tahap_awal}', '{batas_bayar}', '{cara_bayar}', '{tanggal_bayar}'
 ]
 // Khusus template Akses Portal Orang Tua (diisi saat kirim akses di Langkah 5).
 export const TAG_AKSES = ['{nisn}', '{kata_sandi}', '{link_portal}']
@@ -99,6 +101,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   const riwMap = ref<Record<string, RiwRow>>({})
   const paket = ref<PaketRow[]>([])
   const keuMap = ref<Record<string, KeuRow>>({})
+  const tahapAwal = ref<SetinganTahapAwal>(normalisasiSetinganTahapAwal(null))
+  const tahapAwalForm = ref<SetinganTahapAwal>(normalisasiSetinganTahapAwal(null))
 
   const records = computed(() => admin.records.value.filter(r => !r.deleted && jenjangKeyDari(r) === jenjang.value))
   const baris = computed<Baris[]>(() => records.value.map((r) => {
@@ -160,6 +164,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
         riwMap.value = d.riwayat || {}
         paket.value = d.paket || []
         keuMap.value = d.keuangan || {}
+        tahapAwal.value = normalisasiSetinganTahapAwal(d.tahapAwal)
+        tahapAwalForm.value = normalisasiSetinganTahapAwal(d.tahapAwal)
         // Isian form hanya dibangun penuh sekali (muat pertama). Sesudahnya hanya
         // baris yang belum punya entri yang diisi, supaya ketikan di baris lain tidak hilang.
         if (!formDiisi) {
@@ -757,10 +763,43 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }
   const terimaSemua = () => terimaSiswa(lulusTes.value.filter(b => !b.studentId).map(b => b.id))
 
+  /* ---------- Pembayaran Tahap Awal: setingan + kirim manual ---------- */
+  const sedangSimpanTahapAwal = ref(false)
+  async function simpanTahapAwal() {
+    sedangSimpanTahapAwal.value = true
+    try {
+      const r = await $fetch<any>('/api/admin/spmb/flow/tahap-awal', { method: 'PUT', body: tahapAwalForm.value })
+      tahapAwal.value = normalisasiSetinganTahapAwal(r.setingan)
+      tahapAwalForm.value = normalisasiSetinganTahapAwal(r.setingan)
+      ok(r.lengkap?.lengkap
+        ? 'Setingan Pembayaran Tahap Awal tersimpan.'
+        : `Setingan tersimpan, tapi belum lengkap (${(r.lengkap?.kurang || []).join(', ')}) — kirim otomatis tagihan masih ditahan.`)
+    } catch (e: any) { gagal(galat(e, 'Setingan Pembayaran Tahap Awal gagal disimpan.')) } finally { sedangSimpanTahapAwal.value = false }
+  }
+  const sedangKirimTahapAwal = ref(false)
+  async function kirimTahapAwal(ids: string[], jenis: 'tagihan' | 'pengingat') {
+    if (!ids.length) return gagal('Centang dulu siapa penerimanya.')
+    sedangKirimTahapAwal.value = true
+    try {
+      const r = await $fetch<any>('/api/admin/spmb/flow/tahap-awal-kirim', { method: 'POST', body: { regIds: ids, jenis } })
+      const label = jenis === 'tagihan' ? 'Tagihan tahap awal' : 'Pengingat tahap awal'
+      const catatan = [
+        r.sudahAntre ? `${r.sudahAntre} sudah pernah dikirim (anti-dobel)` : '',
+        r.tanpaNomor ? `${r.tanpaNomor} nomor WA tidak valid` : '',
+        r.alasanLewat || ''
+      ].filter(Boolean).join(' ')
+      toast(`${label} masuk antrean WA: ${r.diantrikan}.${catatan ? ' ' + catatan : ''}`, !!r.diantrikan)
+      if (r.diantrikan) pilihWa.value = new Set()
+      await muat()
+      if (logPernahDimuat) await muatLog()
+    } catch (e: any) { gagal(galat(e, 'WA tahap awal gagal dikirim.')) } finally { sedangKirimTahapAwal.value = false }
+  }
+
   // Akses Portal Orang Tua untuk Siswa SPMB: kata sandi dibuat dan dikirim lewat antrean WA dalam satu aksi.
+  // Gerbang tahap awal: hanya yang Tahap 1-nya Lunas yang masuk daftar kirim akses.
   const sedangAkses = ref(false)
-  const aksesTerkirim = (b: Baris) => (b.riw?.perJenis?.[LABEL_WA_AKSES] || 0) > 0
-  const belumDikirimAkses = computed(() => baris.value.filter(b => b.studentId && !aksesTerkirim(b)))
+  const aksesTerkirim = (b: Baris) => (b.riw?.perJenis?.[LABEL_WA_AKSES] || 0) + (b.riw?.perJenis?.[LABEL_WA_LUNAS] || 0) > 0
+  const belumDikirimAkses = computed(() => baris.value.filter(b => b.studentId && keuMap.value[b.id]?.tahap1 === 'Lunas' && !aksesTerkirim(b)))
   async function kirimAkses(ids: string[]) {
     if (!ids.length) return gagal('Belum ada siswa yang perlu dikirimi akses.')
     sedangAkses.value = true
@@ -768,6 +807,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       const r = await $fetch<any>('/api/admin/spmb/flow/akses-ortu', { method: 'POST', body: { regIds: ids } })
       const catatan = [
         r.sudahAktif ? `${r.sudahAktif} sudah aktif (kata sandi sudah diganti orang tua)` : '',
+        r.belumLunas ? `${r.belumLunas} belum lunas Tahap 1 (akses portal ditahan)` : '',
+        r.saklarMati ? 'saklar kirim akses setelah lunas sedang mati di Setingan Tahap Awal' : '',
         r.belumDicatat ? `${r.belumDicatat} belum dicatat sebagai Siswa SPMB` : ''
       ].filter(Boolean).join(', ')
       toast(pesanAntrean(r).replace('pesan masuk antrean', 'akses masuk antrean WA') + (catatan ? ` ${catatan}.` : ''), !!r.diantrikan)
@@ -816,6 +857,8 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, tidakLulusKabariSemua, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
+    // pembayaran tahap awal
+    tahapAwal, tahapAwalForm, sedangSimpanTahapAwal, simpanTahapAwal, sedangKirimTahapAwal, kirimTahapAwal,
     // akses portal orang tua
     sedangAkses, aksesTerkirim, belumDikirimAkses, kirimAkses,
     // keuangan & NIS resmi

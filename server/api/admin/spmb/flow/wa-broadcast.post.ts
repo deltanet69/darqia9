@@ -2,6 +2,8 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { antrikanWaFlow, renderTemplateFlow, type BarisGelombang, type BarisRegFlow } from '../../../../utils/spmbFlow'
 import { fungsiWaDariLabel } from '../../../../../app/utils/spmbFlowCore'
+import { KUNCI_TPL_LUNAS, KUNCI_TPL_PENGINGAT, KUNCI_TPL_TAGIHAN, setinganTahapAwalLengkap } from '../../../../../app/utils/spmbTahapAwalCore'
+import { ambilSetinganTahapAwal, konteksTahapAwal, variabelTahapAwal } from '../../../../utils/spmbTahapAwal'
 
 // POST /api/admin/spmb/flow/wa-broadcast
 // Kirim satu template WA (buatan admin / sistem) ke banyak pendaftar sekaligus.
@@ -23,12 +25,12 @@ export default defineEventHandler(async (event) => {
   if (!tpl) throw createError({ statusCode: 404, statusMessage: 'Template tidak ditemukan. Jalankan migrasi 0110 bila template sistem belum ada.' })
 
   // Kata sandi dibuat per orang tua saat kirim akses (Langkah 5), jadi template ini tidak boleh disiarkan massal.
-  if ((tpl as { kunci?: string | null }).kunci === 'akses_portal') {
-    throw createError({ statusCode: 400, statusMessage: 'Template Akses Portal dikirim lewat tombol Kirim Akses via WA di Langkah 5, bukan lewat kirim massal.' })
+  if ((tpl as { kunci?: string | null }).kunci === 'akses_portal' || (tpl as { kunci?: string | null }).kunci === KUNCI_TPL_LUNAS) {
+    throw createError({ statusCode: 400, statusMessage: 'Template Akses Portal / Lunas Tahap Awal dikirim lewat tombol Kirim Akses via WA di Langkah 5, bukan lewat kirim massal.' })
   }
 
   const { data: regs } = await admin.from('spmb_registrations')
-    .select('id, jenjang, jurusan, s_nama, o_nama, o_hp, status, gelombang, keputusan_tes')
+    .select('id, jenjang, jurusan, s_nama, o_nama, o_hp, status, gelombang, keputusan_tes, student_id, ditempatkan_at')
     .in('id', regIds)
   const { data: gels } = await admin.from('spmb_gelombang').select('*')
   const gelMap = new Map<number, BarisGelombang>((gels || []).map((g: any) => [g.gelombang, g]))
@@ -36,13 +38,23 @@ export default defineEventHandler(async (event) => {
   const { data: tesRows } = await admin.from('spmb_tes').select('reg_id, skor').in('reg_id', regIds)
   const skorMap = new Map<string, number>((tesRows || []).map((t: any) => [t.reg_id, t.skor]))
 
+  // Variabel Pembayaran Tahap Awal diisi dari setingan + keuangan tiap calon.
+  // Template tagihan/pengingat ditahan bila setingan belum lengkap agar tidak
+  // ada pesan berisi nominal/cara bayar kosong yang terkirim ke wali.
+  const setingan = await ambilSetinganTahapAwal(admin)
+  const kunciTpl = (tpl as { kunci?: string | null }).kunci
+  if ((kunciTpl === KUNCI_TPL_TAGIHAN || kunciTpl === KUNCI_TPL_PENGINGAT) && !setinganTahapAwalLengkap(setingan).lengkap) {
+    throw createError({ statusCode: 400, statusMessage: 'Setingan Pembayaran Tahap Awal belum lengkap. Lengkapi nominal dan cara pembayaran di Notifikasi WA → Setingan Tahap Awal dulu.' })
+  }
+  const konteks = await konteksTahapAwal(admin, (regs || []) as any[], setingan)
+
   const batch = Date.now().toString(36)
   const kunciLabel = (tpl as any).kunci || (tpl as any).id
   const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, tidakDitemukan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as BarisRegFlow | undefined
     if (!r) { hasil.tidakDitemukan++; continue }
-    const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null })
+    const isi = renderTemplateFlow((tpl as any).isi, r, gelMap.get(r.gelombang || 1) || null, { skor: skorMap.get(r.id) ?? null, variabel: variabelTahapAwal(konteks[r.id]) })
     // Lampiran gambar mengikuti template-nya:
     // - Bukti Pendaftaran: PNG bukti (PDF cadangan pendaftar lama).
     // - Kirim Link Tes: PNG kartu tes yang baru dirender browser admin sebelum kirim,
