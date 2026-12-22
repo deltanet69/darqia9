@@ -7,6 +7,7 @@ import AdminV2Icon from '../AdminV2Icon.vue'
 import CbtV2ExamDetail from './CbtV2ExamDetail.vue'
 import CbtV2ExamBulk from './CbtV2ExamBulk.vue'
 import CbtV2ExamTimetable from './CbtV2ExamTimetable.vue'
+import CbtV2ExamArchive from './CbtV2ExamArchive.vue'
 import CbtV2SusulanTambahan from './CbtV2SusulanTambahan.vue'
 import CbtV2RombelViolations from './CbtV2RombelViolations.vue'
 import type { ExamItem, GradeType, CbtTabId } from './cbtV2Data'
@@ -76,8 +77,10 @@ const acakRolled = ref(false)
 // Filter status tidak disimpan di URL: setiap membuka daftar selalu mulai dari semua ujian.
 const statusFilter = ref<'semua' | 'siap' | 'berlangsung' | 'selesai'>('semua')
 const searchQuery = ref(kueri('ujianCari'))
-// Dua tampilan di halaman daftar ujian: kartu rombel, atau time table jadwal seluruh rombel.
-const tampilan = useQueryRef('ujianTab', 'rombel', ['rombel', 'jadwal'] as const)
+// Tiga tampilan di halaman daftar ujian: kartu rombel, time table jadwal seluruh
+// rombel, atau arsip ujian (riwayat lengkap termasuk susulan yang sudah lewat;
+// khusus CBT, LMS tetap dua tampilan).
+const tampilan = useQueryRef('ujianTab', 'rombel', ['rombel', 'jadwal', 'arsip'] as const)
 watch(searchQuery, cari => { void ubahKueri({ ujianStatus: undefined, ujianCari: cari || undefined }, true) })
 const selectedQuestionIds = ref<string[]>([])
 const selectionError = ref('')
@@ -1006,7 +1009,7 @@ const removeSchedule = async (exam: ExamItem) => {
       <div v-if="!rombelDetail" class="space-y-3 pt-1">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <!-- Switcher Mode View -->
-          <div class="grid w-full grid-cols-2 rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2] sm:inline-flex sm:w-auto" role="tablist" aria-label="Tampilan daftar ujian">
+          <div class="grid w-full rounded-xl bg-[#EFF2F7] p-1 gap-1 border border-[#E7EBF2] sm:inline-flex sm:w-auto" :class="lms ? 'grid-cols-2' : 'grid-cols-3'" role="tablist" aria-label="Tampilan daftar ujian">
             <button
               type="button"
               role="tab"
@@ -1029,10 +1032,22 @@ const removeSchedule = async (exam: ExamItem) => {
               <AdminV2Icon name="calendar" :size="13" class="shrink-0" />
               <span>Jadwal Ujian (Time Table)</span>
             </button>
+            <button
+              v-if="!lms"
+              type="button"
+              role="tab"
+              :aria-selected="tampilan === 'arsip'"
+              class="px-3 sm:px-4 py-2 rounded-lg text-[11.5px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer"
+              :class="tampilan === 'arsip' ? 'bg-white text-slate-900 shadow-xs border border-slate-200/80' : 'text-slate-500 hover:text-slate-800'"
+              @click="tampilan = 'arsip'"
+            >
+              <AdminV2Icon name="cal" :size="13" class="shrink-0" />
+              <span>Arsip Ujian</span>
+            </button>
           </div>
 
-          <!-- Filter Status & Search Input -->
-          <div class="flex flex-wrap items-center gap-2 flex-1 sm:flex-nowrap sm:max-w-md sm:ml-auto">
+          <!-- Filter Status & Search Input (arsip punya filter sendiri) -->
+          <div v-if="tampilan !== 'arsip'" class="flex flex-wrap items-center gap-2 flex-1 sm:flex-nowrap sm:max-w-md sm:ml-auto">
             <div class="relative w-full sm:w-44 shrink-0">
               <select
                 v-model="statusFilter"
@@ -1058,7 +1073,7 @@ const removeSchedule = async (exam: ExamItem) => {
         </div>
 
         <!-- Filter Chips (Kategori Jurusan) -->
-        <div v-if="majorChips.length > 2" class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+        <div v-if="tampilan !== 'arsip' && majorChips.length > 2" class="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
           <span class="text-[11px] font-extrabold text-[#98A2B3] shrink-0 mr-1 uppercase tracking-wider">Kategori:</span>
           <button
             v-for="chip in majorChips"
@@ -1082,7 +1097,7 @@ const removeSchedule = async (exam: ExamItem) => {
       </div>
 
       <!-- VIEW 1: KARTU ROMBEL (HIGH CRAFT, INFORMATIF, BEBAS AI SLOP) -->
-      <div v-if="!rombelDetail && tampilan === 'rombel'">
+      <div v-if="!rombelDetail && (tampilan === 'rombel' || (lms && tampilan === 'arsip'))">
         <div v-if="filteredRombelGroups.length" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           <article
             v-for="g in filteredRombelGroups"
@@ -1195,6 +1210,18 @@ const removeSchedule = async (exam: ExamItem) => {
         @remove-tambahan="hapusSesiTambahan($event)"
         @remove="removeSchedule($event)"
         @open-rooms="ruangPengawasExam = $event"
+      />
+
+      <!-- VIEW 3: ARSIP UJIAN & RIWAYAT SUSULAN (khusus CBT) -->
+      <CbtV2ExamArchive
+        v-if="!rombelDetail && !lms && tampilan === 'arsip'"
+        :grade="props.grade"
+        :exams="currentExams"
+        :muat-susulan-arsip="cbtData.jadwalSusulanArsip"
+        :muat-tambahan-arsip="cbtData.daftarArsipSusulanTambahan"
+        @detail="ubahKueri({ ujian: $event })"
+        @lihat-nilai="emit('switch-tab', 'results')"
+        @toast="emit('toast', $event)"
       />
     </div>
 

@@ -8,6 +8,7 @@ import type { NilaiPenugasan } from '~/utils/cbtNilai'
 import type { JawabanPenugasan } from '~/utils/cbtDetailJawaban'
 import { bolehKoreksiUjianMurni } from '~/utils/cbtKoreksiEsai'
 import type { BarisJadwalSusulan, PengawasPerRuangSusulan, SlotSusulanTambahan } from '~/utils/cbtSusulan'
+import type { SesiArsipSusulanTambahan } from '~/utils/cbtArsip'
 import { barisAmpuProduktif, paketDariMapel, useProduktif, type DataProduktif } from './useProduktif'
 import { perluMuatMaster, perluMuatPenuh } from '~/utils/adminCbtLoad'
 
@@ -1732,6 +1733,62 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     return (Array.isArray(data) ? data : []) as SesiSusulanTambahan[]
   }
 
+  // Jendela susulan per siswa yang SUDAH LEWAT untuk Arsip Ujian: pasangan
+  // jadwalSusulanMendatang (yang menyembunyikan jendela lewat dari time table).
+  // Dimuat malas hanya saat tab Arsip dibuka; 1 query kecil terbaru dulu,
+  // tanpa jawaban siswa. Gagal/kolom belum ada: kosong, arsip lain tetap jalan.
+  const jadwalSusulanArsip = async (): Promise<BarisJadwalSusulan[]> => {
+    if (source !== 'cbt') return []
+    const ambil = (kolom: string) => client
+      .from('exam_assignments')
+      .select(kolom)
+      .not('susulan_mulai', 'is', null)
+      .lt('susulan_selesai', new Date().toISOString())
+      .order('susulan_mulai', { ascending: false })
+      .limit(1000)
+    let { data, error } = await ambil('id, exam_id, susulan_mulai, susulan_selesai, susulan_room_id, susulan_supervisor_id, students(name, class_id), ruang:exam_rooms!susulan_room_id(name), pengawas:teachers!susulan_supervisor_id(name)')
+    if (error && /susulan_room_id|susulan_supervisor_id|exam_rooms|teachers/i.test(error.message)) {
+      ;({ data, error } = await ambil('id, exam_id, susulan_mulai, susulan_selesai, students(name, class_id)'))
+    }
+    if (error) return []
+    return (data ?? []).map((row: any) => {
+      const siswa = Array.isArray(row.students) ? row.students[0] : row.students
+      const ruang = Array.isArray(row.ruang) ? row.ruang[0] : row.ruang
+      const pengawas = Array.isArray(row.pengawas) ? row.pengawas[0] : row.pengawas
+      return {
+        assignmentId: row.id,
+        examId: row.exam_id,
+        classId: siswa?.class_id ?? '',
+        susulanMulai: row.susulan_mulai,
+        susulanSelesai: row.susulan_selesai,
+        namaSiswa: siswa?.name ?? '',
+        susulanRoomId: row.susulan_room_id ?? null,
+        namaRuang: ruang?.name ?? null,
+        susulanSupervisorId: row.susulan_supervisor_id ?? null,
+        namaPengawas: pengawas?.name ?? null
+      }
+    })
+  }
+
+  // Arsip Susulan Tambahan (0184): SEMUA sesi+slot jenjang ini termasuk yang
+  // sudah lewat dan slot kosong, + agregat klaim/selesai/esai/rata-rata per
+  // slot. RPC daftar timetable (0157) memfilter slot lewat, jadi arsip butuh
+  // RPC baca sendiri. SQL belum di-run: belumAktif=true agar UI menampilkan
+  // penanda jelas (bukan gagal diam-diam); gate Superadmin: pesan diteruskan.
+  const daftarArsipSusulanTambahan = async (grade: GradeType): Promise<{
+    sesi: SesiArsipSusulanTambahan[], belumAktif: boolean, pesan?: string
+  }> => {
+    if (source !== 'cbt') return { sesi: [], belumAktif: false }
+    const { data, error } = await client.rpc('cbt_admin_arsip_susulan_tambahan', { p_grade: grade })
+    if (error) {
+      if (/cbt_admin_arsip_susulan_tambahan|schema cache|does not exist|PGRST202/i.test(error.message)) {
+        return { sesi: [], belumAktif: true }
+      }
+      return { sesi: [], belumAktif: false, pesan: error.message }
+    }
+    return { sesi: (Array.isArray(data) ? data : []) as SesiArsipSusulanTambahan[], belumAktif: false }
+  }
+
   const simpanSusulanTambahan = async (input: {
     id?: string | null, nama: string, grade: GradeType, slots: SlotSusulanTambahan[]
   }): Promise<string> => {
@@ -1879,8 +1936,10 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     daftarSusulanKelas,
     jadwalSusulanSiswa,
     jadwalSusulanMendatang,
+    jadwalSusulanArsip,
     hapusSusulanSiswa,
     daftarSusulanTambahan,
+    daftarArsipSusulanTambahan,
     simpanSusulanTambahan,
     hapusSusulanTambahan,
     deleteExam,

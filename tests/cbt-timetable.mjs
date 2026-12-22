@@ -296,6 +296,13 @@ globalThis.useState = (key, initial) => {
   if (!states.has(key)) states.set(key, ref(initial()))
   return states.get(key)
 }
+// useQueryRef auto-import Nuxt: stub meniru app/composables/useQueryRef.ts
+// (nilai sah dari query, selain itu bawaan) agar SSR CbtV2Exams bisa jalan.
+globalThis.useQueryRef = (key, awal, sah) => {
+  const route = globalThis.useRoute()
+  const v = route.query[key]
+  return ref(typeof v === 'string' && sah.includes(v) ? v : awal)
+}
 globalThis.useSupabaseUser = () => ref(null)
 globalThis.useSupabaseClient = () => ({
   from() {
@@ -322,6 +329,7 @@ const examsEmptyHtml = await renderToString(createSSRApp({
 }))
 assert.doesNotMatch(examsEmptyHtml, />\s*Selesai\s*</, 'Daftar kosong tidak menampilkan status Selesai palsu')
 assert.ok(examsEmptyHtml.includes('Jadwal Ujian (Time Table)'))
+assert.ok(examsEmptyHtml.includes('Arsip Ujian'), 'tab Arsip Ujian tampil di Daftar Ujian CBT')
 
 const examsPopulatedHtml = await renderToString(createSSRApp({
   render: () => h(CbtV2Exams, { grade: 'SMK', source: 'cbt', exams: ssrExams })
