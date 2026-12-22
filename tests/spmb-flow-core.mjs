@@ -207,9 +207,9 @@ cek('batasLulusTes: minimal 75, KKM gelombang yang lebih tinggi tetap dipakai', 
   assert.equal(batasLulusTes(80), 80)
 })
 
-cek('FUNGSI_WA: enam fungsi urut preview', () => {
-  assert.deepEqual(FUNGSI_WA.map(f => f.id), ['pendaftaran', 'status', 'tes', 'hasil', 'akses', 'pengumuman'])
-  assert.deepEqual(FUNGSI_WA.map(f => f.nama), ['Pendaftaran', 'Status Pendaftaran', 'Tes & Wawancara', 'Hasil / Keputusan', 'Akses Portal Orang Tua', 'Pengumuman'])
+cek('FUNGSI_WA: tujuh fungsi urut preview', () => {
+  assert.deepEqual(FUNGSI_WA.map(f => f.id), ['pendaftaran', 'status', 'tes', 'hasil', 'akses', 'pembayaran', 'pengumuman'])
+  assert.deepEqual(FUNGSI_WA.map(f => f.nama), ['Pendaftaran', 'Status Pendaftaran', 'Tes & Wawancara', 'Hasil / Keputusan', 'Akses Portal Orang Tua', 'Pembayaran Tahap Awal', 'Pengumuman'])
 })
 
 cek('fungsiWaDariLabel: label log lama terpetakan ke fungsi + kunci', () => {

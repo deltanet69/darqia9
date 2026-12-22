@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { jenjangHost } from '../../app/composables/domainCore'
 import { catatLogServer } from './catatLogServer'
 import { muatTagihanOrtu } from './ortuData'
-import { statusTahap1 } from '../../app/composables/keuanganCore'
+import { KUNCI_SETINGAN_TAHAP_AWAL, nominalTahapAwal, normalisasiSetinganTahapAwal, statusLunasTahapAwal } from '../../app/utils/spmbTahapAwalCore'
 import { KOLOM_LENGKAP, kekuranganSpmb } from '../../app/utils/spmbLengkap'
 import { KOLOM_BARU_0163, KOLOM_BARU_0164, KOLOM_MASTER, kekuranganMaster, tinggalDenganOrtu } from '../../app/utils/dataMasterSiswa'
 
@@ -131,9 +131,15 @@ export async function wajibSesiOrtu(event: H3Event, opsi: { bolehWajibGanti?: bo
     }
   }
   if (siswa.student_status === 'Calon Siswa' && !opsi.bolehDaftarUlang) {
-    const { tingkat } = await muatTagihanOrtu(db, sesi.grade, sesi.nis, false)
-    if (statusTahap1(tingkat[0]) !== 'Lunas') {
-      throw createError({ statusCode: 403, statusMessage: 'Menu ini terbuka setelah administrasi Tahap 1 lunas. Silakan lihat tagihan dan cara pembayarannya di menu Administrasi.', data: { kode: 'DAFTAR_ULANG' } })
+    // Gerbang tahap awal: terbuka setelah pembayaran tahap awal lunas
+    // (paket spmb1 Rp2.287.000 / nominal setingan), bukan menunggu seluruh
+    // tagihan Tingkat 1 paket lain lunas.
+    const { kode, tingkat } = await muatTagihanOrtu(db, sesi.grade, sesi.nis, false)
+    const { data: barisSetingan } = await db.from('spmb_settings').select('value').eq('key', KUNCI_SETINGAN_TAHAP_AWAL).maybeSingle()
+    const setingan = normalisasiSetinganTahapAwal(barisSetingan?.value)
+    const nominal = nominalTahapAwal(setingan, sesi.grade, null, { kode: kode || null, totalTingkat1: tingkat[0]?.total || 0 })
+    if (statusLunasTahapAwal(nominal, tingkat[0]?.bayar || 0) !== 'Lunas') {
+      throw createError({ statusCode: 403, statusMessage: 'Menu ini terbuka setelah Pembayaran Tahap Awal lunas. Silakan lihat tagihan dan cara pembayarannya di menu Administrasi.', data: { kode: 'DAFTAR_ULANG' } })
     }
   }
   return { db, sesi }

@@ -2,13 +2,14 @@ import { serverSupabaseServiceRole } from '#supabase/server'
 import { wajibStaf } from '../../../../utils/wajibStaf'
 import { ringkasRiwayatWa } from '../../../../utils/spmbFlow'
 import { ambilSetinganTahapAwal } from '../../../../utils/spmbTahapAwal'
-import { hitungSiswa, statusTahap1, type PaketKeuangan } from '../../../../../app/composables/keuanganCore'
+import { hitungSiswa, type PaketKeuangan } from '../../../../../app/composables/keuanganCore'
+import { nominalTahapAwal, statusLunasTahapAwal, type SetinganTahapAwal } from '../../../../../app/utils/spmbTahapAwalCore'
 
 // GET /api/admin/spmb/flow/data
 // Satu paket data alur SPMB untuk panel admin (Langkah 2–5):
 // gelombang, template WA, bank soal, hasil tes, wawancara, kolom alur
 // pendaftaran, ringkasan riwayat WA dari wa_outbox, Kode Keuangan, dan keuangan
-// Siswa SPMB (kode + status Tahap 1, rumus sama dengan modul Keuangan).
+// Siswa SPMB (kode + status lunas tahap awal spmb1/setingan, rumus keuangan sama dengan modul Keuangan).
 export default defineEventHandler(async (event) => {
   await wajibStaf(event)
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
@@ -27,7 +28,7 @@ export default defineEventHandler(async (event) => {
     admin.from('spmb_soal').select('*').order('urutan'),
     admin.from('spmb_tes').select('reg_id, set_id, skor, benar, total, submitted_at'),
     admin.from('spmb_wawancara').select('reg_id, status, skor, skor_quran, skor_siswa, catatan, updated_at'),
-    admin.from('spmb_registrations').select('id, jenjang, gelombang, keputusan_tes, student_id, ditempatkan_at, kelas, nis').is('deleted_at', null),
+    admin.from('spmb_registrations').select('id, jenjang, jurusan, gelombang, keputusan_tes, student_id, ditempatkan_at, kelas, nis').is('deleted_at', null),
     // Riwayat per pendaftar saja; panel Log & Antrean WA punya endpoint
     // sendiri (wa-log) dengan paginasi, tidak lagi dipotong di sini.
     admin.from('wa_outbox').select('reg_id, status, keadaan, terkirim_at, dibuat_at').order('dibuat_at', { ascending: false }).limit(5000),
@@ -51,8 +52,8 @@ export default defineEventHandler(async (event) => {
   const paket: PaketKeuangan[] = (paketRes.data || []).map((p: any) => ({
     kode: p.kode, nama: p.nama, grade: p.grade, nominal: [p.nominal_1, p.nominal_2, p.nominal_3, p.nominal_akhir], aktif: p.aktif
   }))
-  const keuangan = await keuanganSiswaSpmb(admin, (regs.data || []) as any[], paket)
   const tahapAwal = await ambilSetinganTahapAwal(admin)
+  const keuangan = await keuanganSiswaSpmb(admin, (regs.data || []) as any[], paket, tahapAwal)
 
   return {
     siap: true,
@@ -69,9 +70,11 @@ export default defineEventHandler(async (event) => {
   }
 })
 
-// Per pendaftaran yang sudah jadi siswa: status siswa, NIS terkini, kode keuangan, dan status Tahap 1.
+// Per pendaftaran yang sudah jadi siswa: status siswa, NIS terkini, kode keuangan,
+// dan status lunas tahap awal (dibayar Tingkat 1 >= nominal spmb1/setingan,
+// bukan menunggu seluruh Tingkat 1 paket lain lunas).
 // Kueri per potongan 150 NIS agar URL tetap pendek dan rekap (maks. ~5 baris/siswa) di bawah batas 1000 baris.
-async function keuanganSiswaSpmb(admin: any, regs: Array<{ id: string, student_id: string | null }>, paket: PaketKeuangan[]) {
+async function keuanganSiswaSpmb(admin: any, regs: Array<{ id: string, student_id: string | null, jenjang?: string, jurusan?: string }>, paket: PaketKeuangan[], setingan: SetinganTahapAwal) {
   const hasil: Record<string, { status: string, nis: string, kode: string, tahap1: string, total1: number, sisa1: number }> = {}
   const ids = regs.map(r => r.student_id).filter(Boolean) as string[]
   if (!ids.length) return hasil
@@ -97,7 +100,8 @@ async function keuanganSiswaSpmb(admin: any, regs: Array<{ id: string, student_i
     const t = tetap.find(x => x.grade === s.grade && x.nis === s.nis)
     const h = hitungSiswa(t ? petaPaket.get(t.kode) : undefined, t ? [t.tambahan_1, t.tambahan_2, t.tambahan_3, t.tambahan_akhir] : [0, 0, 0, 0],
       rekap.filter(x => x.grade === s.grade && x.nis === s.nis).map(x => ({ nis: x.nis, tingkat: x.tingkat, dibayar: Number(x.dibayar), terarah: !!x.terarah })))
-    hasil[r.id] = { status: s.student_status || '', nis: s.nis || '', kode: t?.kode || '', tahap1: t ? statusTahap1(h.per[0]) : '', total1: h.per[0]!.total, sisa1: h.per[0]!.sisa }
+    const nominal = nominalTahapAwal(setingan, r.jenjang || s.grade, r.jurusan, { kode: t?.kode || null, totalTingkat1: h.per[0]!.total })
+    hasil[r.id] = { status: s.student_status || '', nis: s.nis || '', kode: t?.kode || '', tahap1: statusLunasTahapAwal(nominal, t ? h.per[0]!.bayar : h.totalBayar), total1: h.per[0]!.total, sisa1: h.per[0]!.sisa }
   }
   return hasil
 }

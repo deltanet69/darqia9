@@ -15,6 +15,9 @@ export const KUNCI_TPL_TAGIHAN = 'tahap_awal_tagihan'
 export const KUNCI_TPL_PENGINGAT = 'tahap_awal_pengingat'
 export const KUNCI_TPL_LUNAS = 'tahap_awal_lunas'
 
+export const KODE_PAKET_TAHAP_AWAL = 'spmb1'
+export const NOMINAL_TAHAP_AWAL_SPMB1 = 2287000
+
 export const LABEL_WA_TAGIHAN = 'Tagihan Pembayaran Tahap Awal'
 export const LABEL_WA_PENGINGAT_TAHAP_AWAL = 'Pengingat Pembayaran Tahap Awal'
 export const LABEL_WA_LUNAS = 'Pembayaran Tahap Awal Lunas — Akses Portal Orang Tua'
@@ -24,8 +27,8 @@ export type BuktiMode = 'wa' | 'upload'
 export type LewatBatasMode = 'tunggu' | 'tandai'
 
 export interface SetinganTahapAwal {
-  // Nominal tahap awal per jenjang (rupiah). Dipakai bila calon belum punya
-  // Kode Keuangan; bila sudah, nominal tagihan Tingkat 1 calon itu yang dipakai.
+  // Nominal tahap awal per jenjang (rupiah). Calon yang terpasang paket
+  // spmb1 mengikuti nominal_1 paket itu; selain itu nominal setingan ini.
   nominalSmp: number
   nominalSmk: number
   // true = nominal SMP masih sementara (belum ditetapkan sekolah).
@@ -42,16 +45,17 @@ export interface SetinganTahapAwal {
   kirimLunasOtomatis: boolean
 }
 
-// Nominal SMK bawaan diambil dari Kode Keuangan paket reguler SMK yang sudah
-// ada di kode: R-2627 "Siswa Reguler", nominal Tingkat 1 (administrasi
-// Tahap 1) Rp7.625.000 — app/composables/keuanganCore.ts PAKET_CONTOH.
-// Nominal SMP belum ditetapkan sekolah: sementara disamakan dengan SMK dan
-// ditandai jelas di panel setingan sampai admin mengubahnya.
+// Nominal tahap awal BUKAN Tingkat 1 penuh. Koreksi owner 23 Des 2026:
+// tahap awal = paket Kode Keuangan `spmb1` "SPMB Gelombang 1 | 70%" di
+// database produksi: grade SMK, nominal_1 Rp2.287.000 (potongan 70% dari
+// Tingkat 1 reguler Rp7.625.000), nominal_2/3 tetap Rp5.300.000.
+// Paket spmb1 hanya ada untuk SMK; nominal SMP belum ditetapkan sekolah:
+// sementara disamakan Rp2.287.000 dan ditandai jelas di panel setingan.
 // Cara bayar bawaan memakai rekening resmi SPMB yang sudah tampil di formulir
 // publik (SPMB_REKENING di app/composables/useSpmbForm.ts) + bayar di TU.
 export const SETINGAN_TAHAP_AWAL_BAWAAN: SetinganTahapAwal = {
-  nominalSmp: 7625000,
-  nominalSmk: 7625000,
+  nominalSmp: 2287000,
+  nominalSmk: 2287000,
   nominalSmpSementara: true,
   nominalJurusanSmk: { AKL: 0, TBSM: 0, TKJ: 0 },
   batasMode: 'hari',
@@ -106,22 +110,35 @@ export function jurusanSingkatSmk(jurusan: string | null | undefined): 'AKL' | '
 }
 
 /**
- * Nominal tahap awal satu calon: tagihan Tingkat 1 dari Kode Keuangan calon
- * itu sendiri bila sudah terpasang (paling akurat, mengikuti paket/beasiswa),
- * selain itu nominal setingan per jenjang/jurusan.
+ * Nominal tahap awal satu calon. HANYA paket spmb1 yang boleh menimpa
+ * setingan (nominal_1 paket itu = tahap awal sebenarnya, termasuk
+ * tambahan_1 calon bila ada). Paket lain (mis. R-2627 reguler) TIDAK
+ * dipakai: total Tingkat 1-nya bukan tahap awal.
  */
 export function nominalTahapAwal(
   s: SetinganTahapAwal,
   jenjang: string,
   jurusan?: string | null,
-  totalTingkat1?: number | null
+  paketCalon?: { kode?: string | null, totalTingkat1?: number | null } | null
 ): number {
-  if (totalTingkat1 && totalTingkat1 > 0) return Math.round(totalTingkat1)
+  if (paketCalon?.kode === KODE_PAKET_TAHAP_AWAL && paketCalon.totalTingkat1 && paketCalon.totalTingkat1 > 0) {
+    return Math.round(paketCalon.totalTingkat1)
+  }
   const key = String(jenjang || '').toUpperCase().startsWith('SMK') ? 'SMK' : 'SMP'
   if (key === 'SMP') return s.nominalSmp
   const singkat = jurusanSingkatSmk(jurusan)
   const khusus = singkat ? s.nominalJurusanSmk[singkat] : 0
   return khusus > 0 ? khusus : s.nominalSmk
+}
+
+/**
+ * Status lunas tahap awal: pembayaran yang teralokasi ke Tingkat 1 sudah
+ * mencapai nominal tahap awal calon (spmb1/setingan) — BUKAN menunggu
+ * seluruh tagihan Tingkat 1 paket lain lunas.
+ */
+export function statusLunasTahapAwal(nominal: number, dibayarTingkat1: number): 'Lunas' | 'Kurang' | 'Belum Bayar' {
+  if (nominal > 0 && dibayarTingkat1 >= nominal) return 'Lunas'
+  return dibayarTingkat1 > 0 ? 'Kurang' : 'Belum Bayar'
 }
 
 export const formatRupiahTahapAwal = (n: number): string =>

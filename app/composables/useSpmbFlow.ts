@@ -33,7 +33,7 @@ export interface WaLogRingkas extends WaLogHitung {
   perTemplate: Record<string, WaLogHitung & { kunci: string, label: string, fungsi: string }>
 }
 export interface PaketRow { kode: string, nama: string, grade: string, aktif: boolean }
-// tahap1: '' = kode keuangan belum dipasang; selain itu StatusBayar Tingkat 1 (Lunas / Kurang / Belum Bayar).
+// tahap1: status lunas pembayaran tahap awal (spmb1/setingan): Lunas / Kurang / Belum Bayar.
 export interface KeuRow { status: string, nis: string, kode: string, tahap1: string, total1?: number, sisa1?: number }
 export interface Baris {
   r: SpmbAdminRecord
@@ -796,7 +796,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   }
 
   // Akses Portal Orang Tua untuk Siswa SPMB: kata sandi dibuat dan dikirim lewat antrean WA dalam satu aksi.
-  // Gerbang tahap awal: hanya yang Tahap 1-nya Lunas yang masuk daftar kirim akses.
+  // Gerbang tahap awal: hanya yang pembayaran tahap awalnya lunas (spmb1/setingan) yang masuk daftar kirim akses.
   const sedangAkses = ref(false)
   const aksesTerkirim = (b: Baris) => (b.riw?.perJenis?.[LABEL_WA_AKSES] || 0) + (b.riw?.perJenis?.[LABEL_WA_LUNAS] || 0) > 0
   const belumDikirimAkses = computed(() => baris.value.filter(b => b.studentId && keuMap.value[b.id]?.tahap1 === 'Lunas' && !aksesTerkirim(b)))

@@ -21,7 +21,7 @@ const kelasLabel = 'block text-sm font-medium text-slate-700'
       <p class="mt-1">
         Orang tua baru mendapat akses Parent Portal setelah Pembayaran Tahap Awal lunas dan terverifikasi —
         tanda keseriusan calon siswa masuk SMP/SMK Darqia. Info tagihan dikirim lewat WA karena portal belum aktif sebelum lunas.
-        Nominal di template mengikuti tagihan Tingkat 1 Kode Keuangan calon bila sudah terpasang; nominal setingan di bawah dipakai bila kode belum dipasang.
+        Nominal tahap awal mengikuti paket Kode Keuangan spmb1 (SPMB Gelombang 1) calon bila terpasang; selain itu nominal setingan di bawah. Ini bukan tagihan Tingkat 1 penuh — gerbang portal terbuka setelah nominal tahap awal ini lunas.
       </p>
       <p v-if="!lengkap.lengkap" class="mt-2 font-semibold text-rose-700">
         Setingan belum lengkap ({{ lengkap.kurang.join(', ') }}) — kirim otomatis tagihan ditahan sampai dilengkapi.
@@ -35,7 +35,7 @@ const kelasLabel = 'block text-sm font-medium text-slate-700'
           <div class="min-w-0">
             <label :class="kelasLabel" for="ta-nominal-smk">SMK (Rp)</label>
             <input id="ta-nominal-smk" v-model.number="f.nominalSmk" type="number" min="0" step="1000" :class="kelasInput">
-            <p class="mt-1 text-xs text-slate-500">{{ formatRupiahTahapAwal(f.nominalSmk) }} · bawaan dari Kode Keuangan reguler SMK (Tingkat 1)</p>
+            <p class="mt-1 text-xs text-slate-500">{{ formatRupiahTahapAwal(f.nominalSmk) }} · bawaan dari paket spmb1 SPMB Gelombang 1 (potongan 70%)</p>
           </div>
           <div class="min-w-0">
             <label :class="kelasLabel" for="ta-nominal-smp">SMP (Rp)</label>
@@ -109,7 +109,7 @@ const kelasLabel = 'block text-sm font-medium text-slate-700'
       </label>
       <label class="mt-2 flex items-start gap-2 text-sm text-slate-700">
         <input v-model="f.kirimLunasOtomatis" type="checkbox" class="mt-0.5 h-4 w-4 accent-[#123A7D]">
-        <span><b>Akses portal setelah lunas</b> — tombol Kirim Akses di Langkah 5 hanya bekerja untuk yang Tahap 1-nya Lunas, memakai template Lunas Tahap Awal. Matikan saklar ini untuk menahan pengiriman akses.</span>
+        <span><b>Akses portal setelah lunas</b> — tombol Kirim Akses di Langkah 5 hanya bekerja untuk yang pembayaran tahap awalnya lunas, memakai template Lunas Tahap Awal. Matikan saklar ini untuk menahan pengiriman akses.</span>
       </label>
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <button type="button" :disabled="flow.sedangSimpanTahapAwal" class="min-h-[44px] rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50" @click="flow.simpanTahapAwal()">

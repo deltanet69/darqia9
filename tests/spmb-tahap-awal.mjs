@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   SETINGAN_TAHAP_AWAL_BAWAAN, TEMPLATE_TAHAP_AWAL_BAWAAN,
   KUNCI_TPL_TAGIHAN, KUNCI_TPL_PENGINGAT, KUNCI_TPL_LUNAS,
-  normalisasiSetinganTahapAwal, nominalTahapAwal, jurusanSingkatSmk,
+  normalisasiSetinganTahapAwal, nominalTahapAwal, statusLunasTahapAwal, jurusanSingkatSmk,
   formatRupiahTahapAwal, batasBayarTeks, setinganTahapAwalLengkap,
   dedupeTagihanTahapAwal, dedupeLunasTahapAwal, dedupePengingatTahapAwal,
   lewatBatasBayar
@@ -14,9 +14,9 @@ import { fungsiWaDariLabel } from '../app/utils/spmbFlowCore.ts'
 let lolos = 0
 const cek = (nama, fn) => { fn(); lolos++; console.log(`  ok - ${nama}`) }
 
-cek('bawaan: SMK dari Kode Keuangan reguler, SMP sementara sama', () => {
-  assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.nominalSmk, 7625000)
-  assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.nominalSmp, 7625000)
+cek('bawaan: SMK dari paket spmb1 Gelombang 1, SMP sementara sama', () => {
+  assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.nominalSmk, 2287000)
+  assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.nominalSmp, 2287000)
   assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.nominalSmpSementara, true)
   assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.batasMode, 'hari')
   assert.equal(SETINGAN_TAHAP_AWAL_BAWAAN.batasHari, 7)
@@ -27,7 +27,7 @@ cek('bawaan: SMK dari Kode Keuangan reguler, SMP sementara sama', () => {
 
 cek('normalisasi: nilai rusak jatuh ke bawaan, nilai valid dipertahankan', () => {
   const s = normalisasiSetinganTahapAwal({ nominalSmk: 'abc', nominalSmp: 4000000, batasMode: 'aneh', batasHari: 999, caraBayar: 123 })
-  assert.equal(s.nominalSmk, 7625000)
+  assert.equal(s.nominalSmk, 2287000)
   assert.equal(s.nominalSmp, 4000000)
   assert.equal(s.batasMode, 'hari')
   assert.equal(s.batasHari, 90)
@@ -35,19 +35,21 @@ cek('normalisasi: nilai rusak jatuh ke bawaan, nilai valid dipertahankan', () =>
   assert.deepEqual(normalisasiSetinganTahapAwal(null), SETINGAN_TAHAP_AWAL_BAWAAN)
 })
 
-cek('nominal: Kode Keuangan calon menang, lalu jurusan, lalu jenjang', () => {
-  const s = normalisasiSetinganTahapAwal({ nominalJurusanSmk: { TKJ: 8000000 } })
-  assert.equal(nominalTahapAwal(s, 'SMK', 'TKJ', 5975000), 5975000) // paket beasiswa calon
-  assert.equal(nominalTahapAwal(s, 'SMK', 'Teknik Komputer & Jaringan', 0), 8000000)
-  assert.equal(nominalTahapAwal(s, 'SMK', 'AKL', null), 7625000)
-  assert.equal(nominalTahapAwal(s, 'SMP', 'Tahfidz', null), 7625000)
+cek('nominal: hanya paket spmb1 yang menimpa setingan, paket lain tidak', () => {
+  const s = normalisasiSetinganTahapAwal({ nominalJurusanSmk: { TKJ: 2500000 } })
+  assert.equal(nominalTahapAwal(s, 'SMK', 'TKJ', { kode: 'spmb1', totalTingkat1: 2287000 }), 2287000)
+  // R-2627 reguler: total Tingkat 1 penuh BUKAN tahap awal -> ikut setingan/jurusan
+  assert.equal(nominalTahapAwal(s, 'SMK', 'TKJ', { kode: 'R-2627', totalTingkat1: 7625000 }), 2500000)
+  assert.equal(nominalTahapAwal(s, 'SMK', 'AKL', { kode: 'R-2627', totalTingkat1: 7625000 }), 2287000)
+  assert.equal(nominalTahapAwal(s, 'SMK', 'Teknik Komputer & Jaringan', null), 2500000)
+  assert.equal(nominalTahapAwal(s, 'SMP', 'Tahfidz', null), 2287000)
   assert.equal(jurusanSingkatSmk('Akuntansi dan Keuangan Lembaga'), 'AKL')
   assert.equal(jurusanSingkatSmk('Teknik dan Bisnis Sepeda Motor'), 'TBSM')
   assert.equal(jurusanSingkatSmk(''), null)
 })
 
 cek('format rupiah + batas bayar dua mode', () => {
-  assert.equal(formatRupiahTahapAwal(7625000), 'Rp7.625.000')
+  assert.equal(formatRupiahTahapAwal(2287000), 'Rp2.287.000')
   const hari = normalisasiSetinganTahapAwal({ batasMode: 'hari', batasHari: 7 })
   assert.match(batasBayarTeks(hari, '2026-12-23T00:00:00Z'), /30 Desember 2026/)
   const tanggal = normalisasiSetinganTahapAwal({ batasMode: 'tanggal', batasTanggal: '2027-01-15' })
@@ -59,6 +61,13 @@ cek('kelengkapan: nominal 0 / cara bayar placeholder = belum lengkap', () => {
   assert.equal(setinganTahapAwalLengkap(normalisasiSetinganTahapAwal({ caraBayar: '  ' })).lengkap, false)
   assert.equal(setinganTahapAwalLengkap(normalisasiSetinganTahapAwal({ caraBayar: 'placeholder isi di sini' })).lengkap, false)
   assert.equal(setinganTahapAwalLengkap(normalisasiSetinganTahapAwal({ batasMode: 'tanggal', batasTanggal: '' })).lengkap, false)
+})
+
+cek('lunas tahap awal: cukup nominal spmb1, tidak menunggu Tingkat 1 penuh', () => {
+  assert.equal(statusLunasTahapAwal(2287000, 2287000), 'Lunas')
+  assert.equal(statusLunasTahapAwal(2287000, 3000000), 'Lunas') // bayar di atas tahap awal, Tingkat 1 reguler belum lunas
+  assert.equal(statusLunasTahapAwal(2287000, 1000000), 'Kurang')
+  assert.equal(statusLunasTahapAwal(2287000, 0), 'Belum Bayar')
 })
 
 cek('anti-dobel: tagihan/lunas permanen, pengingat per hari WIB', () => {

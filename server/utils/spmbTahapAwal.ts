@@ -3,12 +3,12 @@
 // dengan kuota/rombel. Template di spmb_wa_templates (seed SQL 0187); sebelum
 // SQL dijalankan, isi bawaan dari spmbTahapAwalCore dipakai agar fitur tetap
 // jalan dan tidak crash.
-import { hitungSiswa, statusTahap1, type PaketKeuangan } from '../../app/composables/keuanganCore'
+import { hitungSiswa, type PaketKeuangan } from '../../app/composables/keuanganCore'
 import {
   KUNCI_SETINGAN_TAHAP_AWAL, KUNCI_TPL_PENGINGAT, KUNCI_TPL_TAGIHAN,
   LABEL_WA_PENGINGAT_TAHAP_AWAL, LABEL_WA_TAGIHAN, TEMPLATE_TAHAP_AWAL_BAWAAN,
   batasBayarTeks, dedupePengingatTahapAwal, dedupeTagihanTahapAwal,
-  formatRupiahTahapAwal, formatTanggalTahapAwal, nominalTahapAwal,
+  formatRupiahTahapAwal, formatTanggalTahapAwal, nominalTahapAwal, statusLunasTahapAwal,
   normalisasiSetinganTahapAwal, setinganTahapAwalLengkap,
   type SetinganTahapAwal
 } from '../../app/utils/spmbTahapAwalCore'
@@ -20,7 +20,9 @@ export interface KonteksTahapAwal {
   batasBayar: string
   caraBayar: string
   tanggalBayar: string
-  tahap1: string // '' = kode keuangan belum dipasang
+  tahap1: string // status lunas tahap awal; '' = belum jadi siswa (belum ada NIS)
+  kodePaket: string
+  dibayarTingkat1: number
   totalTingkat1: number
   sisaTingkat1: number
 }
@@ -57,9 +59,10 @@ export async function isiTemplateTahapAwal(admin: any, kunci: string): Promise<s
 const potong150 = <T>(arr: T[]) => Array.from({ length: Math.ceil(arr.length / 150) }, (_, i) => arr.slice(i * 150, i * 150 + 150))
 
 /**
- * Konteks variabel tahap awal per pendaftaran: nominal (tagihan Tingkat 1
- * Kode Keuangan calon bila terpasang, selain itu setingan), batas bayar,
- * cara bayar, tanggal pembayaran terakhir, status Tahap 1.
+ * Konteks variabel tahap awal per pendaftaran: nominal (paket spmb1 calon
+ * bila terpasang, selain itu setingan — total Tingkat 1 paket lain BUKAN
+ * tahap awal), batas bayar, cara bayar, tanggal pembayaran terakhir, dan
+ * status lunas tahap awal (dibayar Tingkat 1 >= nominal tahap awal).
  * Rumus keuangan sama dengan data.get.ts / modul Keuangan.
  */
 export async function konteksTahapAwal(
@@ -108,7 +111,7 @@ export async function konteksTahapAwal(
             .map(x => ({ nis: x.nis, tingkat: x.tingkat, dibayar: Number(x.dibayar), terarah: !!x.terarah })))
       : null
     const total1 = h ? h.per[0]!.total : 0
-    const nominal = nominalTahapAwal(s, r.jenjang, r.jurusan, total1)
+    const nominal = nominalTahapAwal(s, r.jenjang, r.jurusan, { kode: t?.kode || null, totalTingkat1: total1 })
     const bayarTerakhir = siswaRow
       ? bayar.find(x => x.grade === siswaRow.grade && x.nis === siswaRow.nis)
       : null
@@ -118,7 +121,11 @@ export async function konteksTahapAwal(
       batasBayar: batasBayarTeks(s, r.ditempatkan_at || null),
       caraBayar: s.caraBayar.trim(),
       tanggalBayar: bayarTerakhir?.tanggal || formatTanggalTahapAwal(new Date()),
-      tahap1: t && h ? statusTahap1(h.per[0]) : '',
+      // Tanpa kode keuangan, pembayaran tetap tercatat per NIS: totalBayar
+      // mentah yang dibandingkan ke nominal tahap awal.
+      tahap1: siswaRow && h ? statusLunasTahapAwal(nominal, t ? h.per[0]!.bayar : h.totalBayar) : '',
+      kodePaket: t?.kode || '',
+      dibayarTingkat1: h ? (t ? h.per[0]!.bayar : h.totalBayar) : 0,
       totalTingkat1: total1,
       sisaTingkat1: h ? h.per[0]!.sisa : 0
     }

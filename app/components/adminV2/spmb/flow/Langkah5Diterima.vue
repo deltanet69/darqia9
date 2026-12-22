@@ -99,7 +99,7 @@ async function simpanNis(b: Baris) {
             </td>
             <td data-label="Akses Portal Orang Tua" class="px-3 py-3">
               <div v-if="b.studentId" class="flex flex-wrap items-center gap-2">
-                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="flow.aksesTerkirim(b) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ flow.aksesTerkirim(b) ? 'Sudah dikirim' : keu(b)?.tahap1 === 'Lunas' ? 'Lunas, belum dikirim' : 'Menunggu lunas Tahap 1' }}</span>
+                <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="flow.aksesTerkirim(b) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ flow.aksesTerkirim(b) ? 'Sudah dikirim' : keu(b)?.tahap1 === 'Lunas' ? 'Lunas, belum dikirim' : 'Menunggu lunas Tahap Awal' }}</span>
                 <button type="button" :disabled="flow.sedangAkses || keu(b)?.tahap1 !== 'Lunas'" :title="keu(b)?.tahap1 === 'Lunas' ? '' : 'Akses portal baru dikirim setelah Pembayaran Tahap Awal lunas'" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimAkses([b.id])">{{ flow.aksesTerkirim(b) ? 'Kirim Ulang' : 'Kirim Akses via WA' }}</button>
               </div>
               <span v-else class="text-xs text-slate-400">Catat dulu sebagai Siswa SPMB</span>
