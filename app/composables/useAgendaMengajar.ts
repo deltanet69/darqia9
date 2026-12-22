@@ -371,10 +371,20 @@ export const useAgendaMengajar = () => {
     invalidasiCacheRaport(); invalidasiCacheAgenda()
   }
 
-  // Impor Excel: seluruh sel yang berubah disimpan dalam satu upsert massal.
+  // Impor Excel: sel yang berubah disimpan per potongan 50 baris, bukan satu
+  // upsert raksasa. Policy RLS agenda dievaluasi per baris, jadi satu request
+  // 390 sel menabrak timeout gateway/statement (22 Des 2026, XII AK Bahasa
+  // Inggris); per potongan tiap request jauh di bawah batas dan guru melihat
+  // progresnya. Potongan yang kena timeout dipecah dua dan dicoba lagi
+  // (idempoten, kunci upsert sama), jadi file sebesar apa pun tetap masuk
+  // bahkan sebelum SQL 0185 dijalankan.
   // Payload tidak menyentuh nilai_awal/sumber, jadi nilai awal CBT tetap utuh
   // dan nilai impor berlaku sebagai penyesuaian guru (diubah_manual).
-  const saveScoresBulk = async (bookId: string, perubahan: AgendaScoreBulkInput[]) => {
+  const saveScoresBulk = async (
+    bookId: string,
+    perubahan: AgendaScoreBulkInput[],
+    onProgress?: (tersimpan: number, total: number) => void
+  ) => {
     if (!perubahan.length) return
     const updatedBy = requireUserId()
     const payload = perubahan.map(p => ({
@@ -386,16 +396,40 @@ export const useAgendaMengajar = () => {
       diubah_manual: true,
       updated_by: updatedBy
     }))
-    let { data, error } = await client.from('agenda_nilai')
-      .upsert(payload as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
-    if (error && /diubah_manual/.test(error.message || '')) {
-      const tanpaManual = payload.map(({ diubah_manual: _abaikan, ...sisa }) => sisa)
-      ;({ data, error } = await client.from('agenda_nilai')
-        .upsert(tanpaManual as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id'))
+    let tersimpan = 0
+    const simpanPotongan = async (potongan: typeof payload): Promise<void> => {
+      let { data, error } = await client.from('agenda_nilai')
+        .upsert(potongan as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id')
+      if (error && /diubah_manual/.test(error.message || '')) {
+        const tanpaManual = potongan.map(({ diubah_manual: _abaikan, ...sisa }) => sisa)
+        ;({ data, error } = await client.from('agenda_nilai')
+          .upsert(tanpaManual as any, { onConflict: 'buku_id,siswa_id,jenis,nomor' }).select('id'))
+      }
+      if (error || !data || data.length !== potongan.length) {
+        const layakPecah = !error
+          || /timeout|57014|504|failed to fetch|network/i.test(`${error.code || ''} ${error.message || ''}`)
+        if (layakPecah && potongan.length > 10) {
+          const tengah = Math.ceil(potongan.length / 2)
+          await simpanPotongan(potongan.slice(0, tengah))
+          await simpanPotongan(potongan.slice(tengah))
+          return
+        }
+        throw error || new Error('Nilai impor tidak tersimpan seluruhnya. Muat ulang halaman lalu coba lagi.')
+      }
+      tersimpan += potongan.length
+      onProgress?.(tersimpan, payload.length)
     }
-    if (error) throw error
-    if (!data || data.length !== payload.length) {
-      throw new Error('Nilai impor tidak tersimpan seluruhnya. Muat ulang halaman lalu coba lagi.')
+    try {
+      for (let i = 0; i < payload.length; i += 50) {
+        await simpanPotongan(payload.slice(i, i + 50))
+      }
+    } catch (error: any) {
+      // Sebagian sudah masuk: beri tahu persis berapa, sisanya cukup impor
+      // ulang file yang sama (sel yang sudah sama dilewati pratinjau).
+      if (tersimpan > 0) {
+        throw new Error(`${tersimpan} dari ${payload.length} nilai sudah tersimpan. Impor ulang file yang sama untuk menyimpan sisanya. (${error?.message || 'simpan gagal'})`)
+      }
+      throw error
     }
     invalidasiCacheRaport(); invalidasiCacheAgenda()
   }

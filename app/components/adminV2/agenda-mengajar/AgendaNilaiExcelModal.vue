@@ -11,6 +11,7 @@ const props = defineProps<{
   scores: AgendaScore[]
   menyimpan: boolean
   galatSimpan: string
+  progres?: { tersimpan: number, total: number } | null
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +33,10 @@ const reset = () => {
   if (fileInput.value) fileInput.value.value = ''
 }
 watch(() => props.open, (open) => { if (open) reset() })
+
+const tutup = () => { if (!props.menyimpan) emit('close') }
+const persenProgres = computed(() =>
+  props.progres?.total ? Math.round((props.progres.tersimpan / props.progres.total) * 100) : 0)
 
 const perubahanTampil = computed(() => (hasil.value?.perubahan || []).slice(0, 100))
 const galatTampil = computed(() => (hasil.value?.galat || []).slice(0, 50))
@@ -63,15 +68,15 @@ const labelBaru = (p: PerubahanNilai) =>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="excel-overlay" role="dialog" aria-modal="true" aria-labelledby="excel-title" @keydown.esc="emit('close')">
-      <button type="button" class="excel-scrim" aria-label="Tutup impor nilai" @click="emit('close')" />
+    <div v-if="open" class="excel-overlay" role="dialog" aria-modal="true" aria-labelledby="excel-title" @keydown.esc="tutup">
+      <button type="button" class="excel-scrim" aria-label="Tutup impor nilai" @click="tutup" />
       <section class="excel-panel">
         <header>
           <div>
             <h2 id="excel-title">Impor Nilai Excel</h2>
             <p>{{ book?.kelas_nama }} · {{ book?.mapel_nama }} · Semester {{ book?.semester }}</p>
           </div>
-          <button type="button" aria-label="Tutup" @click="emit('close')"><AdminV2Icon name="x" :size="18" /></button>
+          <button type="button" aria-label="Tutup" :disabled="menyimpan" @click="tutup"><AdminV2Icon name="x" :size="18" /></button>
         </header>
 
         <div class="excel-body">
@@ -83,6 +88,11 @@ const labelBaru = (p: PerubahanNilai) =>
           <button type="button" class="excel-pilih" :disabled="membaca || menyimpan" @click="fileInput?.click()">
             {{ membaca ? 'Membaca file...' : namaFile ? `Ganti file (${namaFile})` : 'Pilih File .xlsx' }}
           </button>
+
+          <div v-if="menyimpan && progres" class="excel-progres" role="status">
+            <div class="excel-progres-bar"><span :style="{ width: persenProgres + '%' }" /></div>
+            <p>Menyimpan {{ progres.tersimpan }} dari {{ progres.total }} nilai... jangan tutup halaman ini.</p>
+          </div>
 
           <p v-if="galatBaca" class="excel-galat" role="alert">{{ galatBaca }}</p>
           <p v-if="galatSimpan" class="excel-galat" role="alert">{{ galatSimpan }}</p>
@@ -121,7 +131,7 @@ const labelBaru = (p: PerubahanNilai) =>
         </div>
 
         <footer>
-          <button type="button" class="secondary-button" :disabled="menyimpan" @click="emit('close')">Batal</button>
+          <button type="button" class="secondary-button" :disabled="menyimpan" @click="tutup">Batal</button>
           <button
             type="button"
             class="primary-button"
@@ -129,7 +139,7 @@ const labelBaru = (p: PerubahanNilai) =>
             @click="hasil && emit('simpan', hasil.perubahan)"
           >
             <AdminV2Icon name="check" :size="15" />
-            {{ menyimpan ? 'Menyimpan...' : `Simpan ${hasil?.perubahan.length || 0} Nilai` }}
+            {{ menyimpan ? (progres ? `Menyimpan ${progres.tersimpan}/${progres.total}...` : 'Menyimpan...') : `Simpan ${hasil?.perubahan.length || 0} Nilai` }}
           </button>
         </footer>
       </section>
@@ -152,6 +162,10 @@ const labelBaru = (p: PerubahanNilai) =>
 .excel-pilih{margin-top:12px;width:100%;border:1.5px dashed #B2CCFF;border-radius:13px;background:#EFF6FF;padding:16px;color:#1D4ED8;font-size:13px;font-weight:750;overflow-wrap:anywhere}
 .excel-pilih:hover{background:#E3EEFF}
 .excel-pilih:disabled{cursor:wait;opacity:.6}
+.excel-progres{margin-top:12px}
+.excel-progres-bar{height:8px;border-radius:999px;background:#E4E7EC;overflow:hidden}
+.excel-progres-bar span{display:block;height:100%;border-radius:999px;background:#2563EB;transition:width .25s ease}
+.excel-progres p{margin-top:7px;color:#475467;font-size:12px;font-weight:650}
 .excel-galat{margin-top:12px;border:1px solid #F5C6C0;border-radius:12px;background:#FFF8F7;padding:11px 13px;color:#B42318;font-size:12.5px;font-weight:650;line-height:1.6}
 .excel-cocok{margin-top:14px;border:1px solid #A6E3C5;border-radius:12px;background:#E7F6EF;padding:11px 13px;color:#05603A;font-size:12.5px;font-weight:700;line-height:1.6}
 .excel-ringkas{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-top:12px}

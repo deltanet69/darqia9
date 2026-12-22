@@ -91,6 +91,7 @@ const isJournalOpen = ref(false)
 const isNilaiExcelOpen = ref(false)
 const menyimpanImpor = ref(false)
 const galatImpor = ref('')
+const progresImpor = ref<{ tersimpan: number, total: number } | null>(null)
 // Data tab tersaring per tab di server (pertemuan hanya di tab pertemuan/rekap,
 // nilai tugas hanya di tab tugas, PTS/PAS hanya di tab ujian). Gabungan per buku
 // dipertahankan agar header Pertemuan/Tugas dan template Excel selalu akurat.
@@ -460,8 +461,11 @@ const simpanImporNilai = async (perubahan: PerubahanNilai[]) => {
   const bookId = currentBook.value.buku_id
   menyimpanImpor.value = true
   galatImpor.value = ''
+  progresImpor.value = { tersimpan: 0, total: perubahan.length }
   try {
-    await agenda.saveScoresBulk(bookId, perubahan)
+    await agenda.saveScoresBulk(bookId, perubahan, (tersimpan, total) => {
+      progresImpor.value = { tersimpan, total }
+    })
     if (currentBook.value?.buku_id === bookId) {
       perubahan.forEach(p => {
         updateLocalScore(p.siswa_id, p.jenis, p.nomor, p.baru, true)
@@ -473,7 +477,7 @@ const simpanImporNilai = async (perubahan: PerubahanNilai[]) => {
     triggerToast(`${perubahan.length} nilai dari Excel tersimpan.`)
   } catch (error: any) {
     galatImpor.value = error?.message || 'Nilai impor gagal disimpan.'
-  } finally { menyimpanImpor.value = false }
+  } finally { menyimpanImpor.value = false; progresImpor.value = null }
 }
 
 // Pertemuan hari ini dibuka lagi bila sudah ada; selain itu pertemuan berikutnya. Kehadiran semua siswa bawaannya Hadir.
@@ -859,6 +863,7 @@ onBeforeUnmount(() => { if (toastTimer) clearTimeout(toastTimer); scoreTimers.fo
       :scores="scores"
       :menyimpan="menyimpanImpor"
       :galat-simpan="galatImpor"
+      :progres="progresImpor"
       @close="isNilaiExcelOpen = false"
       @simpan="simpanImporNilai"
     />
