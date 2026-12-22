@@ -1,7 +1,7 @@
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
+import { adalahAdminMetadata } from '../../app/utils/roleMetadata'
 
 export const PRIMARY_SUPERADMIN_EMAIL = 'betadev94@gmail.com'
-const ADMIN_ROLES = new Set(['superadmin', 'super_admin', 'admin'])
 export const MODUL_MANAJEMEN_USER = 'Manajemen User'
 
 // Gerbang bersama endpoint /api/admin/users: sesi valid + secret key server
@@ -36,9 +36,10 @@ export const gerbangAdminUsers = async (event: any, aksi: string, modul: string 
   }
 
   const email = caller.email.toLowerCase()
-  const metaRole = String(caller.app_metadata?.role || caller.user_metadata?.role || '').trim().toLowerCase()
   const konteks = { supabase, caller, uid: String(claims.sub), email }
-  if (email === PRIMARY_SUPERADMIN_EMAIL || ADMIN_ROLES.has(metaRole)) return konteks
+  // Role metadata hanya dari app_metadata (resmi server); user_metadata bisa
+  // diedit pemilik akun sendiri, tidak pernah jadi dasar hak admin.
+  if (email === PRIMARY_SUPERADMIN_EMAIL || adalahAdminMetadata(caller)) return konteks
 
   try {
     const { data: guru } = await supabase.from('teachers').select('id').eq('user_id', claims.sub).maybeSingle()

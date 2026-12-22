@@ -41,7 +41,7 @@ useHead({
 
 const authUser = useSupabaseUser()
 const authRole = computed(() => String(
-  authUser.value?.app_metadata?.role || authUser.value?.user_metadata?.role || ''
+  authUser.value?.app_metadata?.role || ''
 ).toLowerCase())
 const role = computed<'superadmin' | 'admin_tu' | 'guru'>(() => {
   if (authRole.value === 'guru') return 'guru'

@@ -1,7 +1,6 @@
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import { PRIMARY_SUPERADMIN_EMAIL } from '../../../utils/adminUsersGate'
-
-const ADMIN_ROLES = new Set(['superadmin', 'super_admin', 'admin'])
+import { adalahAdminMetadata } from '../../../../app/utils/roleMetadata'
 
 // POST /api/admin/cbt/kode-buka { ids: string[] } -> { kode: [{ id, unlock_code }] }
 // Hanya untuk sesi staf berizin lihat Manajemen Ujian (role Guru Pengajar termasuk, sesuai RBAC),
@@ -30,9 +29,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 401, statusMessage: 'Akun admin tidak dapat diverifikasi.' })
   }
   const email = caller.email.toLowerCase()
-  const metaRole = String(caller.app_metadata?.role || caller.user_metadata?.role || '').trim().toLowerCase()
-
-  let boleh = email === PRIMARY_SUPERADMIN_EMAIL || ADMIN_ROLES.has(metaRole)
+  let boleh = email === PRIMARY_SUPERADMIN_EMAIL || adalahAdminMetadata(caller)
   if (!boleh) {
     const { data: guru } = await supabase.from('teachers').select('id').eq('user_id', claims.sub).maybeSingle()
     const subjek = [String(claims.sub), guru?.id ? String(guru.id) : null].filter(Boolean) as string[]

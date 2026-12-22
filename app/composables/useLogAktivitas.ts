@@ -11,7 +11,7 @@ export const useLogAktivitas = () => {
       let peran = aktor?.peran || ''
       if (!peran) {
         try { peran = useRbac().peranSaya.value?.nama || '' } catch { peran = '' }
-        if (!peran) peran = user?.user_metadata?.role || user?.app_metadata?.role || ''
+        if (!peran) peran = user?.app_metadata?.role || ''
       }
       const nama = aktor?.nama || user?.user_metadata?.name || user?.user_metadata?.full_name || user?.email || ''
       void useSupabaseClient().from('activity_logs').insert({

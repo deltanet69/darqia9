@@ -1,7 +1,7 @@
 import { serverSupabaseServiceRole, serverSupabaseUser } from '#supabase/server'
 import { PRIMARY_SUPERADMIN_EMAIL } from './adminUsersGate'
+import { adalahAdminMetadata } from '../../app/utils/roleMetadata'
 
-const ADMIN_ROLES = new Set(['superadmin', 'super_admin', 'admin'])
 export const MODUL_KONTEN_WEBSITE = 'Konten Website'
 
 // Gerbang endpoint /api/admin/konten: pola yang sama dengan gerbang
@@ -36,9 +36,8 @@ export const gerbangKonten = async (event: any, aksi: string) => {
   }
 
   const email = caller.email.toLowerCase()
-  const metaRole = String(caller.app_metadata?.role || caller.user_metadata?.role || '').trim().toLowerCase()
   const konteks = { supabase, caller, uid: String(claims.sub), email }
-  if (email === PRIMARY_SUPERADMIN_EMAIL || ADMIN_ROLES.has(metaRole)) return konteks
+  if (email === PRIMARY_SUPERADMIN_EMAIL || adalahAdminMetadata(caller)) return konteks
 
   try {
     const { data: guru } = await supabase.from('teachers').select('id').eq('user_id', claims.sub).maybeSingle()

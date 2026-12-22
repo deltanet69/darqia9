@@ -47,7 +47,7 @@ const profileRole = computed(() => {
     const cakupan = rbac.penugasanSaya.value?.jenjang
     return cakupan?.length ? `${peran.nama} · ${cakupan.join(' + ')}` : peran.nama
   }
-  const rawRole = String(authUser.value?.app_metadata?.role || authUser.value?.user_metadata?.role || '').toLowerCase()
+  const rawRole = String(authUser.value?.app_metadata?.role || '').toLowerCase()
   if (authUser.value?.email?.toLowerCase() === 'betadev94@gmail.com') return 'Superadmin Utama'
   if (rawRole === 'superadmin' || rawRole === 'super_admin') return 'Superadmin'
   if (rawRole === 'admin' || rawRole === 'admin_tu') return 'Admin TU'

@@ -53,7 +53,7 @@ export default defineEventHandler(async (event) => {
   const users = data.users.map((user) => {
     const email = user.email || ''
     const metadata = user.user_metadata || {}
-    const role = normalizeRole(user.app_metadata?.role || metadata.role)
+    const role = normalizeRole(user.app_metadata?.role)
     const primary = email.toLowerCase() === PRIMARY_SUPERADMIN_EMAIL
     const bannedUntil = user.banned_until ? new Date(user.banned_until).getTime() : 0
     const guruId = petaGuru.get(user.id) || null
