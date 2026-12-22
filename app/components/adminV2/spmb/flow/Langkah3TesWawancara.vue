@@ -4,14 +4,16 @@ import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
 import { SPMB_MAPEL } from '~/utils/spmbFlowCore'
+import PengujianBankSoalAdmin from '~/components/adminV2/spmb/flow/PengujianBankSoalAdmin.vue'
 
 // Langkah 3 — Tes & Wawancara: jadwal tes, Bank Soal SPMB, hasil tes, wawancara orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
 
-type Sub = 'jadwal' | 'banksoal' | 'hasiltes' | 'wawancara'
+type Sub = 'jadwal' | 'banksoal' | 'pengujian' | 'hasiltes' | 'wawancara'
 const SUB_LIST: Array<{ k: Sub, l: string }> = [
   { k: 'jadwal', l: 'Jadwal Tes' },
   { k: 'banksoal', l: 'Bank Soal SPMB' },
+  { k: 'pengujian', l: 'Pengujian Guru' },
   { k: 'hasiltes', l: 'Hasil Tes' },
   { k: 'wawancara', l: 'Wawancara' }
 ]
@@ -210,6 +212,9 @@ const ringkasWawancara = computed(() => ({
       </div>
       <p v-if="!flow.soalBank.length" class="mt-4 rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-400">Bank soal masih kosong. Impor file Word atau tambah soal.</p>
     </div>
+
+    <!-- Pengujian Bank Soal oleh Guru (Superadmin) -->
+    <PengujianBankSoalAdmin v-else-if="sub === 'pengujian'" :jenjang="jenjang" @toast="(m, t) => flow.toast(m, t !== 'failed')" />
 
     <!-- Hasil Tes -->
     <div v-else-if="sub === 'hasiltes'" class="mt-4">

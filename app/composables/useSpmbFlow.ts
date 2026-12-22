@@ -797,7 +797,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // data
     siap, pesanSiap, memuat, gelombangList, templates, sets, tesMap, wawMap, alurMap, riwMap, paket, keuMap,
     records, baris, ringkas, gelDari, namaDariReg, rekomendasi, fmtWaktu: fmtWaktuFlow,
-    muat, mulai,
+    muat, mulai, toast,
     // template WA
     tplPilihId, tplForm, tplTerpilih, pilihTpl, tplBaru, sisipTag, simpanTpl, hapusTpl,
     // penerima & kirim
