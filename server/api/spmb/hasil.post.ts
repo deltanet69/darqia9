@@ -10,23 +10,36 @@ import { daftarBerkas, jadwalKartu, sudahBayar } from '../../../app/utils/spmbFl
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
-  const id = typeof b?.id === 'string' ? b.id.trim() : ''
-  const nisn = typeof b?.nisn === 'string' ? b.nisn.trim() : ''
-  if (!id || !nisn) throw createError({ statusCode: 400, statusMessage: 'Isi nomor pendaftaran dan NISN anak.' })
+  // Normalisasi: nomor pendaftaran tidak peka huruf besar/kecil, NISN
+  // hanya digitnya (spasi/titik/strip dari copy-paste dibuang).
+  const id = typeof b?.id === 'string' ? b.id.trim().toUpperCase() : ''
+  const nisn = typeof b?.nisn === 'string' ? b.nisn.replace(/\D/g, '') : ''
+  if (!id || !/^\d{10}$/.test(nisn)) throw createError({ statusCode: 400, statusMessage: 'Isi nomor pendaftaran dan NISN anak (10 digit angka).' })
 
   const admin = await serverSupabaseServiceRole(event)
-  const { data: reg } = await admin.from('spmb_registrations')
+  const { data: reg, error: galatDb } = await admin.from('spmb_registrations')
     .select('id, s_nama, s_nisn, jenjang, jurusan, gelombang, status, keputusan_tes, kelas, nis, student_id, dokumen, token_tes')
     .eq('id', id).maybeSingle()
-  if (!reg || String(reg.s_nisn || '').trim() !== nisn) {
+  // Galat database BUKAN "data tidak ditemukan" — dulu keduanya ditelan
+  // jadi 404 yang sama, ortu mengira NISN-nya salah padahal server
+  // yang sedang bermasalah (insiden 23 Des 2026).
+  if (galatDb) {
+    console.error('[spmb/hasil] galat database', id, galatDb.message)
+    throw createError({ statusCode: 503, statusMessage: 'Server sedang sibuk. Silakan coba lagi beberapa saat.' })
+  }
+  if (!reg || String(reg.s_nisn || '').replace(/\D/g, '') !== nisn) {
+    console.warn('[spmb/hasil] verifikasi gagal', id, reg ? 'nisn-tidak-cocok' : 'pendaftaran-tidak-ada')
     throw createError({ statusCode: 404, statusMessage: 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.' })
   }
 
-  const gel = await ambilGelombang(admin, reg.gelombang || 1)
-  const { data: tes } = await admin.from('spmb_tes').select('submitted_at').eq('reg_id', id).maybeSingle()
-  const { data: waw } = await admin.from('spmb_wawancara').select('status').eq('reg_id', id).maybeSingle()
-  // Hasil terbuka bila gelombang ditayangkan ATAU panitia sudah mengabari keputusan anak ini lewat WA hasil.
-  const { count: waHasil } = await admin.from('wa_outbox').select('reg_id', { count: 'exact', head: true }).eq('reg_id', id).ilike('status', 'Hasil%')
+  // Empat query pendukung jalan paralel, bukan berurutan.
+  const [gel, { data: tes }, { data: waw }, { count: waHasil }] = await Promise.all([
+    ambilGelombang(admin, reg.gelombang || 1),
+    admin.from('spmb_tes').select('submitted_at').eq('reg_id', id).maybeSingle(),
+    admin.from('spmb_wawancara').select('status').eq('reg_id', id).maybeSingle(),
+    // Hasil terbuka bila gelombang ditayangkan ATAU panitia sudah mengabari keputusan anak ini lewat WA hasil.
+    admin.from('wa_outbox').select('reg_id', { count: 'exact', head: true }).eq('reg_id', id).ilike('status', 'Hasil%')
+  ])
   const publikasi = gel?.publikasi === true || (waHasil || 0) > 0
 
   // Kartu tes: jadwal pasti + ruang dari gelombang anak. Foto lewat URL bertanda tangan 1 jam

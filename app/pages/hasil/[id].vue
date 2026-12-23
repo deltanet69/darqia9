@@ -19,18 +19,38 @@ const galat = ref('')
 const hasil = ref<any>(null)
 
 async function cek() {
+  if (memuat.value) return
   galat.value = ''
-  if (!/^\d{10}$/.test(nisn.value.trim())) {
+  // Buang spasi/titik/strip dari copy-paste; yang dicek hanya digitnya.
+  const nisnBersih = nisn.value.replace(/\D/g, '')
+  if (!/^\d{10}$/.test(nisnBersih)) {
     galat.value = 'NISN harus tepat 10 digit angka.'
     return
   }
   memuat.value = true
   try {
-    hasil.value = await $fetch('/api/spmb/hasil', { method: 'POST', body: { id: id.value, nisn: nisn.value.trim() } })
+    // Gangguan jaringan/server dicoba ulang otomatis 1x; NISN yang
+    // memang tidak cocok (404) langsung ditampilkan apa adanya.
+    for (let coba = 0; ; coba++) {
+      try {
+        hasil.value = await $fetch('/api/spmb/hasil', { method: 'POST', body: { id: id.value, nisn: nisnBersih } })
+        break
+      } catch (e: any) {
+        const status = e?.response?.status || e?.statusCode || 0
+        if (coba === 0 && status !== 404 && status !== 400) {
+          await new Promise(r => setTimeout(r, 1500))
+          continue
+        }
+        throw e
+      }
+    }
     // Link kartu dari WA (?lihat=kartu) langsung menggulir ke kartu tes.
     if (route.query.lihat === 'kartu') { await nextTick(); document.getElementById('kartu')?.scrollIntoView({ behavior: 'smooth' }) }
   } catch (e: any) {
-    galat.value = e?.data?.statusMessage || 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.'
+    const status = e?.response?.status || e?.statusCode || 0
+    galat.value = status === 404 || status === 400
+      ? (e?.data?.statusMessage || 'Data tidak ditemukan. Periksa kembali nomor pendaftaran dan NISN anak.')
+      : 'Koneksi ke server bermasalah. Periksa internet Bapak/Ibu, lalu tekan Lihat Hasil lagi.'
   } finally {
     memuat.value = false
   }
@@ -102,7 +122,7 @@ const berkasAda = computed(() => (hasil.value?.berkas || []).filter((b: any) => 
         <p class="mt-1 text-sm text-slate-500">Masukkan NISN ananda untuk melihat perkembangan pendaftarannya.</p>
         <label class="mt-4 block text-sm font-medium text-slate-600">NISN Anak</label>
         <input
-          v-model="nisn" inputmode="numeric" maxlength="10" placeholder="Contoh: 0098765432"
+          v-model="nisn" inputmode="numeric" autocomplete="off" maxlength="14" placeholder="Contoh: 0098765432"
           class="mt-1 w-full rounded-xl border border-slate-300 px-4 py-3 text-base outline-none focus:border-[#1B5FD9]"
           @keyup.enter="cek"
         >
