@@ -1,6 +1,6 @@
 import {
   SPMB_DOKUMEN_LABEL, SPMB_DOKUMEN_URUTAN, SPMB_JURUSAN_SMK, SPMB_MINAT_SMP, SPMB_STATUS, alamatOrtu, fmtWaktuSpmb, gabungTtl,
-  genSpmbId, jenjangKeyDari, namaJenjangPenuh, normalizeRecord, pekerjaanOrtu, recordKeRow,
+  genSpmbId, jenjangKeyDari, kanonJurusanSpmb, namaJenjangPenuh, normalizeRecord, pekerjaanOrtu, recordKeRow,
   type SpmbAdminRecord, type SpmbJenjangKey
 } from '../composables/useSpmbAdmin.ts'
 import type { BarisImpor } from './keuanganExcel.ts'
@@ -149,7 +149,8 @@ function bacaSel(v: unknown, c: Kolom, key: SpmbJenjangKey): { nilai: string } |
     case 'jk': return /^l/i.test(t) ? { nilai: 'Laki-laki' } : /^p/i.test(t) ? { nilai: 'Perempuan' } : { galat: 'isi L atau P' }
     case 'angka': return /^\d{1,2}$/.test(t) ? { nilai: String(+t) } : { galat: 'harus angka' }
     case 'jurusan': {
-      const x = cariDaftar(key === 'SMK' ? SPMB_JURUSAN_SMK : SPMB_MINAT_SMP, t)
+      // File lama bisa berisi jurusan yang sudah ditutup (OTKP/TKR/DKV) -> pindah ke penggantinya.
+      const x = cariDaftar(key === 'SMK' ? SPMB_JURUSAN_SMK : SPMB_MINAT_SMP, key === 'SMK' ? kanonJurusanSpmb(t) : t)
       return x ? { nilai: x } : { galat: `"${t}" tidak dikenal, tulis sesuai sheet Petunjuk` }
     }
     case 'status': { const x = cariDaftar(SPMB_STATUS, t); return x ? { nilai: x } : { galat: `"${t}" tidak dikenal` } }

@@ -225,7 +225,7 @@ definePageMeta({ layout: false })
 useHead({
   title: 'SPMB 2027/2028 — SMK IT Attaqwa 9',
   meta: [
-    { name: 'description', content: 'Penerimaan Murid Baru SMK IT Attaqwa 9 Babelan Tahun Ajaran 2027/2028. Jurusan AKL, OTKP, TBSM, TKR, TKJ, dan DKV.' }
+    { name: 'description', content: 'Penerimaan Murid Baru SMK IT Attaqwa 9 Babelan Tahun Ajaran 2027/2028. Jurusan AKL, TBSM, dan TKJ.' }
   ]
 })
 

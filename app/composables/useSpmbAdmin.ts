@@ -17,33 +17,47 @@ export const SPMB_ROMBEL_KEY = 'spmb27_rombel'
 export const SPMB_BIAYA = 'Rp50.000'
 export const SPMB_TAHUN_AJARAN = '2027/2028'
 
-// Pengelompokan jurusan SMK per bidang keahlian (docs/SPMB/formspmb.md).
-// Nama jurusan lama (AKL, TBSM, TKJ) dipertahankan agar data & rombel yang sudah ada tetap cocok.
+// Pengelompokan jurusan SMK per bidang keahlian. Keputusan owner 24 Desember 2026:
+// SPMB SMK hanya membuka 3 jurusan — AKL, TBSM, TKJ.
 export const SPMB_JURUSAN_GRUP_SMK = [
   {
     grup: 'Bisnis & Manajemen',
     jurusan: [
-      { singkat: 'AKL', nama: 'Akuntansi dan Keuangan Lembaga' },
-      { singkat: 'OTKP', nama: 'Otomatisasi dan Tata Kelola Perkantoran' }
+      { singkat: 'AKL', nama: 'Akuntansi dan Keuangan Lembaga' }
     ]
   },
   {
     grup: 'Teknik Otomotif',
     jurusan: [
-      { singkat: 'TBSM', nama: 'Teknik dan Bisnis Sepeda Motor' },
-      { singkat: 'TKR', nama: 'Teknik Kendaraan Ringan' }
+      { singkat: 'TBSM', nama: 'Teknik dan Bisnis Sepeda Motor' }
     ]
   },
   {
     grup: 'Teknologi Informasi & Komunikasi',
     jurusan: [
-      { singkat: 'TKJ', nama: 'Teknik Komputer & Jaringan' },
-      { singkat: 'DKV', nama: 'Desain Komunikasi Visual' }
+      { singkat: 'TKJ', nama: 'Teknik Komputer & Jaringan' }
     ]
   }
 ] as const
 
 export const SPMB_JURUSAN_SMK = SPMB_JURUSAN_GRUP_SMK.flatMap(g => g.jurusan.map(j => j.nama))
+
+// Jurusan yang sudah tidak dibuka -> jurusan penggantinya (keputusan owner 24 Desember 2026).
+// Data lama di database dipindah lewat SQL 0188; pemetaan ini menjaga salinan lama
+// (localStorage admin, file Excel lama) tidak menghidupkan lagi jurusan yang sudah ditutup.
+export const SPMB_JURUSAN_LAMA_KE_BARU: Record<string, string> = {
+  'Otomatisasi dan Tata Kelola Perkantoran': 'Akuntansi dan Keuangan Lembaga',
+  OTKP: 'Akuntansi dan Keuangan Lembaga',
+  'Teknik Kendaraan Ringan': 'Teknik dan Bisnis Sepeda Motor',
+  TKR: 'Teknik dan Bisnis Sepeda Motor',
+  'Desain Komunikasi Visual': 'Teknik Komputer & Jaringan',
+  DKV: 'Teknik Komputer & Jaringan'
+}
+
+/** Nama jurusan lama -> penggantinya; nilai lain (termasuk minat SMP) dibiarkan apa adanya. */
+export function kanonJurusanSpmb(v: string): string {
+  return SPMB_JURUSAN_LAMA_KE_BARU[(v || '').trim()] ?? v
+}
 
 // Pilihan minat SMP; disimpan di kolom `jurusan` yang sama dengan SMK.
 export const SPMB_MINAT_SMP = ['Unggul Bahasa', 'Tahfidz Qur\'an', 'ICT'] as const
@@ -212,7 +226,7 @@ export function normalizeRecord(raw: Record<string, unknown>): SpmbAdminRecord {
   return {
     id: str('id'),
     jenjang: str('jenjang'),
-    jurusan: str('jurusan'),
+    jurusan: kanonJurusanSpmb(str('jurusan')),
     s_nama: str('s_nama'),
     s_nisn: str('s_nisn'),
     s_jk: str('s_jk'),
@@ -467,18 +481,23 @@ export function rombelBawaan(): Record<SpmbJenjangKey, SpmbRombel[]> {
   return {
     SMK: [
       { nama: 'X AKL 1', jurusan: 'Akuntansi dan Keuangan Lembaga', kap: 36 },
-      { nama: 'X OTKP 1', jurusan: 'Otomatisasi dan Tata Kelola Perkantoran', kap: 36 },
       { nama: 'X TBSM 1', jurusan: 'Teknik dan Bisnis Sepeda Motor', kap: 36 },
-      { nama: 'X TKR 1', jurusan: 'Teknik Kendaraan Ringan', kap: 36 },
       { nama: 'X TKJ 1', jurusan: 'Teknik Komputer & Jaringan', kap: 36 },
-      { nama: 'X TKJ 2', jurusan: 'Teknik Komputer & Jaringan', kap: 36 },
-      { nama: 'X DKV 1', jurusan: 'Desain Komunikasi Visual', kap: 36 }
+      { nama: 'X TKJ 2', jurusan: 'Teknik Komputer & Jaringan', kap: 36 }
     ],
     SMP: [
       { nama: 'VII A', kap: 32 },
       { nama: 'VII B', kap: 32 },
       { nama: 'VII C', kap: 32 }
     ]
+  }
+}
+
+/** Buang rombel SMK jurusan yang sudah tidak dibuka dari setting tersimpan. */
+function saringRombelJurusanLama(rb: Record<SpmbJenjangKey, SpmbRombel[]>): Record<SpmbJenjangKey, SpmbRombel[]> {
+  return {
+    ...rb,
+    SMK: (rb.SMK || []).filter(r => !(r.jurusan && r.jurusan in SPMB_JURUSAN_LAMA_KE_BARU))
   }
 }
 
@@ -500,7 +519,7 @@ export function useSpmbAdmin() {
     } catch { /* abaikan */ }
     try {
       const rb = JSON.parse(localStorage.getItem(SPMB_ROMBEL_KEY) || 'null') as Record<SpmbJenjangKey, SpmbRombel[]> | null
-      if (rb && Array.isArray(rb.SMP) && Array.isArray(rb.SMK)) rombel.value = rb
+      if (rb && Array.isArray(rb.SMP) && Array.isArray(rb.SMK)) rombel.value = saringRombelJurusanLama(rb)
     } catch { /* abaikan */ }
     termuat.value = true
     void muatDariDb()
@@ -524,7 +543,7 @@ export function useSpmbAdmin() {
       if (st) {
         for (const row of st as { key: string; value: unknown }[]) {
           if (row.key === 'kuota' && row.value && typeof row.value === 'object') kuota.value = row.value as Record<SpmbJenjangKey, number>
-          if (row.key === 'rombel' && row.value && typeof row.value === 'object') rombel.value = row.value as Record<SpmbJenjangKey, SpmbRombel[]>
+          if (row.key === 'rombel' && row.value && typeof row.value === 'object') rombel.value = saringRombelJurusanLama(row.value as Record<SpmbJenjangKey, SpmbRombel[]>)
         }
       }
     } catch { /* tetap memakai data lokal */ }
