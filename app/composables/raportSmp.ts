@@ -19,6 +19,10 @@ const KEUNGGULAN = 'Muatan Keunggulan'
 // Semua item sudah ada di master mapel sebagai 6 subjek unik; "Tahfidz" (III)
 // dan "Tahsin Al-Qur'an" (IV) hanya label tampil, master tidak di-rename dan
 // tidak dibuat subjek duplikat (Agenda tetap "Yanbu'a Tahsin Al-Qur'an").
+// Subjek master pemegang slot Unggul Bahasa bernama "English Club"
+// (Keunggulan + tambahan Mulok): nama itu hanya dikenali sebagai item IV
+// Muatan Lokal "Unggul Bahasa" agar kolom leger + nilai raport_mulok-nya
+// terintegrasi dengan baris IV rapor; kelompok III tidak diubah.
 export const MAPEL_UNGGULAN_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz'] as const
 export const MAPEL_MULOK_SMP = ['Ubudiyah', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa'] as const
 const KATA_KUNCI_UNGGULAN_SMP = ['unggul bahasa', 'ict', 'tahfidz']
@@ -28,11 +32,16 @@ const cocokKataKunci = (nama: string, kataKunci: string) =>
   kataKunci === 'ict' ? /\bict\b/i.test(nama) : nama.toLowerCase().includes(kataKunci)
 const indeksItem = (nama: string, daftar: readonly string[]) =>
   daftar.findIndex(k => cocokKataKunci(nama, k))
+// Indeks item IV dari nama master; "English Club" = Unggul Bahasa (IV saja).
+const indeksMulok = (nama: string) => {
+  const i = indeksItem(nama, KATA_KUNCI_MULOK_SMP)
+  return i >= 0 ? i : /^english\s+club$/i.test(nama.trim()) ? MAPEL_MULOK_SMP.indexOf('Unggul Bahasa') : -1
+}
 
 /** Mapel III. Muatan Unggulan SMP (Unggul Bahasa/ICT/Tahfidz) dari nama master. */
 export const adalahMapelUnggulanSmp = (nama: string) => indeksItem(nama, KATA_KUNCI_UNGGULAN_SMP) >= 0
 /** Mapel IV. Kelompok Muatan Lokal SMP (ujian lisan) dari nama master. */
-export const adalahMapelMulokSmp = (nama: string) => indeksItem(nama, KATA_KUNCI_MULOK_SMP) >= 0
+export const adalahMapelMulokSmp = (nama: string) => indeksMulok(nama) >= 0
 /** Enam subjek khusus SMP (III+IV) yang buku Agenda-nya wajib dimuat walau tidak terjadwal. */
 export const adalahMapelKhususSmp = (nama: string) => adalahMapelUnggulanSmp(nama) || adalahMapelMulokSmp(nama)
 
@@ -43,7 +52,7 @@ export const namaTampilUnggulanSmp = (nama: string): string => {
 }
 /** Nama tampil IV dari nama master ("Yanbu'a Tahsin Al-Qur'an" -> "Tahsin Al-Qur'an"). */
 export const namaTampilMulokSmp = (nama: string): string => {
-  const i = indeksItem(nama, KATA_KUNCI_MULOK_SMP)
+  const i = indeksMulok(nama)
   return i >= 0 ? MAPEL_MULOK_SMP[i]! : nama
 }
 
@@ -89,7 +98,7 @@ const rankMapel = (nama: string) => {
 const itemUnggulan = (m: RaportMapel) =>
   m.kategori === KEUNGGULAN ? indeksItem(m.mapel, KATA_KUNCI_UNGGULAN_SMP) : -1
 const itemMulok = (m: RaportMapel) =>
-  m.kategori === MULOK || m.kategoriTambahan === MULOK ? indeksItem(m.mapel, KATA_KUNCI_MULOK_SMP) : -1
+  m.kategori === MULOK || m.kategoriTambahan === MULOK ? indeksMulok(m.mapel) : -1
 
 /**
  * Perluas daftar mapel satu siswa SMP menjadi baris rapor 1-19: subjek
@@ -129,12 +138,12 @@ export function perluasMapelSmp(mapel: RaportMapel[], nilaiMulok: Map<string, nu
       else lain.push(m)
     }
   }
-  const urutItem = (daftar: readonly string[]) => (a: RaportMapel, b: RaportMapel) =>
-    (indeksItem(a.mapel, daftar) < 0 ? daftar.length : indeksItem(a.mapel, daftar))
-    - (indeksItem(b.mapel, daftar) < 0 ? daftar.length : indeksItem(b.mapel, daftar))
+  const urutItem = (indeks: (nama: string) => number, jumlah: number) => (a: RaportMapel, b: RaportMapel) =>
+    (indeks(a.mapel) < 0 ? jumlah : indeks(a.mapel))
+    - (indeks(b.mapel) < 0 ? jumlah : indeks(b.mapel))
     || a.mapel.localeCompare(b.mapel)
-  iii.sort(urutItem(KATA_KUNCI_UNGGULAN_SMP))
-  iv.sort(urutItem(KATA_KUNCI_MULOK_SMP))
+  iii.sort(urutItem(nama => indeksItem(nama, KATA_KUNCI_UNGGULAN_SMP), KATA_KUNCI_UNGGULAN_SMP.length))
+  iv.sort(urutItem(indeksMulok, MAPEL_MULOK_SMP.length))
   return [...lain, ...iii, ...iv]
 }
 
@@ -159,7 +168,11 @@ export function kelompokRaporSmp(semua: RaportMapel[]): KelompokRapor[] {
     const isi = semua.filter(m => diKelompok(m, kelompok))
     const terpakai = new Set<RaportMapel>()
     const baris = daftar.map((item, i) => {
-      const m = isi.find(x => !terpakai.has(x) && indeksItem(x.mapel, kataKunci) === i) ?? null
+      // Baris IV dicocokkan dari nama item ujian lisannya (mulokSmp) dulu:
+      // subjek master "English Club" adalah item IV "Unggul Bahasa".
+      const m = isi.find(x => !terpakai.has(x) && (kelompok === 'mulok'
+        ? x.mulokSmp === item || indeksMulok(x.mapel) === i
+        : indeksItem(x.mapel, kataKunci) === i)) ?? null
       if (m) terpakai.add(m)
       return { nama: item, m }
     })

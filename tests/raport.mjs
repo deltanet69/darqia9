@@ -30,7 +30,7 @@ assert.equal(per.a.status, 'Siap Cetak')
 assert.equal(per.b.rataRata, 57)
 assert.equal(per.b.ketuntasan, 'Remedial')
 assert.equal(per.b.kehadiranKbm, 50)
-assert.deepEqual(per.b.absen, { sakit: 1, izin: 0, alpa: 0 }) // total tanda S/I/A Agenda Guru
+assert.deepEqual(per.b.absen, { sakit: 1, izin: 0, alpa: 0 }) // hari unik S/I/A Agenda Guru (tanpa tanggal: per tanda)
 assert.deepEqual(susunRaport({ kelas: [{ id: 'k1', name: 'X', wali: '' }], siswa: [siswa('a', 'k1')], buku: [], pertemuan: [], nilai: [],
   kehadiran: ['S', 'I', 'A', 'I'].map((status, i) => ({ buku_id: 'b1', pertemuan_ke: i + 1, siswa_id: 'a', status })) })[0].absen,
   { sakit: 1, izin: 2, alpa: 1 })
@@ -631,3 +631,64 @@ assert.equal(ttdPer.t2.orangTua, 'Dedi', 'tanpa pilihan default ayah')
 assert.equal(ttdPer.t2.ttdPilihan, 'ayah')
 assert.equal(ttdPer.t3.orangTua, 'Maya', 'nama ayah kosong jatuh ke ibu')
 console.log('raport: pilihan TTD Orang Tua (0180) lulus')
+
+// ---- Perbaikan 25 Des 2026: 4 notes rapor ----
+// 1) Subjek master "English Club" adalah item IV Muatan Lokal "Unggul
+// Bahasa": kolom leger IV ada + nilai raport_mulok tampil di leger & rapor,
+// kelompok III tidak berubah (baris III Unggul Bahasa tetap tanpa data).
+assert.equal(adalahMapelKhususSmp('English Club'), true)
+assert.equal(adalahMapelMulokSmp('English Club'), true)
+assert.equal(adalahMapelUnggulanSmp('English Club'), false)
+assert.equal(namaTampilMulokSmp('English Club'), 'Unggul Bahasa')
+const englishClub = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.4', wali: '' }],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
+  buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
+    bs('ec', 'English Club', 'Muatan Keunggulan', 'Kelompok Muatan Lokal')],
+  pertemuan: [], kehadiran: [], nilai: [],
+  mulokSmp: [{ student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }],
+  ekskul: [{ student_id: 'a', nama: 'Pramuka', nilai: 'A', urutan: 0 }, { student_id: 'a', nama: 'Futsal', nilai: 'B', urutan: 1 }] })
+const ea = englishClub.find(s => s.id === 'a')
+const barisEc = ea.mapel.find(m => m.mulokSmp === 'Unggul Bahasa')
+assert.equal(barisEc.kelompokSmp, 'mulok')
+assert.equal(barisEc.nilai, 88)
+assert.equal(barisEc.manualMulok, true)
+const grupEc = kelompokRapor(ea.mapel, 'SMP')
+assert.equal(grupEc.find(g => g.judul.includes('MUATAN UNGGULAN')).baris[0].m, null, 'III Unggul Bahasa tidak diisi dari English Club')
+const barisIvEc = grupEc.find(g => g.judul.includes('MUATAN LOKAL')).baris.at(-1)
+assert.equal(barisIvEc.nama, 'Unggul Bahasa')
+assert.equal(barisIvEc.m.nilai, 88, 'nilai mulok tampil di baris IV rapor')
+const kolomEc = kolomLeger(englishClub, 'SMP').filter(k => k.nama === 'Unggul Bahasa')
+assert.equal(kolomEc.length, 1, 'satu kolom Unggul Bahasa di leger: IV Muatan Lokal')
+assert.equal(kolomEc[0].kelompok, 'IV. KELOMPOK MUATAN LOKAL')
+assert.equal(kolomEc[0].mulokSmp, 'Unggul Bahasa', 'edit leger tersimpan ke raport_mulok item yang sama')
+assert.equal(kolomEc[0].mapel, 'English Club', 'nama master tidak di-rename')
+// 3) Ekskul SMP terbaca leger dari data yang sama dengan rapor.
+assert.deepEqual(pisahEkskul(ea.ekskul, 'SMP'), { wajib: 'A', pilihan: [{ nama: 'Futsal', nilai: 'B' }] })
+assert.deepEqual(barisEkskulRapor(ea.ekskul, 'SMP').slice(0, 2).map(e => `${e.nama}:${e.nilai}`), ['Pramuka:A', 'Futsal:B'])
+
+// 4) Persentase kehadiran dari HARI UNIK tanggal pertemuan Agenda: satu
+// tanggal ditandai di beberapa mapel dihitung sekali; status bentrok di
+// tanggal sama diambil paling berat Alpa > Sakit > Izin.
+const hariUnik = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'XI TSM 1', wali: '' }],
+  siswa: [siswa('a', 'k1')],
+  buku: [bs('b1', 'Matematika', 'Muatan Nasional'), bs('b2', 'Bahasa Inggris', 'Muatan Nasional')],
+  pertemuan: [
+    { buku_id: 'b1', pertemuan_ke: 1, tanggal: '2026-08-03' }, { buku_id: 'b2', pertemuan_ke: 1, tanggal: '2026-08-03' },
+    { buku_id: 'b1', pertemuan_ke: 2, tanggal: '2026-08-04' }, { buku_id: 'b2', pertemuan_ke: 2, tanggal: '2026-08-04' },
+    { buku_id: 'b1', pertemuan_ke: 3, tanggal: '2026-08-05' }, { buku_id: 'b2', pertemuan_ke: 3, tanggal: '2026-08-05' },
+    { buku_id: 'b1', pertemuan_ke: 4, tanggal: '2026-08-06' }
+  ],
+  kehadiran: [
+    // 3 Agu: S di dua mapel = 1 hari sakit
+    { buku_id: 'b1', pertemuan_ke: 1, siswa_id: 'a', status: 'S' }, { buku_id: 'b2', pertemuan_ke: 1, siswa_id: 'a', status: 'S' },
+    // 4 Agu: S + I bentrok = sakit (lebih berat dari izin)
+    { buku_id: 'b1', pertemuan_ke: 2, siswa_id: 'a', status: 'S' }, { buku_id: 'b2', pertemuan_ke: 2, siswa_id: 'a', status: 'I' },
+    // 5 Agu: A + S bentrok = alpa (paling berat)
+    { buku_id: 'b1', pertemuan_ke: 3, siswa_id: 'a', status: 'A' }, { buku_id: 'b2', pertemuan_ke: 3, siswa_id: 'a', status: 'S' },
+    // 6 Agu: izin satu mapel
+    { buku_id: 'b1', pertemuan_ke: 4, siswa_id: 'a', status: 'I' }
+  ],
+  nilai: [] })[0]
+assert.deepEqual(hariUnik.absen, { sakit: 2, izin: 1, alpa: 1 }, '7 tanda lintas mapel = 4 hari unik')
+assert.equal(persenHari(hariUnik.absen.sakit, hariUnik.hariEfektif), 2, 'persen tetap hari unik / 120 dibulatkan')
+console.log('raport: 4 notes 25 Des (mulok Unggul Bahasa IV, ekskul, hari unik) lulus')

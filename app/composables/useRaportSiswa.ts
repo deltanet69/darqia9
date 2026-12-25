@@ -192,7 +192,7 @@ export const useRaportSiswa = () => {
       }))).flat()
     // Satu gelombang: agenda + presensi + data opsional sekaligus, bukan 2 gelombang serial.
     const [pertemuanMentah, kehadiranMentah, nilaiMentah, ekskul, keputusan, nilaiManual, ujianPraktik, pilihanPraktik, mulok, mulokSmp, kkmKelas, pengaturan] = await Promise.all([
-      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke', bukuIds),
+      ambilPerBuku('agenda_pertemuan', 'buku_id, pertemuan_ke, tanggal', bukuIds),
       ambilPerBuku('agenda_kehadiran', 'buku_id, pertemuan_ke, siswa_id, status', bukuIds),
       ambilPerBuku('agenda_nilai', 'buku_id, siswa_id, jenis, nomor, nilai', bukuIds),
       ambilOpsional('nilai_ekskul', 'student_id, nama, nilai, urutan', q => q.eq('tahun_ajaran', tahunAjaran).eq('semester', semester)),

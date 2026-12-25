@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { EKSKUL_WAJIB, NILAI_EKSKUL, daftarEkskul, keteranganEkskul, rapikanEkskul, urutkanEkskul, type EkskulSiswa } from '~/composables/raportCore'
 import { tanggalWib } from '~/composables/dashboardCore'
+import { invalidasiCacheRaport } from '~/composables/raportCache'
 
 // Nilai Ekstrakurikuler per siswa per semester (tabel nilai_ekskul, 0125); dipakai raport & leger.
 // Jumlah ekskul per siswa bebas; ekskul wajib (SMK Muhadoroh, SMP Pramuka) selalu ada di baris pertama.
@@ -81,19 +82,40 @@ const simpan = async () => {
     if (g) { galat.value = `${props.students.find(s => s.id === id)?.name ?? 'Siswa'}: ${g}`; return }
     baris.forEach((e, i) => tulis.push({ student_id: id, tahun_ajaran: props.academicYear, semester: semester.value, nama: e.nama, nilai: e.nilai, urutan: i }))
   }
-  menyimpan.value = true
-  // Simpan dulu, baru hapus baris yang dibuang: bila simpan gagal, data lama tidak hilang.
-  if (tulis.length) {
-    const r = await supabase.from('nilai_ekskul').upsert(tulis, { onConflict: 'student_id,tahun_ajaran,semester,nama' })
-    if (r.error) { menyimpan.value = false; galat.value = 'Gagal menyimpan: ' + r.error.message; return }
-  }
   const tetap = new Set(tulis.map(t => `${t.student_id}:${t.nama}`))
   const buang = idLama.value.filter(r => ubah.includes(r.student_id) && !tetap.has(`${r.student_id}:${r.nama}`)).map(r => r.id)
+  // Tidak ada baris yang benar-benar ditulis/dihapus (mis. ekskul wajib
+  // dibiarkan tanpa nilai): jangan tampilkan pesan tersimpan palsu.
+  if (!tulis.length && !buang.length) {
+    galat.value = 'Belum ada nilai ekstrakurikuler yang tersimpan: isi nilai (A/B/C/D) pada ekskulnya, lalu simpan lagi.'
+    return
+  }
+  menyimpan.value = true
+  // Simpan dulu, baru hapus baris yang dibuang: bila simpan gagal, data lama tidak hilang.
+  // select() sesudah tulis memastikan barisnya benar-benar tersimpan;
+  // penolakan diam-diam (RLS) tidak boleh terlihat seperti berhasil.
+  if (tulis.length) {
+    const r = await supabase.from('nilai_ekskul').upsert(tulis, { onConflict: 'student_id,tahun_ajaran,semester,nama' }).select('id')
+    if (r.error) { menyimpan.value = false; galat.value = 'Gagal menyimpan: ' + r.error.message; return }
+    if ((r.data ?? []).length !== tulis.length) {
+      menyimpan.value = false
+      galat.value = 'Nilai ekstrakurikuler tidak tersimpan: server tidak menerima semua baris. Muat ulang halaman lalu coba simpan lagi.'
+      return
+    }
+  }
   if (buang.length) {
-    const r = await supabase.from('nilai_ekskul').delete().in('id', buang)
-    if (r.error) { menyimpan.value = false; galat.value = 'Nilai tersimpan, tetapi ekskul yang dihapus gagal dibuang: ' + r.error.message; await muat(); return }
+    const r = await supabase.from('nilai_ekskul').delete().in('id', buang).select('id')
+    if (r.error || (r.data ?? []).length !== buang.length) {
+      menyimpan.value = false
+      invalidasiCacheRaport()
+      galat.value = 'Nilai tersimpan, tetapi ekskul yang dihapus gagal dibuang' + (r.error ? ': ' + r.error.message : '.')
+      await muat(); return
+    }
   }
   menyimpan.value = false
+  // Rapor & leger membaca nilai_ekskul yang sama: cache sesi rapor dibuang
+  // agar kunjungan berikutnya mengambil data segar, bukan data basi.
+  invalidasiCacheRaport()
   await muat()
   info.value = `Nilai ekstrakurikuler ${ubah.length} siswa tersimpan.`
 }

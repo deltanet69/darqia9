@@ -117,4 +117,21 @@ assert.ok(!htmlSmk.includes('Tahsin Al-Qur'), 'label Excel SMP tidak bocor ke SM
 const htmlTanggal = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027', tanggalTerbit: '2026-12-19' })
 assert.ok(htmlTanggal.includes('<p>Bekasi, 19 Desember 2026</p>'), 'tanggal terbit leger tampil')
 assert.ok(htmlSmk.includes('<p>Bekasi,</p>'), 'tanpa tanggal tetap Bekasi, saja')
+// Perbaikan 25 Des 2026: subjek master "English Club" tampil sebagai kolom
+// IV Unggul Bahasa di cetak leger SMP (nilai raport_mulok), ekskul SMP
+// (Pramuka + pilihan) tampil, absensi persen dari hari unik yang sama.
+const mapelEc = [
+  { bukuId: 'mtk', mapel: 'Matematika', kategori: 'Muatan Nasional', kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false },
+  { bukuId: 'ujian-praktik', mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', ujianPraktik: true, kkm: 75, nilai: null, nilaiOtomatis: null, manual: false },
+  { bukuId: 'ec', mapel: 'English Club', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Bahasa', kkm: 75, nilai: 91, nilaiOtomatis: null, manual: true, manualMulok: true }
+]
+const htmlEc = dokumenCetakLeger(siswa(2).map(s => ({ ...s, className: '7.4', mapel: mapelEc,
+  absen: { sakit: 6, izin: 0, alpa: 0 },
+  ekskul: [{ nama: 'Pramuka', nilai: 'A' }, { nama: 'Futsal', nilai: 'B' }] })),
+  { grade: 'SMP', className: '7.4', semester: 1, academicYear: '2026/2027' })
+assert.ok(htmlEc.includes('>Unggul Bahasa</span>'), 'kolom IV Unggul Bahasa di cetak leger')
+assert.ok(!htmlEc.includes('English Club'), 'nama master English Club tidak tercetak sebagai kolom')
+assert.ok(htmlEc.includes('class="c hijau">91</td>'), 'nilai mulok Unggul Bahasa tercetak')
+assert.ok(htmlEc.includes('>Futsal</td>'), 'ekskul pilihan SMP tercetak di leger')
+assert.ok(htmlEc.includes('<td class="c">5%</td>'), 'absensi sakit 6 hari unik / 120 = 5%')
 console.log('cetak-leger OK')

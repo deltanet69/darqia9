@@ -95,7 +95,7 @@ export interface InputRaport {
   siswa: { id: string; nisn: string; nis: string | null; name: string; gender: 'L' | 'P'; class_id: string; orangTua?: string; ttdPilihan?: string; ttdNamaAyah?: string; ttdNamaIbu?: string; ttdNamaWali?: string; ttdHubunganWali?: string }[]
   /** tanpaBuku: mapel dari jadwal rombel yang belum punya buku Agenda Mengajar (kolom kosong, tidak bisa diisi manual). */
   buku: { id: string; kelas_id: string; mapel: string; kategori?: string; kategoriTambahan?: string; guru: string; kkm: number; tanpaBuku?: boolean; kehadiranMulai?: number }[]
-  pertemuan: { buku_id: string; pertemuan_ke: number }[]
+  pertemuan: { buku_id: string; pertemuan_ke: number; tanggal?: string }[]
   kehadiran: { buku_id: string; pertemuan_ke: number; siswa_id: string; status?: string }[]
   nilai: { buku_id: string; siswa_id: string; jenis: string; nilai: string }[]
   ekskul?: { student_id: string; nama: string; nilai: string | null; urutan?: number }[]
@@ -380,13 +380,28 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   })
 
   hasil.forEach(ringkasNilai)
-  // Ketidakhadiran leger & rapor: total tanda S/I/A Agenda Guru apa adanya.
+  // Ketidakhadiran leger & rapor: HARI UNIK dari tanggal pertemuan Agenda
+  // Guru. Satu tanggal = satu hari, walau ditandai S/I/A di beberapa mapel;
+  // status bentrok di tanggal yang sama diambil paling berat Alpa > Sakit >
+  // Izin. Pertemuan tanpa tanggal dihitung per tanda seperti semula.
   const perSiswa = new Map(hasil.map(s => [s.id, s]))
   const kunciAbsen = { S: 'sakit', I: 'izin', A: 'alpa' } as const
+  const beratAbsen = { I: 1, S: 2, A: 3 } as const
+  const tanggalPertemuan = new Map(input.pertemuan
+    .filter(p => p.tanggal)
+    .map(p => [`${p.buku_id}:${p.pertemuan_ke}`, String(p.tanggal).slice(0, 10)]))
+  const hariAbsen = new Map<string, keyof typeof kunciAbsen>()
   for (const a of input.kehadiran) {
-    const s = perSiswa.get(a.siswa_id)
-    const kunci = kunciAbsen[a.status as keyof typeof kunciAbsen]
-    if (s && kunci) s.absen[kunci]++
+    const status = a.status as keyof typeof kunciAbsen
+    if (!perSiswa.has(a.siswa_id) || !kunciAbsen[status]) continue
+    const tanggal = tanggalPertemuan.get(`${a.buku_id}:${a.pertemuan_ke}`)
+    const kunciHari = tanggal ? `${a.siswa_id}:${tanggal}` : `${a.siswa_id}:${a.buku_id}:${a.pertemuan_ke}`
+    const lama = hariAbsen.get(kunciHari)
+    if (!lama || beratAbsen[status] > beratAbsen[lama]) hariAbsen.set(kunciHari, status)
+  }
+  for (const [kunciHari, status] of hariAbsen) {
+    const s = perSiswa.get(kunciHari.split(':')[0]!)
+    if (s) s.absen[kunciAbsen[status]]++
   }
 
   peringkatRombel(hasil)
