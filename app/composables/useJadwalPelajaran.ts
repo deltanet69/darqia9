@@ -12,10 +12,10 @@ export interface JadwalKelas {
   id: string; name: string; grade: 'SMP' | 'SMK'; major: string; academicYear: string
   tingkat: string; waliKelas: string; jumlahSiswa: number
 }
-export interface JadwalMapel { id: string; name: string; kkm: number; hoursPerWeek: number; warna: string }
+export interface JadwalMapel { id: string; name: string; code: string; kkm: number; hoursPerWeek: number; warna: string }
 export interface JadwalGuru { id: string; name: string; unit: string }
 export interface JadwalEntri {
-  id: string; classId: string; subjectId: string; teacherId: string
+  id: string; classId: string; subjectId: string; subjectCode?: string; teacherId: string
   day: number; startsAt: string; endsAt: string; room: string; notes: string
   mulaiKe: number | null; selesaiKe: number | null
 }
@@ -104,7 +104,7 @@ export const jpDariDurasi = (j: { startsAt: string; endsAt: string }, durasiJP: 
 // pada hari yang sama dengan rentang waktu tumpang tindih.
 export const cariBentrok = (
   daftar: JadwalEntri[],
-  kandidat: { classId: string; teacherId: string; subjectId?: string; day: number; startsAt: string; endsAt: string; room: string },
+  kandidat: { classId: string; teacherId: string; subjectId?: string; subjectCode?: string; day: number; startsAt: string; endsAt: string; room: string },
   abaikanId?: string
 ): BentrokHasil => {
   const hasil: BentrokHasil = { guru: null, kelas: null, ruangan: null }
@@ -114,10 +114,14 @@ export const cariBentrok = (
     if (!rentangTumpangTindih(kandidat.startsAt, kandidat.endsAt, j.startsAt, j.endsAt)) continue
     // Jadwal tanpa guru (belum di-assign) tidak bisa bentrok guru. Kelas gabungan/paralel (guru yang sama, mapel yang sama,
     // jam persis sama di beberapa kelas, mis. PJOK atau Yanbu'a) bukan bentrok guru maupun ruangan (satu pelajaran, satu ruang).
-    // Guru yang sama dengan mapel berbeda, atau jam yang hanya sebagian sama, tetap bentrok.
+    // Pengecualian sempit SMP: Unggul Tahfidz (TAQA, III) dan Unggul Tahfidz Qur'an (TAQ4, IV) satu keluarga halaqah —
+    // beberapa kelas memang terjadwal TAQ4 sementara kelas paralelnya TAQA, guru dan jam persis sama.
+    // Guru yang sama dengan mapel lain, atau jam yang hanya sebagian sama, tetap bentrok.
     const guruSama = !!kandidat.teacherId && j.teacherId === kandidat.teacherId
-    const gabungan = guruSama && !!kandidat.subjectId && j.subjectId === kandidat.subjectId
-      && j.startsAt === kandidat.startsAt && j.endsAt === kandidat.endsAt
+    const keluargaTahfidz = [kandidat.subjectCode, j.subjectCode]
+      .every(kode => kode === 'TAQA' || kode === 'TAQ4')
+    const gabungan = guruSama && j.startsAt === kandidat.startsAt && j.endsAt === kandidat.endsAt
+      && ((!!kandidat.subjectId && j.subjectId === kandidat.subjectId) || keluargaTahfidz)
     if (guruSama && !gabungan && !hasil.guru) hasil.guru = j
     // Satu kelas, satu jam: tidak boleh ada dua jadwal (dua guru) yang beririsan.
     if (j.classId === kandidat.classId && !hasil.kelas) hasil.kelas = j
@@ -133,7 +137,7 @@ export interface RincianBentrok { kunci: string; jenis: 'kelas' | 'guru' | 'ruan
 export const rincianBentrok = (semua: JadwalEntri[], fokus: JadwalEntri[]): RincianBentrok[] => {
   const hasil = new Map<string, RincianBentrok>()
   for (const j of fokus) {
-    const b = cariBentrok(semua, { classId: j.classId, teacherId: j.teacherId, subjectId: j.subjectId, day: j.day, startsAt: j.startsAt, endsAt: j.endsAt, room: j.room }, j.id)
+    const b = cariBentrok(semua, { classId: j.classId, teacherId: j.teacherId, subjectId: j.subjectId, subjectCode: j.subjectCode, day: j.day, startsAt: j.startsAt, endsAt: j.endsAt, room: j.room }, j.id)
     for (const jenis of ['kelas', 'guru', 'ruangan'] as const) {
       const lawan = b[jenis]
       if (!lawan) continue
@@ -213,12 +217,13 @@ export const useJadwalPelajaran = () => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   }
 
-  const petakanEntri = (rows: any[], slots: SlotJam[]): JadwalEntri[] => (rows ?? []).map((row: any) => {
+  const petakanEntri = (rows: any[], slots: SlotJam[], mapel: JadwalMapel[] = []): JadwalEntri[] => (rows ?? []).map((row: any) => {
     const peta = jamKeDariWaktu(slots, row.starts_at, row.ends_at)
     return {
       id: row.id,
       classId: row.class_id,
       subjectId: row.subject_id,
+      subjectCode: mapel.find(m => m.id === row.subject_id)?.code ?? '',
       teacherId: row.teacher_id ?? '',
       day: row.day_of_week,
       startsAt: String(row.starts_at).slice(0, 5),
@@ -230,7 +235,7 @@ export const useJadwalPelajaran = () => {
     }
   })
 
-  const muatJadwal = async (grade: 'SMP' | 'SMK', classIds: string[], slots: SlotJam[]) => {
+  const muatJadwal = async (grade: 'SMP' | 'SMK', classIds: string[], slots: SlotJam[], mapel: JadwalMapel[] = mapelList.value) => {
     const simpanEntriKe = (entri: JadwalEntri[]) => {
       if (jenjangAktif.value !== grade) return // jenjang sudah berganti: jangan menimpa tampilan
       entriList.value = entri
@@ -253,11 +258,11 @@ export const useJadwalPelajaran = () => {
           .eq('active', true)
           .in('class_id', classIds)
           .order('day_of_week')
-        if (!ulang.error) { simpanEntriKe(petakanEntri(ulang.data ?? [], slots)); return }
+        if (!ulang.error) { simpanEntriKe(petakanEntri(ulang.data ?? [], slots, mapel)); return }
       }
       throw err
     }
-    simpanEntriKe(petakanEntri(data ?? [], slots))
+    simpanEntriKe(petakanEntri(data ?? [], slots, mapel))
   }
 
   const muatSesiHariIni = async () => {
@@ -290,7 +295,7 @@ export const useJadwalPelajaran = () => {
     try {
       const [kelasRes, mapelRes, guruRes, setelanRes] = await Promise.all([
         client.from('classes').select('id, name, grade, major, academic_year, teachers(name)').eq('active', true).eq('grade', grade).order('name'),
-        client.from('subjects').select('id, name, kkm, hours_per_week').eq('active', true).eq('grade', grade).order('name'),
+        client.from('subjects').select('id, name, code, kkm, hours_per_week').eq('active', true).eq('grade', grade).order('name'),
         // Master guru jarang berubah: diambil sekali lalu dipakai ulang dari state bersama.
         guruList.value.length ? Promise.resolve({ data: null, error: null }) : client.from('teachers').select('id, name, grade').eq('active', true).order('name'),
         client.from('jadwal_settings').select('config').eq('jenjang', grade).maybeSingle()
@@ -310,6 +315,9 @@ export const useJadwalPelajaran = () => {
       }
       const slots = bangunSlotJam(setelanDb.value)
 
+      const mapelTerpetakan: JadwalMapel[] = (mapelRes.data ?? []).map((row: any) => ({
+        id: row.id, name: row.name, code: row.code ?? '', kkm: row.kkm, hoursPerWeek: row.hours_per_week, warna: warnaMapel(row.name)
+      }))
       const kelasRows = kelasRes.data ?? []
       const hitungSiswa = new Map<string, number>()
       // Hitungan siswa, jadwal, dan sesi hari ini saling lepas: jalan paralel.
@@ -317,7 +325,7 @@ export const useJadwalPelajaran = () => {
         kelasRows.length
           ? client.from('students').select('class_id').eq('active', true).in('class_id', kelasRows.map((k: any) => k.id))
           : Promise.resolve({ data: null }),
-        muatJadwal(grade, kelasRows.map((k: any) => k.id), slots),
+        muatJadwal(grade, kelasRows.map((k: any) => k.id), slots, mapelTerpetakan),
         muatSesiHariIni()
       ])
       if (jenjangAktif.value !== grade) return
@@ -332,9 +340,7 @@ export const useJadwalPelajaran = () => {
         waliKelas: (row as any).teachers?.name ?? '',
         jumlahSiswa: hitungSiswa.get(row.id) ?? 0
       }))
-      mapelList.value = (mapelRes.data ?? []).map((row: any) => ({
-        id: row.id, name: row.name, kkm: row.kkm, hoursPerWeek: row.hours_per_week, warna: warnaMapel(row.name)
-      }))
+      mapelList.value = mapelTerpetakan
       // Seluruh master guru aktif: guru jenjang lain boleh mengajar di sini (mis. guru SMK mengajar di SMP).
       // Guru jenjang ini + Yayasan diurutkan lebih dulu.
       const relevan = (unit: string) => unit === grade || unit === 'Yayasan' ? 0 : 1
@@ -366,7 +372,8 @@ export const useJadwalPelajaran = () => {
       throw new Error('Jam selesai harus setelah jam mulai.')
     }
     const bentrok = cariBentrok(entriList.value, {
-      classId: input.classId, teacherId: input.teacherId, subjectId: input.subjectId, day: input.day,
+      classId: input.classId, teacherId: input.teacherId, subjectId: input.subjectId,
+      subjectCode: mapelList.value.find(m => m.id === input.subjectId)?.code ?? '', day: input.day,
       startsAt, endsAt, room: input.room
     }, id)
     if (bentrok.guru || bentrok.kelas || bentrok.ruangan) {

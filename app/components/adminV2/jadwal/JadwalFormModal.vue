@@ -67,7 +67,8 @@ const durasiMenit = computed(() => jamValid.value ? durasiMenitEntri({ startsAt:
 const bentrok = computed(() => {
   if (!jamValid.value || !form.classId) return null
   return cariBentrok(props.entriList, {
-    classId: form.classId, teacherId: form.teacherId, subjectId: form.subjectId, day: Number(form.day),
+    classId: form.classId, teacherId: form.teacherId, subjectId: form.subjectId,
+    subjectCode: props.mapelList.find(m => m.id === form.subjectId)?.code ?? '', day: Number(form.day),
     startsAt: form.startsAt, endsAt: form.endsAt, room: form.room
   }, props.entriEdit?.id)
 })

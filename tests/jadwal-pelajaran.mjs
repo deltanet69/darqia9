@@ -173,6 +173,30 @@ cek('aturan jadwal: ruangan sama dipakai guru/mapel berbeda tetap bentrok', () =
   assert.equal(hasil.ruangan?.id, 'a')
 })
 
+cek('Tahfidz paralel: TAQA vs TAQ4 guru dan jam persis sama bukan bentrok (dua arah, termasuk ruangan)', () => {
+  const e = (id, classId, subjectId, subjectCode, startsAt = '14:20', endsAt = '15:00', room = 'Aula') =>
+    ({ id, classId, subjectId, subjectCode, teacherId: 'muaz', day: 5, startsAt, endsAt, room, notes: '', mulaiKe: null, selesaiKe: null })
+  const taqA = e('a', '7.1', 'm-taqa', 'TAQA')
+  const kandidat = (subjectId, subjectCode, extra = {}) =>
+    ({ classId: '7.3', teacherId: 'muaz', subjectId, subjectCode, day: 5, startsAt: '14:20', endsAt: '15:00', room: 'Aula', ...extra })
+  // TAQA terpasang, slot paralel diganti TAQ4
+  assert.deepEqual(cariBentrok([taqA], kandidat('m-taq4', 'TAQ4')), { guru: null, kelas: null, ruangan: null })
+  // arah sebaliknya: TAQ4 terpasang, kandidat TAQA
+  assert.deepEqual(cariBentrok([e('b', '7.3', 'm-taq4', 'TAQ4')], kandidat('m-taqa', 'TAQA', { classId: '7.1' })), { guru: null, kelas: null, ruangan: null })
+  // TAQ4 vs TAQ4 tetap gabungan
+  assert.equal(cariBentrok([e('b', '7.3', 'm-taq4', 'TAQ4')], kandidat('m-taq4', 'TAQ4', { classId: '7.1' })).guru, null)
+  // guru sama, jam persis, mapel lain tetap bentrok guru dan ruangan
+  const lain = cariBentrok([taqA], kandidat('m-fikih', 'FIK'))
+  assert.equal(lain.guru?.id, 'a')
+  assert.equal(lain.ruangan?.id, 'a')
+  // pasangan tahfidz tapi jam hanya sebagian tumpang tindih tetap bentrok
+  assert.equal(cariBentrok([taqA], kandidat('m-taq4', 'TAQ4', { endsAt: '15:40' })).guru?.id, 'a')
+  assert.equal(cariBentrok([taqA], kandidat('m-taq4', 'TAQ4', { startsAt: '14:00' })).guru?.id, 'a')
+  // KPI/popup bentrok tidak mencatat pasangan tahfidz paralel
+  const pasangan = [taqA, e('b', '7.3', 'm-taq4', 'TAQ4')]
+  assert.deepEqual(rincianBentrok(pasangan, pasangan), [])
+})
+
 cek('warnaMapel: stabil untuk nama yang sama', () => {
   assert.equal(warnaMapel('Matematika'), warnaMapel('Matematika'))
   assert.notEqual(warnaMapel('Matematika'), '')
