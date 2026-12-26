@@ -7,9 +7,10 @@ import {
 } from '~/composables/raportCore'
 
 // Tab Rekap Kehadiran: rincian Sakit/Izin/Alpa per siswa dari Agenda
-// Mengajar, angka sama persis rapor/leger. Dirancang untuk guru senior:
-// huruf besar (>=15px, nama >=17px), status ditulis penuh, tombol lega,
-// satu siswa satu kartu, tanpa tabel rapat.
+// Mengajar, angka sama persis rapor/leger. Bahasa desain Apple: satu
+// permukaan putih, grouped list hairline, hierarki tipografi, warna
+// status hanya pada kata/titik. Tetap terbaca guru senior: isi >=15px,
+// subjudul >=14px, seluruh baris siswa bisa ditekan.
 const props = defineProps<{
   siswa: RaportSiswa[]
   rekap: Record<string, RekapKehadiranSiswa>
@@ -33,18 +34,19 @@ const daftar = computed(() => saringRekapKehadiran(
   filter.value, cari.value, urut.value
 ))
 
-const LABEL: Record<StatusAbsen, string> = { A: 'ALPA', S: 'SAKIT', I: 'IZIN' }
-const LABEL_KECIL: Record<StatusAbsen, string> = { A: 'Alpa', S: 'Sakit', I: 'Izin' }
-const WARNA: Record<StatusAbsen, string> = {
-  A: 'bg-[#FEF3F2] text-[#912018] border-[#FECDCA]',
-  S: 'bg-[#FFFAEB] text-[#93370D] border-[#FEDF89]',
-  I: 'bg-[#EFF4FF] text-[#1849A9] border-[#B2CCFF]'
+const LABEL: Record<StatusAbsen, string> = { A: 'Alpa', S: 'Sakit', I: 'Izin' }
+// Warna status Apple: hanya untuk kata dan titik, tanpa latar badge.
+const WARNA_TEKS: Record<StatusAbsen, string> = {
+  A: 'text-[#D70015]', S: 'text-[#B25000]', I: 'text-[#0066CC]'
+}
+const WARNA_TITIK: Record<StatusAbsen, string> = {
+  A: 'bg-[#FF3B30]', S: 'bg-[#FF9500]', I: 'bg-[#007AFF]'
 }
 const FILTER: { nilai: FilterRekapKehadiran; label: string }[] = [
-  { nilai: 'semua', label: 'Semua siswa' },
-  { nilai: 'alpa', label: 'Alpa saja' },
-  { nilai: 'sakit', label: 'Sakit saja' },
-  { nilai: 'izin', label: 'Izin saja' }
+  { nilai: 'semua', label: 'Semua' },
+  { nilai: 'alpa', label: 'Alpa' },
+  { nilai: 'sakit', label: 'Sakit' },
+  { nilai: 'izin', label: 'Izin' }
 ]
 
 const alihBuka = (id: string) => {
@@ -54,6 +56,26 @@ const alihBuka = (id: string) => {
   terbuka.value = baru
 }
 
+// Ringkasan status satu baris tenang: hanya status yang ada, mis.
+// "Alpa 1 · Sakit 2 hari". Persen tampil di kepala rincian.
+const ringkasStatus = (r: RekapKehadiranSiswa) => ([
+  { status: 'A' as StatusAbsen, hari: r.hari.alpa },
+  { status: 'S' as StatusAbsen, hari: r.hari.sakit },
+  { status: 'I' as StatusAbsen, hari: r.hari.izin }
+].filter(x => x.hari > 0))
+
+const persenStatus = (r: RekapKehadiranSiswa) => ringkasStatus(r)
+  .map(x => `${LABEL[x.status]} ${x.hari} hari (${x.status === 'A' ? r.persen.alpa : x.status === 'S' ? r.persen.sakit : r.persen.izin}%)`)
+  .join(' · ')
+
+const perMapelTeks = (r: RekapKehadiranSiswa) => r.perMapel
+  .map(m => `${m.mapel} ${[
+    m.alpa ? `Alpa ${m.alpa}×` : '',
+    m.sakit ? `Sakit ${m.sakit}×` : '',
+    m.izin ? `Izin ${m.izin}×` : ''
+  ].filter(Boolean).join(', ')}`)
+  .join(' · ')
+
 // Rincian ikut tersaring filter status: hanya hari yang memuat tanda
 // status itu (tanda lain hari yang sama tetap ditampilkan sebagai catatan).
 const rincianTampil = (r: RekapKehadiranSiswa) => filter.value === 'semua'
@@ -62,37 +84,35 @@ const rincianTampil = (r: RekapKehadiranSiswa) => filter.value === 'semua'
 </script>
 
 <template>
-  <section class="space-y-4 text-[15px] leading-relaxed text-[#101828]" aria-label="Rekap Kehadiran">
-    <div>
-      <h2 class="text-[22px] font-extrabold">
-        Rekap Kehadiran {{ className ? `Kelas ${className}` : '' }}
+  <section class="text-[15px] leading-normal text-[#1D1D1F]" aria-label="Rekap Kehadiran">
+    <header class="px-1">
+      <h2 class="text-[23px] font-semibold tracking-tight">
+        Rekap Kehadiran
       </h2>
-      <p class="text-[15px] text-[#344054] mt-1">
-        Rincian Sakit, Izin, dan Alpa tiap siswa dari Agenda Mengajar guru.
-        Angka hari dan persennya sama dengan yang tercetak di rapor dan leger.
-        Tekan tombol <b>Lihat rincian</b> pada nama siswa untuk melihat tanggal dan mata pelajarannya.
+      <p class="text-[14px] text-[#6E6E73] mt-0.5">
+        <template v-if="className">Kelas {{ className }} · </template>{{ siswa.length }} siswa · Sakit, Izin, dan Alpa dari Agenda Mengajar guru
       </p>
-    </div>
+    </header>
 
-    <div v-if="loading" class="bg-white border border-[#E7EBF2] rounded-3xl px-6 py-14 text-center">
-      <p class="text-[17px] font-bold">
+    <div v-if="loading" class="mt-5 bg-white rounded-[18px] px-6 py-14 text-center">
+      <p class="text-[16px] font-semibold">
         Memuat rekap kehadiran…
       </p>
-      <p class="text-[15px] text-[#475467] mt-1">
+      <p class="text-[14px] text-[#6E6E73] mt-1">
         Mohon tunggu sebentar.
       </p>
     </div>
 
-    <div v-else-if="error" class="bg-[#FEF3F2] border border-[#FECDCA] rounded-3xl px-6 py-10 text-center">
-      <p class="text-[17px] font-bold text-[#912018]">
+    <div v-else-if="error" class="mt-5 bg-white rounded-[18px] px-6 py-12 text-center">
+      <p class="text-[16px] font-semibold text-[#D70015]">
         Rekap kehadiran gagal dimuat
       </p>
-      <p class="text-[15px] text-[#912018] mt-1">
+      <p class="text-[14px] text-[#6E6E73] mt-1">
         {{ error }}
       </p>
       <button
         type="button"
-        class="mt-4 min-h-[48px] px-6 rounded-2xl bg-[#B42318] text-white text-[16px] font-bold cursor-pointer"
+        class="mt-3 min-h-[44px] px-4 text-[15px] font-medium text-[#0066CC] cursor-pointer"
         @click="emit('coba-lagi')"
       >
         Coba lagi
@@ -100,139 +120,154 @@ const rincianTampil = (r: RekapKehadiranSiswa) => filter.value === 'semua'
     </div>
 
     <template v-else>
-      <!-- Filter besar, mudah ditekan -->
-      <div class="bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 space-y-3">
-        <div class="flex flex-wrap gap-2.5" role="group" aria-label="Saring status kehadiran">
+      <!-- Segmented control + pencarian, tanpa panel berkotak -->
+      <div class="mt-5 flex flex-col gap-3">
+        <div class="flex bg-[#F5F5F7] rounded-[10px] p-[2px]" role="group" aria-label="Saring status kehadiran">
           <button
             v-for="f in FILTER"
             :key="f.nilai"
             type="button"
-            class="min-h-[48px] px-5 rounded-2xl border-2 text-[16px] font-bold cursor-pointer transition"
+            class="flex-1 min-h-[42px] rounded-[8px] text-[15px] cursor-pointer transition-colors"
             :class="filter === f.nilai
-              ? 'bg-[#1B5FD9] border-[#1B5FD9] text-white'
-              : 'bg-white border-[#D0D5DD] text-[#101828] hover:border-[#1B5FD9]'"
+              ? 'bg-white font-semibold shadow-[0_1px_4px_rgba(0,0,0,0.10)]'
+              : 'font-medium text-[#1D1D1F]'"
             :aria-pressed="filter === f.nilai"
             @click="filter = f.nilai"
           >
             {{ f.label }}
           </button>
         </div>
-        <div class="flex flex-col sm:flex-row gap-3">
-          <input
-            v-model="cari"
-            type="text"
-            placeholder="Cari nama siswa…"
-            aria-label="Cari nama siswa"
-            class="flex-1 min-w-0 min-h-[48px] px-4 text-[16px] bg-[#F8FAFC] border-2 border-[#D0D5DD] rounded-2xl outline-none focus:bg-white focus:border-[#1B5FD9] text-[#101828] placeholder:text-[#667085]"
-          >
-          <select
-            v-model="urut"
-            aria-label="Urutan siswa"
-            class="min-h-[48px] px-4 text-[16px] font-bold bg-[#F8FAFC] border-2 border-[#D0D5DD] rounded-2xl outline-none focus:border-[#1B5FD9] text-[#101828] cursor-pointer"
-          >
-            <option value="nama">
-              Urut: Nama A–Z
-            </option>
-            <option value="alpa">
-              Urut: Alpa terbanyak
-            </option>
-            <option value="sakit">
-              Urut: Sakit terbanyak
-            </option>
-            <option value="izin">
-              Urut: Izin terbanyak
-            </option>
-          </select>
+        <div class="flex items-center gap-2">
+          <label class="relative flex-1 min-w-0">
+            <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 w-[18px] h-[18px] text-[#86868B]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" /><path d="m20 20-3.8-3.8" />
+            </svg>
+            <input
+              v-model="cari"
+              type="text"
+              placeholder="Cari nama siswa"
+              aria-label="Cari nama siswa"
+              class="w-full min-h-[44px] pl-10 pr-4 text-[15px] bg-[#F5F5F7] rounded-full outline-none focus:bg-white focus:ring-2 focus:ring-[#0066CC]/40 placeholder:text-[#86868B]"
+            >
+          </label>
+          <label class="relative shrink-0">
+            <select
+              v-model="urut"
+              aria-label="Urutan siswa"
+              class="appearance-none min-h-[44px] pl-2 pr-6 text-[15px] font-medium text-[#0066CC] bg-transparent outline-none cursor-pointer"
+            >
+              <option value="nama">
+                Urut: Nama
+              </option>
+              <option value="alpa">
+                Urut: Alpa terbanyak
+              </option>
+              <option value="sakit">
+                Urut: Sakit terbanyak
+              </option>
+              <option value="izin">
+                Urut: Izin terbanyak
+              </option>
+            </select>
+            <svg class="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 w-4 h-4 text-[#0066CC]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </label>
         </div>
-        <p class="text-[15px] font-semibold text-[#344054]">
+        <p v-if="daftar.length !== siswa.length" class="px-1 text-[14px] text-[#6E6E73]">
           Menampilkan {{ daftar.length }} dari {{ siswa.length }} siswa.
         </p>
       </div>
 
-      <p v-if="!daftar.length" class="bg-white border border-[#E7EBF2] rounded-3xl px-6 py-12 text-center text-[16px] font-semibold text-[#344054]">
+      <p v-if="!daftar.length" class="mt-4 bg-white rounded-[18px] px-6 py-12 text-center text-[15px] text-[#6E6E73]">
         Tidak ada siswa yang cocok dengan saringan ini.
       </p>
 
-      <!-- Satu siswa satu kartu besar -->
-      <article
-        v-for="s in daftar"
-        :key="s.id"
-        class="bg-white border border-[#E7EBF2] rounded-3xl p-4 sm:p-5 shadow-xs"
-      >
-        <div class="flex flex-col lg:flex-row lg:items-start gap-4">
-          <div class="flex-1 min-w-0">
-            <h3 class="text-[19px] font-extrabold break-words">
-              <span v-if="s.peringkat" class="text-[#475467]">#{{ s.peringkat }} · </span>{{ s.name }}
-            </h3>
-            <p class="text-[15px] text-[#344054] mt-0.5">
-              Kelas {{ s.className }}<template v-if="s.kehadiranKbm !== null"> · Kehadiran KBM {{ String(s.kehadiranKbm).replace('.', ',') }}%</template>
-            </p>
-          </div>
-          <div v-if="s.rekap.bersih" class="shrink-0">
-            <span class="inline-block px-4 py-2.5 rounded-2xl border bg-[#E7F6ED] text-[#05603A] border-[#A6E9C5] text-[16px] font-bold">
-              Tidak pernah Sakit, Izin, atau Alpa
-            </span>
-          </div>
-          <div v-else class="flex flex-wrap gap-2.5 shrink-0">
-            <span class="px-4 py-2.5 rounded-2xl border text-[16px] font-bold" :class="WARNA.A">
-              Alpa: {{ s.rekap.hari.alpa }} hari ({{ s.rekap.persen.alpa }}%)
-            </span>
-            <span class="px-4 py-2.5 rounded-2xl border text-[16px] font-bold" :class="WARNA.S">
-              Sakit: {{ s.rekap.hari.sakit }} hari ({{ s.rekap.persen.sakit }}%)
-            </span>
-            <span class="px-4 py-2.5 rounded-2xl border text-[16px] font-bold" :class="WARNA.I">
-              Izin: {{ s.rekap.hari.izin }} hari ({{ s.rekap.persen.izin }}%)
-            </span>
-          </div>
-        </div>
-
-        <template v-if="!s.rekap.bersih">
-          <button
-            type="button"
-            class="mt-4 w-full sm:w-auto min-h-[48px] px-6 rounded-2xl border-2 border-[#1B5FD9] text-[#1849A9] bg-white text-[16px] font-bold cursor-pointer hover:bg-[#EFF4FF]"
-            :aria-expanded="terbuka.has(s.id)"
-            @click="alihBuka(s.id)"
+      <!-- Grouped list: satu wadah putih, baris dipisah hairline -->
+      <ul v-else class="mt-4 bg-white rounded-[18px] divide-y divide-[#E8E8ED] overflow-hidden">
+        <li v-for="s in daftar" :key="s.id">
+          <component
+            :is="s.rekap.bersih ? 'div' : 'button'"
+            :type="s.rekap.bersih ? undefined : 'button'"
+            class="w-full text-left px-5 py-4 min-h-[64px] flex items-center gap-3"
+            :class="s.rekap.bersih ? '' : 'cursor-pointer'"
+            :aria-expanded="s.rekap.bersih ? undefined : terbuka.has(s.id)"
+            @click="!s.rekap.bersih && alihBuka(s.id)"
           >
-            {{ terbuka.has(s.id) ? 'Tutup rincian' : `Lihat rincian (${rincianTampil(s.rekap).length} hari)` }}
-          </button>
+            <span class="flex-1 min-w-0">
+              <span class="block text-[16px] font-semibold leading-snug break-words">{{ s.name }}</span>
+              <span class="block text-[14px] text-[#6E6E73] mt-0.5">
+                <template v-if="s.peringkat">Peringkat {{ s.peringkat }}</template><template v-if="s.peringkat && s.kehadiranKbm !== null"> · </template><template v-if="s.kehadiranKbm !== null">Kehadiran {{ String(s.kehadiranKbm).replace('.', ',') }}%</template>
+              </span>
+              <!-- Ringkasan status di bawah nama pada layar sempit -->
+              <span v-if="!s.rekap.bersih" class="sm:hidden block text-[15px] tabular-nums mt-1" aria-hidden="true">
+                <template v-for="(x, i) in ringkasStatus(s.rekap)" :key="x.status">
+                  <span v-if="i" class="text-[#C7C7CC]"> · </span><span :class="WARNA_TEKS[x.status]">{{ LABEL[x.status] }} {{ x.hari }}</span>
+                </template><span class="text-[#6E6E73]"> hari</span>
+              </span>
+            </span>
+            <span v-if="s.rekap.bersih" class="shrink-0 text-[15px] font-medium text-[#248A3D]">
+              Lengkap
+            </span>
+            <template v-else>
+              <span class="hidden sm:block shrink-0 text-[15px] tabular-nums whitespace-nowrap">
+                <template v-for="(x, i) in ringkasStatus(s.rekap)" :key="x.status">
+                  <span v-if="i" class="text-[#C7C7CC]"> · </span><span :class="WARNA_TEKS[x.status]">{{ LABEL[x.status] }} {{ x.hari }}</span>
+                </template><span class="text-[#6E6E73]"> hari</span>
+              </span>
+              <svg
+                class="shrink-0 w-[18px] h-[18px] text-[#C7C7CC] motion-safe:transition-transform motion-safe:duration-200"
+                :class="terbuka.has(s.id) ? 'rotate-90' : ''"
+                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"
+              >
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </template>
+          </component>
 
-          <div v-if="terbuka.has(s.id)" class="mt-4 space-y-3">
-            <div
-              v-for="(h, i) in rincianTampil(s.rekap)"
-              :key="`${h.tanggal ?? 'tanpa-tanggal'}-${i}`"
-              class="border-2 rounded-2xl p-4"
-              :class="WARNA[h.status]"
-            >
-              <p class="text-[17px] font-extrabold">
-                {{ LABEL[h.status] }}<template v-if="h.tanggal"> — {{ hariTanggalIndonesia(h.tanggal) }}</template><template v-else> — Tanggal belum diisi guru</template>
-              </p>
-              <ul class="mt-2 space-y-1.5 text-[15px] text-[#101828]">
-                <li v-for="(t, j) in h.tanda" :key="j">
-                  <b>{{ t.mapel }}</b><template v-if="t.guru"> · Guru: {{ t.guru }}</template> · Pertemuan ke-{{ t.pertemuanKe }}<template v-if="t.status !== h.status"> · ditandai <b>{{ LABEL_KECIL[t.status] }}</b> di mata pelajaran ini</template>
-                </li>
-              </ul>
-              <p v-if="h.bentrok" class="mt-2 text-[15px] font-semibold text-[#101828]">
-                Pada hari yang sama tanda guru berbeda-beda. Yang dihitung di rapor adalah {{ LABEL_KECIL[h.status] }}.
-              </p>
-              <p v-else-if="h.tanda.length > 1" class="mt-2 text-[15px] font-semibold text-[#101828]">
-                {{ h.tanda.length }} mata pelajaran di hari yang sama, dihitung 1 hari {{ LABEL_KECIL[h.status].toLowerCase() }}.
-              </p>
-            </div>
-
-            <div class="border border-[#E7EBF2] rounded-2xl p-4 bg-[#F8FAFC]">
-              <p class="text-[16px] font-extrabold">
-                Ringkasan per mata pelajaran
-              </p>
-              <ul class="mt-2 space-y-1.5 text-[15px]">
-                <li v-for="m in s.rekap.perMapel" :key="m.mapel">
-                  <b>{{ m.mapel }}:</b>
-                  <template v-if="m.alpa"> Alpa {{ m.alpa }}×</template><template v-if="m.sakit">{{ m.alpa ? ' ·' : '' }} Sakit {{ m.sakit }}×</template><template v-if="m.izin">{{ m.alpa || m.sakit ? ' ·' : '' }} Izin {{ m.izin }}×</template>
-                </li>
-              </ul>
+          <!-- Rincian menyatu di bawah baris, tanpa kartu dalam kartu -->
+          <div
+            v-if="!s.rekap.bersih"
+            class="grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200 motion-safe:ease-out"
+            :class="terbuka.has(s.id) ? '[grid-template-rows:1fr]' : '[grid-template-rows:0fr]'"
+          >
+            <div class="overflow-hidden" :inert="!terbuka.has(s.id) || undefined">
+              <div class="px-5 pb-5">
+                <p class="text-[14px] text-[#6E6E73] tabular-nums">
+                  {{ persenStatus(s.rekap) }} dari 120 hari efektif, sama dengan rapor dan leger.
+                </p>
+                <ul class="mt-1 divide-y divide-[#E8E8ED]">
+                  <li
+                    v-for="(h, i) in rincianTampil(s.rekap)"
+                    :key="`${h.tanggal ?? 'tanpa-tanggal'}-${i}`"
+                    class="flex gap-3 py-3"
+                  >
+                    <span class="mt-[7px] shrink-0 w-2 h-2 rounded-full" :class="WARNA_TITIK[h.status]" aria-hidden="true" />
+                    <div class="min-w-0">
+                      <p class="text-[15px] leading-snug">
+                        <span class="font-semibold" :class="WARNA_TEKS[h.status]">{{ LABEL[h.status] }}</span>
+                        <span class="font-semibold"> · {{ h.tanggal ? hariTanggalIndonesia(h.tanggal) : 'Tanggal belum diisi guru' }}</span>
+                      </p>
+                      <p v-for="(t, j) in h.tanda" :key="j" class="text-[14px] text-[#6E6E73] mt-0.5">
+                        {{ t.mapel }}<template v-if="t.guru"> · {{ t.guru }}</template> · Pertemuan ke-{{ t.pertemuanKe }}<template v-if="t.status !== h.status"> · <span :class="WARNA_TEKS[t.status]">ditandai {{ LABEL[t.status] }}</span></template>
+                      </p>
+                      <p v-if="h.bentrok" class="text-[14px] text-[#6E6E73] mt-0.5">
+                        Tanda guru berbeda-beda di hari yang sama; yang dihitung di rapor adalah {{ LABEL[h.status] }}.
+                      </p>
+                      <p v-else-if="h.tanda.length > 1" class="text-[14px] text-[#6E6E73] mt-0.5">
+                        {{ h.tanda.length }} mata pelajaran di hari yang sama, dihitung 1 hari.
+                      </p>
+                    </div>
+                  </li>
+                </ul>
+                <p class="pt-3 text-[14px] text-[#6E6E73]">
+                  Per mata pelajaran: {{ perMapelTeks(s.rekap) }}
+                </p>
+              </div>
             </div>
           </div>
-        </template>
-      </article>
+        </li>
+      </ul>
     </template>
   </section>
 </template>
