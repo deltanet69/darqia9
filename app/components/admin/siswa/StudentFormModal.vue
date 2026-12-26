@@ -12,9 +12,13 @@ const props = withDefaults(defineProps<{
   initialData: Partial<StudentItem>
   classOptions?: string[]
   classMajors?: Record<string, string>
+  // Wali kelas: kelas + jurusan + status terkunci (pindah rombel dan ubah
+  // status lewat Admin TU). Jalur simpan di store tetap pagar terakhirnya.
+  kelasTerkunci?: boolean
 }>(), {
   classOptions: () => [],
-  classMajors: () => ({})
+  classMajors: () => ({}),
+  kelasTerkunci: false
 })
 
 const emit = defineEmits<{
@@ -322,14 +326,14 @@ const handleSubmit = () => {
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Kelas / Rombel</label>
-                  <select v-model="form.className" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500">
-                    <option value="">Belum ditempatkan di kelas</option>
+                  <select v-model="form.className" :disabled="kelasTerkunci" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500 disabled:opacity-60">
+                    <option v-if="!kelasTerkunci" value="">Belum ditempatkan di kelas</option>
                     <option v-for="className in classOptions" :key="className" :value="className">{{ className }}</option>
                   </select>
                 </div>
                 <div v-if="grade === 'SMK'">
                   <label class="block font-semibold text-slate-700 mb-1">Program Keahlian (Jurusan)</label>
-                  <select v-model="form.major" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500">
+                  <select v-model="form.major" :disabled="kelasTerkunci" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500 disabled:opacity-60">
                     <option value="">Pilih Jurusan</option>
                     <option value="TKJ">Teknik Komputer & Jaringan (TKJ)</option>
                     <option value="AKL">Akuntansi & Keuangan Lembaga (AKL)</option>
@@ -341,7 +345,7 @@ const handleSubmit = () => {
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Jurusan Pilihan SPMB</label>
-                  <input v-model="form.spmbMajor" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: TKJ / AKL / TBSM" />
+                  <input v-model="form.spmbMajor" class="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500" placeholder="cth: Akuntansi dan Keuangan Lembaga / AKL" />
                 </div>
                 <div v-for="f in [{ k: 'notificationRecipient', l: 'Penerima Notifikasi WA Utama', o: [['ayah', 'Ayah'], ['ibu', 'Ibu'], ['wali', 'Wali']] }, { k: 'guardianSource', l: 'Sumber Wali (SPMB)', o: [['ayah', 'Sama dengan Ayah'], ['ibu', 'Sama dengan Ibu'], ['lain', 'Wali orang lain']] }]" :key="f.k">
                   <label class="block font-semibold text-slate-700 mb-1">{{ f.l }}</label>
@@ -358,7 +362,7 @@ const handleSubmit = () => {
                 </div>
                 <div>
                   <label class="block font-semibold text-slate-700 mb-1">Status Siswa</label>
-                  <select v-model="form.status" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500">
+                  <select v-model="form.status" :disabled="kelasTerkunci" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200/80 rounded-xl focus:outline-none focus:border-blue-500 disabled:opacity-60">
                     <option value="Aktif">Aktif</option>
                     <option value="Lulus">Lulus/Alumni</option>
                     <option value="Pindah">Pindah Sekolah</option>

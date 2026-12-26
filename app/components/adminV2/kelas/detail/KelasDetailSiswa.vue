@@ -7,10 +7,14 @@ interface Props {
   students: ClassStudentItem[]
   className: string
   jenjang?: 'smp' | 'smk'
+  // Tambah/pindah/nonaktifkan siswa bukan hak guru/wali kelas (26 Des 2026):
+  // wali hanya melihat + mengupdate data siswa rombelnya di Data Siswa.
+  bolehKelola?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  jenjang: 'smk'
+  jenjang: 'smk',
+  bolehKelola: true
 })
 
 const emit = defineEmits<{
@@ -50,6 +54,7 @@ const filteredStudents = computed(() => {
 
       <!-- Action: Tambah Siswa ke Kelas -->
       <button
+        v-if="bolehKelola"
         type="button"
         class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-white transition cursor-pointer self-start sm:self-auto shadow-xs"
         :class="jenjang === 'smp' ? 'bg-[#16A34A] hover:bg-[#15803D]' : 'bg-[#1B5FD9] hover:bg-[#154EBC]'"
@@ -144,7 +149,7 @@ const filteredStudents = computed(() => {
               </details>
             </td>
             <td class="py-2.5 px-3 text-right">
-              <div class="flex items-center justify-end gap-1.5">
+              <div v-if="bolehKelola" class="flex items-center justify-end gap-1.5">
                 <!-- Tombol Ubah Kelas (Pindah Rombel) -->
                 <button
                   type="button"
@@ -211,7 +216,7 @@ const filteredStudents = computed(() => {
           <span class="font-semibold text-[#101828] break-words">{{ s.parentName }}</span>
           <span v-if="s.parentPhone" class="font-mono">{{ s.parentPhone }}</span>
         </div>
-        <div class="flex items-center gap-2 pt-1">
+        <div v-if="bolehKelola" class="flex items-center gap-2 pt-1">
           <button
             type="button"
             class="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold bg-[#EFF4FF] hover:bg-[#D1E0FF] text-[#1B5FD9] transition cursor-pointer"

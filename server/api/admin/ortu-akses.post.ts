@@ -11,7 +11,7 @@ const MAKS = 1000
 
 export default defineEventHandler(async (event) => {
   setResponseHeader(event, 'Cache-Control', 'private, no-store')
-  const { supabase: db, caller, uid, email } = await gerbangAdminUsers(event, 'ubah', 'Data Siswa')
+  const { supabase: db, caller, uid, email } = await gerbangAdminUsers(event, 'ubah', 'Data Siswa', { cakupanSemua: true })
   const b = await readBody(event).catch(() => null) as Record<string, unknown> | null
   const ids = Array.isArray(b?.studentIds) ? b.studentIds : null
   const classId = typeof b?.classId === 'string' ? b.classId : null

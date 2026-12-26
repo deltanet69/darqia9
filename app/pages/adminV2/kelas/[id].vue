@@ -81,6 +81,9 @@ const jenjang = computed<'smp' | 'smk'>(() => {
 })
 
 // Wali rombel yang sedang dibuka (subjekSaya = teachers.id akun ini): tombol Simpan ekskul tampil untuknya (0169).
+// Tambah/pindah/nonaktifkan siswa di Manajemen Kelas hanya pengelola
+// (bukan guru/wali): wali hanya lihat + update data siswa rombelnya.
+const bolehKelolaSiswaRombel = computed(() => !rbacDetail.modeGuru.value)
 const waliSaya = computed(() => {
   const saya = rbacDetail.state.value.subjekSaya
   return !!saya && cbtData.classes.value.some(item => item.id === currentClass.value.id
@@ -248,6 +251,7 @@ watchEffect(() => { if (!submenuTerlihat.value.some(s => s.id === activeSubmenu.
 const isAddStudentModalOpen = ref(false)
 const handleAddStudents = async (studentIds: string[]) => {
   isAddStudentModalOpen.value = false
+  if (!bolehKelolaSiswaRombel.value) { triggerToast('Tambah siswa ke rombel lewat Admin TU.'); return }
   const { error } = await supabase.from('students').update({ class_id: currentClass.value.id }).in('id', studentIds)
   if (error) {
     triggerToast('Siswa gagal ditambahkan: ' + error.message)
@@ -262,11 +266,13 @@ const isMoveStudentModalOpen = ref(false)
 const movingStudent = ref<ClassStudentItem | null>(null)
 
 const handleOpenMoveStudent = (student: ClassStudentItem) => {
+  if (!bolehKelolaSiswaRombel.value) { triggerToast('Pindah rombel lewat Admin TU.'); return }
   movingStudent.value = student
   isMoveStudentModalOpen.value = true
 }
 
 const handleConfirmMoveStudent = async (studentId: string, targetClass: string, reason: string) => {
+  if (!bolehKelolaSiswaRombel.value) { triggerToast('Pindah rombel lewat Admin TU.'); return }
   const target = cbtData.classes.value.find(item => item.grade === currentClass.value.level && item.name === targetClass)
   isMoveStudentModalOpen.value = false
   if (!target) {
@@ -283,6 +289,7 @@ const handleConfirmMoveStudent = async (studentId: string, targetClass: string, 
 }
 
 const handleDeleteStudent = async (student: ClassStudentItem) => {
+  if (!bolehKelolaSiswaRombel.value) { triggerToast('Nonaktifkan siswa lewat Admin TU.'); return }
   if (!window.confirm('Nonaktifkan ' + student.name + ' dari rombel ini?')) return
   const { error } = await supabase.from('students').update({ active: false, student_status: 'Nonaktif' }).eq('id', student.id)
   if (error) {
@@ -530,6 +537,7 @@ onMounted(async () => {
           :students="studentsList"
           :class-name="currentClass.name"
           :jenjang="jenjang"
+          :boleh-kelola="bolehKelolaSiswaRombel"
           @move-student="handleOpenMoveStudent"
           @delete-student="handleDeleteStudent"
           @add-student="isAddStudentModalOpen = true"

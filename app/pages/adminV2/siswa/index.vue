@@ -14,6 +14,7 @@ import OrtuAksesModal from '~/components/adminV2/siswa/OrtuAksesModal.vue'
 import UbahStatusSiswaModal from '~/components/adminV2/siswa/UbahStatusSiswaModal.vue'
 import { TAB_STATUS_SISWA, badgeStatusSiswa, labelStatusSiswa, type UbahStatusInput } from '~/utils/statusSiswa'
 import { useAdminStudents, type StudentItem } from '~/composables/useAdminStudents'
+import type { BarisImporSiswa } from '~/utils/siswaExcel'
 import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV2/adminV2Data'
 
 definePageMeta({
@@ -94,7 +95,7 @@ const handleSaveStudent = async (data: Partial<StudentItem>) => {
   triggerToast(result.message)
 }
 
-const handleImportStudents = async (payload: { students: StudentItem[]; mode: 'append' | 'replace' }) => {
+const handleImportStudents = async (payload: { students: BarisImporSiswa[]; mode: 'append' | 'replace' }) => {
   const result = await studentsStore.importStudents(payload.students, payload.mode)
   triggerToast(result.message)
 }
@@ -121,6 +122,10 @@ const hitunganTab = (nilai: string) => ({
   Lulus: studentsStore.stats.value.lulusCount,
   all: studentsStore.stats.value.total
 } as Record<string, number>)[nilai] ?? 0
+// Cakupan wali kelas: hanya siswa rombel perwaliannya (lihat + update).
+const hanyaRombelSaya = computed(() => studentsStore.hanyaRombelSaya.value)
+const rombelSayaJenjang = computed(() => studentsStore.rombelSaya.value
+  .filter(k => k.grade === studentsStore.grade.value).map(k => k.name))
 const tanggalSingkat = (v?: string) => v
   ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(v + 'T00:00:00'))
   : ''
@@ -253,22 +258,24 @@ onMounted(() => {
 
         <div class="flex flex-wrap items-center gap-2.5">
           <button
+            v-if="!hanyaRombelSaya"
             type="button"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F3F5F9] text-[#344054] text-xs sm:text-sm font-bold rounded-xl border border-[#D0D5DD] shadow-xs hover:border-[#98A2B3] transition-all cursor-pointer"
             @click="studentsStore.openImportModal"
           >
             <AdminV2Icon name="upload" :size="16" class="text-[#667085]" />
-            <span>Import CSV</span>
+            <span>Import Excel</span>
           </button>
           <button
             type="button"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F3F5F9] text-[#344054] text-xs sm:text-sm font-bold rounded-xl border border-[#D0D5DD] shadow-xs hover:border-[#98A2B3] transition-all cursor-pointer"
-            @click="studentsStore.exportStudentsCsv()"
+            @click="studentsStore.exportStudentsExcel()"
           >
             <AdminV2Icon name="dl" :size="16" class="text-[#667085]" />
-            <span>Export CSV</span>
+            <span>Export Excel</span>
           </button>
           <button
+            v-if="!hanyaRombelSaya"
             type="button"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F3F5F9] text-[#344054] text-xs sm:text-sm font-bold rounded-xl border border-[#D0D5DD] shadow-xs hover:border-[#98A2B3] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-wait"
             :disabled="studentsStore.syncingSheets.value"
@@ -279,6 +286,7 @@ onMounted(() => {
             <span>{{ studentsStore.syncingSheets.value ? 'Menyinkron…' : 'Sync Sheets' }}</span>
           </button>
           <button
+            v-if="!hanyaRombelSaya"
             type="button"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white hover:bg-[#F3F5F9] text-[#344054] text-xs sm:text-sm font-bold rounded-xl border border-[#D0D5DD] shadow-xs hover:border-[#98A2B3] transition-all cursor-pointer"
             @click="aksesOrtuBuka = true"
@@ -287,6 +295,7 @@ onMounted(() => {
             <span>Akses Portal Ortu<template v-if="terpilih.length"> ({{ terpilih.length }})</template></span>
           </button>
           <button
+            v-if="!hanyaRombelSaya"
             type="button"
             class="inline-flex items-center gap-1.5 px-4 py-2 bg-[#1B5FD9] hover:bg-[#154db0] text-white text-xs sm:text-sm font-bold rounded-xl shadow-sm hover:shadow transition-all cursor-pointer"
             @click="studentsStore.openAddModal"
@@ -295,6 +304,19 @@ onMounted(() => {
             <span>Tambah Siswa</span>
           </button>
         </div>
+      </div>
+
+      <div
+        v-if="hanyaRombelSaya"
+        class="rounded-2xl border border-[#C9DCFB] bg-[#F5F8FF] px-4 py-3 text-xs font-semibold text-[#12459B]"
+        role="status"
+      >
+        <template v-if="rombelSayaJenjang.length">
+          Anda melihat dan dapat mengupdate data siswa kelas perwalian Anda: {{ rombelSayaJenjang.join(', ') }}.
+        </template>
+        <template v-else>
+          Akun Anda belum terdaftar sebagai wali kelas rombel mana pun di jenjang {{ studentsStore.grade.value }}, jadi belum ada data siswa yang tampil. Hubungi Admin TU bila ini keliru.
+        </template>
       </div>
 
       <!-- 4 KPI CARDS (Data 1:1 dari useAdminStudents stats) -->
@@ -417,13 +439,13 @@ onMounted(() => {
             v-model="studentsStore.selectedClass.value"
             class="px-3.5 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm font-semibold text-[#334155] focus:bg-white focus:outline-none focus:border-[#1B5FD9] transition-all cursor-pointer"
           >
-            <option value="all">Semua Kelas</option>
+            <option value="all">{{ hanyaRombelSaya ? 'Semua Kelas Perwalian' : 'Semua Kelas' }}</option>
             <option v-for="c in studentsStore.classOptions.value" :key="c" :value="c">{{ c }}</option>
           </select>
 
           <!-- Filter Jurusan (SMK Only) -->
           <select
-            v-if="studentsStore.grade.value === 'SMK'"
+            v-if="studentsStore.grade.value === 'SMK' && !hanyaRombelSaya"
             v-model="studentsStore.selectedMajor.value"
             class="px-3.5 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl text-xs sm:text-sm font-semibold text-[#334155] focus:bg-white focus:outline-none focus:border-[#1B5FD9] transition-all cursor-pointer"
           >
@@ -487,7 +509,7 @@ onMounted(() => {
           <table class="w-full text-left text-sm text-[#344054]">
             <thead class="bg-[#F8FAFC] text-xs font-bold text-[#64748B] border-b border-[#E2E8F0] uppercase tracking-wider">
               <tr>
-                <th class="px-3 py-3.5 w-10 text-center">
+                <th v-if="!hanyaRombelSaya" class="px-3 py-3.5 w-10 text-center">
                   <input type="checkbox" class="h-4 w-4 cursor-pointer accent-[#1B5FD9]" aria-label="Pilih semua siswa di halaman ini" :checked="semuaHalamanTerpilih" @change="pilihHalaman">
                 </th>
                 <th class="px-4 py-3.5 w-12 text-center">No</th>
@@ -503,9 +525,9 @@ onMounted(() => {
             </thead>
             <tbody class="divide-y divide-[#F1F5F9]">
               <tr v-if="studentsStore.filteredStudents.value.length === 0">
-                <td colspan="10" class="py-14 text-center text-[#94A3B8]">
-                  <div class="text-sm font-bold mb-1 text-[#334155]">Tidak ada data siswa yang cocok</div>
-                  <div class="text-xs text-[#94A3B8]">Coba sesuaikan kata kunci pencarian atau filter yang dipilih.</div>
+                <td :colspan="hanyaRombelSaya ? 9 : 10" class="py-14 text-center text-[#94A3B8]">
+                  <div class="text-sm font-bold mb-1 text-[#334155]">{{ hanyaRombelSaya && !rombelSayaJenjang.length ? 'Belum ada rombel perwalian' : 'Tidak ada data siswa yang cocok' }}</div>
+                  <div class="text-xs text-[#94A3B8]">{{ hanyaRombelSaya && !rombelSayaJenjang.length ? 'Akun Anda belum terdaftar sebagai wali kelas di jenjang ini.' : 'Coba sesuaikan kata kunci pencarian atau filter yang dipilih.' }}</div>
                 </td>
               </tr>
               <tr
@@ -513,7 +535,7 @@ onMounted(() => {
                 :key="s.id"
                 class="hover:bg-[#F8FAFC] transition"
               >
-                <td class="px-3 py-3.5 text-center">
+                <td v-if="!hanyaRombelSaya" class="px-3 py-3.5 text-center">
                   <input v-model="terpilih" type="checkbox" :value="s.id" class="h-4 w-4 cursor-pointer accent-[#1B5FD9]" :aria-label="`Pilih ${s.name}`">
                 </td>
                 <td class="px-4 py-3.5 text-xs text-[#94A3B8] font-mono text-center">{{ studentsStore.pageStart.value + idx }}</td>
@@ -672,12 +694,12 @@ onMounted(() => {
       :mode="studentsStore.formModalMode.value"
       :grade="studentsStore.grade.value"
       :initial-data="studentsStore.formStudent.value"
-      :class-options="studentsStore.classOptions.value" :class-majors="studentsStore.classMajors.value"
+      :class-options="studentsStore.classOptions.value" :class-majors="studentsStore.classMajors.value" :kelas-terkunci="hanyaRombelSaya"
       @close="studentsStore.closeFormModal"
       @save="handleSaveStudent"
     />
 
-    <!-- MODAL IMPORT CSV (Komponen Resmi 1:1) -->
+    <!-- MODAL IMPORT EXCEL (Komponen Resmi 1:1) -->
     <StudentImportModal
       :is-open="studentsStore.isImportModalOpen.value"
       :grade="studentsStore.grade.value"

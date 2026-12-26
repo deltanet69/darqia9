@@ -8,7 +8,10 @@ export const MODUL_MANAJEMEN_USER = 'Manajemen User'
 // + hak kelola menurut (berurutan) email utama, role metadata auth lama,
 // peran terkunci RBAC (Superadmin: semua aksi), atau matriks izin RBAC
 // untuk modul Manajemen User (atau modul lain lewat parameter `modul`) sesuai aksi ('lihat' | 'buat' | 'ubah' | 'hapus').
-export const gerbangAdminUsers = async (event: any, aksi: string, modul: string = MODUL_MANAJEMEN_USER) => {
+// opsi.cakupanSemua: endpoint data seluruh jenjang (sync spreadsheet, akses
+// portal ortu) menolak peran bercakupan 'sendiri' (wali kelas, 26 Des 2026)
+// walau izin Lihat/Ubah modulnya ada.
+export const gerbangAdminUsers = async (event: any, aksi: string, modul: string = MODUL_MANAJEMEN_USER, opsi: { cakupanSemua?: boolean } = {}) => {
   let claims
   try {
     claims = await serverSupabaseUser(event)
@@ -55,9 +58,24 @@ export const gerbangAdminUsers = async (event: any, aksi: string, modul: string 
         .in('peran_id', peranIds)
         .eq('modul', modul)
         .eq(aksi, true)
-      if (izin?.length) return konteks
+      if (izin?.length) {
+        if (opsi.cakupanSemua) {
+          const { data: cakupan } = await supabase
+            .from('rbac_permissions')
+            .select('cakupan')
+            .in('peran_id', peranIds)
+            .eq('modul', modul)
+          if ((cakupan || []).some((r: any) => r.cakupan === 'sendiri')) {
+            throw createError({ statusCode: 403, statusMessage: 'Akun cakupan rombel sendiri tidak bisa mengakses data seluruh siswa.' })
+          }
+        }
+        return konteks
+      }
     }
-  } catch { /* tabel RBAC belum tersedia — gerbang lama tetap berlaku */ }
+  } catch (e: any) {
+    if (e?.statusCode) throw e
+    /* tabel RBAC belum tersedia — gerbang lama tetap berlaku */
+  }
 
   throw createError({ statusCode: 403, statusMessage: 'Akun tidak memiliki hak mengelola pengguna.' })
 }

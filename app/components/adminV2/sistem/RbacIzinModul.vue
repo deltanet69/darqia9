@@ -71,7 +71,7 @@ const ringkas = (modul: string) => {
 
 // Keterangan pilihan cakupan per modul: rapor 'sendiri' = rombel yang
 // diwalikan saja (bukan kelas yang diajar), CBT/LMS = kelas/mapel yang diampu.
-const opsiCakupan = (modul: string) => modul === 'Raport Siswa'
+const opsiCakupan = (modul: string) => modul === 'Raport Siswa' || modul === 'Data Siswa'
   ? ([['semua', 'Semua kelas', 'Semua rombel di jenjangnya (Superadmin/pimpinan)'], ['sendiri', 'Rombel sendiri', 'Hanya rombel yang diwalikan (wali kelas)']] as const)
   : ([['semua', 'Semua data', 'Semua kelas & mapel di jenjangnya'], ['sendiri', 'Milik sendiri', 'Hanya kelas & mapel yang diampu (jadwal mengajar / wali kelas)']] as const)
 
@@ -117,7 +117,7 @@ const ubahCakupan = (modul: string, nilai: CakupanRbac) => {
               <span class="block text-[13.5px] font-semibold text-slate-800">{{ modul }}</span>
               <span class="mt-0.5 inline-flex items-center gap-1.5 text-[11.5px]" :class="{ 'text-slate-500': ringkas(modul).nada === 'mati', 'text-blue-700': ringkas(modul).nada === 'penuh', 'text-amber-700': ringkas(modul).nada === 'sebagian' }">
                 <span class="h-1.5 w-1.5 rounded-full" :class="{ 'bg-slate-300': ringkas(modul).nada === 'mati', 'bg-blue-600': ringkas(modul).nada === 'penuh', 'bg-amber-500': ringkas(modul).nada === 'sebagian' }" aria-hidden="true" />
-                {{ ringkas(modul).teks }}<template v-if="RBAC_MODUL_CAKUPAN.includes(modul) && cakupan[modul] === 'sendiri'"> · {{ modul === 'Raport Siswa' ? 'rombel sendiri' : 'data milik sendiri' }}</template>
+                {{ ringkas(modul).teks }}<template v-if="RBAC_MODUL_CAKUPAN.includes(modul) && cakupan[modul] === 'sendiri'"> · {{ modul === 'Raport Siswa' || modul === 'Data Siswa' ? 'rombel sendiri' : 'data milik sendiri' }}</template>
               </span>
             </span>
             <svg class="h-4 w-4 shrink-0 text-slate-400 transition" :class="sedangTerbuka(modul) ? 'rotate-180' : ''" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.08 1.04l-4.25 4.5a.75.75 0 0 1-1.08 0l-4.25-4.5a.75.75 0 0 1 .02-1.06Z" clip-rule="evenodd" /></svg>

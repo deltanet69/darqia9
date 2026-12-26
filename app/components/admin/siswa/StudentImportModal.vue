@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import AdminIcon from '~/components/admin/AdminIcon.vue'
-import { STUDENT_CSV_HEADERS, type RecommendedStudentClass, type StudentItem } from '~/composables/useAdminStudents'
+import type { RecommendedStudentClass } from '~/composables/useAdminStudents'
+import { bacaFileSiswa, type BarisImporSiswa } from '~/utils/siswaExcel'
 
 const props = defineProps<{
   isOpen: boolean
@@ -11,43 +12,38 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'import', data: { students: StudentItem[]; mode: 'append' | 'replace' }): void
+  (e: 'import', data: { students: BarisImporSiswa[]; mode: 'append' | 'replace' }): void
   (e: 'downloadTemplate'): void
 }>()
 
 const fileName = ref('')
-const parsedRows = ref<any[]>([])
-const validRows = ref<StudentItem[]>([])
+const parsedRows = ref<BarisImporSiswa[]>([])
+const validRows = ref<BarisImporSiswa[]>([])
 const invalidCount = ref(0)
 const invalidRows = ref<string[]>([])
+const kolomTakDikenal = ref<string[]>([])
+const peringatanRows = ref<string[]>([])
 const errorMessage = ref('')
 const importMode = ref<'append' | 'replace'>('append')
-// Hanya identitas (Nama + NISN) yang wajib; sel lain boleh kosong. Kelas & Jurusan dipakai untuk membuat rombel otomatis.
-const requiredCsvHeaders = STUDENT_CSV_HEADERS.filter(header => ['NISN', 'Nama'].includes(header))
-const headerAliases: Record<string, string[]> = {
-  NIS: ['nis', 'nomor induk'],
-  NISN: ['nisn', 'no nisn'],
-  Nama: ['nama', 'nama lengkap', 'name', 'nama siswa'],
-  Gender: ['gender', 'jk', 'jenis kelamin'],
-  Jenjang: ['jenjang'],
-  Kelas: ['kelas', 'rombel', 'kelas / rombel']
-}
-// Nama rombel = Kelas + Jurusan (SMK), mis. "XI" + "TKJ" menjadi "XI TKJ". SMP hanya Kelas.
-const buildClassName = (kelas: string, jurusan: string) => {
-  const k = kelas.replace(/\s+/g, ' ').trim()
-  const j = props.grade === 'SMK' ? jurusan.replace(/\s+/g, ' ').trim() : ''
-  if (!k) return ''
-  return j && !k.toLocaleLowerCase('id-ID').includes(j.toLocaleLowerCase('id-ID')) ? k + ' ' + j : k
-}
+
 const missingClasses = computed<RecommendedStudentClass[]>(() => {
   const available = new Set((props.availableClasses ?? []).map(name => name.trim().toLocaleLowerCase('id-ID')))
   return Array.from(new Map(
     validRows.value
-      .map(item => ({ name: item.className.trim(), major: item.major?.trim() }))
+      .map(b => {
+        const kelas = String(b.data?.className ?? '').trim()
+        const jurusan = String(b.data?.major ?? '').trim()
+        const nama = props.grade === 'SMK' && kelas && jurusan
+          && !kelas.toLocaleLowerCase('id-ID').includes(jurusan.toLocaleLowerCase('id-ID'))
+          ? kelas + ' ' + jurusan : kelas
+        return { name: nama, major: jurusan || undefined }
+      })
       .filter(item => item.name && !available.has(item.name.toLocaleLowerCase('id-ID')))
       .map(item => [item.name.toLocaleLowerCase('id-ID'), item])
   ).values())
 })
+const jumlahUbahStatus = computed(() => validRows.value
+  .filter(b => b.hadir.includes('status') && b.data?.status && b.data.status !== 'Aktif').length)
 
 watch(
   () => props.isOpen,
@@ -55,16 +51,12 @@ watch(
     if (typeof document !== 'undefined') {
       document.body.style.overflow = open ? 'hidden' : ''
     }
-    if (!open) {
-      resetState()
-    }
+    if (!open) resetState()
   }
 )
 
 onBeforeUnmount(() => {
-  if (typeof document !== 'undefined') {
-    document.body.style.overflow = ''
-  }
+  if (typeof document !== 'undefined') document.body.style.overflow = ''
 })
 
 const resetState = () => {
@@ -73,234 +65,55 @@ const resetState = () => {
   validRows.value = []
   invalidCount.value = 0
   invalidRows.value = []
+  kolomTakDikenal.value = []
+  peringatanRows.value = []
   errorMessage.value = ''
   importMode.value = 'append'
 }
 
-const handleDownloadTemplate = () => {
-  emit('downloadTemplate')
-}
-
-// Simple robust CSV line parser handling quotes
-const parseCSV = (text: string) => {
-  let cleanText = text.replace(/^\uFEFF/, '').trim()
-  const lines = cleanText.split(/\r\n|\n|\r/)
-  if (lines.length < 2) return { headers: [], rows: [] }
-
-  const parseLine = (line: string): string[] => {
-    const result: string[] = []
-    let current = ''
-    let inQuotes = false
-    for (let i = 0; i < line.length; i++) {
-      const c = line[i]
-      if (c === '"') {
-        if (inQuotes && line[i + 1] === '"') {
-          current += '"'
-          i++
-        } else {
-          inQuotes = !inQuotes
-        }
-      } else if (c === ',' && !inQuotes) {
-        result.push(current.trim())
-        current = ''
-      } else {
-        current += c
-      }
-    }
-    result.push(current.trim())
-    return result
-  }
-
-  const headers = parseLine(lines[0]).map(h => h.replace(/^["']|["']$/g, '').trim().toLowerCase())
-  const rows: any[] = []
-
-  for (let i = 1; i < lines.length; i++) {
-    if (!lines[i].trim()) continue
-    const values = parseLine(lines[i]).map(v => v.replace(/^["']|["']$/g, '').trim())
-    const rowObj: Record<string, string> = {}
-    headers.forEach((h, idx) => {
-      rowObj[h] = values[idx] || ''
-    })
-    rows.push(rowObj)
-  }
-  return { headers, rows }
-}
-
-const hasHeader = (headers: string[], aliases: string[]) => aliases.some(alias => headers.includes(alias))
-const normalizeDate = (value: string) => {
-  const dateValue = value.trim()
-  if (!dateValue) return ''
-  // Format Dapodik/Excel Indonesia: "08 Juni 2010" (tiga huruf pertama bulan; Agt = Agu)
-  const textMatch = dateValue.match(/^(\d{1,2})[\s-]+([A-Za-z]{3,9})\.?[\s-]+(\d{4})/)
-  const textMonth = textMatch ? ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'].indexOf(textMatch[2].slice(0, 3).toLowerCase().replace('agt', 'agu')) + 1 : 0
-  if (textMatch && !textMonth) return null
-  const match = textMatch ? null : dateValue.match(/^(?:(\d{4})[-/](\d{1,2})[-/](\d{1,2})|(\d{1,2})[-/](\d{1,2})[-/](\d{4}))/)
-  if (!textMatch && !match) return null
-  const [, isoYear, isoMonth, isoDay, localDay, localMonth, localYear] = match ?? []
-  const year = Number(textMatch ? textMatch[3] : isoYear || localYear)
-  let month = textMatch ? textMonth : Number(isoMonth || localMonth)
-  let day = Number(textMatch ? textMatch[1] : isoDay || localDay)
-  if (localYear && month > 12 && day <= 12) [month, day] = [day, month]
-  const date = new Date(Date.UTC(year, month - 1, day))
-  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null
-  return [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-')
-}
-
-const normalizeAttendance = (value: string) => {
-  const attendanceValue = value.trim()
-  if (!attendanceValue || attendanceValue.toUpperCase() === 'RFID') return 0
-  const attendance = Number(attendanceValue.replace('%', '').replace(',', '.'))
-  return Number.isFinite(attendance) && attendance >= 0 && attendance <= 100 ? attendance : null
-}
+const handleDownloadTemplate = () => emit('downloadTemplate')
 
 const handleFileChange = (e: Event) => {
   const target = e.target as HTMLInputElement
-  handleFile(target.files?.[0])
+  void handleFile(target.files?.[0])
   target.value = ''
 }
 
-const handleDrop = (e: DragEvent) => {
-  handleFile(e.dataTransfer?.files[0])
-}
+const handleDrop = (e: DragEvent) => void handleFile(e.dataTransfer?.files[0])
 
-const handleFile = (file?: File) => {
+// Parser tunggal di utils/siswaExcel: .xlsx template baru (114 kolom) dan
+// CSV lama sama-sama diterima; sel kosong tidak menghapus data lama.
+const handleFile = async (file?: File) => {
   if (!file) return
-  if (!file.name.toLowerCase().endsWith('.csv')) {
-    errorMessage.value = 'Berkas harus berformat CSV.'
-    return
-  }
-
   fileName.value = file.name
   errorMessage.value = ''
   validRows.value = []
   invalidRows.value = []
   invalidCount.value = 0
-
-  const reader = new FileReader()
-  reader.onload = (evt) => {
-    try {
-      const content = evt.target?.result as string
-      const parsed = parseCSV(content)
-      const rawRows = parsed.rows
-      parsedRows.value = rawRows
-
-      const missingHeaders = requiredCsvHeaders.filter(header => !hasHeader(parsed.headers, headerAliases[header]))
-      if (missingHeaders.length) {
-        errorMessage.value = 'Format CSV tidak sesuai. Kolom wajib belum ada: ' + missingHeaders.join(', ') + '. Gunakan template aplikasi.'
-        return
-      }
-
-      if (rawRows.length === 0) {
-        errorMessage.value = 'File CSV kosong atau tidak memiliki baris data.'
-        return
-      }
-
-      const valid: StudentItem[] = []
-      const seenNisn = new Set<string>()
-      rawRows.forEach((r, idx) => {
-        const name = r['nama'] || r['nama lengkap'] || r['name'] || r['nama siswa'] || ''
-        const nisn = r['nisn'] || r['no nisn'] || ''
-        const nis = r['nis'] || r['nomor induk'] || ''
-        const sourceGrade = String(r['jenjang'] || '').trim().toUpperCase()
-        const rawGender = String(r['gender'] || r['jk'] || r['jenis kelamin'] || '').trim().toUpperCase()
-        const gender: 'L' | 'P' = rawGender === 'PRIA' || rawGender.startsWith('L') ? 'L' : rawGender === 'WANITA' || rawGender.startsWith('P') || rawGender.startsWith('W') ? 'P' : 'L'
-        const jurusan = r['jurusan'] || r['program keahlian'] || ''
-        const className = buildClassName(r['kelas'] || r['kelas program'] || r['rombel'] || r['kelas / rombel'] || '', jurusan)
-        const rawStatus = (r['status'] || r['status siswa'] || '').trim()
-        const status = (['Aktif', 'Lulus', 'Pindah', 'Nonaktif'] as const).find(s => s.toLowerCase() === rawStatus.toLowerCase())
-        const normalizedNisn = nisn.replace(/\D/g, '')
-        const birthDate = normalizeDate(r['tanggallahir'] || r['tanggal lahir'] || '')
-        const entryDate = normalizeDate(r['tanggalmasuk'] || r['tanggal masuk'] || '')
-        const attendancePct = normalizeAttendance(r['presensi'] || r['kehadiran'] || '')
-        const reasons: string[] = []
-        if (!name.trim()) reasons.push('nama kosong')
-        if (!/^\d{5,}$/.test(normalizedNisn)) reasons.push('NISN minimal 5 digit')
-        if (sourceGrade && sourceGrade !== props.grade) reasons.push('jenjang harus ' + props.grade)
-        if (!['L', 'P', 'PRIA', 'WANITA', 'LAKI-LAKI', 'LAKI LAKI', 'PEREMPUAN'].includes(rawGender)) reasons.push('gender harus L atau P')
-        if (birthDate === null) reasons.push('tanggal lahir tidak valid')
-        if (entryDate === null) reasons.push('tanggal masuk tidak valid')
-        if (attendancePct === null) reasons.push('presensi harus angka 0 sampai 100')
-        if (rawStatus && !status) reasons.push('status "' + rawStatus + '" tidak dikenali (Aktif, Lulus, Pindah, Nonaktif)')
-        if (seenNisn.has(normalizedNisn)) reasons.push('NISN duplikat di dalam berkas')
-        if (reasons.length) {
-          invalidRows.value.push('Baris ' + (idx + 2) + ': ' + reasons.join(', ') + '.')
-          return
-        }
-        seenNisn.add(normalizedNisn)
-
-        const student: StudentItem = {
-          id: `${props.grade}-${Date.now()}-${idx}`,
-          nis,
-          nisn: normalizedNisn,
-          nik: r['nik'] || r['nik siswa'] || '',
-          noKk: r['nokk'] || r['no kk'] || r['kartu keluarga'] || '',
-          name: name.toUpperCase(),
-          gender,
-          level: props.grade,
-          className,
-          major: props.grade === 'SMK' ? jurusan.trim() || undefined : undefined,
-          birthPlace: r['tempatlahir'] || r['tempat lahir'] || '',
-          birthDate: birthDate || '',
-          religion: r['agama'] || 'Islam',
-          address: r['alamat'] || r['alamat lengkap'] || '',
-          rt: r['rt'] || '',
-          rw: r['rw'] || '',
-          village: r['kelurahan'] || r['desa'] || '',
-          district: r['kecamatan'] || '',
-          city: r['kota'] || r['kabupaten'] || r['kota/kab'] || r['kota / kab'] || r['kota/kabupaten'] || '',
-          livingType: r['jenistinggal'] || r['jenis tinggal'] || '',
-          transportation: r['transportasi'] || '',
-          phone: r['nohpsiswa'] || r['nohp'] || r['hp siswa'] || r['telepon'] || '',
-          fatherName: r['namaayah'] || r['nama ayah'] || r['ayah'] || '',
-          fatherNik: r['nikayah'] || r['nik ayah'] || '',
-          fatherBirthYear: r['tahunlahirayah'] || r['tahun lahir ayah'] || '',
-          fatherEducation: r['pendidikanayah'] || r['pendidikan ayah'] || '',
-          fatherJob: r['pekerjaanayah'] || r['pekerjaan ayah'] || '',
-          fatherIncome: r['penghasilanayah'] || r['penghasilan ayah'] || '',
-          fatherPhone: r['nohpayah'] || r['wa ayah'] || '',
-          motherName: r['namaibu'] || r['nama ibu'] || r['ibu'] || '',
-          motherNik: r['nikibu'] || r['nik ibu'] || '',
-          motherBirthYear: r['tahunlahiribu'] || r['tahun lahir ibu'] || '',
-          motherEducation: r['pendidikanibu'] || r['pendidikan ibu'] || '',
-          motherJob: r['pekerjaanibu'] || r['pekerjaan ibu'] || '',
-          motherIncome: r['penghasilanibu'] || r['penghasilan ibu'] || '',
-          motherPhone: r['nohpibu'] || r['wa ibu'] || '',
-          prevSchool: r['sekolahasal'] || r['sekolah asal'] || r['asal sekolah'] || '',
-          prevDiplomaNo: r['noijazah'] || r['nomor seri ijazah'] || '',
-          birthOrder: Number(r['anakke'] || r['anak ke-']) || undefined,
-          siblingsCount: Number(r['jmlsaudara'] || r['jumlah saudara']) || undefined,
-          weight: Number(r['beratbadan'] || r['berat badan']) || undefined,
-          height: Number(r['tinggibadan'] || r['tinggi badan']) || undefined,
-          headCircumference: Number(r['lingkarkepala'] || r['lingkar kepala']) || undefined,
-          distanceKm: Number(r['jarakkm'] || r['jarak km']) || undefined,
-          hobby: r['hobi'] || '',
-          ambition: r['citacita'] || r['cita-cita'] || '',
-          rfidUid: r['rfid_uid'] || r['rfid'] || r['uid'] || undefined,
-          hasRfid: !!(r['rfid_uid'] || r['rfid'] || r['uid']),
-          status: status ?? 'Aktif',
-          attendancePct: attendancePct || 0,
-          entryYear: (r['tahunangkatan'] || r['angkatan'] || '').match(/\d{4}/)?.[0] ?? '', // "2023/2024" diambil 2023
-          entryDate: entryDate || '',
-          notes: r['catatan'] || ''
-        }
-        valid.push(student)
-      })
-
-      validRows.value = valid
-      invalidCount.value = invalidRows.value.length
-    } catch (err: any) {
-      errorMessage.value = `Gagal memproses file CSV: ${err.message || 'Format tidak valid'}`
+  kolomTakDikenal.value = []
+  peringatanRows.value = []
+  try {
+    const hasil = await bacaFileSiswa(file, props.grade)
+    parsedRows.value = hasil.baris
+    kolomTakDikenal.value = hasil.kolomTakDikenal
+    if (!hasil.baris.length) {
+      errorMessage.value = 'File kosong atau tidak memiliki baris data.'
+      return
     }
+    validRows.value = hasil.baris.filter(b => b.status === 'siap')
+    invalidRows.value = hasil.baris
+      .filter(b => b.status === 'gagal')
+      .map(b => 'Baris ' + b.baris + ' (' + b.label + '): ' + b.alasan)
+    invalidCount.value = invalidRows.value.length
+    peringatanRows.value = hasil.baris.flatMap(b => b.peringatan.map(x => 'Baris ' + b.baris + ' (' + b.label + '): ' + x))
+  } catch (err: any) {
+    errorMessage.value = err?.message || 'Format file tidak valid. Gunakan template Excel resmi.'
   }
-  reader.readAsText(file)
 }
 
 const handleApplyImport = () => {
   if (validRows.value.length === 0) return
-  emit('import', {
-    students: validRows.value,
-    mode: importMode.value
-  })
+  emit('import', { students: parsedRows.value, mode: importMode.value })
 }
 </script>
 
@@ -348,10 +161,10 @@ const handleApplyImport = () => {
               </div>
               <div>
                 <h3 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight leading-snug">
-                  Import Data Siswa (CSV)
+                  Import Data Siswa (Excel)
                 </h3>
                 <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                  Unggah file CSV data induk siswa untuk jenjang <b>{{ grade === 'SMP' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9' }}</b>.
+                  Unggah file Excel data induk siswa untuk jenjang <b>{{ grade === 'SMP' ? 'SMP IT Bina Cendekia Assalam' : 'SMK IT Attaqwa 9' }}</b>.
                 </p>
               </div>
             </div>
@@ -376,17 +189,17 @@ const handleApplyImport = () => {
             <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3">
               <AdminIcon name="dl" size="22" />
             </div>
-            <h4 class="text-sm font-bold text-slate-900 mb-1">Tarik atau pilih file CSV data siswa</h4>
+            <h4 class="text-sm font-bold text-slate-900 mb-1">Tarik atau pilih file Excel data siswa</h4>
             <p class="text-xs text-slate-400 max-w-md mx-auto mb-4">
-              Gunakan file format CSV (UTF-8). Pastikan kolom sesuai dengan format resmi Dapodik.
+              Gunakan template Excel resmi (.xlsx, 114 kolom data master terbaru). File CSV lama tetap bisa diimpor. Sel kosong tidak menghapus data lama.
             </p>
             <div class="flex items-center justify-center gap-2.5 flex-wrap">
               <label class="inline-flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-xl shadow-sm transition cursor-pointer">
-                <AdminIcon name="plus" size="14" /> Pilih File CSV
-                <input type="file" accept=".csv,text/csv" class="hidden" @change="handleFileChange" />
+                <AdminIcon name="plus" size="14" /> Pilih File Excel
+                <input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" class="hidden" @change="handleFileChange" />
               </label>
               <button class="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition" type="button" @click="handleDownloadTemplate">
-                <AdminIcon name="dl" size="14" /> Unduh Template CSV
+                <AdminIcon name="dl" size="14" /> Unduh Template Excel
               </button>
             </div>
           </div>
@@ -425,11 +238,11 @@ const handleApplyImport = () => {
               <div class="flex flex-wrap gap-4 text-xs">
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input v-model="importMode" type="radio" value="append" class="text-blue-600" />
-                  <span class="text-slate-700"><b class="font-bold text-slate-900">Gabungkan (Append)</b> &mdash; Tambah ke data yang ada</span>
+                  <span class="text-slate-700"><b class="font-bold text-slate-900">Tambah Baru (Append)</b> &mdash; Hanya siswa baru, NISN yang sudah ada ditolak</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input v-model="importMode" type="radio" value="replace" class="text-rose-600" />
-                  <span class="text-rose-600"><b class="font-bold">Gantikan (Replace)</b> &mdash; Timpa data siswa jenjang ini</span>
+                  <span class="text-rose-600"><b class="font-bold">Perbarui (Replace)</b> &mdash; Perbarui siswa yang sama (NISN), sel kosong tidak menghapus; siswa lama yang tidak ada di file dinonaktifkan (arsip Pindah/Lulus aman)</span>
                 </label>
               </div>
             </div>
@@ -454,11 +267,11 @@ const handleApplyImport = () => {
                   <tbody class="divide-y divide-slate-100">
                     <tr v-for="(r, i) in validRows.slice(0, 5)" :key="i" class="hover:bg-slate-50">
                       <td class="px-3 py-2 text-slate-400">{{ i + 1 }}</td>
-                      <td class="px-3 py-2 font-mono font-semibold">{{ r.nisn }}</td>
-                      <td class="px-3 py-2 font-semibold text-slate-900">{{ r.name }}</td>
-                      <td class="px-3 py-2">{{ r.className }}</td>
-                      <td class="px-3 py-2">{{ r.gender }}</td>
-                      <td class="px-3 py-2 text-slate-600">{{ r.fatherName || r.motherName || '-' }}</td>
+                      <td class="px-3 py-2 font-mono font-semibold">{{ r.data?.nisn }}</td>
+                      <td class="px-3 py-2 font-semibold text-slate-900">{{ r.data?.name }}</td>
+                      <td class="px-3 py-2">{{ r.data?.className }}</td>
+                      <td class="px-3 py-2">{{ r.data?.gender }}</td>
+                      <td class="px-3 py-2 text-slate-600">{{ r.data?.fatherName || r.data?.motherName || '-' }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -477,6 +290,19 @@ const handleApplyImport = () => {
               <li v-for="item in invalidRows" :key="item">{{ item }}</li>
             </ul>
           </div>
+          <div v-if="kolomTakDikenal.length" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-xs">
+            <b class="block mb-1">Kolom tidak dikenal (tidak ikut diimpor):</b>
+            {{ kolomTakDikenal.join(', ') }}
+          </div>
+          <div v-if="peringatanRows.length" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-xs">
+            <b class="block mb-1">Peringatan:</b>
+            <ul class="list-disc pl-4 space-y-0.5">
+              <li v-for="item in peringatanRows" :key="item">{{ item }}</li>
+            </ul>
+          </div>
+          <div v-if="jumlahUbahStatus" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-xs">
+            {{ jumlahUbahStatus }} baris berstatus non-Aktif. Perubahan status hanya diterapkan bila Anda Superadmin/Admin TU dan TanggalStatus + AlasanStatus terisi; riwayatnya dicatat di arsip.
+          </div>
           <div
             v-if="missingClasses.length"
             class="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-blue-900 text-xs"
@@ -484,7 +310,7 @@ const handleApplyImport = () => {
             aria-live="polite"
           >
             <b class="block text-sm mb-1">{{ missingClasses.length }} kelas baru akan dibuat otomatis</b>
-            <p class="leading-relaxed">Rombel dibentuk dari kolom Kelas dan Jurusan pada CSV, lalu siswa dihubungkan ke rombel tersebut.</p>
+            <p class="leading-relaxed">Rombel dibentuk dari kolom Kelas dan Jurusan pada file, lalu siswa dihubungkan ke rombel tersebut.</p>
             <p class="mt-2 font-semibold leading-relaxed break-words">{{ missingClasses.map(item => item.name).join(', ') }}</p>
             <p class="mt-2 leading-relaxed">Kelas dibuat untuk Tahun Ajaran 2026/2027 tanpa wali kelas. Wali kelas dapat ditetapkan kemudian melalui Manajemen Kelas.</p>
           </div>

@@ -5,7 +5,7 @@ import {
   terapkanCentang, kolomPenuh, penugasanDari, dalamCakupan, bisaAkses,
   modulDariJudul, modulDariPath, subDariPath, lengkapiSub, agregatModul, kunciSub,
   RBAC_SUBMODUL, RBAC_KUNCI, RBAC_DAUN, jenjangAkun, lintasJenjang,
-  RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, cakupanRaporDariRbac,
+  RBAC_MODUL_CAKUPAN, RBAC_SEED_CAKUPAN, cakupanRaporDariRbac, cakupanSiswaDariRbac, rombelWaliIds,
   MODUL_SUPERADMIN_SAJA, modulSuperadminSaja
 } from '../app/composables/rbacCore.ts'
 
@@ -228,6 +228,43 @@ cek('Pengaturan Rapor & Leger hanya Superadmin (menu + rute terpetakan, bukan se
   assert.equal(modulDariJudul('Profil saya'), null)
   // Bukan modul centang RBAC: tidak bisa dibuka untuk guru dari panel Hak Akses.
   assert.equal(RBAC_MODUL.includes('Pengaturan Rapor & Leger'), false)
+})
+
+cek('cakupan Data Siswa: wali hanya rombel sendiri (lihat+ubah), peran lain tidak berubah', () => {
+  assert.ok(RBAC_MODUL_CAKUPAN.includes('Data Siswa'))
+  // Wali kelas: Lihat + Ubah, tanpa Buat/Hapus, cakupan rombel sendiri.
+  assert.equal(RBAC_SEED_CAKUPAN.wali_kelas['Data Siswa'], 'sendiri')
+  assert.deepEqual(
+    (({ lihat, buat, ubah, hapus }) => ({ lihat, buat, ubah, hapus }))(RBAC_SEED_IZIN.wali_kelas['Data Siswa']),
+    { lihat: true, buat: false, ubah: true, hapus: false })
+  // Pimpinan/Operator/Admin TU/staff sekolah: semua kelas seperti sebelumnya.
+  for (const p of ['ketua_yayasan', 'kepala_sekolah', 'wakil_kepala_sekolah', 'operator', 'staff_adm', 'staff_sekolah']) {
+    assert.equal(RBAC_SEED_CAKUPAN[p]['Data Siswa'], 'semua', p)
+  }
+  // Guru pengajar tetap tanpa Lihat Data Siswa; cakupan sendiri = pengaman.
+  assert.equal(RBAC_SEED_CAKUPAN.guru_pengajar['Data Siswa'], 'sendiri')
+  assert.equal(RBAC_SEED_IZIN.guru_pengajar['Data Siswa'].lihat, false)
+  assert.equal(RBAC_SEED_IZIN.operator['Data Siswa'].hapus, true)
+  assert.equal(RBAC_SEED_IZIN.staff_adm['Data Siswa'].hapus, true)
+})
+
+cek('cakupanSiswaDariRbac + rombelWaliIds (multi-rombel, tanpa rombel)', () => {
+  const dasar = { adalahSuperadmin: false, penegakanAktif: true, bolehLihatSiswa: true, cakupan: 'semua' }
+  assert.equal(cakupanSiswaDariRbac({ ...dasar, adalahSuperadmin: true, cakupan: 'sendiri' }), 'semua')
+  assert.equal(cakupanSiswaDariRbac({ ...dasar, penegakanAktif: false, cakupan: 'sendiri' }), 'semua')
+  assert.equal(cakupanSiswaDariRbac(dasar), 'semua')
+  assert.equal(cakupanSiswaDariRbac({ ...dasar, cakupan: 'sendiri' }), 'rombel-saya')
+  assert.equal(cakupanSiswaDariRbac({ ...dasar, bolehLihatSiswa: false, cakupan: 'sendiri' }), 'tidak-ada')
+  const kelas = [
+    { id: 'a', homeroomTeacherId: 'guru-1' },
+    { id: 'b', homeroomTeacherId: 'guru-2' },
+    { id: 'c', homeroomTeacherId: 'guru-1' },
+    { id: 'd', homeroomTeacherId: null }
+  ]
+  assert.deepEqual(rombelWaliIds(kelas, 'guru-1'), ['a', 'c'])
+  assert.deepEqual(rombelWaliIds(kelas, 'guru-9'), [])
+  assert.deepEqual(rombelWaliIds(kelas, null), [])
+  assert.deepEqual(rombelWaliIds(kelas, ''), [])
 })
 
 console.log(`\n${lulus} tes lulus`)

@@ -84,8 +84,8 @@ export type CakupanPeran = Record<string, CakupanRbac>
 // Modul yang cakupan datanya sudah ditegakkan di aplikasi dan bisa diatur
 // per peran di panel Hak Akses (RBAC): 'semua' = semua data di jenjangnya,
 // 'sendiri' = hanya milik sendiri (CBT/LMS: kelas/mapel yang diampu menurut
-// jadwal & wali kelas; Raport Siswa: hanya rombel yang diwalikan).
-export const RBAC_MODUL_CAKUPAN: string[] = ['Manajemen CBT', 'LMS', 'Raport Siswa']
+// jadwal & wali kelas; Raport Siswa & Data Siswa: hanya rombel yang diwalikan).
+export const RBAC_MODUL_CAKUPAN: string[] = ['Manajemen CBT', 'LMS', 'Raport Siswa', 'Data Siswa']
 
 // Cakupan bawaan per kunci peran (keputusan user 18 Des 2026): khusus rapor,
 // hanya Superadmin/pimpinan yang melihat semua kelas; wali kelas hanya
@@ -93,15 +93,20 @@ export const RBAC_MODUL_CAKUPAN: string[] = ['Manajemen CBT', 'LMS', 'Raport Sis
 // secara bawaan (lihat RBAC_SEED_IZIN). Semua ini adjustable di panel RBAC:
 // ubah izin Lihat + Cakupan data modul Raport Siswa per peran. Nilai di
 // database diatur migrasi 0181; seed ini untuk instalasi baru/cadangan lokal.
+// Data Siswa (keputusan user 26 Des 2026): wali kelas hanya melihat dan
+// mengupdate siswa rombel perwaliannya. Peran lain tidak berubah:
+// pimpinan/Operator/Admin TU/staff sekolah semua data; guru pengajar
+// 'sendiri' sebagai pengaman bila izin Lihat-nya dinyalakan kelak.
+// Nilai database live diatur migrasi 0190; adjustable di panel RBAC.
 export const RBAC_SEED_CAKUPAN: Record<string, CakupanPeran> = {
-  ketua_yayasan: { 'Raport Siswa': 'semua' },
-  kepala_sekolah: { 'Raport Siswa': 'semua' },
-  wakil_kepala_sekolah: { 'Raport Siswa': 'semua' },
-  operator: { 'Raport Siswa': 'sendiri' },
-  staff_adm: { 'Raport Siswa': 'sendiri' },
-  wali_kelas: { 'Raport Siswa': 'sendiri' },
-  guru_pengajar: { 'Raport Siswa': 'sendiri' },
-  staff_sekolah: { 'Raport Siswa': 'sendiri' }
+  ketua_yayasan: { 'Raport Siswa': 'semua', 'Data Siswa': 'semua' },
+  kepala_sekolah: { 'Raport Siswa': 'semua', 'Data Siswa': 'semua' },
+  wakil_kepala_sekolah: { 'Raport Siswa': 'semua', 'Data Siswa': 'semua' },
+  operator: { 'Raport Siswa': 'sendiri', 'Data Siswa': 'semua' },
+  staff_adm: { 'Raport Siswa': 'sendiri', 'Data Siswa': 'semua' },
+  wali_kelas: { 'Raport Siswa': 'sendiri', 'Data Siswa': 'sendiri' },
+  guru_pengajar: { 'Raport Siswa': 'sendiri', 'Data Siswa': 'sendiri' },
+  staff_sekolah: { 'Raport Siswa': 'sendiri', 'Data Siswa': 'semua' }
 }
 
 export type CakupanRapor = 'semua' | 'rombel-saya' | 'tidak-ada'
@@ -120,6 +125,35 @@ export function cakupanRaporDariRbac(opts: {
   if (opts.adalahSuperadmin || !opts.penegakanAktif) return 'semua'
   if (!opts.bolehLihatRapor) return 'tidak-ada'
   return opts.cakupan === 'sendiri' ? 'rombel-saya' : 'semua'
+}
+
+// Cakupan Data Siswa akun yang sedang login (26 Des 2026): semantik sama
+// persis dengan rapor — Superadmin/belum ditugaskan = semua; tanpa izin
+// Lihat Data Siswa = tidak ada; cakupan 'sendiri' (wali kelas) = hanya
+// siswa rombel yang diwalikan, untuk lihat maupun update.
+export function cakupanSiswaDariRbac(opts: {
+  adalahSuperadmin: boolean
+  penegakanAktif: boolean
+  bolehLihatSiswa: boolean
+  cakupan: CakupanRbac
+}): CakupanRapor {
+  return cakupanRaporDariRbac({
+    adalahSuperadmin: opts.adalahSuperadmin,
+    penegakanAktif: opts.penegakanAktif,
+    bolehLihatRapor: opts.bolehLihatSiswa,
+    cakupan: opts.cakupan
+  })
+}
+
+// Rombel yang diwalikan akun ini dari daftar kelas (homeroom_teacher_id =
+// teachers.id akun). Dipakai Data Siswa untuk menyaring daftar/detail/edit;
+// wali multi-rombel/multi-jenjang mendapat semuanya, tanpa rombel = kosong.
+export function rombelWaliIds(
+  kelas: Array<{ id: string, homeroomTeacherId?: string | null }>,
+  subjekSaya: string | null | undefined
+): string[] {
+  if (!subjekSaya) return []
+  return kelas.filter(k => k.homeroomTeacherId && k.homeroomTeacherId === subjekSaya).map(k => k.id)
 }
 
 export const RBAC_AKSI: Array<{ kunci: AksiRbac; label: string }> = [
@@ -256,8 +290,9 @@ export const RBAC_SEED_IZIN: Record<string, IzinPeran> = {
   operator: Z('Dashboard:L', ...[...AKADEMIK_TANPA_RAPOR, 'Manajemen CBT', 'LMS', 'Konten Website', 'SPMB', 'Perpustakaan Digital'].map(m => `${m}:LCUD`),
     ...KEPEGAWAIAN_GURU, 'Tiketing:LC'),
   staff_adm: Z('Dashboard:L', ...[...AKADEMIK_TANPA_RAPOR, 'Keuangan Sekolah', 'Tabungan Siswa'].map(m => `${m}:LCUD`), 'Perpustakaan Digital:L', 'Tiketing:LC'),
-  // Wali Kelas = Guru Pengajar + kelola kelasnya, raport kelasnya, dan presensi siswa kelasnya secara rinci.
-  wali_kelas: Z(...GURU, 'Manajemen Kelas:LU', 'Raport Siswa:LCUD', 'Absensi Siswa:L'),
+  // Wali Kelas = Guru Pengajar + kelola kelasnya, raport kelasnya, presensi siswa kelasnya secara rinci,
+  // dan Data Siswa Lihat+Ubah yang cakupannya rombel sendiri (26 Des 2026; tanpa Buat/Hapus).
+  wali_kelas: Z(...GURU, 'Manajemen Kelas:LU', 'Raport Siswa:LCUD', 'Absensi Siswa:L', 'Data Siswa:LU'),
   guru_pengajar: Z(...GURU),
   staff_sekolah: terbatas(P({ R: [0, 1, 4, 7, 8, 11, 16, 17, 18, 23], C: [16, 23], U: [16] }))
 }

@@ -2,6 +2,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { KOLOM_BARU_0163, KOLOM_BARU_0164, kekuranganMaster } from '~/utils/dataMasterSiswa'
 import { useRbac } from '~/composables/useRbac'
+import { cakupanSiswaDariRbac, rombelWaliIds } from '~/composables/rbacCore'
+import {
+  gabungImporSiswa, unduhExcelSiswa, type BarisImporSiswa
+} from '~/utils/siswaExcel'
 import {
   barisRiwayatStatus, bolehUbahStatusSiswa, idNonaktifImporReplace, labelStatusSiswa,
   payloadUbahStatus, validasiUbahStatus, type StatusSiswa, type UbahStatusInput
@@ -124,6 +128,7 @@ export interface StudentItem {
   statusReason?: string
   transferSchool?: string
   transferLetterNo?: string
+  raportTtd?: string
   attendancePct: number
   entryYear: string
   notes?: string
@@ -134,6 +139,7 @@ interface StudentClass {
   name: string
   grade: 'SMP' | 'SMK'
   major: string
+  homeroomTeacherId?: string | null
 }
 
 export interface StudentMutationResult {
@@ -183,18 +189,18 @@ const LIST_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grad
 const FULL_COLUMNS = 'id, nis, nisn, nik, family_card_number, name, gender, grade, class_id, birth_place, birth_date, religion, address, rt, rw, village, district, city, living_type, transportation, phone, father_name, father_birth_year, father_education, father_job, father_income, father_nik, father_phone, father_email, mother_name, mother_birth_year, mother_education, mother_job, mother_income, mother_nik, mother_phone, mother_email, previous_school, previous_diploma_number, birth_order, siblings_count, weight_kg, height_cm, head_circumference_cm, distance_km, hobby, ambition, entry_date, student_status, active, attendance_pct, entry_year, notes, rfid_cards(uid, active)'
 // Migrasi 0163/0164 belum jalan: kolom barunya hanya ikut select/payload bila
 // probe membuktikan ada di DB (bertoleransi bertingkat, pola 0163 diperluas).
-interface KolomBaruAda { ada0163: boolean, ada0164: boolean, ada0179: boolean }
+interface KolomBaruAda { ada0163: boolean, ada0164: boolean, ada0179: boolean, ada0180: boolean }
 const KOLOM_BARU_0179 = ['status_date', 'status_reason', 'transfer_school', 'transfer_letter_no']
 const kolomSelect = (kolom: string, ada: KolomBaruAda, penuh = false) => kolom
   + (ada.ada0163 ? ', ' + KOLOM_BARU_0163.join(', ') : '')
   + (ada.ada0164 ? ', ' + (penuh ? KOLOM_BARU_0164 : KOLOM_WAJIB_0164).join(', ') : '')
   + (ada.ada0179 ? ', ' + KOLOM_BARU_0179.join(', ') : '')
-
-export const STUDENT_CSV_HEADERS = ['NIS', 'NISN', 'NIK', 'NoKK', 'Nama', 'Gender', 'Jenjang', 'Kelas', 'Jurusan', 'TempatLahir', 'TanggalLahir', 'Agama', 'Alamat', 'RT', 'RW', 'Kelurahan', 'Kecamatan', 'Kota', 'JenisTinggal', 'Transportasi', 'NoHPSiswa', 'NamaAyah', 'NIKAyah', 'TahunLahirAyah', 'PendidikanAyah', 'PekerjaanAyah', 'PenghasilanAyah', 'NoHPAyah', 'NamaIbu', 'NIKIbu', 'TahunLahirIbu', 'PendidikanIbu', 'PekerjaanIbu', 'PenghasilanIbu', 'NoHPIbu', 'SekolahAsal', 'NoIjazah', 'AnakKe', 'JmlSaudara', 'TinggiBadan', 'BeratBadan', 'LingkarKepala', 'JarakKM', 'Hobi', 'CitaCita', 'Status', 'RFID_UID', 'Presensi', 'TahunAngkatan', 'TanggalMasuk', 'Catatan']
+  + (ada.ada0180 && penuh ? ', raport_ttd_orang_tua' : '')
 
 export const useAdminStudents = () => {
   const grade = useAdminGrade()
   const supabase = useSupabaseClient()
+  const rbac = useRbac()
   const students = useState<StudentItem[]>('admin-students', () => [])
   const classes = useState<StudentClass[]>('admin-student-classes', () => [])
   const loading = useState('admin-students-loading', () => false)
@@ -213,7 +219,8 @@ export const useAdminStudents = () => {
   const pageSize = ref<20 | 50 | 100>(20)
   const totalStudents = ref(0)
   const summaries = useState<Record<string, StudentSummary | undefined>>('admin-students-summaries', () => ({}))
-  const summary = computed(() => summaries.value[grade.value] ?? EMPTY_SUMMARY)
+  const summaryKey = computed(() => grade.value + '|' + cakupanSiswa.value + '|' + rombelSayaJenjangIds.value.join(','))
+  const summary = computed(() => summaries.value[summaryKey.value] ?? EMPTY_SUMMARY)
   const detailModalStudent = ref<StudentItem | null>(null)
   const isFormModalOpen = ref(false)
   const formModalMode = ref<'add' | 'edit'>('add')
@@ -222,6 +229,29 @@ export const useAdminStudents = () => {
   const isImportModalOpen = ref(false)
 
   const classById = computed(() => new Map(classes.value.map(item => [item.id, item])))
+
+  // Cakupan Data Siswa (26 Des 2026): wali kelas hanya melihat dan
+  // mengupdate siswa rombel perwaliannya. Mengikuti setting RBAC peran
+  // (panel Hak Akses -> Data Siswa -> Cakupan data); Superadmin semua.
+  const cakupanSiswa = computed(() => cakupanSiswaDariRbac({
+    adalahSuperadmin: rbac.adalahSuperadmin.value,
+    penegakanAktif: rbac.penegakanAktif.value,
+    bolehLihatSiswa: rbac.bisaSaya('Data Siswa', 'lihat'),
+    cakupan: rbac.cakupanSaya('Data Siswa')
+  }))
+  const hanyaRombelSaya = computed(() => cakupanSiswa.value === 'rombel-saya')
+  const rombelSaya = computed(() => classes.value.filter(item => rombelWaliIds([item], rbac.state.value.subjekSaya).length))
+  const rombelSayaIds = computed(() => rombelSaya.value.map(item => item.id))
+  const rombelSayaJenjangIds = computed(() => rombelSaya.value.filter(item => item.grade === grade.value).map(item => item.id))
+  const siswaDiRombelSaya = (classId?: string | null) => !!classId && rombelSayaIds.value.includes(classId)
+  // Untuk halaman detail siswa: bolehkah akun ini melihat siswa kelas ini?
+  const cekAksesSiswa = async (classId?: string | null): Promise<boolean> => {
+    await rbac.muat()
+    if (!classes.value.length) await fetchClasses()
+    if (cakupanSiswa.value === 'semua') return true
+    return cakupanSiswa.value === 'rombel-saya' && siswaDiRombelSaya(classId)
+  }
+  const pesanDiLuarRombel = 'Data siswa ini bukan siswa kelas perwalian Anda.'
   const mapRow = (row: any): StudentItem => {
     const cls = classById.value.get(row.class_id)
     return {
@@ -270,6 +300,7 @@ export const useAdminStudents = () => {
       status: row.student_status ?? (row.active ? 'Aktif' : 'Nonaktif'),
       statusDate: row.status_date ?? '', statusReason: row.status_reason ?? '',
       transferSchool: row.transfer_school ?? '', transferLetterNo: row.transfer_letter_no ?? '',
+      raportTtd: row.raport_ttd_orang_tua ?? '',
       attendancePct: Number(row.attendance_pct ?? 0), entryYear: row.entry_year ? String(row.entry_year) : '',
       notes: row.notes ?? ''
     }
@@ -284,12 +315,13 @@ export const useAdminStudents = () => {
   let kolomBaruAda: KolomBaruAda | null = null
   const cekKolomBaru = async (): Promise<KolomBaruAda> => {
     if (kolomBaruAda === null) {
-      const [a, b, c] = await Promise.all([
+      const [a, b, c, d] = await Promise.all([
         supabase.from('students').select(KOLOM_BARU_0163.join(', ')).limit(1),
         supabase.from('students').select(KOLOM_BARU_0164.join(', ')).limit(1),
-        supabase.from('students').select(KOLOM_BARU_0179.join(', ')).limit(1)
+        supabase.from('students').select(KOLOM_BARU_0179.join(', ')).limit(1),
+        supabase.from('students').select('raport_ttd_orang_tua').limit(1)
       ])
-      kolomBaruAda = { ada0163: !a.error, ada0164: !b.error, ada0179: !c.error }
+      kolomBaruAda = { ada0163: !a.error, ada0164: !b.error, ada0179: !c.error, ada0180: !d.error }
     }
     return kolomBaruAda
   }
@@ -299,7 +331,12 @@ export const useAdminStudents = () => {
      ['city', 'City'], ['province', 'Province'], ['postal_code', 'PostalCode']]
       .map(([kolom, camel]) => [`${awal}_${kolom}`, textOrNull((data as any)[awal + camel])])
   )
-  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, ada: KolomBaruAda = { ada0163: false, ada0164: false, ada0179: false }) => ({
+  const toPayload = (data: Partial<StudentItem>, cls?: StudentClass, ada: KolomBaruAda = { ada0163: false, ada0164: false, ada0179: false, ada0180: false }) => ({
+    ...(ada.ada0179 ? {
+      status_date: textOrNull(data.statusDate), status_reason: textOrNull(data.statusReason),
+      transfer_school: textOrNull(data.transferSchool), transfer_letter_no: textOrNull(data.transferLetterNo)
+    } : {}),
+    ...(ada.ada0180 && data.raportTtd ? { raport_ttd_orang_tua: data.raportTtd } : {}),
     ...(ada.ada0163 ? {
       province: textOrNull(data.province), postal_code: textOrNull(data.postalCode), email: textOrNull(data.email),
       previous_school_npsn: textOrNull(data.prevSchoolNpsn), previous_school_address: textOrNull(data.prevSchoolAddress),
@@ -357,12 +394,23 @@ export const useAdminStudents = () => {
 
   // Statistik per jenjang: dihitung sekali lalu di-cache; tidak ikut berjalan saat cari/filter/pindah halaman.
   const fetchSummary = async (level: 'SMP' | 'SMK', rfidIdsPromise: Promise<string[]>): Promise<StudentSummary> => {
-    const count = () => supabase.from('students').select('id', { count: 'exact', head: true }).eq('grade', level).neq('student_status', 'Calon Siswa')
+    // Cakupan wali: hitungan KPI/tab hanya siswa rombel perwaliannya.
+    const idsSaya = rombelSaya.value.filter(item => item.grade === level).map(item => item.id)
+    const count = () => {
+      let q: any = supabase.from('students').select('id', { count: 'exact', head: true }).eq('grade', level).neq('student_status', 'Calon Siswa')
+      if (hanyaRombelSaya.value) q = idsSaya.length ? q.in('class_id', idsSaya) : q.eq('class_id', '00000000-0000-0000-0000-000000000000')
+      return q
+    }
     const rfidCountPromise = rfidIdsPromise.then(ids => ids.length
       ? count().eq('student_status', 'Aktif').in('id', ids)
       : { count: 0, error: null })
-    const calonCount = () => supabase.from('students').select('id', { count: 'exact', head: true })
-      .eq('grade', level).eq('student_status', 'Calon Siswa')
+    const calonCount = () => {
+      // Calon Siswa tanpa kelas tidak tampil untuk wali (cakupan rombel sendiri).
+      let q: any = supabase.from('students').select('id', { count: 'exact', head: true })
+        .eq('grade', level).eq('student_status', 'Calon Siswa')
+      if (hanyaRombelSaya.value) q = q.eq('class_id', '00000000-0000-0000-0000-000000000000')
+      return q
+    }
     const [totalResult, boysResult, girlsResult, activeResult, rfidCountResult, nonaktifResult, pindahResult, lulusResult, calonResult] = await Promise.all([
       count(), count().eq('gender', 'L'), count().eq('gender', 'P'), count().eq('student_status', 'Aktif'), rfidCountPromise,
       count().eq('student_status', 'Nonaktif'), count().eq('student_status', 'Pindah'),
@@ -380,11 +428,12 @@ export const useAdminStudents = () => {
   }
 
   const fetchClasses = async () => {
-    const classResult = await supabase.from('classes').select('id, name, grade, major, academic_year').eq('active', true)
+    const classResult = await supabase.from('classes').select('id, name, grade, major, academic_year, homeroom_teacher_id').eq('active', true)
       .order('academic_year', { ascending: false }).order('name')
     if (classResult.error) throw classResult.error
     classes.value = (classResult.data ?? []).map((row: any) => ({
-      id: row.id, name: row.name, grade: row.grade, major: row.major ?? ''
+      id: row.id, name: row.name, grade: row.grade, major: row.major ?? '',
+      homeroomTeacherId: row.homeroom_teacher_id ?? null
     }))
   }
 
@@ -396,18 +445,20 @@ export const useAdminStudents = () => {
     loading.value = true
     error.value = null
     try {
-      const needSummary = refresh || !summaries.value[level]
+      await rbac.muat()
       const needClasses = refresh || !classes.value.length
+      if (needClasses) await fetchClasses()
+      const kunciRingkasan = summaryKey.value
+      const needSummary = refresh || !summaries.value[kunciRingkasan]
       let rfidIdsPromise: Promise<string[]> | null = null
       const getRfidIds = () => (rfidIdsPromise ??= fetchActiveRfidIds())
       const summaryPromise = needSummary ? fetchSummary(level, getRfidIds()) : null
       // Tangkap galat lebih awal agar tidak menjadi unhandled rejection bila alur lain keluar duluan.
       summaryPromise?.catch(() => {})
-      if (needClasses) await fetchClasses()
       const finish = async () => {
         if (summaryPromise) {
           const result = await summaryPromise
-          if (version === requestVersion) summaries.value = { ...summaries.value, [level]: result }
+          if (version === requestVersion) summaries.value = { ...summaries.value, [kunciRingkasan]: result }
         }
       }
       let rfidIds: string[] | null = null
@@ -416,6 +467,20 @@ export const useAdminStudents = () => {
       const kolomList = kolomSelect(LIST_COLUMNS, await cekKolomBaru())
       let query: any = supabase.from('students').select(kolomList, { count: 'exact' })
         .eq('grade', level).neq('student_status', 'Calon Siswa').order('name')
+      // Cakupan wali ditegakkan di query: siswa kelas lain tidak ikut diunduh.
+      if (cakupanSiswa.value === 'tidak-ada') {
+        students.value = []; totalStudents.value = 0
+        await finish()
+        return
+      }
+      if (hanyaRombelSaya.value) {
+        if (!rombelSayaJenjangIds.value.length) {
+          students.value = []; totalStudents.value = 0
+          await finish()
+          return
+        }
+        query = query.in('class_id', rombelSayaJenjangIds.value)
+      }
       const keyword = clean(searchQuery.value).replace(/[,%_()]/g, ' ')
       if (keyword) {
         const pattern = '*' + keyword + '*'
@@ -429,11 +494,12 @@ export const useAdminStudents = () => {
       }
       if (selectedClass.value !== 'all') {
         const cls = findClass(selectedClass.value, level)
-        if (!cls) return await emptyResult()
+        if (!cls || (hanyaRombelSaya.value && !siswaDiRombelSaya(cls.id))) return await emptyResult()
         query = query.eq('class_id', cls.id)
       }
       if (selectedMajor.value !== 'all') {
-        const classIds = classes.value.filter(item => item.grade === level && item.major === selectedMajor.value).map(item => item.id)
+        const classIds = classes.value.filter(item => item.grade === level && item.major === selectedMajor.value
+          && (!hanyaRombelSaya.value || siswaDiRombelSaya(item.id))).map(item => item.id)
         if (!classIds.length) return await emptyResult()
         query = query.in('class_id', classIds)
       }
@@ -466,8 +532,12 @@ export const useAdminStudents = () => {
   }
 
   const currentGradeStudents = computed(() => students.value)
-  const classOptions = computed(() => Array.from(new Set(classes.value.filter(item => item.grade === grade.value).map(item => item.name))))
-  const majorOptions = computed(() => grade.value === 'SMP' ? [] : Array.from(new Set(classes.value.filter(item => item.grade === 'SMK' && item.major).map(item => item.major))))
+  const classOptions = computed(() => Array.from(new Set(classes.value
+    .filter(item => item.grade === grade.value && (!hanyaRombelSaya.value || siswaDiRombelSaya(item.id)))
+    .map(item => item.name))))
+  const majorOptions = computed(() => grade.value === 'SMP' ? [] : Array.from(new Set(classes.value
+    .filter(item => item.grade === 'SMK' && item.major && (!hanyaRombelSaya.value || siswaDiRombelSaya(item.id)))
+    .map(item => item.major))))
   // Jurusan per nama kelas, agar form edit menurunkan jurusan dari rombel terpilih.
   const classMajors = computed(() => Object.fromEntries(classes.value.filter(c => c.major).map(c => [c.name, c.major])))
   const filteredStudents = computed(() => students.value)
@@ -493,10 +563,12 @@ export const useAdminStudents = () => {
     return result.error || !result.data ? null : mapRow(result.data)
   }
   const viewDetail = async (item: StudentItem) => {
+    if (hanyaRombelSaya.value && !siswaDiRombelSaya(item.classId)) { error.value = pesanDiLuarRombel; return }
     detailModalStudent.value = await fetchFullStudent(item.id) ?? item
   }
   const closeDetail = () => { detailModalStudent.value = null }
   const openAddModal = () => {
+    if (hanyaRombelSaya.value) { error.value = 'Wali kelas tidak menambah siswa baru. Hubungi Admin TU.'; return }
     formModalMode.value = 'add'
     formStudent.value = {
       level: grade.value, gender: 'L', religion: 'Islam', status: 'Aktif',
@@ -505,7 +577,11 @@ export const useAdminStudents = () => {
     isFormModalOpen.value = true
   }
   const openEditModal = async (item: StudentItem) => {
+    await rbac.muat()
+    if (!classes.value.length) await fetchClasses()
+    if (hanyaRombelSaya.value && !siswaDiRombelSaya(item.classId)) { error.value = pesanDiLuarRombel; return }
     const full = await fetchFullStudent(item.id) ?? item
+    if (hanyaRombelSaya.value && !siswaDiRombelSaya(full.classId)) { error.value = pesanDiLuarRombel; return }
     formModalMode.value = 'edit'
     formStudent.value = { ...full } // salinan datar: structuredClone gagal pada objek reaktif Vue
     isFormModalOpen.value = true
@@ -550,6 +626,9 @@ export const useAdminStudents = () => {
   const syncingSheets = ref(false)
   const sheetsError = ref<string | null>(null)
   const syncSheets = async (target?: 'SMP' | 'SMK'): Promise<StudentMutationResult> => {
+    if (hanyaRombelSaya.value) {
+      return { success: false, message: 'Sync Spreadsheet hanya untuk pengelola data siswa.' }
+    }
     const level = target ?? grade.value
     syncingSheets.value = true
     try {
@@ -565,6 +644,7 @@ export const useAdminStudents = () => {
   }
   let syncTimer: ReturnType<typeof setTimeout> | null = null
   const syncSheetsLater = () => {
+    if (hanyaRombelSaya.value) return
     const level = grade.value
     if (syncTimer) clearTimeout(syncTimer)
     syncTimer = setTimeout(() => { void syncSheets(level) }, 3000)
@@ -572,10 +652,41 @@ export const useAdminStudents = () => {
 
   const saveStudent = async (data: Partial<StudentItem>): Promise<StudentMutationResult> => {
     error.value = null
+    await rbac.muat()
+    if (!classes.value.length) await fetchClasses()
+    if (hanyaRombelSaya.value && formModalMode.value === 'add') {
+      error.value = 'Wali kelas tidak menambah siswa baru. Hubungi Admin TU.'
+      return { success: false, message: error.value }
+    }
     const checked = validate(data)
     if (checked.message) {
       error.value = checked.message
       return { success: false, message: error.value }
+    }
+    // Baris asal dari database: pagar cakupan wali + perubahan status tidak
+    // percaya isi form (UI bisa dibobol, jalur simpan ini yang menolak).
+    let statusAsal: string | undefined
+    if (formModalMode.value === 'edit' && data.id) {
+      const asal = await supabase.from('students').select('class_id, student_status').eq('id', data.id).maybeSingle()
+      if (asal.error || !asal.data) {
+        error.value = 'Data siswa tidak ditemukan.'
+        return { success: false, message: error.value }
+      }
+      statusAsal = asal.data.student_status ?? undefined
+      if (hanyaRombelSaya.value) {
+        if (!siswaDiRombelSaya(asal.data.class_id)) {
+          error.value = pesanDiLuarRombel
+          return { success: false, message: error.value }
+        }
+        if (!checked.cls || checked.cls.id !== asal.data.class_id) {
+          error.value = 'Kelas siswa terkunci untuk wali kelas. Pindah rombel lewat Admin TU.'
+          return { success: false, message: error.value }
+        }
+      }
+      if (data.status && statusAsal && data.status !== statusAsal && !bolehUbahStatus.value) {
+        error.value = 'Hanya Superadmin dan Admin TU yang boleh mengubah status siswa.'
+        return { success: false, message: error.value }
+      }
     }
     const payload = toPayload(data, checked.cls, await cekKolomBaru())
     const result = formModalMode.value === 'add'
@@ -587,7 +698,7 @@ export const useAdminStudents = () => {
     }
     // Status berubah lewat form edit: catat riwayat yang sama seperti aksi
     // Ubah Status (sesudah 0179), supaya tidak ada jalur tanpa jejak.
-    const statusLamaForm = formModalMode.value === 'edit' ? formStudent.value.status : undefined
+    const statusLamaForm = formModalMode.value === 'edit' ? (statusAsal ?? formStudent.value.status) : undefined
     if (statusLamaForm && data.status && data.status !== statusLamaForm) {
       await catatRiwayatStatus(result.data.id, statusLamaForm, {
         statusBaru: data.status, tanggalEfektif: new Date().toISOString().slice(0, 10),
@@ -609,7 +720,6 @@ export const useAdminStudents = () => {
   // ===== Status & arsip siswa (0179) =====
   // Hanya Superadmin + Admin TU (staff_adm) yang boleh mengubah status;
   // tombol disembunyikan untuk peran lain dan jalur simpan menolak di sini.
-  const rbac = useRbac()
   const bolehUbahStatus = computed(() => bolehUbahStatusSiswa({
     adalahSuperadmin: rbac.adalahSuperadmin.value,
     kunciPeran: rbac.peranSaya.value?.kunci,
@@ -680,12 +790,34 @@ export const useAdminStudents = () => {
     return hasil
   }
 
-  const importStudents = async (items: StudentItem[], mode: 'append' | 'replace' = 'append'): Promise<StudentMutationResult> => {
+  // Impor Excel/CSV (26 Des 2026): semantik merge — hanya sel terisi yang
+  // diterapkan, sel kosong/kolom absen tidak menghapus data lama (termasuk
+  // RFID). Mode replace tetap menonaktifkan siswa lama yang tidak ada di
+  // file (kecuali arsip Pindah/Lulus + Calon), mode append hanya menambah.
+  const importStudents = async (barisImpor: BarisImporSiswa[], mode: 'append' | 'replace' = 'append'): Promise<StudentMutationResult> => {
     error.value = null
+    await rbac.muat()
+    if (hanyaRombelSaya.value || cakupanSiswa.value === 'tidak-ada') {
+      return { success: false, message: 'Import massal hanya untuk pengelola data siswa.', successCount: 0, failedRows: [] }
+    }
+    if (!classes.value.length) await fetchClasses()
+    const ada = await cekKolomBaru()
     const failedRows: string[] = []
     const payloads: Record<string, any>[] = []
+    const rfidPerNisn = new Map<string, string>()
+    const statusBerubah: Array<{ nisn: string, lama: string, input: UbahStatusInput }> = []
     const seenNisn = new Set<string>()
     const seenNis = new Set<string>()
+    // Nama rombel SMK = Kelas + Jurusan bila jurusan belum termasuk di nama kelas.
+    const siap = barisImpor.filter(b => b.status === 'siap' && b.data).map((b) => {
+      const data = { ...b.data } as Record<string, any>
+      const kelas = clean(data.className)
+      const jurusan = clean(data.major)
+      if (grade.value === 'SMK' && kelas && jurusan && !kelas.toLocaleLowerCase('id-ID').includes(jurusan.toLocaleLowerCase('id-ID'))) {
+        data.className = kelas + ' ' + jurusan
+      }
+      return { ...b, data }
+    })
     // NISN unik lintas jenjang di database: cek semua jenjang agar impor tidak menimpa/menabrak siswa jenjang lain.
     const [allResult, nikResult] = await Promise.all([
       supabase.from('students').select('id, nis, nisn, grade, student_status'),
@@ -696,41 +828,53 @@ export const useAdminStudents = () => {
     }
     const otherGradeNisn = new Set((allResult.data ?? []).filter((item: any) => item.grade !== grade.value).map((item: any) => clean(item.nisn)))
     const existingStudents = (allResult.data ?? []).filter((item: any) => item.grade === grade.value)
-    const existingNisn = new Set(existingStudents.map((item: any) => clean(item.nisn)))
+    const existingByNisn = new Map(existingStudents.map((item: any) => [clean(item.nisn), item]))
     const existingNis = new Map(existingStudents.map((item: any) => [clean(item.nis), clean(item.nisn)]))
-    // NIK unik lintas jenjang di database; NIK ganda tidak menolak siswa, hanya dikosongkan.
     if (nikResult.error) {
       return { success: false, message: 'NIK siswa yang sudah ada gagal diperiksa: ' + nikResult.error.message }
     }
     const nikOwner = new Map((nikResult.data ?? []).map((item: any) => [clean(item.nik), clean(item.nisn)]))
     const seenNik = new Set<string>()
     const nikDikosongkan: string[] = []
-    // Rombel dibuat otomatis dari kolom Kelas + Jurusan CSV; baris tanpa kelas tetap masuk tanpa rombel.
-    const missingClasses = items
-      .filter(item => clean(item.className) && !findClass(item.className, grade.value))
-      .map(item => ({ name: clean(item.className), major: clean(item.major) }))
+    // Baris lengkap siswa lama yang akan diperbarui: dasar merge agar kolom
+    // yang tidak ada di file tetap utuh.
+    const lamaByNisn = new Map<string, StudentItem>()
+    if (mode === 'replace') {
+      const nisnLama = siap.map(b => clean(b.data.nisn)).filter(n => existingByNisn.has(n))
+      for (let i = 0; i < nisnLama.length; i += 500) {
+        const hasil = await supabase.from('students')
+          .select(kolomSelect(FULL_COLUMNS, ada, true)).eq('grade', grade.value)
+          .in('nisn', nisnLama.slice(i, i + 500))
+        if (hasil.error) {
+          return { success: false, message: 'Data siswa lama gagal dibaca untuk merge impor: ' + hasil.error.message }
+        }
+        for (const row of hasil.data ?? []) lamaByNisn.set(clean((row as any).nisn), mapRow(row))
+      }
+    }
+    // Rombel dibuat otomatis dari kolom Kelas + Jurusan; baris tanpa kelas tetap masuk tanpa rombel.
+    const missingClasses = siap
+      .filter(b => clean(b.data.className) && !findClass(b.data.className, grade.value))
+      .map(b => ({ name: clean(b.data.className), major: clean(b.data.major) }))
     if (missingClasses.length) {
       const created = await createRecommendedClasses(missingClasses)
       if (!created.success) return { success: false, message: 'Impor dibatalkan. ' + created.message, successCount: 0, failedRows: [] }
     }
-    for (const [index, item] of items.entries()) {
-      const label = 'Baris ' + (index + 2) + (item.name ? ' (' + item.name + ')' : '')
-      if (!clean(item.name)) {
-        failedRows.push(label + ': nama wajib diisi.')
-        continue
-      }
-      if (!/^\d{5,}$/.test(clean(item.nisn))) {
-        failedRows.push(label + ': NISN minimal 5 digit.')
-        continue
-      }
+    for (const b of siap) {
+      const item = b.data
+      const label = 'Baris ' + b.baris + (item.name ? ' (' + item.name + ')' : '')
       const normalizedNis = clean(item.nis)
       const normalizedNisn = clean(item.nisn)
+      const existing = existingByNisn.get(normalizedNisn)
       if (otherGradeNisn.has(normalizedNisn)) {
         failedRows.push(label + ': NISN ' + item.nisn + ' sudah terdaftar di jenjang ' + (grade.value === 'SMP' ? 'SMK' : 'SMP') + '.')
         continue
       }
-      if (seenNisn.has(normalizedNisn) || (mode === 'append' && existingNisn.has(normalizedNisn))) {
+      if (seenNisn.has(normalizedNisn) || (mode === 'append' && existing)) {
         failedRows.push(label + ': NISN ' + item.nisn + ' duplikat pada jenjang ' + grade.value + '.')
+        continue
+      }
+      if (existing?.student_status === 'Calon Siswa') {
+        failedRows.push(label + ': NISN ini Calon Siswa SPMB, kelola lewat Manajemen SPMB.')
         continue
       }
       const nisOwner = existingNis.get(normalizedNis)
@@ -738,24 +882,62 @@ export const useAdminStudents = () => {
         failedRows.push(label + ': NIS ' + item.nis + ' sudah digunakan pada jenjang ' + grade.value + '.')
         continue
       }
-      const cls = clean(item.className) ? findClass(item.className, grade.value) : undefined
-      if (clean(item.className) && !cls) {
-        failedRows.push(label + ': kelas "' + item.className + '" gagal dibuat.')
+      // Perubahan status lewat impor tunduk izin Ubah Status + wajib
+      // TanggalStatus dan AlasanStatus (riwayat arsip).
+      const statusLama = existing?.student_status ?? 'Aktif'
+      let pendingStatus: { nisn: string, lama: string, input: UbahStatusInput } | null = null
+      const statusBaru = b.hadir.includes('status') ? clean(item.status) : ''
+      if (statusBaru && statusBaru !== statusLama) {
+        if (!bolehUbahStatus.value) {
+          failedRows.push(label + ': mengubah status hanya boleh Superadmin/Admin TU.')
+          continue
+        }
+        if (!clean(item.statusDate) || !clean(item.statusReason)) {
+          failedRows.push(label + ': perubahan status wajib mengisi TanggalStatus dan AlasanStatus.')
+          continue
+        }
+        pendingStatus = {
+          nisn: normalizedNisn, lama: statusLama,
+          input: {
+            statusBaru: statusBaru as StatusSiswa, tanggalEfektif: clean(item.statusDate),
+            alasan: clean(item.statusReason), sekolahTujuan: clean(item.transferSchool),
+            nomorSurat: clean(item.transferLetterNo)
+          }
+        }
+      }
+      const lama = lamaByNisn.get(normalizedNisn)
+      const hadir = [...b.hadir]
+      const nik = clean(item.nik)
+      const nikBentrok = nik && (seenNik.has(nik) || (nikOwner.has(nik) && nikOwner.get(nik) !== normalizedNisn))
+      if (nikBentrok) {
+        nikDikosongkan.push(label)
+        const idx = hadir.indexOf('nik')
+        if (idx >= 0) hadir.splice(idx, 1)
+      } else if (nik) seenNik.add(nik)
+      const gabungan: Record<string, any> = lama
+        ? gabungImporSiswa(lama as unknown as Record<string, unknown>, item, hadir)
+        : {
+            ...item, level: grade.value,
+            religion: clean(item.religion) || 'Islam',
+            status: statusBaru || 'Aktif',
+            attendancePct: item.attendancePct ?? 0,
+            entryYear: clean(item.entryYear)
+          }
+      const cls = clean(gabungan.className) ? findClass(gabungan.className, grade.value) : undefined
+      if (clean(gabungan.className) && !cls) {
+        failedRows.push(label + ': kelas "' + gabungan.className + '" gagal dibuat.')
         continue
       }
       seenNisn.add(normalizedNisn)
+      if (pendingStatus) statusBerubah.push(pendingStatus)
       if (normalizedNis) seenNis.add(normalizedNis)
-      const nik = clean(item.nik)
-      const nikBentrok = nik && (seenNik.has(nik) || (nikOwner.has(nik) && nikOwner.get(nik) !== normalizedNisn))
-      if (nikBentrok) nikDikosongkan.push(label)
-      else if (nik) seenNik.add(nik)
-      payloads.push(toPayload({ ...item, level: grade.value, nik: nikBentrok ? '' : item.nik }, cls, await cekKolomBaru()))
+      if (hadir.includes('rfidUid') && clean(item.rfidUid)) rfidPerNisn.set(normalizedNisn, clean(item.rfidUid))
+      payloads.push(toPayload({ ...gabungan, level: grade.value, nik: nikBentrok && !lama ? '' : gabungan.nik }, cls, ada))
     }
     if (!payloads.length) {
       const message = failedRows.join(' ') || 'Tidak ada baris valid untuk diimpor.'
       return { success: false, message, successCount: 0, failedRows }
     }
-    const rfidByNisn = new Map(items.map(item => [item.nisn, item.rfidUid]))
     const result = mode === 'replace'
       ? await supabase.from('students').upsert(payloads, { onConflict: 'nisn' }).select('id, nisn')
       : await supabase.from('students').insert(payloads).select('id, nisn')
@@ -763,12 +945,25 @@ export const useAdminStudents = () => {
       error.value = mutationErrorMessage('Impor gagal disimpan ke Supabase: ', result.error)
       return { success: false, message: error.value, successCount: 0, failedRows }
     }
-    const rfidResults = await Promise.all((result.data ?? []).map(row => syncRfid(row.id, rfidByNisn.get(row.nisn))))
-    rfidResults.forEach((rfidResult, index) => {
-      if (rfidResult.error) failedRows.push('RFID NISN ' + result.data[index].nisn + ' gagal: ' + rfidResult.error.message)
-    })
+    const idByNisn = new Map((result.data ?? []).map((row: any) => [clean(row.nisn), row.id]))
+    // RFID hanya disentuh bila kolomnya hadir dan terisi di file.
+    for (const [nisn, uid] of rfidPerNisn) {
+      const id = idByNisn.get(nisn)
+      if (!id) continue
+      const rfidResult = await syncRfid(id, uid)
+      if (rfidResult.error) failedRows.push('RFID NISN ' + nisn + ' gagal: ' + rfidResult.error.message)
+    }
+    // Riwayat perubahan status; penanda jujur bila migrasi 0179 belum jalan.
+    let riwayatBelumTersimpan = 0
+    for (const ubah of statusBerubah) {
+      const id = idByNisn.get(ubah.nisn)
+      if (!id) continue
+      if (!(await catatRiwayatStatus(id, ubah.lama, ubah.input))) riwayatBelumTersimpan++
+    }
     if (mode === 'replace') {
-      const retained = payloads.map(item => item.nisn)
+      // Siswa yang barisnya ada di file (termasuk yang ditolak validasi)
+      // tidak ikut dinonaktifkan; yang dinonaktifkan hanya yang absen total.
+      const retained = barisImpor.map(b => clean(b.data?.nisn)).filter(Boolean)
       // Arsip Pindah/Lulus (dan Calon SPMB) tidak tertimpa jadi Nonaktif.
       const staleIds = idNonaktifImporReplace(existingStudents, retained)
       if (staleIds.length) {
@@ -781,11 +976,13 @@ export const useAdminStudents = () => {
     closeImportModal()
     operationMessage.value = payloads.length + ' siswa berhasil diimpor.'
       + (nikDikosongkan.length ? ' NIK dikosongkan karena ganda pada ' + nikDikosongkan.length + ' siswa: ' + nikDikosongkan.join(', ') + '.' : '')
+      + (riwayatBelumTersimpan ? ' Keterangan/riwayat status ' + riwayatBelumTersimpan + ' siswa belum tersimpan karena migrasi 0179 belum dijalankan.' : '')
       + (failedRows.length ? ' ' + failedRows.length + ' baris ditolak: ' + failedRows.join(' ') : '')
     return { success: true, message: operationMessage.value, successCount: payloads.length, failedRows }
   }
 
   const createRecommendedClasses = async (recommendations: RecommendedStudentClass[]): Promise<StudentMutationResult> => {
+    if (hanyaRombelSaya.value) return { success: false, message: 'Wali kelas tidak membuat rombel baru.' }
     if (creatingClasses.value) return { success: false, message: 'Pembuatan kelas sedang diproses.' }
     const uniqueClasses = Array.from(new Map(
       recommendations
@@ -823,6 +1020,7 @@ export const useAdminStudents = () => {
   }
 
   const updateStudentClass = async (studentId: string, targetClassName: string): Promise<StudentMutationResult> => {
+    if (hanyaRombelSaya.value) return { success: false, message: 'Pindah rombel lewat Admin TU.' }
     const student = students.value.find(item => item.id === studentId)
     if (!student) return { success: false, message: 'Siswa tidak ditemukan.' }
     const cls = findClass(targetClassName, student.level)
@@ -844,39 +1042,59 @@ export const useAdminStudents = () => {
     searchQuery.value = ''; selectedClass.value = 'all'; selectedMajor.value = 'all'
     selectedGender.value = 'all'; selectedStatus.value = 'Aktif'; selectedRfid.value = 'all'
   }
-  const openImportModal = () => { isImportModalOpen.value = true }
-  const closeImportModal = () => { isImportModalOpen.value = false }
-  const saveCsv = (content: string, filename: string) => {
-    const url = URL.createObjectURL(new Blob(['\uFEFF' + content], { type: 'text/csv;charset=utf-8;' }))
-    const link = document.createElement('a')
-    link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url)
+  const openImportModal = () => {
+    if (hanyaRombelSaya.value) { error.value = 'Import massal hanya untuk pengelola data siswa.'; return }
+    isImportModalOpen.value = true
   }
-  const quote = (value: unknown) => '"' + String(value ?? '').replace(/\r\n|\n|\r/g, ' ').replaceAll('"', '""') + '"'
-  const downloadTemplate = (targetGrade?: 'SMP' | 'SMK') => {
+  const closeImportModal = () => { isImportModalOpen.value = false }
+  const downloadTemplate = async (targetGrade?: 'SMP' | 'SMK') => {
+    if (hanyaRombelSaya.value) { error.value = 'Template impor hanya untuk pengelola data siswa.'; return }
     const level = targetGrade ?? grade.value
     const cls = classes.value.find(item => item.grade === level)
-    const sample = ['0000001', '0000000001', '', '', 'SISWA CONTOH', 'L', level, cls?.name ?? 'NAMA KELAS SESUAI SISTEM', cls?.major ?? '', 'BEKASI', '2012-01-01', 'Islam', 'Alamat contoh', '', '', '', '', 'Kab. Bekasi', 'Bersama orang tua', '', '', 'AYAH CONTOH', '', '', '', '', '', '', 'IBU CONTOH', '', '', '', '', '', '', 'SEKOLAH CONTOH', '', '', '', '', '', '', '', '', '', 'Aktif', '', '100', String(new Date().getFullYear()), '', '']
-    saveCsv(STUDENT_CSV_HEADERS.join(',') + '\n' + sample.map(quote).join(','), 'template-import-siswa-' + level.toLowerCase() + '.csv')
+    await unduhExcelSiswa('template-import-siswa-' + level.toLowerCase() + '.xlsx', level, [{
+      nis: '0000001', nisn: '0000000001', name: 'SISWA CONTOH', gender: 'L', level,
+      className: cls?.name ?? 'NAMA KELAS SESUAI SISTEM', major: cls?.major ?? '',
+      birthPlace: 'BEKASI', birthDate: '2012-01-01', religion: 'Islam',
+      address: 'Alamat contoh', city: 'Kab. Bekasi', province: 'Jawa Barat',
+      livingType: 'Bersama orang tua', fatherName: 'AYAH CONTOH', motherName: 'IBU CONTOH',
+      prevSchool: 'SEKOLAH CONTOH', status: 'Aktif', attendancePct: 100,
+      entryYear: String(new Date().getFullYear())
+    }])
   }
-  const exportStudentsCsv = async (targetGrade?: 'SMP' | 'SMK') => {
+  // Ekspor Excel 117 kolom (definisi tunggal utils/siswaExcel), tanpa Calon
+  // Siswa. Wali kelas hanya mengekspor siswa rombel perwaliannya.
+  const exportStudentsExcel = async (targetGrade?: 'SMP' | 'SMK') => {
+    await rbac.muat()
+    if (!classes.value.length) await fetchClasses()
     const level = targetGrade ?? grade.value
-    let result = await supabase.from('students').select(kolomSelect(FULL_COLUMNS, await cekKolomBaru(), true)).eq('grade', level).order('name')
-    if (result.error) result = await supabase.from('students').select(FULL_COLUMNS).eq('grade', level).order('name')
+    const ada = await cekKolomBaru()
+    const ambilHalaman = async (kolom: string) => {
+      const baris: any[] = []
+      for (let dari = 0; ; dari += 1000) {
+        let query: any = supabase.from('students').select(kolom)
+          .eq('grade', level).neq('student_status', 'Calon Siswa').order('name').order('id')
+        if (hanyaRombelSaya.value) {
+          const ids = rombelSaya.value.filter(item => item.grade === level).map(item => item.id)
+          if (!ids.length) return { data: [], error: null }
+          query = query.in('class_id', ids)
+        }
+        const hasil = await query.range(dari, dari + 999)
+        if (hasil.error) return hasil
+        baris.push(...(hasil.data ?? []))
+        if ((hasil.data?.length ?? 0) < 1000) break
+      }
+      return { data: baris, error: null }
+    }
+    let result = await ambilHalaman(kolomSelect(FULL_COLUMNS, ada, true))
+    if (result.error) result = await ambilHalaman(FULL_COLUMNS)
     if (result.error) {
       error.value = 'Ekspor data siswa gagal: ' + result.error.message
       return
     }
-    const rows = (result.data ?? []).map(mapRow).map(item => [
-      item.nis, item.nisn, item.nik, item.noKk, item.name, item.gender, item.level, item.className, item.major,
-      item.birthPlace, item.birthDate, item.religion, item.address, item.rt, item.rw, item.village, item.district,
-      item.city, item.livingType, item.transportation, item.phone, item.fatherName, item.fatherNik,
-      item.fatherBirthYear, item.fatherEducation, item.fatherJob, item.fatherIncome, item.fatherPhone,
-      item.motherName, item.motherNik, item.motherBirthYear, item.motherEducation, item.motherJob,
-      item.motherIncome, item.motherPhone, item.prevSchool, item.prevDiplomaNo, item.birthOrder,
-      item.siblingsCount, item.height, item.weight, item.headCircumference, item.distanceKm, item.hobby,
-      item.ambition, item.status, item.rfidUid, item.attendancePct, item.entryYear, item.entryDate, item.notes
-    ].map(quote).join(','))
-    saveCsv([STUDENT_CSV_HEADERS.join(','), ...rows].join('\n'), 'data-induk-siswa-' + level.toLowerCase() + '-' + new Date().toISOString().slice(0, 10) + '.csv')
+    const items = (result.data ?? []).map(mapRow)
+    await unduhExcelSiswa(
+      'data-induk-siswa-' + level.toLowerCase() + '-' + new Date().toISOString().slice(0, 10) + '.xlsx',
+      level, items as unknown as Array<Record<string, any>>)
   }
 
   const goToPage = (target: number) => {
@@ -913,7 +1131,7 @@ export const useAdminStudents = () => {
     page, pageSize, totalStudents, totalPages, pageStart, pageEnd, goToPage,
     loading, error, operationMessage, creatingClasses, load, viewDetail, closeDetail, openAddModal, openEditModal,
     closeFormModal, openEditById, openImportModal, closeImportModal, importStudents, downloadTemplate,
-    exportStudentsCsv, createRecommendedClasses, saveStudent, confirmDelete, cancelDelete, executeDelete, updateStudentClass,
+    exportStudentsExcel, cakupanSiswa, hanyaRombelSaya, rombelSaya, siswaDiRombelSaya, cekAksesSiswa, createRecommendedClasses, saveStudent, confirmDelete, cancelDelete, executeDelete, updateStudentClass,
     bolehUbahStatus, statusModalStudent, openStatusModal, closeStatusModal, ubahStatusSiswa, fetchStatusHistory,
     deactivateStudent, resetFilters, syncSheets, syncingSheets, sheetsError
   }
