@@ -82,7 +82,7 @@ for (const n of [30, 44]) {
   const siswaSmp = siswa(n).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, jumlah: 1520, rataRata: 80,
     ekskul: [{ nama: 'Pramuka', nilai: 'A' }] }))
   const htmlSmp = dokumenCetakLeger(siswaSmp, { grade: 'SMP', className: '7.1', semester: 1, academicYear: '2026/2027' })
-  assert.match(htmlSmp, /SMP IT BCA/)
+  assert.match(htmlSmp, /SMP IT BINA CENDEKIA ASSALAM \(BCA\)/)
   assert.match(htmlSmp, /@page \{ size: 330mm 216mm; margin: 0;/, `${n} siswa SMP F4 landscape`)
   // Sub-header kelompok: II 7 kolom (termasuk Ujian Praktik), III 3, IV 5.
   assert.ok(htmlSmp.includes('<th colspan="7">II. MUATAN KEWILAYAHAN</th>'), 'sub-header II + Ujian Praktik')

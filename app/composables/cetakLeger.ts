@@ -8,7 +8,7 @@ import { EKSKUL_WAJIB, jumlahEkskulPilihan, kolomLeger, mencapaiKkm, persenHari,
 
 const KEPALA: Record<'SMP' | 'SMK', { sekolah: string, kepala: string, nomor: string }> = {
   SMK: { sekolah: 'SMK IT ATTAQWA 9', kepala: 'H. Abd. Muiz, M.Pd', nomor: 'NUKS. 19023L0550222241178547' },
-  SMP: { sekolah: 'SMP IT BCA', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' }
+  SMP: { sekolah: 'SMP IT BINA CENDEKIA ASSALAM (BCA)', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' }
 }
 
 const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string))
