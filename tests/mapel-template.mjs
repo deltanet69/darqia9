@@ -1,7 +1,7 @@
 // Tes template impor mapel & ekspor kosong — jalankan: node tests/mapel-template.mjs
 import assert from 'node:assert'
 import { createRequire } from 'node:module'
-import { kategoriDariTeks, kategoriSahUntuk } from '../app/composables/mapelKategori.ts'
+import { kategoriDariTeks, kategoriSahUntuk, pasanganKategoriTerlarang } from '../app/composables/mapelKategori.ts'
 
 const XLSX = createRequire(import.meta.url)('xlsx')
 let lulus = 0
@@ -23,11 +23,13 @@ cek('template punya dua tab dan kolom yang dikenali importer', () => {
 
 const data = aoa.slice(1).filter(r => r.some(c => String(c).trim() !== ''))
 
-cek('template berisi 57 mapel resmi (SMP 17, SMK 40) tanpa duplikat', () => {
-  assert.equal(data.length, 57)
-  assert.equal(data.filter(r => r[1] === 'SMP').length, 17)
+cek('template berisi 59 mapel resmi (SMP 19, SMK 40) tanpa duplikat', () => {
+  assert.equal(data.length, 59)
+  assert.equal(data.filter(r => r[1] === 'SMP').length, 19)
   assert.equal(data.filter(r => r[1] === 'SMK').length, 40)
-  const kunci = data.map(r => `${r[1]}|${String(r[0]).toLowerCase()}`)
+  // Nama sama beda master sah (Unggul Bahasa III Keunggulan vs IV Mulok);
+  // kunci unik memakai jenjang + nama + kategori.
+  const kunci = data.map(r => `${r[1]}|${String(r[0]).toLowerCase()}|${r[2]}`)
   assert.equal(new Set(kunci).size, kunci.length)
 })
 
@@ -41,15 +43,20 @@ cek('semua baris lolos aturan importer (kategori sah per jenjang, KKM 0-100, jam
     if (tambahan) {
       const t = kategoriDariTeks(tambahan)
       assert.ok(t && t !== k && kategoriSahUntuk(jenjang, t), `${nama}: kategori tambahan ${tambahan}`)
+      assert.equal(pasanganKategoriTerlarang(k, t), false, `${nama}: Muatan Unggulan + Mulok terlarang`)
     }
     assert.ok(Number(kkm) >= 0 && Number(kkm) <= 100, `${nama}: kkm`)
     assert.ok(Number(jam) >= 0 && Number(jam) <= 60, `${nama}: jam`)
   }
 })
 
-cek('mapel berkategori ganda sesuai spreadsheet', () => {
-  const ganda = data.filter(r => r[3]).map(r => `${r[1]}:${r[0]}`).sort()
-  assert.deepEqual(ganda, ['SMP:Tahfidz Al-Qur\'an', 'SMP:Unggul Bahasa'])
+cek('tidak ada mapel berkategori ganda; III/IV master terpisah (26 Des 2026)', () => {
+  assert.deepEqual(data.filter(r => r[3]), [])
+  const smp = data.filter(r => r[1] === 'SMP').map(r => `${r[0]}|${r[2]}`)
+  for (const wajib of ['Unggul Bahasa|Muatan Keunggulan', 'ICT|Muatan Keunggulan', 'Unggul Tahfidz|Muatan Keunggulan',
+    'Ubudiyah|Kelompok Muatan Lokal', "Yanbu'a Tahsin Al-Qur'an|Kelompok Muatan Lokal",
+    "Unggul Tahfidz Qur'an|Kelompok Muatan Lokal", 'Unggul Office|Kelompok Muatan Lokal',
+    'Unggul Bahasa|Kelompok Muatan Lokal']) assert.ok(smp.includes(wajib), wajib)
 })
 
 cek('ekspor tanpa data tetap menghasilkan baris judul (bukan file kosong)', () => {

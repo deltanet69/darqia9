@@ -6,48 +6,60 @@ import { KATEGORI_PER_JENJANG } from './mapelKategori.ts'
 const MULOK = 'Kelompok Muatan Lokal'
 const KEUNGGULAN = 'Muatan Keunggulan'
 
-// Struktur rapor SMP keputusan user 18 Des 2026 (menggantikan gabungan satu
-// kelompok III format Excel di 82d889c/5fc3883): III dan IV adalah nilai yang
-// BERBEDA dan dihitung masing-masing. Ujian Praktik SMP+SMK di akhir
-// II Muatan Kewilayahan (baris 12 SMP), total rapor SMP 20 baris.
-// III. MUATAN UNGGULAN = mapel beneran berkategori Muatan Keunggulan, nilai
-// dari Agenda (manual Leger per buku bisa menimpa, seperti mapel lain).
-// IV. KELOMPOK MUATAN LOKAL = nilai ujian lisan manual terpisah per siswa
-// (raport_mulok, diisi di Leger); manual kosong ikut nilai Agenda subjek yang
-// sama. Unggul Bahasa & Tahfidz Al-Qur'an satu subjek master dwi-kategori
-// (Keunggulan + tambahan Mulok), tampil di kedua kelompok dengan nilai beda.
-// Semua item sudah ada di master mapel sebagai 6 subjek unik; "Tahfidz" (III)
-// dan "Tahsin Al-Qur'an" (IV) hanya label tampil, master tidak di-rename dan
-// tidak dibuat subjek duplikat (Agenda tetap "Yanbu'a Tahsin Al-Qur'an").
-// Subjek master pemegang slot Unggul Bahasa bernama "English Club"
-// (Keunggulan + tambahan Mulok): nama itu hanya dikenali sebagai item IV
-// Muatan Lokal "Unggul Bahasa" agar kolom leger + nilai raport_mulok-nya
-// terintegrasi dengan baris IV rapor; kelompok III tidak diubah.
-export const MAPEL_UNGGULAN_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz'] as const
-export const MAPEL_MULOK_SMP = ['Ubudiyah', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa'] as const
-const KATA_KUNCI_UNGGULAN_SMP = ['unggul bahasa', 'ict', 'tahfidz']
+// Struktur rapor SMP keputusan user 26 Des 2026 (menggantikan model
+// dwi-kategori 18 Des): III dan IV adalah MASTER MAPEL YANG BERBEDA, input
+// nilai masing-masing terpisah, tidak ada subjek berkategori ganda
+// (Muatan Keunggulan + Kelompok Muatan Lokal).
+// III. MUATAN UNGGULAN = mapel aktif berkategori Muatan Keunggulan
+// (Unggul Bahasa, ICT, Unggul Tahfidz), nilai dari Agenda Mengajar, dan
+// hanya tampil di rapor/leger rombel yang mapelnya terjadwal aktif.
+// IV. KELOMPOK MUATAN LOKAL = bukan mapel aktif (Ubudiyah, Tahsin
+// Al-Qur'an, Unggul Tahfidz Qur'an, Unggul Office, Unggul Bahasa), master
+// sendiri-sendiri, nilai HANYA isian manual di Leger (raport_mulok),
+// tanpa fallback nilai Agenda. Baris IV selalu 5 di semua rombel,
+// disintetiskan di perluasMapelSmp tanpa bergantung buku/subjek Agenda.
+// Nama master lama "English Club" dan "Tahfidzul Qur'an" (sebelum SQL
+// rename 0189 jalan) tetap dikenali sebagai Unggul Bahasa / Unggul
+// Tahfidz III agar kode aman sebelum SQL dijalankan. Kunci lama
+// raport_mulok "Tahfidz Al-Qur'an" dibaca sebagai item IV "Unggul Tahfidz
+// Qur'an" (useRaportSiswa) dan di-rename SQL 0189. Master Tahsin bernama
+// "Yanbu'a Tahsin Al-Qur'an", label rapor/leger "Tahsin Al-Qur'an" adalah
+// kunci raport_mulok (0177) dan tidak boleh diganti sembarangan.
+export const MAPEL_UNGGULAN_SMP = ['Unggul Bahasa', 'ICT', 'Unggul Tahfidz'] as const
+export const MAPEL_MULOK_SMP = ['Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'] as const
+const KATA_KUNCI_UNGGULAN_SMP = ['unggul bahasa', 'ict', 'unggul tahfidz']
 const KATA_KUNCI_MULOK_SMP = ['ubudiyah', 'tahsin', 'tahfidz', 'unggul office', 'unggul bahasa']
 
 const cocokKataKunci = (nama: string, kataKunci: string) =>
   kataKunci === 'ict' ? /\bict\b/i.test(nama) : nama.toLowerCase().includes(kataKunci)
 const indeksItem = (nama: string, daftar: readonly string[]) =>
   daftar.findIndex(k => cocokKataKunci(nama, k))
-// Indeks item IV dari nama master; "English Club" = Unggul Bahasa (IV saja).
-const indeksMulok = (nama: string) => {
-  const i = indeksItem(nama, KATA_KUNCI_MULOK_SMP)
-  return i >= 0 ? i : /^english\s+club$/i.test(nama.trim()) ? MAPEL_MULOK_SMP.indexOf('Unggul Bahasa') : -1
-}
-
-/** Mapel III. Muatan Unggulan SMP (Unggul Bahasa/ICT/Tahfidz) dari nama master. */
-export const adalahMapelUnggulanSmp = (nama: string) => indeksItem(nama, KATA_KUNCI_UNGGULAN_SMP) >= 0
-/** Mapel IV. Kelompok Muatan Lokal SMP (ujian lisan) dari nama master. */
-export const adalahMapelMulokSmp = (nama: string) => indeksMulok(nama) >= 0
-/** Enam subjek khusus SMP (III+IV) yang buku Agenda-nya wajib dimuat walau tidak terjadwal. */
-export const adalahMapelKhususSmp = (nama: string) => adalahMapelUnggulanSmp(nama) || adalahMapelMulokSmp(nama)
-
-/** Nama tampil III dari nama master ("Tahfidz Al-Qur'an" -> "Tahfidz"); nama lain apa adanya. */
-export const namaTampilUnggulanSmp = (nama: string): string => {
+// Indeks item III dari nama master; nama lama sebelum rename SQL 0189
+// tetap dikenali: "English Club" = Unggul Bahasa, "Tahfidzul Qur'an" =
+// Unggul Tahfidz. Kategori tetap harus Keunggulan (dijaga pemanggil),
+// jadi item IV berkategori Mulok tidak pernah masuk III.
+const indeksUnggulan = (nama: string) => {
   const i = indeksItem(nama, KATA_KUNCI_UNGGULAN_SMP)
+  if (i >= 0) return i
+  if (/^english\s+club$/i.test(nama.trim())) return 0
+  if (/tahfidz/i.test(nama)) return 2
+  return -1
+}
+const indeksMulok = (nama: string) => indeksItem(nama, KATA_KUNCI_MULOK_SMP)
+
+/** Mapel III. Muatan Unggulan SMP: kategori Keunggulan + nama item resmi. */
+export const adalahMapelUnggulanSmp = (nama: string, kategori?: string) =>
+  kategori === KEUNGGULAN && indeksUnggulan(nama) >= 0
+/** Mapel IV. Kelompok Muatan Lokal SMP: kategori Mulok + nama item resmi. */
+export const adalahMapelMulokSmp = (nama: string, kategori?: string) =>
+  kategori === MULOK && indeksMulok(nama) >= 0
+/** Subjek khusus SMP III/IV (sadar kategori; nama sama beda kategori = subjek beda). */
+export const adalahMapelKhususSmp = (nama: string, kategori?: string) =>
+  adalahMapelUnggulanSmp(nama, kategori) || adalahMapelMulokSmp(nama, kategori)
+
+/** Nama tampil III dari nama master ("English Club" -> "Unggul Bahasa"). */
+export const namaTampilUnggulanSmp = (nama: string): string => {
+  const i = indeksUnggulan(nama)
   return i >= 0 ? MAPEL_UNGGULAN_SMP[i]! : nama
 }
 /** Nama tampil IV dari nama master ("Yanbu'a Tahsin Al-Qur'an" -> "Tahsin Al-Qur'an"). */
@@ -96,69 +108,65 @@ const rankMapel = (nama: string) => {
 }
 
 const itemUnggulan = (m: RaportMapel) =>
-  m.kategori === KEUNGGULAN ? indeksItem(m.mapel, KATA_KUNCI_UNGGULAN_SMP) : -1
+  m.kategori === KEUNGGULAN ? indeksUnggulan(m.mapel) : -1
 const itemMulok = (m: RaportMapel) =>
-  m.kategori === MULOK || m.kategoriTambahan === MULOK ? indeksMulok(m.mapel) : -1
+  m.kategori === MULOK ? indeksMulok(m.mapel) : -1
 
 /**
- * Perluas daftar mapel satu siswa SMP menjadi baris rapor 1-19: subjek
- * dwi-kategori (Unggul Bahasa, Tahfidz Al-Qur'an) jadi dua baris terpisah,
- * III dari Agenda dan IV ujian lisan manual (nilaiMulok per nama item IV;
- * kosong = ikut nilai Agenda subjek yang sama, termasuk manual Leger buku).
- * Dipanggil susunRaport sesudah katrol + manual buku, jadi fallback IV adalah
- * nilai Agenda final yang sama dengan yang tampil di III. Pertemuan/hadir IV
- * dinolkan agar kehadiran KBM tidak menghitung buku yang sama dua kali;
- * tanda S/I/A tetap dari input kehadiran apa adanya.
+ * Susun baris rapor satu siswa SMP: mapel aktif I/II apa adanya, III Muatan
+ * Unggulan dari Agenda hanya bila terjadwal di rombel ini, dan IV Kelompok
+ * Muatan Lokal tepat 5 baris sintetis manual-only (nilai raport_mulok per
+ * nama item; kosong = kosong, TANPA fallback nilai Agenda). Baris subjek
+ * berkategori Mulok dari Agenda (buku lama Ubudiyah/Yanbu'a/dll) dibuang:
+ * IV bukan mapel aktif dan tidak punya buku Agenda. KKM baris IV = KKM
+ * efektif rombel (diteruskan susunRaport), sama dengan kolom lain.
+ * Dipanggil sebelum ringkasan agar semua baris terhitung masing-masing di
+ * jumlah/rata-rata/ranking/remedial/status.
  */
-export function perluasMapelSmp(mapel: RaportMapel[], nilaiMulok: Map<string, number>): RaportMapel[] {
+export function perluasMapelSmp(mapel: RaportMapel[], nilaiMulok: Map<string, number>, kkm = 75): RaportMapel[] {
   const lain: RaportMapel[] = []
   const iii: RaportMapel[] = []
-  const iv: RaportMapel[] = []
   for (const m of mapel) {
+    if (m.kategori === MULOK) continue // IV bukan mapel aktif: bukan dari Agenda
     const iU = itemUnggulan(m)
-    const iM = itemMulok(m)
-    // III hanya untuk mapel Muatan Unggulan yang terjadwal di rombel ini;
-    // belum diinput admin ke jadwal = tidak tampil (dan tidak terhitung
-    // jumlah/rata-rata). IV subjek dwi-kategori tetap tampil di bawah.
-    if (iU >= 0 && m.unggulanTerjadwal !== false) iii.push({ ...m, kelompokSmp: 'unggulan' })
-    if (iM >= 0) {
-      const item = MAPEL_MULOK_SMP[iM]!
-      const manualLisan = nilaiMulok.get(item)
-      iv.push({
-        ...m, kelompokSmp: 'mulok', mulokSmp: item,
-        hadir: 0, pertemuan: 0,
-        nilaiOtomatis: m.nilai,
-        manualMulok: manualLisan !== undefined,
-        manual: manualLisan !== undefined || !!m.manualBuku,
-        nilai: manualLisan ?? m.nilai
-      })
-    }
-    if (iU < 0 && iM < 0) {
-      // Subjek Keunggulan/Mulok di luar daftar resmi tetap tampil di kelompoknya
-      // (nilai Agenda), tidak dibuang diam-diam; Keunggulan tetap syarat terjadwal.
-      if (m.kategori === KEUNGGULAN && m.unggulanTerjadwal !== false) iii.push({ ...m, kelompokSmp: 'unggulan' })
-      else if (m.kategori === MULOK || m.kategoriTambahan === MULOK) iv.push({ ...m, kelompokSmp: 'mulok', hadir: 0, pertemuan: 0 })
-      else lain.push(m)
-    }
+    if (iU >= 0) {
+      // III hanya untuk mapel Muatan Unggulan yang terjadwal di rombel ini;
+      // tidak terjadwal = baris hilang total, tidak terhitung apa pun.
+      if (m.unggulanTerjadwal !== false) iii.push({ ...m, kelompokSmp: 'unggulan' })
+    } else if (m.kategori === KEUNGGULAN) {
+      // Subjek Keunggulan di luar daftar resmi yang terjadwal tetap tampil
+      // menyusul (mapel aktif sungguhan), tidak dibuang diam-diam.
+      if (m.unggulanTerjadwal !== false) iii.push({ ...m, kelompokSmp: 'unggulan' })
+    } else lain.push(m)
   }
-  const urutItem = (indeks: (nama: string) => number, jumlah: number) => (a: RaportMapel, b: RaportMapel) =>
-    (indeks(a.mapel) < 0 ? jumlah : indeks(a.mapel))
-    - (indeks(b.mapel) < 0 ? jumlah : indeks(b.mapel))
-    || a.mapel.localeCompare(b.mapel)
-  iii.sort(urutItem(nama => indeksItem(nama, KATA_KUNCI_UNGGULAN_SMP), KATA_KUNCI_UNGGULAN_SMP.length))
-  iv.sort(urutItem(indeksMulok, MAPEL_MULOK_SMP.length))
+  iii.sort((a, b) =>
+    (indeksUnggulan(a.mapel) < 0 ? MAPEL_UNGGULAN_SMP.length : indeksUnggulan(a.mapel))
+    - (indeksUnggulan(b.mapel) < 0 ? MAPEL_UNGGULAN_SMP.length : indeksUnggulan(b.mapel))
+    || a.mapel.localeCompare(b.mapel))
+  const iv: RaportMapel[] = MAPEL_MULOK_SMP.map(item => {
+    const manual = nilaiMulok.get(item)
+    return {
+      bukuId: `mulok-smp:${item}`, mapel: item, kategori: MULOK, guru: '', kkm,
+      mode: 'akhir' as const, hadir: 0, pertemuan: 0, kehadiran: 0,
+      tugas: null, jumlahTugas: 0, pts: null, pas: null,
+      nilaiAsli: null, nilaiOtomatis: null,
+      manual: manual !== undefined, manualMulok: manual !== undefined,
+      kelompokSmp: 'mulok' as const, mulokSmp: item,
+      nilai: manual ?? null, kurang: '', predikat: ''
+    }
+  })
   return [...lain, ...iii, ...iv]
 }
 
 /**
  * Susunan raport SMP: I Muatan Nasional, II Muatan Kewilayahan,
- * III. MUATAN UNGGULAN (Unggul Bahasa, ICT, Tahfidz) hanya tampil untuk
- * mapel yang terjadwal di rombel itu (unggulanTerjadwal; belum diinput
- * admin ke jadwal = kelompok/itemnya tidak muncul sama sekali).
- * IV. KELOMPOK MUATAN LOKAL selalu tampil lengkap; item tanpa subjek/buku
- * jadi baris nama dengan nilai kosong. Nomor romawi mengikuti kelompok
- * yang tampil. Baris dari perluasMapelSmp dibedakan kelompokSmp; daftar
- * belum diperluas (fixture) diklasifikasikan dari kategori + nama.
+ * III. MUATAN UNGGULAN (Unggul Bahasa, ICT, Unggul Tahfidz) hanya tampil
+ * untuk mapel yang terjadwal aktif di rombel itu; tidak terjadwal =
+ * item/kelompoknya tidak muncul sama sekali. IV. KELOMPOK MUATAN LOKAL
+ * selalu tampil lengkap 5 baris (isian manual Leger). Nomor romawi
+ * mengikuti kelompok yang tampil. Baris dari perluasMapelSmp dibedakan
+ * kelompokSmp; daftar belum diperluas (fixture) diklasifikasikan dari
+ * kategori persis + nama item resmi.
  */
 export function kelompokRaporSmp(semua: RaportMapel[]): KelompokRapor[] {
   if (!semua.length) return []
@@ -167,16 +175,16 @@ export function kelompokRaporSmp(semua: RaportMapel[]): KelompokRapor[] {
     .filter(k => k && !dasar.includes(k) && k !== KEUNGGULAN && k !== MULOK)
   const diKelompok = (m: RaportMapel, kelompok: 'unggulan' | 'mulok') =>
     m.kelompokSmp ? m.kelompokSmp === kelompok
-      : kelompok === 'unggulan' ? m.kategori === KEUNGGULAN : m.kategori === MULOK || m.kategoriTambahan === MULOK
+      : kelompok === 'unggulan' ? m.kategori === KEUNGGULAN : m.kategori === MULOK
   const barisKhusus = (kelompok: 'unggulan' | 'mulok', daftar: readonly string[], kataKunci: readonly string[], label: (n: string) => string) => {
     const isi = semua.filter(m => diKelompok(m, kelompok))
     const terpakai = new Set<RaportMapel>()
     const baris = daftar.map((item, i) => {
-      // Baris IV dicocokkan dari nama item ujian lisannya (mulokSmp) dulu:
-      // subjek master "English Club" adalah item IV "Unggul Bahasa".
+      // Baris IV dicocokkan dari nama item manualnya (mulokSmp) dulu;
+      // nama sama III/IV dibedakan kelompoknya, bukan namanya.
       const m = isi.find(x => !terpakai.has(x) && (kelompok === 'mulok'
         ? x.mulokSmp === item || indeksMulok(x.mapel) === i
-        : indeksItem(x.mapel, kataKunci) === i)) ?? null
+        : indeksUnggulan(x.mapel) === i)) ?? null
       if (m) terpakai.add(m)
       return { nama: item, m }
     })
@@ -192,7 +200,7 @@ export function kelompokRaporSmp(semua: RaportMapel[]): KelompokRapor[] {
     if (isi.length) grup.push({ judul: k.toUpperCase(), baris: isi.map(m => ({ nama: m.mapel, m })) })
   }
   // Mapel berkategori kosong/asing tidak boleh hilang diam-diam dari rapor.
-  const sisa = semua.filter(m => !m.kelompokSmp && ![...dasar, ...lainKategori, KEUNGGULAN, MULOK].includes(m.kategori) && m.kategoriTambahan !== MULOK)
+  const sisa = semua.filter(m => !m.kelompokSmp && ![...dasar, ...lainKategori, KEUNGGULAN, MULOK].includes(m.kategori))
   if (sisa.length) grup.push({ judul: 'MATA PELAJARAN LAIN', baris: sisa.map(m => ({ nama: m.mapel, m })) })
   // III hanya item yang ada (terjadwal); tidak ada yang terjadwal = kelompok
   // tidak tampil dan IV naik nomor romawinya.

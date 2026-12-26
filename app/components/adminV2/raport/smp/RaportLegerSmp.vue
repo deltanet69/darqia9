@@ -69,7 +69,7 @@ const ubahPilihanPraktik = async (el: HTMLSelectElement) => {
 const kolom = computed(() => kolomLeger(props.students, 'SMP'))
 type Kolom = ReturnType<typeof kolomLeger>[number]
 // Sub-header kelompok (I/II/III/IV) di atas kolom mapel: dua kolom Unggul
-// Bahasa dan Tahfidz/Tahfidz Al-Qur'an dibedakan kelompoknya.
+// Bahasa dan Tahfidz/Unggul Tahfidz Qur'an dibedakan kelompoknya.
 const spanKelompok = computed(() => {
   const hasil: { kelompok: string; jumlah: number }[] = []
   for (const k of kolom.value) {
@@ -131,9 +131,9 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
   if (pakaiOtomatis ? !manualAktif : baru === m.nilai) { el.value = m.nilai === null ? '' : String(m.nilai); return }
   const kunci = `${s.id}:${k.kunci}`
   menyimpan.value = kunci
-  // IV Kelompok Muatan Lokal: nilai ujian lisan manual terpisah
-  // (raport_mulok; nama item SMP perlu migrasi 0177). Kosong/sama dengan
-  // nilai Agenda = baris dihapus, IV kembali ikut nilai Agenda.
+  // IV Kelompok Muatan Lokal: bukan mapel aktif, nilai hanya isian manual
+  // di Leger ini (raport_mulok; nama item SMP perlu migrasi 0177).
+  // Dikosongkan = baris dihapus dan nilai IV kosong (tanpa fallback).
   // Kolom lain: nilai manual per buku Agenda (raport_nilai_manual, 0127).
   // Ujian Praktik (0128, SMP+SMK): nilai manual per siswa per semester,
   // kosongkan = hapus; kosong tidak menahan status rapor.
@@ -167,24 +167,16 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
     m.nilai = pakaiOtomatis ? null : baru
   } else if (k.mulokSmp) {
     m.manualMulok = !pakaiOtomatis
-    m.manual = !pakaiOtomatis || !!m.manualBuku
-    m.nilai = pakaiOtomatis ? m.nilaiOtomatis : baru
+    m.manual = !pakaiOtomatis
+    m.nilai = pakaiOtomatis ? null : baru
   } else {
     // Satu buku bisa tampil di dua kolom: Seni Budaya & Prakarya dari
-    // "Seni dan Prakarya", dan III/IV dari subjek dwi-kategori. Kolom IV
-    // tanpa nilai lisan ikut nilai Agenda final yang baru.
+    // "Seni dan Prakarya". Kolom IV tidak pernah ikut nilai buku Agenda.
     const nilaiAgenda = pakaiOtomatis ? m.nilaiOtomatis : baru
-    for (const x of s.mapel.filter(x => x.bukuId === bukuId)) {
-      if (x.mulokSmp) {
-        x.nilaiOtomatis = nilaiAgenda
-        x.manualBuku = !pakaiOtomatis
-        x.manual = !!x.manualMulok || !pakaiOtomatis
-        if (!x.manualMulok) x.nilai = nilaiAgenda
-      } else {
-        x.manualBuku = !pakaiOtomatis
-        x.manual = !pakaiOtomatis
-        x.nilai = nilaiAgenda
-      }
+    for (const x of s.mapel.filter(x => x.bukuId === bukuId && !x.mulokSmp)) {
+      x.manualBuku = !pakaiOtomatis
+      x.manual = !pakaiOtomatis
+      x.nilai = nilaiAgenda
     }
   }
   ringkasNilai(s)
@@ -193,7 +185,7 @@ const ubahNilai = async (s: RaportSiswa, k: Kolom, el: HTMLInputElement) => {
   emit('toast', k.ujianPraktik
     ? !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} dikosongkan.`
     : k.mulokSmp
-    ? !pakaiOtomatis ? `Nilai ujian lisan ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} kembali ikut nilai Agenda.`
+    ? !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan.` : `Nilai ${k.nama} ${s.name} dikosongkan.`
     : !pakaiOtomatis ? `Nilai ${k.nama} ${s.name} disimpan manual.` : `Nilai ${k.nama} ${s.name} kembali otomatis.`)
 }
 const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
@@ -250,7 +242,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         <span v-else class="text-xs text-[#667085]">Pilih mapelnya, lalu set nilai per siswa di kolom Ujian Praktik. Nama mapel masuk rapor.</span>
       </div>
       <p class="leger-petunjuk text-xs text-[#667085] mt-0.5">
-        III. Muatan Unggulan (Unggul Bahasa, ICT, Tahfidz) nilai mapel Agenda. IV. Kelompok Muatan Lokal (Ubudiyah, Tahsin Al-Qur'an, Tahfidz Al-Qur'an, Unggul Office, Unggul Bahasa) nilai ujian lisan manual; dikosongkan kembali ikut nilai Agenda.
+        III. Muatan Unggulan (Unggul Bahasa, ICT, Unggul Tahfidz) hanya tampil bila terjadwal di rombel ini, nilai dari Agenda Mengajar. IV. Kelompok Muatan Lokal (Ubudiyah, Tahsin Al-Qur'an, Unggul Tahfidz Qur'an, Unggul Office, Unggul Bahasa) bukan mapel aktif: nilai hanya diisi manual di leger ini.
       </p>
     </div>
 
@@ -285,7 +277,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
           <tr>
             <th
               v-for="k in kolom" :key="k.kunci" :class="TEGAK"
-              :title="k.ujianPraktik ? `${k.nama}: nilai manual di leger (KKM ${k.kkm})` : k.mulokSmp ? `${k.nama}: nilai ujian lisan manual, kosong ikut nilai Agenda (KKM ${k.kkm})` : k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
+              :title="k.ujianPraktik ? `${k.nama}: nilai manual di leger (KKM ${k.kkm})` : k.mulokSmp ? `${k.nama}: nilai manual di leger, bukan mapel aktif (KKM ${k.kkm})` : k.tanpaBuku ? `${k.nama}: belum ada buku Agenda Mengajar (cek guru di jadwal rombel)` : `${k.nama} (KKM ${k.kkm})`"
             >
               <span :class="TEKS_TEGAK">{{ k.nama }}</span>
             </th>
@@ -317,7 +309,7 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
             <td
               v-for="k in kolom" :key="k.kunci"
               :class="warnaNilai(nilaiMapel(s, k), k.kkm)"
-              :title="mapelSiswa(s, k)?.manualMulok ? `Nilai ujian lisan manual (ikut Agenda: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : mapelSiswa(s, k)?.manualBuku && !k.mulokSmp ? `Nilai manual (otomatis: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : undefined"
+              :title="mapelSiswa(s, k)?.manualMulok ? 'Nilai manual di leger (Kelompok Muatan Lokal)' : mapelSiswa(s, k)?.manualBuku && !k.mulokSmp ? `Nilai manual (otomatis: ${mapelSiswa(s, k)?.nilaiOtomatis ?? '-'})` : undefined"
             >
               <input
                 v-if="bolehUbahNilai && mapelSiswa(s, k) && (!!k.mulokSmp || !!k.ujianPraktik || !k.tanpaBuku)"

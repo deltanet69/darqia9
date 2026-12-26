@@ -21,6 +21,10 @@ export interface AgendaBook {
   pas_terbuka: boolean
   /** Pertemuan pertama yang dihitung ke nilai kehadiran (0146; belum ada = 1). */
   kehadiran_mulai_pertemuan?: number
+  /** Peran buku dari agenda_context (0189): utama = guru jadwal sekarang;
+   *  lama = buku guru sebelumnya untuk kelas+mapel yang sama (datanya ikut
+   *  gabungan rapor, tetap bisa dibuka/dikoreksi). Belum ada = utama. */
+  peran_buku?: 'utama' | 'lama'
 }
 
 export interface AgendaRekapRow {
@@ -127,9 +131,9 @@ export const labelPilihKelas = (memuat: boolean, namaKelas?: string | null) =>
 export const pesanKelasKosong = (memuat: boolean, jumlah: number) =>
   jumlah > 0 ? '' : memuat ? 'Memuat kelas…' : 'Tidak ada kelas dalam lingkup akun.'
 
-// Bentuk buku dari agenda_context bisa kehilangan field (buku tanpa guru untuk
-// Superadmin: guru_id/guru_nama null). Normalisasi di pintu masuk agar halaman
-// tidak pernah membaca null pada field string.
+// Bentuk buku dari agenda_context bisa kehilangan field (guru_id/guru_nama
+// null, peran_buku belum ada sebelum SQL 0189). Normalisasi di pintu masuk
+// agar halaman tidak pernah membaca null pada field string.
 export const normalisasiBukuAgenda = (baris: any): AgendaBook => ({
   ...baris,
   buku_id: baris?.buku_id ?? '',
@@ -139,8 +143,42 @@ export const normalisasiBukuAgenda = (baris: any): AgendaBook => ({
   mapel_nama: baris?.mapel_nama ?? '',
   kelas_id: baris?.kelas_id ?? '',
   kelas_nama: baris?.kelas_nama ?? '',
-  kkm: Number(baris?.kkm ?? 75)
+  kkm: Number(baris?.kkm ?? 75),
+  peran_buku: baris?.peran_buku === 'lama' ? 'lama' : 'utama'
 })
+
+export interface OpsiMapelAgenda {
+  /** Buku utama kelas+mapel (guru jadwal sekarang). */
+  buku: AgendaBook
+  /** Buku guru lama kelas+mapel yang sama; tetap bisa dibuka. */
+  bukuLama: AgendaBook[]
+}
+
+/** Satu baris per kelas+mapel: buku utama di depan, buku dobel guru lama
+ *  dikelompokkan di bawahnya (badge "+N buku lama"), tidak hilang. */
+export const kelompokBukuAgenda = (books: AgendaBook[]): OpsiMapelAgenda[] => {
+  const perKunci = new Map<string, AgendaBook[]>()
+  for (const book of books) {
+    const kunci = `${book.kelas_id}:${book.mapel_id}`
+    const daftar = perKunci.get(kunci)
+    if (daftar) daftar.push(book)
+    else perKunci.set(kunci, [book])
+  }
+  return [...perKunci.values()]
+    .map(daftar => {
+      const buku = daftar.find(book => book.peran_buku !== 'lama') ?? daftar[0]!
+      return {
+        buku,
+        bukuLama: daftar.filter(book => book !== buku)
+          .sort((a, b) => a.guru_nama.localeCompare(b.guru_nama))
+      }
+    })
+    .sort((a, b) => a.buku.mapel_nama.localeCompare(b.buku.mapel_nama))
+}
+
+/** Label buku terpilih; buku lama ditandai agar tidak tertukar buku utama. */
+export const labelBukuAgenda = (book: AgendaBook | null | undefined): string =>
+  !book ? '' : book.peran_buku === 'lama' ? `${book.mapel_nama} (buku lama)` : book.mapel_nama
 
 // KKM itu per kelas: simpan wajib punya kelas_id dari sumber sah mana pun —
 // buku aktif, pilihan kelas, opsi kelas senama, atau buku lain sekelas yang

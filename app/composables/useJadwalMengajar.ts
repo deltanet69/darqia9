@@ -96,9 +96,18 @@ export function useJadwalMengajar() {
     stateV2.idMapel = {}
     stateV2.mapel.smp.length = 0
     stateV2.mapel.smk.length = 0 // isi ulang di tempat: KELAS/MAPEL di jadwalV2Data merujuk objek yang sama
+    // Nama sama beda master (Unggul Bahasa III Keunggulan vs IV Kelompok
+    // Muatan Lokal): yang bisa dijadwalkan hanya mapel aktif, jadi kunci
+    // nama tidak boleh ditimpa subjek Mulok dan picker tidak menampilkan
+    // nama dobel yang membingungkan.
+    const namaAktif = new Set(mapelSemua
+      .filter(m => m.category !== 'Kelompok Muatan Lokal')
+      .map(m => `${jenjangDariGrade(m.grade)}|${m.name}`))
     mapelSemua.forEach(m => {
       const j = jenjangDariGrade(m.grade)
-      stateV2.idMapel[`${j}|${m.name}`] = m.id
+      const kunci = `${j}|${m.name}`
+      if (m.category === 'Kelompok Muatan Lokal' && namaAktif.has(kunci)) return
+      stateV2.idMapel[kunci] = m.id
       stateV2.mapel[j].push({ code: m.code, name: m.name, cat: m.category || '', kkm: m.kkm ?? 0, hours: m.hours_per_week ?? 0 } satisfies MapelMeta)
     })
 

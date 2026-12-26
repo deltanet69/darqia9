@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
-import { capTampilan, labelPilihKelas, pesanKelasKosong, progresPertemuan, type AgendaBook } from '~/composables/useAgendaMengajar'
+import { capTampilan, labelBukuAgenda, labelPilihKelas, pesanKelasKosong, progresPertemuan, type AgendaBook, type OpsiMapelAgenda } from '~/composables/useAgendaMengajar'
 import { nilaiKkmDariInput } from '~/composables/raportCore'
 
 type OpenFilter = 'kelas' | 'mapel' | 'semester' | 'meeting' | null
@@ -14,7 +14,7 @@ const props = defineProps<{
   loadingContext?: boolean
   currentBook: AgendaBook | null
   classOptions: Array<{ id: string; name: string }>
-  subjectOptions: AgendaBook[]
+  subjectOptions: OpsiMapelAgenda[]
   selectedClassId: string
   selectedBookId: string
   filledMeetingCount: number
@@ -99,20 +99,31 @@ const simpanKkm = () => {
         <label><AdminV2Icon name="book" :size="12" /> Mata Pelajaran</label>
         <div class="custom-dropdown">
           <button type="button" class="dropdown-trigger" :disabled="loadingContext" @click.stop="toggle('mapel')">
-            <span>{{ currentBook?.mapel_nama || (loadingContext ? 'Memuat mata pelajaran…' : 'Pilih mata pelajaran') }}</span>
+            <span>{{ labelBukuAgenda(currentBook) || (loadingContext ? 'Memuat mata pelajaran…' : 'Pilih mata pelajaran') }}</span>
             <AdminV2Icon name="chev" :size="14" />
           </button>
           <div v-if="openFilter === 'mapel'" class="dropdown-menu" @click.stop>
-            <button
-              v-for="item in subjectOptions"
-              :key="item.buku_id"
-              type="button"
-              :class="{ active: selectedBookId === item.buku_id }"
-              @click="emit('select-book', item.buku_id)"
-            >
-              <span>{{ item.mapel_nama }}</span>
-              <AdminV2Icon v-if="selectedBookId === item.buku_id" name="check" :size="14" />
-            </button>
+            <template v-for="opsi in subjectOptions" :key="opsi.buku.buku_id">
+              <button
+                type="button"
+                :class="{ active: selectedBookId === opsi.buku.buku_id }"
+                @click="emit('select-book', opsi.buku.buku_id)"
+              >
+                <span>{{ opsi.buku.mapel_nama }}<em v-if="opsi.bukuLama.length" class="buku-lama-badge">+{{ opsi.bukuLama.length }} buku lama</em></span>
+                <AdminV2Icon v-if="selectedBookId === opsi.buku.buku_id" name="check" :size="14" />
+              </button>
+              <button
+                v-for="lama in opsi.bukuLama"
+                :key="lama.buku_id"
+                type="button"
+                class="opsi-buku-lama"
+                :class="{ active: selectedBookId === lama.buku_id }"
+                @click="emit('select-book', lama.buku_id)"
+              >
+                <span>Buku lama — {{ lama.guru_nama || 'tanpa guru' }}</span>
+                <AdminV2Icon v-if="selectedBookId === lama.buku_id" name="check" :size="14" />
+              </button>
+            </template>
             <p v-if="subjectOptions.length === 0">{{ loadingContext ? 'Memuat mata pelajaran…' : 'Tidak ada penugasan mengajar untuk kelas ini.' }}</p>
           </div>
         </div>
@@ -173,4 +184,20 @@ const simpanKkm = () => {
 .kkm-tag{margin-left:6px;padding:1px 7px;border-radius:99px;background:rgba(253,230,138,.25);color:#FDE68A;font-size:10px;font-style:normal;font-weight:800}
 .kkm-edit{display:flex;gap:6px;align-items:center}.kkm-edit input{width:58px;padding:4px 6px;border:1px solid rgba(255,255,255,.35);border-radius:8px;background:rgba(255,255,255,.12);color:#fff;font-size:12px;font-weight:700;text-align:center}.kkm-edit button{padding:4px 9px;border-radius:8px;background:rgba(255,255,255,.16);color:#fff;font-size:11px;font-weight:800}.kkm-edit button:disabled,.kkm-edit input:disabled{opacity:.55;cursor:wait}.kkm-galat{color:#FECDC2!important}.kkm-pesan{color:#FDE68A!important}
 @media(max-width:700px){.filter-grid{grid-template-columns:1fr}.filter-panel{padding:15px}.progress-item{min-width:100%}}
+.buku-lama-badge {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dropdown-menu button.opsi-buku-lama {
+  padding-left: 26px;
+  color: #64748b;
+  font-size: 12px;
+}
 </style>

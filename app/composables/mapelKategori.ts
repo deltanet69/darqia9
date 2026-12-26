@@ -42,3 +42,16 @@ export const WARNA_KATEGORI: Record<string, string> = {
   'Kelompok Muatan Lokal': 'bg-[#FEF6EE] text-[#B93815] border-[#F9DBAF]'
 }
 export const warnaKategori = (kategori: string): string => WARNA_KATEGORI[kategori] ?? 'bg-[#F2F4F7] text-[#475467] border-[#E4E7EC]'
+
+// Keputusan user 26 Des 2026: Muatan Unggulan (Keunggulan) dan Kelompok
+// Muatan Lokal adalah master mapel yang berbeda dengan input nilai
+// terpisah; keduanya tidak boleh digabungkan dalam satu subjek, dua arah.
+export const PESAN_KATEGORI_TERLARANG =
+  'Muatan Unggulan dan Kelompok Muatan Lokal adalah master mapel berbeda dan tidak boleh digabungkan dalam satu mapel. Buat mapel terpisah untuk masing-masing.'
+export const pasanganKategoriTerlarang = (
+  kategori: string | null | undefined,
+  kategoriTambahan: string | null | undefined
+): boolean => {
+  const pasangan = new Set([kategori, kategoriTambahan].filter(Boolean))
+  return pasangan.has('Muatan Keunggulan') && pasangan.has('Kelompok Muatan Lokal')
+}

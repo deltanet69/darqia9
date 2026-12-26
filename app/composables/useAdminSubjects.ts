@@ -1,4 +1,4 @@
-import type { KategoriMapel } from './mapelKategori'
+import { PESAN_KATEGORI_TERLARANG, pasanganKategoriTerlarang, type KategoriMapel } from './mapelKategori'
 
 export interface SubjectUsage {
   schedules: number
@@ -142,7 +142,12 @@ export const useAdminSubjects = () => {
     loading.value = false
   }
 
+  const jagaPasanganKategori = (input: SubjectInput) => {
+    if (pasanganKategoriTerlarang(input.category, input.extraCategory)) throw new Error(PESAN_KATEGORI_TERLARANG)
+  }
+
   const create = async (input: SubjectInput) => {
+    jagaPasanganKategori(input)
     const code = generateSubjectCode(input.name, subjects.value.map(subject => subject.code))
     if (!code) throw new Error('Nama mata pelajaran belum cukup untuk membuat kode otomatis.')
     const { error: insertError } = await client.from('subjects').insert({
@@ -161,6 +166,7 @@ export const useAdminSubjects = () => {
 
   const importMany = async (items: SubjectInput[]) => {
     if (!items.length) return [] as string[]
+    items.forEach(jagaPasanganKategori)
     const takenCodes = subjects.value.map(subject => subject.code)
     const insertRows = items.map(item => {
       const code = generateSubjectCode(item.name, takenCodes)
@@ -182,6 +188,7 @@ export const useAdminSubjects = () => {
   }
 
   const update = async (id: string, input: SubjectInput) => {
+    jagaPasanganKategori(input)
     // Kode sengaja tidak diubah: kode adalah identitas yang dirujuk jadwal, bank soal, dan nilai.
     const { error: updateError } = await client.from('subjects').update({
       name: input.name,

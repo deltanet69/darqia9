@@ -56,10 +56,10 @@ for (const n of [30, 36, 44]) {
   assert.ok(terpanjang > 0 && pendek > terpanjang, `font mapel panjang (${terpanjang}) harus lebih kecil dari pendek (${pendek})`)
 }
 // Leger SMP 20 kolom mapel: I-II 11 mapel + Ujian Praktik (Bahasa Indonesia)
-// di akhir II, III Muatan Unggulan (Unggul
-// Bahasa/ICT/Tahfidz, nilai Agenda), IV Kelompok Muatan Lokal (Ubudiyah/
-// Tahsin/Tahfidz Al-Qur'an/Unggul Office/Unggul Bahasa, ujian lisan).
-// Unggul Bahasa & Tahfidz tampil dua kali dengan nilai berbeda dari buku sama.
+// di akhir II, III Muatan Unggulan (Unggul Bahasa/ICT/Unggul Tahfidz, nilai
+// Agenda), IV Kelompok Muatan Lokal (Ubudiyah/Tahsin Al-Qur'an/Tahfidz
+// Al-Qur'an/Unggul Office/Unggul Bahasa, manual Leger). Master terpisah
+// 26 Des 2026: Unggul Bahasa III/IV nilai berbeda dari sumber berbeda.
 const DASAR_SMP = ['Pendidikan Agama Islam', 'Pendidikan Pancasila dan Kewarganegaraan', 'Bahasa Indonesia',
   'Bahasa Inggris', 'Matematika', 'Seni Budaya', 'Prakarya', 'Ilmu Pengetahuan Alam',
   'Ilmu Pengetahuan Sosial', 'Pendidikan Jasmani, Olahraga dan Kesehatan', 'Teknologi Informasi dan Komunikasi']
@@ -69,14 +69,14 @@ const mapelSmp = [
     kategori: i < 5 ? 'Muatan Nasional' : 'Muatan Kewilayahan'
   })),
   { bukuId: 'ujian-praktik', mapel: 'Ujian Praktik (Bahasa Indonesia)', kategori: 'Muatan Kewilayahan', ujianPraktik: true, kkm: 75, nilai: 86, nilaiOtomatis: null, manual: true },
-  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 81, nilaiOtomatis: 81, manual: false },
+  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 81, nilaiOtomatis: 81, manual: false },
   { bukuId: 'ict', mapel: 'ICT', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 82, nilaiOtomatis: 82, manual: false },
-  { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'unggulan', kkm: 75, nilai: 83, nilaiOtomatis: 83, manual: false },
-  { bukuId: 'ubu', mapel: 'Ubudiyah', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Ubudiyah', kkm: 75, nilai: 90, nilaiOtomatis: 85, manual: true, manualMulok: true },
-  { bukuId: 'ts', mapel: "Yanbu'a Tahsin Al-Qur'an", kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Tahsin Al-Qur'an", kkm: 75, nilai: 84, nilaiOtomatis: 84, manual: false },
-  { bukuId: 'tf', mapel: "Tahfidz Al-Qur'an", kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Tahfidz Al-Qur'an", kkm: 75, nilai: 93, nilaiOtomatis: 83, manual: true, manualMulok: true },
-  { bukuId: 'uo', mapel: 'Unggul Office', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', kkm: 75, nilai: null, nilaiOtomatis: null, manual: false },
-  { bukuId: 'ubh', mapel: 'Unggul Bahasa', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Bahasa', kkm: 75, nilai: 91, nilaiOtomatis: 81, manual: true, manualMulok: true }
+  { bukuId: 'tf', mapel: 'Unggul Tahfidz', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 83, nilaiOtomatis: 83, manual: false },
+  { bukuId: 'mulok-smp:Ubudiyah', mapel: 'Ubudiyah', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Ubudiyah', kkm: 75, nilai: 90, nilaiOtomatis: null, manual: true, manualMulok: true },
+  { bukuId: 'mulok-smp:Tahsin Al-Qur\'an', mapel: "Tahsin Al-Qur'an", kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Tahsin Al-Qur'an", kkm: 75, nilai: 84, nilaiOtomatis: null, manual: true, manualMulok: true },
+  { bukuId: 'mulok-smp:Unggul Tahfidz Qur\'an', mapel: "Unggul Tahfidz Qur'an", kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: "Unggul Tahfidz Qur'an", kkm: 75, nilai: 93, nilaiOtomatis: null, manual: true, manualMulok: true },
+  { bukuId: 'mulok-smp:Unggul Office', mapel: 'Unggul Office', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', kkm: 75, nilai: null, nilaiOtomatis: null, manual: false },
+  { bukuId: 'mulok-smp:Unggul Bahasa', mapel: 'Unggul Bahasa', kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Bahasa', kkm: 75, nilai: 91, nilaiOtomatis: null, manual: true, manualMulok: true }
 ]
 for (const n of [30, 44]) {
   const siswaSmp = siswa(n).map(s => ({ ...s, className: '7.1', mapel: mapelSmp, jumlah: 1520, rataRata: 80,
@@ -89,7 +89,7 @@ for (const n of [30, 44]) {
   assert.ok(htmlSmp.includes('>Ujian Praktik (Bahasa Indonesia)</span>'), 'label praktik terpilih di cetak SMP')
   assert.ok(htmlSmp.includes('<th colspan="3">III. MUATAN UNGGULAN</th>'), 'sub-header III')
   assert.ok(htmlSmp.includes('<th colspan="5">IV. KELOMPOK MUATAN LOKAL</th>'), 'sub-header IV')
-  const LABEL_SMP = ['Unggul Bahasa', 'ICT', 'Tahfidz', 'Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Tahfidz Al-Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
+  const LABEL_SMP = ['Unggul Bahasa', 'ICT', 'Unggul Tahfidz', 'Ubudiyah', 'Tahsin Al-Qur&#39;an', 'Unggul Tahfidz Qur&#39;an', 'Unggul Office', 'Unggul Bahasa']
   const posisi = []
   let dari = 0
   for (const nama of LABEL_SMP) { const i = htmlSmp.indexOf(`>${nama}</span>`, dari); assert.ok(i > dari, `kolom ${nama}`); posisi.push(i); dari = i + 1 }
@@ -117,20 +117,26 @@ assert.ok(!htmlSmk.includes('Tahsin Al-Qur'), 'label Excel SMP tidak bocor ke SM
 const htmlTanggal = dokumenCetakLeger(siswa(30), { grade: 'SMK', className: 'X TKJ 1', semester: 1, academicYear: '2026/2027', tanggalTerbit: '2026-12-19' })
 assert.ok(htmlTanggal.includes('<p>Bekasi, 19 Desember 2026</p>'), 'tanggal terbit leger tampil')
 assert.ok(htmlSmk.includes('<p>Bekasi,</p>'), 'tanpa tanggal tetap Bekasi, saja')
-// Perbaikan 25 Des 2026: subjek master "English Club" tampil sebagai kolom
-// IV Unggul Bahasa di cetak leger SMP (nilai raport_mulok), ekskul SMP
-// (Pramuka + pilihan) tampil, absensi persen dari hari unik yang sama.
+// Master terpisah 26 Des 2026: English Club (nama lama Unggul Bahasa III)
+// terjadwal tampil kolom III berlabel Unggul Bahasa; IV 5 kolom manual
+// tetap tampil. Ekskul SMP + absensi persen hari unik tidak berubah.
 const mapelEc = [
   { bukuId: 'mtk', mapel: 'Matematika', kategori: 'Muatan Nasional', kkm: 75, nilai: 80, nilaiOtomatis: 80, manual: false },
   { bukuId: 'ujian-praktik', mapel: 'Ujian Praktik', kategori: 'Muatan Kewilayahan', ujianPraktik: true, kkm: 75, nilai: null, nilaiOtomatis: null, manual: false },
-  { bukuId: 'ec', mapel: 'English Club', kategori: 'Muatan Keunggulan', kategoriTambahan: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: 'Unggul Bahasa', kkm: 75, nilai: 91, nilaiOtomatis: null, manual: true, manualMulok: true }
+  { bukuId: 'ec', mapel: 'English Club', kategori: 'Muatan Keunggulan', kelompokSmp: 'unggulan', kkm: 75, nilai: 82, nilaiOtomatis: 82, manual: false },
+  ...['Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'].map(item => ({
+    bukuId: `mulok-smp:${item}`, mapel: item, kategori: 'Kelompok Muatan Lokal', kelompokSmp: 'mulok', mulokSmp: item,
+    kkm: 75, nilai: item === 'Unggul Bahasa' ? 91 : null, nilaiOtomatis: null,
+    manual: item === 'Unggul Bahasa', manualMulok: item === 'Unggul Bahasa' }))
 ]
 const htmlEc = dokumenCetakLeger(siswa(2).map(s => ({ ...s, className: '7.4', mapel: mapelEc,
   absen: { sakit: 6, izin: 0, alpa: 0 },
   ekskul: [{ nama: 'Pramuka', nilai: 'A' }, { nama: 'Futsal', nilai: 'B' }] })),
   { grade: 'SMP', className: '7.4', semester: 1, academicYear: '2026/2027' })
-assert.ok(htmlEc.includes('>Unggul Bahasa</span>'), 'kolom IV Unggul Bahasa di cetak leger')
-assert.ok(!htmlEc.includes('English Club'), 'nama master English Club tidak tercetak sebagai kolom')
+assert.equal((htmlEc.match(/>Unggul Bahasa<\/span>/g) || []).length, 2, 'kolom III + IV Unggul Bahasa di cetak leger')
+assert.ok(htmlEc.includes('<th colspan="1">III. MUATAN UNGGULAN</th>'), 'III satu kolom terjadwal')
+assert.ok(htmlEc.includes('<th colspan="5">IV. KELOMPOK MUATAN LOKAL</th>'), 'IV selalu lima kolom')
+assert.ok(!htmlEc.includes('English Club'), 'nama master lama tidak tercetak; label Unggul Bahasa')
 assert.ok(htmlEc.includes('class="c hijau">91</td>'), 'nilai mulok Unggul Bahasa tercetak')
 assert.ok(htmlEc.includes('>Futsal</td>'), 'ekskul pilihan SMP tercetak di leger')
 assert.ok(htmlEc.includes('<td class="c">5%</td>'), 'absensi sakit 6 hari unik / 120 = 5%')

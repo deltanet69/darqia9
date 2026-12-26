@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import AdminV2Icon from '../AdminV2Icon.vue'
 import { generateSubjectCode } from '~/composables/useAdminSubjects'
-import { KATEGORI_PER_JENJANG, kategoriSahUntuk, type KategoriMapel } from '~/composables/mapelKategori'
+import { KATEGORI_PER_JENJANG, PESAN_KATEGORI_TERLARANG, kategoriSahUntuk, pasanganKategoriTerlarang, type KategoriMapel } from '~/composables/mapelKategori'
 
 // Kategori data lama bisa berupa teks di luar daftar resmi, jadi tipenya string; simpan hanya menerima KategoriMapel.
 export type SubjectCategory = string
@@ -108,6 +108,10 @@ const handleSubmit = () => {
   }
   if (form.value.extraCategory && (!kategoriSahUntuk(grade, form.value.extraCategory) || form.value.extraCategory === form.value.category)) {
     alert('Kategori tambahan harus berbeda dari kategori utama.')
+    return
+  }
+  if (pasanganKategoriTerlarang(form.value.category, form.value.extraCategory)) {
+    alert(PESAN_KATEGORI_TERLARANG)
     return
   }
   emit('save', {
@@ -220,7 +224,7 @@ const handleSubmit = () => {
             <option value="">Tidak ada</option>
             <option v-for="k in opsiKategori.filter(item => item !== form.category)" :key="k" :value="k">{{ k }}</option>
           </select>
-          <p class="text-[11px] text-[#667085] mt-1">Isi hanya bila mapel yang sama tercatat di dua kategori, misalnya Unggul Bahasa.</p>
+          <p class="text-[11px] text-[#667085] mt-1">Isi hanya bila mapel yang sama tercatat di dua kategori. Muatan Unggulan dan Kelompok Muatan Lokal tidak boleh digabungkan; buat mapel terpisah.</p>
         </div>
 
         <div class="grid grid-cols-2 gap-3">

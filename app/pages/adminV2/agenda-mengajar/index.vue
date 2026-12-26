@@ -25,6 +25,7 @@ import { GROUPS, getAdminDestination, type GroupItem } from '~/components/adminV
 import {
   calculateAgendaScore,
   kelasIdUntukKkm,
+  kelompokBukuAgenda,
   type AgendaAttendance,
   type AgendaBook,
   type AgendaMode,
@@ -72,7 +73,9 @@ const tampilan = useQueryRef('tampilan', 'saya', ['saya', 'rekap', 'buku'] as co
 const rekap = ref<AgendaRekapRow[]>([])
 const rekapMemuat = ref(false)
 const rekapError = ref('')
-// Hanya buku dengan penugasan jadwal aktif (sama dengan daftar buku), agar setiap baris rekap bisa dibuka.
+// Hanya buku sah (jadwal aktif/sub mapel Produktif, sama dengan daftar buku
+// agenda_context), agar setiap baris rekap bisa dibuka; buku tidak sah dan
+// Kelompok Muatan Lokal tidak tampil di rekap.
 const rekapTampil = computed(() => rekap.value.filter(row => bukuSemua.value.some(book => book.buku_id === row.buku_id)))
 // Buku guru lain yang dibuka Superadmin dari rekap hanya untuk dibaca; isinya milik guru yang mengisi.
 // Buku yang tampil adalah buku yang boleh diakses penggunanya (pengampu/wali kelas/Superadmin), jadi dapat diedit.
@@ -149,9 +152,11 @@ const classOptions = computed(() => {
   })
   return [...unique.entries()].map(([name, id]) => ({ id, name }))
 })
-const subjectOptions = computed(() => selectedClassId.value
+// Satu baris per kelas+mapel; buku dobel guru lama jadi sub-baris ber-badge
+// "+N buku lama" dan tetap bisa dibuka (datanya ikut gabungan rapor).
+const subjectOptions = computed(() => kelompokBukuAgenda(selectedClassId.value
   ? books.value.filter(book => book.kelas_id === selectedClassId.value)
-  : books.value.filter(book => book.kelas_nama === currentBook.value?.kelas_nama))
+  : books.value.filter(book => book.kelas_nama === currentBook.value?.kelas_nama)))
 const students = computed(() => tabData.value.students || [])
 const meetings = computed(() => tabData.value.meetings || [])
 const scores = computed(() => tabData.value.scores || [])
@@ -502,7 +507,8 @@ const tambahTugas = () => { jumlahTugas.value = totalTugas.value + 1; selectedTa
 
 const selectClass = (classId: string) => {
   selectedClassId.value = classId
-  selectedBookId.value = books.value.find(book => book.kelas_id === classId)?.buku_id || ''
+  selectedBookId.value = (books.value.find(book => book.kelas_id === classId && book.peran_buku !== 'lama')
+    ?? books.value.find(book => book.kelas_id === classId))?.buku_id || ''
   openFilter.value = null
 }
 const selectBook = (bookId: string) => {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useAdminSubjects, type SubjectInput } from '~/composables/useAdminSubjects'
-import { kategoriDariTeks, kategoriSahUntuk } from '~/composables/mapelKategori'
+import { PESAN_KATEGORI_TERLARANG, kategoriDariTeks, kategoriSahUntuk, pasanganKategoriTerlarang } from '~/composables/mapelKategori'
 
 interface Props {
   open: boolean
@@ -97,6 +97,9 @@ const parseFile = async (file: File) => {
       if (extraRaw && !extraCategory) { parsed.push(fail(`Kategori tambahan "${extraRaw}" tidak dikenal`)); return }
       if (extraCategory && (!kategoriSahUntuk(grade, extraCategory) || extraCategory === category)) {
         parsed.push(fail(`Kategori tambahan "${extraCategory}" harus berbeda dan berlaku di ${grade}`)); return
+      }
+      if (pasanganKategoriTerlarang(category, extraCategory)) {
+        parsed.push(fail(PESAN_KATEGORI_TERLARANG)); return
       }
       const kkmRaw = cells[colKkm] ?? ''
       const kkm = Number(kkmRaw.replace(',', '.'))

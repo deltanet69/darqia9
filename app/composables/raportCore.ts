@@ -15,7 +15,7 @@ export interface RaportMapel {
   bukuId: string
   mapel: string
   kategori: string
-  /** Kategori tambahan master (mis. Unggul Bahasa: Keunggulan + tambahan Mulok SMP). */
+  /** Kategori tambahan master (data lama; tidak dipakai klasifikasi III/IV SMP). */
   kategoriTambahan?: string
   guru: string
   kkm: number
@@ -36,13 +36,13 @@ export interface RaportMapel {
   manualBuku?: boolean
   /** Baris SMP kelompok III Muatan Unggulan / IV Kelompok Muatan Lokal (perluasMapelSmp). */
   kelompokSmp?: 'unggulan' | 'mulok'
-  /** SMP: mapel Muatan Unggulan terjadwal di rombel ini (class_schedules aktif).
-   *  false = belum diinput admin ke jadwal, baris III tidak tampil di rapor/leger
-   *  (IV ujian lisan subjek dwi-kategori tetap tampil). Kosong = anggap terjadwal. */
+  /** SMP: mapel Muatan Unggulan terjadwal aktif di rombel ini (class_schedules).
+   *  false = tidak terjadwal, baris III hilang dari rapor/leger dan tidak
+   *  terhitung. Kosong = anggap terjadwal (fixture/pemanggil lama). */
   unggulanTerjadwal?: boolean
   /** Nama item IV SMP (ujian lisan, raport_mulok); kosong = bukan baris ujian lisan. */
   mulokSmp?: string
-  /** true bila nilai IV SMP dari isian ujian lisan manual, bukan fallback Agenda. */
+  /** true bila nilai IV SMP dari isian manual Leger (satu-satunya sumber IV). */
   manualMulok?: boolean
   /** Mapel jadwal rombel tanpa buku Agenda Mengajar: nilai kosong, tidak bisa diisi manual. */
   tanpaBuku?: boolean
@@ -259,9 +259,11 @@ const kelompok = <T>(daftar: T[], kunci: (x: T) => string) => {
 export function susunRaport(input: InputRaport): RaportSiswa[] {
   const kelas = new Map(input.kelas.map(k => [k.id, k]))
   // Ekskul yang terjadwal seperti mapel dinilai di kolom Ekskul, bukan mata pelajaran: SMK Muhadoroh, SMP Pramuka & slot "Ekskul".
-  // SMK: mapel jadwal berkategori Mulok diganti 4 baris Mulok isian manual (MULOK_SMK).
+  // Kelompok Muatan Lokal (SMP IV + SMK Mulok) bukan mapel aktif: buku
+  // Agenda lamanya tidak masuk nilai/pertemuan rapor; baris IV/Mulok
+  // disintetiskan dari isian manual Leger (perluasMapelSmp / barisMulok).
   const bukuMapel = input.grade
-    ? input.buku.filter(b => !BUKAN_MAPEL[input.grade!].test(b.mapel) && !(input.grade === 'SMK' && b.kategori === MULOK))
+    ? input.buku.filter(b => !BUKAN_MAPEL[input.grade!].test(b.mapel) && b.kategori !== MULOK)
     : input.buku
   const bukuPerKelas = kelompok(bukuMapel, b => b.kelas_id)
   const pertemuanPerBuku = kelompok(input.pertemuan, p => p.buku_id)
@@ -325,14 +327,15 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
     }
   }
 
-  // SMP: perluas III Unggulan dari Agenda + IV Mulok ujian lisan manual
-  // (kosong ikut Agenda). Sesudah katrol + manual buku agar fallback IV =
-  // nilai Agenda final; sebelum ringkasan agar semua baris terhitung
-  // masing-masing di jumlah/rata-rata/ranking/remedial/status.
+  // SMP: III Muatan Unggulan dari Agenda (hanya terjadwal) + IV Kelompok
+  // Muatan Lokal 5 baris manual Leger saja, tanpa fallback Agenda.
+  // Sebelum ringkasan agar semua baris terhitung masing-masing di
+  // jumlah/rata-rata/ranking/remedial/status.
   if (input.grade === 'SMP') {
     const lisan = kelompok(input.mulokSmp ?? [], n => n.student_id)
     for (const x of perSiswa0) {
-      x.mapel = perluasMapelSmp(x.mapel, new Map((lisan.get(x.st.id) ?? []).map(n => [n.mulok, Number(n.nilai)])))
+      const kkm = kkmEfektif(kelas.get(x.st.class_id)?.kkmOverride, kelas.get(x.st.class_id)?.name ?? '', input.semester, 75)
+      x.mapel = perluasMapelSmp(x.mapel, new Map((lisan.get(x.st.id) ?? []).map(n => [n.mulok, Number(n.nilai)])), kkm)
     }
   }
 
@@ -394,10 +397,19 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   const tanggalPertemuan = new Map(input.pertemuan
     .filter(p => p.tanggal)
     .map(p => [`${p.buku_id}:${p.pertemuan_ke}`, String(p.tanggal).slice(0, 10)]))
+  // S/I/A hanya dari buku mapel aktif: buku Kelompok Muatan Lokal (bukan
+  // mapel aktif, input hanya Leger) dan buku III yang tidak terjadwal di
+  // rombel itu tidak ikut menghitung hari ketidakhadiran. Pramuka/Ekskul/
+  // Muhadoroh terjadwal perilaku lamanya dipertahankan. Buku tanpa
+  // metadata di input.buku (fixture lama) tetap dihitung seperti semula.
+  const bukuAbsenDibuang = new Set(input.buku
+    .filter(b => (b.kategori === MULOK && !/^\s*(pramuka|ekskul)\s*$/i.test(b.mapel) && !/muhad\w*roh/i.test(b.mapel))
+      || (b.kategori === 'Muatan Keunggulan' && b.unggulanTerjadwal === false))
+    .map(b => b.id))
   const hariAbsen = new Map<string, keyof typeof kunciAbsen>()
   for (const a of input.kehadiran) {
     const status = a.status as keyof typeof kunciAbsen
-    if (!perSiswa.has(a.siswa_id) || !kunciAbsen[status]) continue
+    if (!perSiswa.has(a.siswa_id) || !kunciAbsen[status] || bukuAbsenDibuang.has(a.buku_id)) continue
     const tanggal = tanggalPertemuan.get(`${a.buku_id}:${a.pertemuan_ke}`)
     const kunciHari = tanggal ? `${a.siswa_id}:${tanggal}` : `${a.siswa_id}:${a.buku_id}:${a.pertemuan_ke}`
     const lama = hariAbsen.get(kunciHari)

@@ -106,7 +106,7 @@ assert.deepEqual(k[3].baris.map(b => `${b.no}|${b.nama}`), ['4|Tahsin', '5|Tahfi
 // Lokal selalu tampil lengkap (baris kosong bila subjeknya tidak ada).
 const hanyaMtk = kelompokRapor([mp('Matematika', 'Muatan Kewilayahan')], 'SMP')
 assert.deepEqual(hanyaMtk.map(g => g.judul), ['I. MUATAN KEWILAYAHAN', 'II. KELOMPOK MUATAN LOKAL'])
-assert.deepEqual(hanyaMtk[1].baris.map(b => b.nama), ['Ubudiyah', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa'])
+assert.deepEqual(hanyaMtk[1].baris.map(b => b.nama), ['Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'])
 
 // ---- Katrol & ketentuan SMK (angka dari file nilai Bahasa Indonesia X. AK: min asli 49,5, maks 91,5) ----
 import { katrol, ketentuanNilai, HARI_EFEKTIF } from '../app/composables/raportCore.ts'
@@ -214,7 +214,9 @@ const bukuMuh = [{ id: 'm1', kelas_id: 'k1', mapel: 'Muhadoroh', kategori: 'Kelo
 const dasarMuh = { kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')], buku: bukuMuh, pertemuan: [], kehadiran: [], nilai: [] }
 const MULOK4 = ["Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa', 'Praktik Ibadah']
 assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMK', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika', 'Ujian Praktik', ...MULOK4])
-assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMP', semester: 1 })[0].mapel.map(m => m.mapel), ['Matematika', 'Muhadoroh', 'Ujian Praktik'])
+assert.deepEqual(susunRaport({ ...dasarMuh, grade: 'SMP', semester: 1 })[0].mapel.map(m => m.mapel),
+  ['Matematika', 'Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa', 'Ujian Praktik'],
+  'SMP: buku Mulok tidak jadi baris mapel; IV selalu 5 baris manual')
 console.log('raport: Muhadoroh SMK di ekskul lulus')
 // Mapel jadwal tanpa buku Agenda tetap jadi kolom leger (kosong, ditandai tanpaBuku)
 const jd = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', name: 'XII AK', wali: '' }], siswa: [siswa('a', 'k1')],
@@ -289,35 +291,39 @@ assert.deepEqual(opsiKeputusan('9.2'), ['Lulus', 'Tidak Lulus'])
 assert.deepEqual(opsiKeputusan('8.1'), ['Naik Kelas', 'Naik Bersyarat', 'Tidak Naik Kelas'])
 assert.match(kalimatKeputusan('Naik Kelas', '7.4'), /naik ke kelas 8 \(Delapan\)$/)
 assert.match(kalimatKeputusan('Naik Kelas', '8.2'), /naik ke kelas 9 \(Sembilan\)$/)
-// Pramuka & Ekskul bukan mapel; Seni dan Prakarya jadi dua baris; mulok (Tahsin, Tahfidz) masuk III. MUATAN UNGGULAN
+// Pramuka & Ekskul bukan mapel; Seni dan Prakarya jadi dua baris; Unggul
+// Tahfidz (Keunggulan) masuk III; buku Yanbu'a (Mulok) tidak jadi baris.
 const bs = (id, mapel, kategori, kategoriTambahan) => ({ id, kelas_id: 'k1', mapel, kategori, kategoriTambahan, guru: 'G', kkm: 75 })
 const ns = (b, id, pts) => [n(b, id, 'tugas', '100'), n(b, id, 'pts', String(pts))]
 const smp = susunRaport({
   grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '9.2', wali: 'W' }], siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'), bs('sp', 'Seni dan Prakarya', 'Muatan Kewilayahan'),
-    bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
+    bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan'), bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
     bs('pr', 'Pramuka', 'Kelompok Muatan Lokal'), bs('ek', 'Ekskul', 'Kelompok Muatan Lokal'), bs('pai', 'Pendidikan Agama Islam', 'Muatan Nasional')],
   pertemuan: ['mtk', 'sp', 'tf', 'ts', 'pai'].map(b => ({ buku_id: b, pertemuan_ke: 1 })), kehadiran: [],
   // asli = 50 + PTS/2 -> a 100, b 75 -> katrol kelas 9 ganjil: a 95, b 76
   nilai: ['mtk', 'sp', 'tf', 'ts', 'pai'].flatMap(b => [...ns(b, 'a', 100), ...ns(b, 'b', 50)])
 })
 const sa = smp.find(s => s.id === 'a')
-// Tahfidz Al-Qur'an dwi-kategori jadi dua baris: III Tahfidz (Agenda) dan
-// IV Tahfidz Al-Qur'an (ujian lisan, kosong ikut Agenda); Tahsin hanya IV.
-assert.deepEqual(sa.mapel.map(m => m.mapel).sort(), ['Matematika', 'Pendidikan Agama Islam', 'Prakarya', 'Seni Budaya', "Tahfidz Al-Qur'an", "Tahfidz Al-Qur'an", 'Ujian Praktik', "Yanbu'a Tahsin Al-Qur'an"])
+// Master terpisah (26 Des 2026): Unggul Tahfidz III dari Agenda; IV tepat
+// 5 baris manual (kosong tanpa isian Leger, buku Yanbu'a tidak fallback).
+assert.deepEqual(sa.mapel.map(m => m.mapel).sort(), ['Matematika', 'Pendidikan Agama Islam', 'Prakarya', 'Seni Budaya', "Tahsin Al-Qur'an", 'Ubudiyah', 'Ujian Praktik', 'Unggul Bahasa', 'Unggul Office', 'Unggul Tahfidz', "Unggul Tahfidz Qur'an"])
 assert.deepEqual(sa.mapel.map(m => `${m.nilai}|${m.kkm}`)[0], '95|79')
 assert.equal(smp.find(s => s.id === 'b').mapel[0].nilai, 76)
-assert.equal(sa.jumlah, 95 * 7) // Seni/Prakarya dua kali + Tahfidz III & IV masing-masing
+assert.equal(sa.jumlah, 95 * 5) // PAI, Matematika, Seni, Prakarya, Unggul Tahfidz; IV kosong tidak terhitung
 assert.deepEqual(kelompokRapor(sa.mapel, 'SMP').map(g => `${g.judul}:${g.baris.map(b => `${b.no}|${b.nama}`).join('/')}`), [
   'I. MUATAN NASIONAL:1|Pendidikan Agama Islam/2|Matematika',
   'II. MUATAN KEWILAYAHAN:3|Seni Budaya/4|Prakarya/5|Ujian Praktik',
-  'III. MUATAN UNGGULAN:6|Tahfidz',
-  "IV. KELOMPOK MUATAN LOKAL:7|Ubudiyah/8|Tahsin Al-Qur'an/9|Tahfidz Al-Qur'an/10|Unggul Office/11|Unggul Bahasa"
+  'III. MUATAN UNGGULAN:6|Unggul Tahfidz',
+  "IV. KELOMPOK MUATAN LOKAL:7|Ubudiyah/8|Tahsin Al-Qur'an/9|Unggul Tahfidz Qur'an/10|Unggul Office/11|Unggul Bahasa"
 ])
 // Kunci kolom per kelompok + nama master + bukuId: kolom dobel tidak tabrakan.
-assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kunci), ['pai:Pendidikan Agama Islam', 'mtk:Matematika', 'sp:Seni Budaya', 'sp:Prakarya', 'ujian-praktik:Ujian Praktik', "unggulan:tf:Tahfidz Al-Qur'an", "mulok:ts:Yanbu'a Tahsin Al-Qur'an", "mulok:tf:Tahfidz Al-Qur'an"])
-assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.nama), ['Pendidikan Agama Islam', 'Matematika', 'Seni Budaya', 'Prakarya', 'Ujian Praktik', 'Tahfidz', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an"])
-assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kelompok), ['I. MUATAN NASIONAL', 'I. MUATAN NASIONAL', 'II. MUATAN KEWILAYAHAN', 'II. MUATAN KEWILAYAHAN', 'II. MUATAN KEWILAYAHAN', 'III. MUATAN UNGGULAN', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL'])
+assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kunci), ['pai:Pendidikan Agama Islam', 'mtk:Matematika', 'sp:Seni Budaya', 'sp:Prakarya', 'ujian-praktik:Ujian Praktik', 'unggulan:tf:Unggul Tahfidz',
+  'mulok:mulok-smp:Ubudiyah:Ubudiyah', "mulok:mulok-smp:Tahsin Al-Qur'an:Tahsin Al-Qur'an", "mulok:mulok-smp:Unggul Tahfidz Qur'an:Unggul Tahfidz Qur'an", 'mulok:mulok-smp:Unggul Office:Unggul Office', 'mulok:mulok-smp:Unggul Bahasa:Unggul Bahasa'])
+assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.nama), ['Pendidikan Agama Islam', 'Matematika', 'Seni Budaya', 'Prakarya', 'Ujian Praktik', 'Unggul Tahfidz',
+  'Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'])
+assert.deepEqual(kolomLeger(smp, 'SMP').map(k => k.kelompok), ['I. MUATAN NASIONAL', 'I. MUATAN NASIONAL', 'II. MUATAN KEWILAYAHAN', 'II. MUATAN KEWILAYAHAN', 'II. MUATAN KEWILAYAHAN', 'III. MUATAN UNGGULAN',
+  'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL'])
 // ICT (Keunggulan murni) mengisi III; Pramuka jadi kolom ekskul wajib leger
 const ict = kelompokRapor([{ mapel: 'ICT', kategori: 'Muatan Keunggulan' }, { mapel: 'Matematika', kategori: 'Muatan Nasional' }], 'SMP')
 assert.deepEqual(ict.map(g => g.judul), ['I. MUATAN NASIONAL', 'II. MUATAN UNGGULAN', 'III. KELOMPOK MUATAN LOKAL'])
@@ -325,21 +331,28 @@ assert.deepEqual(ict[1].baris.map(b => b.nama), ['ICT'])
 assert.deepEqual(pisahEkskul([{ nama: 'Futsal', nilai: 'A' }, { nama: 'Pramuka', nilai: 'B' }], 'SMP'), { wajib: 'B', pilihan: [{ nama: 'Futsal', nilai: 'A' }] })
 assert.deepEqual(rapikanEkskul([{ nama: 'Pramuka', nilai: null }], 'SMP').baris, [])
 console.log('raport: penyesuaian SMP lulus')
-// Struktur SMP keputusan user 18 Des 2026: III Muatan Unggulan (mapel Agenda)
-// + IV Kelompok Muatan Lokal (ujian lisan manual, kosong ikut Agenda) +
+// Struktur SMP keputusan user 26 Des 2026: III Muatan Unggulan mapel aktif
+// Agenda + IV Kelompok Muatan Lokal master terpisah isian manual Leger +
 // Ujian Praktik di akhir II Muatan Kewilayahan, total 20 baris.
 import { MAPEL_UNGGULAN_SMP, MAPEL_MULOK_SMP, adalahMapelUnggulanSmp, adalahMapelMulokSmp, adalahMapelKhususSmp, namaTampilUnggulanSmp, namaTampilMulokSmp } from '../app/composables/raportSmp.ts'
-assert.deepEqual([...MAPEL_UNGGULAN_SMP], ['Unggul Bahasa', 'ICT', 'Tahfidz'])
-assert.deepEqual([...MAPEL_MULOK_SMP], ['Ubudiyah', "Tahsin Al-Qur'an", "Tahfidz Al-Qur'an", 'Unggul Office', 'Unggul Bahasa'])
-assert.equal(namaTampilUnggulanSmp("Tahfidz Al-Qur'an"), 'Tahfidz')
+assert.deepEqual([...MAPEL_UNGGULAN_SMP], ['Unggul Bahasa', 'ICT', 'Unggul Tahfidz'])
+assert.deepEqual([...MAPEL_MULOK_SMP], ['Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'])
+assert.equal(namaTampilUnggulanSmp('Unggul Tahfidz'), 'Unggul Tahfidz')
+assert.equal(namaTampilUnggulanSmp('English Club'), 'Unggul Bahasa') // nama lama sebelum rename 0189
 assert.equal(namaTampilMulokSmp("Yanbu'a Tahsin Al-Qur'an"), "Tahsin Al-Qur'an")
-assert.equal(namaTampilMulokSmp("Tahfidz Al-Qur'an"), "Tahfidz Al-Qur'an")
-assert.equal(adalahMapelUnggulanSmp('ICT'), true)
-assert.equal(adalahMapelUnggulanSmp('Ubudiyah'), false)
-assert.equal(adalahMapelMulokSmp("Yanbu'a Tahsin Al-Qur'an"), true)
-assert.equal(adalahMapelKhususSmp('ICT'), true)
-assert.equal(adalahMapelKhususSmp('Matematika'), false)
-// 17 buku (11 I-II + 6 subjek khusus) + Ujian Praktik -> 20 baris bernomor.
+assert.equal(namaTampilMulokSmp("Unggul Tahfidz Qur'an"), "Unggul Tahfidz Qur'an")
+assert.equal(adalahMapelUnggulanSmp('ICT', 'Muatan Keunggulan'), true)
+assert.equal(adalahMapelUnggulanSmp('Unggul Bahasa', 'Muatan Keunggulan'), true)
+assert.equal(adalahMapelUnggulanSmp('Unggul Bahasa', 'Kelompok Muatan Lokal'), false, 'nama sama beda kategori = subjek beda')
+assert.equal(adalahMapelMulokSmp('Unggul Bahasa', 'Kelompok Muatan Lokal'), true)
+assert.equal(adalahMapelMulokSmp("Unggul Tahfidz Qur'an", 'Kelompok Muatan Lokal'), true)
+assert.equal(adalahMapelUnggulanSmp("Tahfidzul Qur'an", 'Muatan Keunggulan'), true, 'nama lama TAQA sebelum rename 0189 = Unggul Tahfidz III')
+assert.equal(adalahMapelUnggulanSmp("Unggul Tahfidz Qur'an", 'Kelompok Muatan Lokal'), false, 'Unggul Tahfidz Qur\'an IV berkategori Mulok bukan III')
+assert.equal(adalahMapelMulokSmp("Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'), true)
+assert.equal(adalahMapelKhususSmp('ICT', 'Muatan Keunggulan'), true)
+assert.equal(adalahMapelKhususSmp('Matematika', 'Muatan Nasional'), false)
+// 14 buku aktif (11 I-II + 3 III terjadwal) + Ujian Praktik + 5 IV manual
+// -> 20 baris bernomor. IV tidak butuh buku/subjek Agenda sama sekali.
 const buku19 = [
   bs('pai', 'Pendidikan Agama Islam', 'Muatan Nasional'), bs('ppkn', 'Pendidikan Pancasila dan Kewarganegaraan', 'Muatan Nasional'),
   bs('bi', 'Bahasa Indonesia', 'Muatan Nasional'), bs('bing', 'Bahasa Inggris', 'Muatan Nasional'), bs('mtk', 'Matematika', 'Muatan Nasional'),
@@ -347,10 +360,8 @@ const buku19 = [
   bs('ipa', 'Ilmu Pengetahuan Alam', 'Muatan Kewilayahan'), bs('ips', 'Ilmu Pengetahuan Sosial', 'Muatan Kewilayahan'),
   bs('pjok', 'Pendidikan Jasmani, Olahraga dan Kesehatan', 'Muatan Kewilayahan'),
   bs('tik', 'Teknologi Informasi dan Komunikasi', 'Muatan Kewilayahan'),
-  bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), bs('ict', 'ICT', 'Muatan Keunggulan'),
-  bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal'),
-  bs('ubu', 'Ubudiyah', 'Kelompok Muatan Lokal'), bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
-  bs('uo', 'Unggul Office', 'Kelompok Muatan Lokal')
+  bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan'), bs('ict', 'ICT', 'Muatan Keunggulan'),
+  bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan')
 ]
 const rapor19 = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
   siswa: [siswa('a', 'k1')], buku: buku19, pertemuan: [], kehadiran: [], nilai: [] })[0]
@@ -358,18 +369,18 @@ assert.equal(rapor19.mapel.length, 20)
 assert.deepEqual(kelompokRapor(rapor19.mapel, 'SMP').map(g => `${g.judul}:${g.baris.map(b => `${b.no}|${b.nama}`).join('/')}`), [
   'I. MUATAN NASIONAL:1|Pendidikan Agama Islam/2|Pendidikan Pancasila dan Kewarganegaraan/3|Bahasa Indonesia/4|Bahasa Inggris/5|Matematika',
   'II. MUATAN KEWILAYAHAN:6|Seni Budaya/7|Prakarya/8|Ilmu Pengetahuan Alam/9|Ilmu Pengetahuan Sosial/10|Pendidikan Jasmani, Olahraga dan Kesehatan/11|Teknologi Informasi dan Komunikasi/12|Ujian Praktik',
-  'III. MUATAN UNGGULAN:13|Unggul Bahasa/14|ICT/15|Tahfidz',
-  "IV. KELOMPOK MUATAN LOKAL:16|Ubudiyah/17|Tahsin Al-Qur'an/18|Tahfidz Al-Qur'an/19|Unggul Office/20|Unggul Bahasa"
+  'III. MUATAN UNGGULAN:13|Unggul Bahasa/14|ICT/15|Unggul Tahfidz',
+  "IV. KELOMPOK MUATAN LOKAL:16|Ubudiyah/17|Tahsin Al-Qur'an/18|Unggul Tahfidz Qur'an/19|Unggul Office/20|Unggul Bahasa"
 ])
 assert.equal(kolomLeger([rapor19], 'SMP').length, 20)
 assert.equal(new Set(kolomLeger([rapor19], 'SMP').map(k => k.kunci)).size, 20)
-// IV manual ujian lisan menang atas fallback; IV kosong ikut Agenda final
-// (katrol + manual buku); III tetap Agenda. Keduanya terhitung masing-masing.
+// IV hanya manual Leger: buku Agenda IV lama (Ubudiyah/Yanbu'a/Unggul
+// Office berisi PAS) TIDAK fallback; III tetap Agenda. Terhitung terpisah.
 const lisan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
   siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
-    bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), bs('ict', 'ICT', 'Muatan Keunggulan'),
-    bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal'),
+    bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan'), bs('ict', 'ICT', 'Muatan Keunggulan'),
+    bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan'),
     bs('ubu', 'Ubudiyah', 'Kelompok Muatan Lokal'), bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
     bs('uo', 'Unggul Office', 'Kelompok Muatan Lokal')],
   pertemuan: [{ buku_id: 'mtk', pertemuan_ke: 1 }, { buku_id: 'tf', pertemuan_ke: 1 }],
@@ -380,59 +391,60 @@ const lisan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name:
 const la = lisan.find(s => s.id === 'a'), lb = lisan.find(s => s.id === 'b')
 const baris = (s, kelompok, nama) => s.mapel.find(m => m.kelompokSmp === kelompok && (m.mulokSmp === nama || m.mapel === nama))
 // katrol 7 ganjil: PAS 80 tertinggi -> 85, 60 terendah -> 72
-assert.equal(baris(la, 'unggulan', "Tahfidz Al-Qur'an").nilai, 85)
-assert.equal(baris(la, 'unggulan', 'Unggul Bahasa').nilai, null) // Agenda kosong, lisan IV tidak bocor ke III
-assert.equal(baris(la, 'mulok', 'Ubudiyah').nilai, 90) // manual lisan menang
+assert.equal(baris(la, 'unggulan', 'Unggul Tahfidz').nilai, 85)
+assert.equal(baris(la, 'unggulan', 'Unggul Bahasa').nilai, null) // Agenda kosong, manual IV tidak bocor ke III
+assert.equal(baris(la, 'mulok', 'Ubudiyah').nilai, 90) // manual Leger
 assert.equal(baris(la, 'mulok', 'Ubudiyah').manualMulok, true)
-assert.equal(baris(la, 'mulok', 'Ubudiyah').nilaiOtomatis, 85) // fallback Agenda tersimpan
-assert.equal(baris(la, 'mulok', "Tahsin Al-Qur'an").nilai, 85) // kosong ikut Agenda
+assert.equal(baris(la, 'mulok', 'Ubudiyah').nilaiOtomatis, null) // tanpa fallback Agenda
+assert.equal(baris(la, 'mulok', "Tahsin Al-Qur'an").nilai, null, 'PAS buku Yanbu\'a lama tidak fallback ke IV')
 assert.equal(baris(la, 'mulok', "Tahsin Al-Qur'an").manualMulok, false)
 assert.equal(baris(la, 'mulok', 'Unggul Bahasa').nilai, 88)
 assert.equal(baris(la, 'mulok', 'Unggul Office').nilai, null)
-assert.equal(la.jumlah, 85 + 85 + 90 + 85 + 85 + 88) // mtk + III Tahfidz + IV terisi
-assert.equal(la.rataRata, Math.round(518 / 6 * 100) / 100) // filled-only
-assert.equal(la.status, 'Belum Lengkap') // ICT/III Unggul Bahasa/IV Unggul Office kosong
-assert.equal(lb.jumlah, 72 * 5) // tanpa lisan: IV fallback Agenda semua
-assert.equal(lb.kehadiranKbm, 50) // buku Tahfidz dihitung sekali, bukan III+IV
+assert.equal(la.jumlah, 85 + 85 + 90 + 88) // mtk + III Unggul Tahfidz + IV terisi
+assert.equal(la.rataRata, 87) // filled-only
+assert.equal(la.status, 'Belum Lengkap') // ICT/III Unggul Bahasa/IV lain kosong
+assert.equal(lb.jumlah, 72 * 2) // tanpa manual: hanya mtk + III Unggul Tahfidz
+assert.equal(lb.kehadiranKbm, 50) // pertemuan mtk + Unggul Tahfidz; buku IV tidak dihitung
 assert.equal(lb.absen.sakit, 1)
-// Manual buku III ikut jadi fallback IV; lisan tetap menang di atasnya.
+// Manual buku III tidak bocor ke IV (master terpisah).
 const lisanManualBuku = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
-  siswa: [siswa('a', 'k1')], buku: [bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal')],
+  siswa: [siswa('a', 'k1')], buku: [bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan')],
   pertemuan: [], kehadiran: [], nilai: [n('tf', 'a', 'pas', '80')],
   nilaiManual: [{ student_id: 'a', buku_id: 'tf', nilai: 91 }] })[0]
-assert.equal(baris(lisanManualBuku, 'unggulan', "Tahfidz Al-Qur'an").nilai, 91)
-assert.equal(baris(lisanManualBuku, 'mulok', "Tahfidz Al-Qur'an").nilai, 91)
-assert.equal(baris(lisanManualBuku, 'mulok', "Tahfidz Al-Qur'an").manualMulok, false)
-// III Muatan Unggulan hanya mapel terjadwal rombel itu (keputusan user
-// 18 Des 2026, branch rapor-smp): belum diinput admin ke jadwal = kelompok
-// III tidak tampil, tidak terhitung jumlah, IV ujian lisan tetap tampil;
-// admin input jadwalnya (unggulanTerjadwal) = langsung masuk rapor/leger.
+assert.equal(baris(lisanManualBuku, 'unggulan', 'Unggul Tahfidz').nilai, 91)
+assert.equal(baris(lisanManualBuku, 'mulok', "Unggul Tahfidz Qur'an").nilai, null, 'manual buku III tidak jadi nilai IV')
+assert.equal(baris(lisanManualBuku, 'mulok', "Unggul Tahfidz Qur'an").manualMulok, false)
+// III Muatan Unggulan hanya mapel terjadwal aktif rombel itu (keputusan
+// user 26 Des 2026): tidak terjadwal = baris III hilang total, tidak
+// terhitung jumlah/rata-rata; IV manual tetap selalu 5 baris.
 const belumTerjadwal = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
   siswa: [siswa('a', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
-    { ...bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), unggulanTerjadwal: false },
+    { ...bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan'), unggulanTerjadwal: false },
     { ...bs('ict', 'ICT', 'Muatan Keunggulan'), unggulanTerjadwal: false },
-    { ...bs('tf', "Tahfidz Al-Qur'an", 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), unggulanTerjadwal: false }],
+    { ...bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan'), unggulanTerjadwal: false }],
   pertemuan: [], kehadiran: [], nilai: [n('mtk', 'a', 'pas', '80'), n('ict', 'a', 'pas', '90'), n('tf', 'a', 'pas', '80')] })[0]
 assert.equal(belumTerjadwal.mapel.some(m => m.kelompokSmp === 'unggulan'), false)
 assert.deepEqual(kelompokRapor(belumTerjadwal.mapel, 'SMP').map(g => g.judul),
   ['I. MUATAN NASIONAL', 'II. MUATAN KEWILAYAHAN', 'III. KELOMPOK MUATAN LOKAL'])
-assert.equal(baris(belumTerjadwal, 'mulok', "Tahfidz Al-Qur'an").nilai, 85) // IV fallback Agenda tetap jalan
-assert.equal(belumTerjadwal.jumlah, 85 + 85) // Matematika + IV Tahfidz; ICT/III tidak terhitung
+assert.equal(baris(belumTerjadwal, 'mulok', "Unggul Tahfidz Qur'an").nilai, null) // IV tanpa manual = kosong
+assert.equal(belumTerjadwal.jumlah, 85) // hanya Matematika; III tak terjadwal tidak terhitung
 assert.deepEqual(kolomLeger([belumTerjadwal], 'SMP').map(k => `${k.kelompok}|${k.nama}`),
   ['I. MUATAN NASIONAL|Matematika', 'II. MUATAN KEWILAYAHAN|Ujian Praktik',
-   "III. KELOMPOK MUATAN LOKAL|Tahfidz Al-Qur'an", 'III. KELOMPOK MUATAN LOKAL|Unggul Bahasa'])
+   'III. KELOMPOK MUATAN LOKAL|Ubudiyah', "III. KELOMPOK MUATAN LOKAL|Tahsin Al-Qur'an",
+   "III. KELOMPOK MUATAN LOKAL|Unggul Tahfidz Qur'an", 'III. KELOMPOK MUATAN LOKAL|Unggul Office',
+   'III. KELOMPOK MUATAN LOKAL|Unggul Bahasa'], 'kolom IV selalu 5 walau tanpa buku/subjek IV')
 const sebagianTerjadwal = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
   siswa: [siswa('a', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
-    { ...bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), unggulanTerjadwal: false },
+    { ...bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan'), unggulanTerjadwal: false },
     { ...bs('ict', 'ICT', 'Muatan Keunggulan'), unggulanTerjadwal: true }],
   pertemuan: [], kehadiran: [], nilai: [] })[0]
 assert.deepEqual(kelompokRapor(sebagianTerjadwal.mapel, 'SMP').map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`),
   ['I. MUATAN NASIONAL:Matematika', 'II. MUATAN KEWILAYAHAN:Ujian Praktik', 'III. MUATAN UNGGULAN:ICT',
-   "IV. KELOMPOK MUATAN LOKAL:Ubudiyah/Tahsin Al-Qur'an/Tahfidz Al-Qur'an/Unggul Office/Unggul Bahasa"])
-// Nilai IV dari Agenda (PAS saja seperti Ubudiyah asli) ikut jumlah/rata-rata;
-// kosong tidak menjatuhkan rata-rata, tetapi menahan Siap Cetak.
+   "IV. KELOMPOK MUATAN LOKAL:Ubudiyah/Tahsin Al-Qur'an/Unggul Tahfidz Qur'an/Unggul Office/Unggul Bahasa"])
+// Buku Agenda IV lama berisi PAS tidak lagi jadi nilai IV; IV kosong
+// tidak menjatuhkan rata-rata, tetapi menahan Siap Cetak.
 const unggulan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
   siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'), bs('ub', 'Ubudiyah', 'Kelompok Muatan Lokal'),
@@ -442,12 +454,13 @@ const unggulan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', na
 const ua = unggulan.find(s => s.id === 'a')
 assert.equal(ua.mapel.find(m => m.mapel === 'Ubudiyah').kategori, 'Kelompok Muatan Lokal')
 assert.equal(ua.mapel.find(m => m.mapel === 'Ubudiyah').kelompokSmp, 'mulok')
-assert.equal(ua.mapel.find(m => m.mapel === 'Ubudiyah').nilai, 85) // katrol 7 ganjil: asli 80 tertinggi -> 85
+assert.equal(ua.mapel.find(m => m.mapel === 'Ubudiyah').nilai, null, 'PAS buku Ubudiyah lama tidak fallback')
 assert.equal(ua.mapel.find(m => m.mapel === 'Unggul Office').nilai, null)
-assert.equal(ua.jumlah, 85 + 85)
+assert.equal(ua.jumlah, 85) // hanya Matematika
 assert.equal(ua.rataRata, 85) // kosong tidak dihitung
 assert.equal(ua.status, 'Belum Lengkap')
-assert.deepEqual(kolomLeger(unggulan, 'SMP').map(k => k.nama), ['Matematika', 'Ujian Praktik', 'Ubudiyah', 'Unggul Office'])
+assert.deepEqual(kolomLeger(unggulan, 'SMP').map(k => k.nama),
+  ['Matematika', 'Ujian Praktik', 'Ubudiyah', "Tahsin Al-Qur'an", "Unggul Tahfidz Qur'an", 'Unggul Office', 'Unggul Bahasa'])
 // Header leger layar SMP: III 3 kolom + IV 5 kolom, kunci dobel tidak tabrakan.
 const legerSmp = kolomLeger([rapor19], 'SMP')
 assert.equal(legerSmp[11].nama, 'Ujian Praktik')
@@ -457,11 +470,11 @@ assert.deepEqual(legerSmp.slice(12).map(k => k.kelompok), [
   'III. MUATAN UNGGULAN', 'III. MUATAN UNGGULAN', 'III. MUATAN UNGGULAN',
   'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL', 'IV. KELOMPOK MUATAN LOKAL'])
 assert.deepEqual(legerSmp.filter(k => k.nama === 'Unggul Bahasa').map(k => k.kunci),
-  ['unggulan:ubh:Unggul Bahasa', 'mulok:ubh:Unggul Bahasa'])
+  ['unggulan:ubh:Unggul Bahasa', 'mulok:mulok-smp:Unggul Bahasa:Unggul Bahasa'], 'dua kolom Unggul Bahasa III/IV tidak tabrakan')
 // SMK tidak berubah: Mulok SMK tetap Tahsin Qur'an/Tahfidz Qur'an (bukan label SMP).
 assert.deepEqual(kelompokRapor([mp("Tahsin Qur'an", 'Kelompok Muatan Lokal'), mp("Tahfidz Qur'an", 'Kelompok Muatan Lokal'), mp('Unggul Bahasa', 'Kelompok Muatan Lokal')], 'SMK')
   .flatMap(g => g.baris.map(b => b.nama)), ["Tahsin Qur'an", "Tahfidz Qur'an", 'Unggul Bahasa'])
-console.log('raport: III unggulan + IV mulok ujian lisan SMP lulus')
+console.log('raport: III unggulan terjadwal + IV mulok manual SMP lulus')
 // Ekskul wajib SMP hanya Pramuka: Muhadoroh tidak disarankan, tidak dianggap wajib, tidak dinaikkan ke urutan pertama
 import { daftarEkskul, urutkanEkskul } from '../app/composables/raportCore.ts'
 assert.equal(daftarEkskul('SMP')[0], 'Pramuka')
@@ -660,40 +673,81 @@ assert.equal(ttdPer.t2.ttdPilihan, 'ayah')
 assert.equal(ttdPer.t3.orangTua, 'Maya', 'nama ayah kosong jatuh ke ibu')
 console.log('raport: pilihan TTD Orang Tua (0180) lulus')
 
-// ---- Perbaikan 25 Des 2026: 4 notes rapor ----
-// 1) Subjek master "English Club" adalah item IV Muatan Lokal "Unggul
-// Bahasa": kolom leger IV ada + nilai raport_mulok tampil di leger & rapor,
-// kelompok III tidak diisi dari English Club (tanpa mapel unggulan
-// terjadwal lain, kelompok III tidak tampil — aturan branch rapor-smp).
-assert.equal(adalahMapelKhususSmp('English Club'), true)
-assert.equal(adalahMapelMulokSmp('English Club'), true)
-assert.equal(adalahMapelUnggulanSmp('English Club'), false)
-assert.equal(namaTampilMulokSmp('English Club'), 'Unggul Bahasa')
-const englishClub = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.4', wali: '' }],
+// ---- Master III/IV terpisah (keputusan user 26 Des 2026) ----
+// English Club adalah Unggul Bahasa III (Muatan Keunggulan, mapel aktif
+// Agenda); Unggul Bahasa IV master sendiri isian manual Leger. Sebelum SQL
+// rename 0189 jalan nama master masih "English Club" dan tetap dikenali
+// III; sesudah rename "Unggul Bahasa" hasil sama. Dua kolom tidak tabrakan.
+assert.equal(adalahMapelKhususSmp('English Club', 'Muatan Keunggulan'), true)
+assert.equal(adalahMapelUnggulanSmp('English Club', 'Muatan Keunggulan'), true)
+assert.equal(adalahMapelMulokSmp('English Club', 'Muatan Keunggulan'), false)
+assert.equal(namaTampilUnggulanSmp('English Club'), 'Unggul Bahasa')
+const englishClub = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.2', wali: '' }],
   siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
-    bs('ec', 'English Club', 'Muatan Keunggulan', 'Kelompok Muatan Lokal')],
-  pertemuan: [], kehadiran: [], nilai: [],
+    { ...bs('ec', 'English Club', 'Muatan Keunggulan'), unggulanTerjadwal: true }],
+  pertemuan: [], kehadiran: [], nilai: [n('ec', 'a', 'pas', '80'), n('ec', 'b', 'pas', '60')],
   mulokSmp: [{ student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }],
   ekskul: [{ student_id: 'a', nama: 'Pramuka', nilai: 'A', urutan: 0 }, { student_id: 'a', nama: 'Futsal', nilai: 'B', urutan: 1 }] })
 const ea = englishClub.find(s => s.id === 'a')
+const barisIiiEc = ea.mapel.find(m => m.kelompokSmp === 'unggulan')
+assert.equal(barisIiiEc.mapel, 'English Club') // nama master lama; label tampil Unggul Bahasa
+assert.equal(barisIiiEc.nilai, 85) // katrol 7 ganjil dari Agenda
 const barisEc = ea.mapel.find(m => m.mulokSmp === 'Unggul Bahasa')
 assert.equal(barisEc.kelompokSmp, 'mulok')
-assert.equal(barisEc.nilai, 88)
+assert.equal(barisEc.nilai, 88) // manual IV terpisah dari nilai Agenda III
 assert.equal(barisEc.manualMulok, true)
 const grupEc = kelompokRapor(ea.mapel, 'SMP')
-assert.equal(grupEc.some(g => g.judul.includes('MUATAN UNGGULAN')), false, 'III tidak tampil tanpa mapel unggulan terjadwal; English Club hanya IV')
-const barisIvEc = grupEc.find(g => g.judul.includes('MUATAN LOKAL')).baris.at(-1)
-assert.equal(barisIvEc.nama, 'Unggul Bahasa')
-assert.equal(barisIvEc.m.nilai, 88, 'nilai mulok tampil di baris IV rapor')
+assert.deepEqual(grupEc.map(g => `${g.judul}:${g.baris.map(b => b.nama).join('/')}`), [
+  'I. MUATAN NASIONAL:Matematika', 'II. MUATAN KEWILAYAHAN:Ujian Praktik',
+  'III. MUATAN UNGGULAN:Unggul Bahasa',
+  "IV. KELOMPOK MUATAN LOKAL:Ubudiyah/Tahsin Al-Qur'an/Unggul Tahfidz Qur'an/Unggul Office/Unggul Bahasa"])
 const kolomEc = kolomLeger(englishClub, 'SMP').filter(k => k.nama === 'Unggul Bahasa')
-assert.equal(kolomEc.length, 1, 'satu kolom Unggul Bahasa di leger: IV Muatan Lokal')
-assert.equal(kolomEc[0].kelompok, 'III. KELOMPOK MUATAN LOKAL', 'tanpa III terjadwal romawi naik; rombel ber-Tahfidz terjadwal tetap IV')
-assert.equal(kolomEc[0].mulokSmp, 'Unggul Bahasa', 'edit leger tersimpan ke raport_mulok item yang sama')
-assert.equal(kolomEc[0].mapel, 'English Club', 'nama master tidak di-rename')
-// 3) Ekskul SMP terbaca leger dari data yang sama dengan rapor.
+assert.equal(kolomEc.length, 2, 'dua kolom Unggul Bahasa: III Agenda + IV manual')
+assert.deepEqual(kolomEc.map(k => k.kelompok), ['III. MUATAN UNGGULAN', 'IV. KELOMPOK MUATAN LOKAL'])
+assert.equal(kolomEc[1].mulokSmp, 'Unggul Bahasa', 'edit leger IV tersimpan ke raport_mulok item yang sama')
+// Rombel tanpa English Club terjadwal: III hilang, IV manual tetap tampil.
+const ecTakTerjadwal = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.4', wali: '' }],
+  siswa: [siswa('a', 'k1')],
+  buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
+    { ...bs('ec', 'English Club', 'Muatan Keunggulan'), unggulanTerjadwal: false }],
+  pertemuan: [], kehadiran: [], nilai: [n('ec', 'a', 'pas', '80')],
+  mulokSmp: [{ student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }] })[0]
+assert.equal(ecTakTerjadwal.mapel.some(m => m.kelompokSmp === 'unggulan'), false)
+assert.equal(ecTakTerjadwal.mapel.find(m => m.mulokSmp === 'Unggul Bahasa').nilai, 88)
+// category_tambahan lama yang belum dicabut SQL tidak melahirkan baris IV
+// dari buku III (pemisahan terkunci di kode, bukan hanya di data).
+const sisaTambahan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '7.1', wali: '' }],
+  siswa: [siswa('a', 'k1')],
+  buku: [{ ...bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan', 'Kelompok Muatan Lokal'), unggulanTerjadwal: true }],
+  pertemuan: [], kehadiran: [], nilai: [n('tf', 'a', 'pas', '80')] })[0]
+assert.equal(sisaTambahan.mapel.filter(m => m.kelompokSmp === 'unggulan').length, 1)
+assert.equal(sisaTambahan.mapel.find(m => m.mulokSmp === "Unggul Tahfidz Qur'an").nilai, null)
+// Ekskul SMP terbaca leger dari data yang sama dengan rapor.
 assert.deepEqual(pisahEkskul(ea.ekskul, 'SMP'), { wajib: 'A', pilihan: [{ nama: 'Futsal', nilai: 'B' }] })
 assert.deepEqual(barisEkskulRapor(ea.ekskul, 'SMP').slice(0, 2).map(e => `${e.nama}:${e.nilai}`), ['Pramuka:A', 'Futsal:B'])
+// S/I/A SMP: tanda di buku IV (Yanbu'a) dan buku III tidak terjadwal tidak
+// menghitung hari ketidakhadiran; tanda Pramuka terjadwal tetap seperti
+// semula, tanda mapel aktif tetap terhitung.
+const absenSmp = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name: '8.1', wali: '' }],
+  siswa: [siswa('a', 'k1')],
+  buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
+    bs('ts', "Yanbu'a Tahsin Al-Qur'an", 'Kelompok Muatan Lokal'),
+    { ...bs('ict', 'ICT', 'Muatan Keunggulan'), unggulanTerjadwal: false },
+    bs('pr', 'Pramuka', 'Kelompok Muatan Lokal')],
+  pertemuan: [
+    { buku_id: 'mtk', pertemuan_ke: 1, tanggal: '2026-08-03' },
+    { buku_id: 'ts', pertemuan_ke: 1, tanggal: '2026-08-04' },
+    { buku_id: 'ict', pertemuan_ke: 1, tanggal: '2026-08-05' },
+    { buku_id: 'pr', pertemuan_ke: 1, tanggal: '2026-08-06' }],
+  kehadiran: [
+    { buku_id: 'mtk', pertemuan_ke: 1, siswa_id: 'a', status: 'S' },
+    { buku_id: 'ts', pertemuan_ke: 1, siswa_id: 'a', status: 'A' },
+    { buku_id: 'ict', pertemuan_ke: 1, siswa_id: 'a', status: 'A' },
+    { buku_id: 'pr', pertemuan_ke: 1, siswa_id: 'a', status: 'I' }],
+  nilai: [] })[0]
+assert.deepEqual(absenSmp.absen, { sakit: 1, izin: 1, alpa: 0 },
+  'tanda buku IV + III tak terjadwal tidak jadi hari Alpa; Pramuka tetap')
 
 // 4) Persentase kehadiran dari HARI UNIK tanggal pertemuan Agenda: satu
 // tanggal ditandai di beberapa mapel dihitung sekali; status bentrok di
@@ -720,4 +774,4 @@ const hariUnik = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', na
   nilai: [] })[0]
 assert.deepEqual(hariUnik.absen, { sakit: 2, izin: 1, alpa: 1 }, '7 tanda lintas mapel = 4 hari unik')
 assert.equal(persenHari(hariUnik.absen.sakit, hariUnik.hariEfektif), 2, 'persen tetap hari unik / 120 dibulatkan')
-console.log('raport: 4 notes 25 Des (mulok Unggul Bahasa IV, ekskul, hari unik) lulus')
+console.log('raport: master III/IV terpisah, ekskul, hari unik lulus')
