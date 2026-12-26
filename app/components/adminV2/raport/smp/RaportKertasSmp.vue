@@ -15,7 +15,7 @@ const props = defineProps<{
 }>()
 
 const judul = computed(() => props.semester === 1
-  ? 'BUKU LAPORAN HASIL ASESMEN SUMATIF TENGAH SEMESTER (ASTS) GANJIL'
+  ? 'BUKU LAPORAN HASIL ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL'
   : 'BUKU LAPORAN HASIL ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP')
 
 // Alamat & kepala sekolah dari tab Data Guru file raport SMP.
@@ -66,7 +66,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
       <dl>
         <div class="flex"><dt class="w-[30mm] flex-none">Kelas</dt><dd>: {{ student.className }}</dd></div>
         <div class="flex"><dt class="w-[30mm] flex-none">Semester</dt><dd>: {{ semester === 1 ? 'Ganjil (I)' : 'Genap (II)' }}</dd></div>
-        <div class="flex"><dt class="w-[30mm] flex-none">Tahun Pelajaran</dt><dd>: {{ academicYear }}</dd></div>
+        <div class="flex"><dt class="w-[30mm] flex-none">Tahun Ajaran</dt><dd>: {{ academicYear }}</dd></div>
       </dl>
     </div>
 
