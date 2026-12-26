@@ -15,6 +15,7 @@ import RaportKertasSmk from '~/components/adminV2/raport/smk/RaportKertasSmk.vue
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
 import RekapKehadiranTab from '~/components/adminV2/raport/RekapKehadiranTab.vue'
+import StatusRaporDetailModal from '~/components/adminV2/raport/StatusRaporDetailModal.vue'
 import { ringkasanStatusSiswa, urutAbjadDaftarRaport, type RaportSiswa, type RekapKehadiranSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
 import { cakupanRaporDariRbac } from '~/composables/rbacCore'
@@ -253,8 +254,21 @@ const filteredList = computed(() => {
   }))
 })
 
-// Ringkasan detail status PER SISWA (kekurangan tiap anak) dari data yang sudah dimuat.
+// Ringkasan detail status PER SISWA (kekurangan tiap anak) dari data yang
+// sudah dimuat. Detail TIDAK tampil inline di tabel (baris melar/acak-acakan);
+// badge Ketuntasan/Status Rapor diklik -> popup detail siswa itu.
 const ringkasanPerSiswa = computed(() => new Map(filteredList.value.map(s => [s.id, ringkasanStatusSiswa(s, grade.value)])))
+const detailStatusSiswa = ref<RaportSiswa | null>(null)
+let badgeDetailTerakhir: HTMLElement | null = null
+const bukaDetailStatus = (s: RaportSiswa, e: MouseEvent) => {
+  badgeDetailTerakhir = e.currentTarget as HTMLElement
+  detailStatusSiswa.value = s
+}
+const tutupDetailStatus = () => {
+  detailStatusSiswa.value = null
+  badgeDetailTerakhir?.focus()
+  badgeDetailTerakhir = null
+}
 const gradedCount = computed(() => filteredList.value.filter(s => s.ketuntasan !== 'Belum Dinilai').length)
 const completedCount = computed(() => filteredList.value.filter(s => s.ketuntasan === 'Tuntas').length)
 const completionRate = computed(() => gradedCount.value ? Math.round((completedCount.value / gradedCount.value) * 100) : 0)
@@ -641,36 +655,36 @@ const handleSelectModule = (title: string) => {
                   {{ s.rataRata ?? '—' }}
                 </td>
                 <td class="py-3.5 px-4 text-center">
-                  <span
-                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap"
+                  <button
+                    type="button"
+                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap cursor-pointer hover:brightness-95 transition"
                     :class="{
                       'bg-[#E7F6ED] text-[#166534] border-[#A6E9C5]': s.ketuntasan === 'Tuntas',
                       'bg-[#FEF3F2] text-[#B42318] border-[#FECDCA]': s.ketuntasan === 'Remedial',
                       'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.ketuntasan === 'Belum Dinilai'
                     }"
+                    :title="`Lihat detail status rapor ${s.name}`"
+                    :aria-label="`Lihat detail status rapor ${s.name}`"
+                    @click="bukaDetailStatus(s, $event)"
                   >
-                    {{ s.ketuntasan === 'Remedial' ? `Remedial ${ringkasanPerSiswa.get(s.id)?.remedial.length ?? 0} mapel` : s.ketuntasan }}
-                  </span>
+                    {{ s.ketuntasan }}
+                  </button>
                 </td>
                 <td class="py-3.5 px-4 text-center">
-                  <span
-                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap"
+                  <button
+                    type="button"
+                    class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border whitespace-nowrap cursor-pointer hover:brightness-95 transition"
                     :class="{
                       'bg-[#EFF4FF] text-[#1B5FD9] border-[#B2CCFF]': s.status === 'Siap Cetak',
                       'bg-[#FEF6EE] text-[#B93815] border-[#F9DBAF]': s.status === 'Belum Lengkap',
                       'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.status === 'Belum Ada Nilai'
                     }"
+                    :title="`Lihat detail status rapor ${s.name}`"
+                    :aria-label="`Lihat detail status rapor ${s.name}`"
+                    @click="bukaDetailStatus(s, $event)"
                   >
-                    {{ s.status === 'Belum Lengkap' ? `Belum Lengkap ${ringkasanPerSiswa.get(s.id)?.kurangItem ?? 0} item` : s.status }}
-                  </span>
-                  <div v-if="ringkasanPerSiswa.get(s.id)" class="mt-1.5 text-left text-[11px] leading-relaxed text-[#475467] min-w-[180px] max-w-[260px] whitespace-normal">
-                    <p v-for="baris in ringkasanPerSiswa.get(s.id)!.baris" :key="baris">{{ baris }}</p>
-                    <p class="text-[#98A2B3]">
-                      Ekskul {{ ringkasanPerSiswa.get(s.id)!.ekskulWajib }} {{ ringkasanPerSiswa.get(s.id)!.ekskulWajibTerisi ? 'terisi' : 'kosong' }}
-                      · TTD {{ ringkasanPerSiswa.get(s.id)!.ttdLabel }}
-                      · Kehadiran KBM {{ ringkasanPerSiswa.get(s.id)!.kehadiranKbm ?? '—' }}%
-                    </p>
-                  </div>
+                    {{ s.status }}
+                  </button>
                 </td>
                 <td class="py-3.5 px-4">
                   <select
@@ -736,6 +750,14 @@ const handleSelectModule = (title: string) => {
         </div>
       </div>
     </Teleport>
+
+    <!-- POPUP DETAIL STATUS RAPOR PER SISWA (klik badge Ketuntasan/Status) -->
+    <StatusRaporDetailModal
+      :student="detailStatusSiswa"
+      :ringkasan="detailStatusSiswa ? ringkasanPerSiswa.get(detailStatusSiswa.id) ?? null : null"
+      :grade="grade"
+      @close="tutupDetailStatus"
+    />
 
     <!-- MODAL PRATINJAU RAPOR DIGITAL -->
     <RaportPreviewModal
