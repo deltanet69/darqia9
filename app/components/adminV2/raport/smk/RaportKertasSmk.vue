@@ -74,7 +74,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
         <tr class="[break-inside:avoid]">
           <th rowspan="2" :class="[TH, ABU, '!px-0']">No.</th>
           <th rowspan="2" :class="[TH, ABU]">Mata Pelajaran</th>
-          <th rowspan="2" :class="[TH, ABU]">Kriteria Ketuntasan Minimal (KKM*)</th>
+          <th rowspan="2" :class="[TH, ABU]">Kriteria Ketuntasan Minimal (KKM)</th>
           <th colspan="2" :class="[TH, ABU]">Nilai Hasil Belajar</th>
           <th rowspan="2" :class="[TH, ABU]">Deskripsi Kemajuan Belajar</th>
         </tr>
