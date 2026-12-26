@@ -33,7 +33,7 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
   const waliNomor = urut[0]?.waliNomor || ''
   const kepala = KEPALA[grade]
   const judul = semester === 1
-    ? 'LEGER MATA PELAJARAN ASESMEN SUMATIF TENGAH SEMESTER (ASTS) GANJIL'
+    ? 'LEGER MATA PELAJARAN ASESMEN SUMATIF AKHIR SEMESTER (ASAS) GANJIL'
     : 'LEGER MATA PELAJARAN ASESMEN SUMATIF AKHIR TAHUN (ASAT) GENAP'
   // Kepadatan menurut jumlah siswa supaya tetap 1 halaman landscape.
   const n = urut.length
@@ -126,7 +126,7 @@ thead th { background: #fff; font-weight: 600; text-align: center; }
 </style></head><body>
 <h1>${judul}</h1>
 <h2>${kepala.sekolah}</h2>
-<h2>Tahun Pelajaran ${esc(academicYear)}</h2>
+<h2>Tahun Ajaran ${esc(academicYear)}</h2>
 <p class="kelas">Kelas : ${esc(className)} &nbsp;&bull;&nbsp; Semester : ${semester === 1 ? 'Ganjil (I)' : 'Genap (II)'} &nbsp;&bull;&nbsp; Hijau: nilai mencapai KKM (${kkmRombel}) &bull; Merah: di bawah KKM</p>
 <table><colgroup>${cols}</colgroup>
 <thead>
