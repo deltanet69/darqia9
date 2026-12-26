@@ -108,7 +108,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
       <tbody v-muat-sel-raport :class="SATU_BARIS">
         <tr v-for="(e, i) in ekskul" :key="i" class="[break-inside:avoid]">
           <td :class="TENGAH">{{ i + 1 }}</td>
-          <template v-if="e"><td :class="SEL">{{ e.nama }}</td><td :class="TENGAH">{{ e.nilai || '-' }}</td><td :class="SEL">{{ keteranganEkskul(e.nilai) }}</td></template>
+          <template v-if="e"><td :class="SEL">{{ e.nama }}</td><td :class="TENGAH">{{ e.nilai || '-' }}</td><td :class="TENGAH">{{ keteranganEkskul(e.nilai) }}</td></template>
           <template v-else><td :class="TENGAH">-</td><td :class="TENGAH">-</td><td :class="TENGAH">-</td></template>
         </tr>
       </tbody>
