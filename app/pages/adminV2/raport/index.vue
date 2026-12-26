@@ -14,7 +14,8 @@ import RaportKertasSmp from '~/components/adminV2/raport/smp/RaportKertasSmp.vue
 import RaportKertasSmk from '~/components/adminV2/raport/smk/RaportKertasSmk.vue'
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
-import { ringkasanStatusSiswa, urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
+import RekapKehadiranTab from '~/components/adminV2/raport/RekapKehadiranTab.vue'
+import { ringkasanStatusSiswa, urutAbjadDaftarRaport, type RaportSiswa, type RekapKehadiranSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
 import { cakupanRaporDariRbac } from '~/composables/rbacCore'
 import { cetakLeger } from '~/composables/cetakLeger'
@@ -75,7 +76,7 @@ const selectedClass = useState('raport-rombel', () => '')
 const searchQuery = ref('')
 const selectedStatus = ref('all')
 const activePreviewStudent = ref<RaportSiswa | null>(null)
-const tampilan = useQueryRef('tampilan', 'daftar', ['daftar', 'leger'] as const)
+const tampilan = useQueryRef('tampilan', 'daftar', ['daftar', 'leger', 'kehadiran'] as const)
 const siswaLeger = computed(() => reportStudents.value.filter(s => s.classId === selectedClass.value))
 
 // Data asli: rombel, siswa aktif, dan nilai dari buku Agenda Mengajar (lihat raportCore.ts).
@@ -84,6 +85,9 @@ const semester = useState<1 | 2>('raport-semester', () => Number(tanggalWib().sl
 const raport = useRaportSiswa()
 const classes = ref<{ id: string, name: string, waliId: string, jumlah?: number }[]>([])
 const reportStudents = ref<RaportSiswa[]>([])
+// Rincian tab Rekap Kehadiran dari data Agenda rombel terpilih yang sudah
+// dimuat useRaportSiswa (tanpa query tambahan); hanya dirender saat tab dibuka.
+const rekapKehadiranSiswa = ref<Record<string, RekapKehadiranSiswa>>({})
 // Tanggal terbit rapor & leger jenjang+TA+semester terpilih (0176, satu sumber
 // dari Pengaturan Rapor & Leger); null = belum diset, tampil kosong/"-".
 const tanggalRapor = ref<string | null>(null)
@@ -154,6 +158,7 @@ const loadReports = async () => {
     const res = await raport.muat(grade.value, tahun.value, semester.value, kelasId, tampil)
     if (no !== loadNo) return
     reportStudents.value = res.siswa
+    rekapKehadiranSiswa.value = res.rekapKehadiran
     tanggalRapor.value = res.tanggalRapor
     tanggalLeger.value = res.tanggalLeger
     praktik.value = res.praktik
@@ -161,6 +166,7 @@ const loadReports = async () => {
   } catch (e: any) {
     if (no !== loadNo) return
     reportStudents.value = []
+    rekapKehadiranSiswa.value = {}
     loadError.value = 'Data rapor gagal dimuat: ' + (e?.message || 'periksa koneksi.')
   } finally {
     if (no === loadNo) loading.value = false
@@ -383,7 +389,7 @@ const handleSelectModule = (title: string) => {
         </div>
 
         <!-- Action Button -->
-        <div v-if="!aksesRaporKosong" class="flex items-center gap-2.5 self-start sm:self-auto">
+        <div v-if="!aksesRaporKosong && tampilan !== 'kehadiran'" class="flex items-center gap-2.5 self-start sm:self-auto">
           <button
             type="button"
             class="px-4 py-2.5 rounded-xl font-bold text-xs text-[#344054] bg-white border border-[#E2E8F0] hover:bg-[#F8FAFC] shadow-2xs flex items-center gap-2 transition cursor-pointer"
@@ -506,13 +512,13 @@ const handleSelectModule = (title: string) => {
         </select>
       </div>
 
-      <p v-if="loadError" class="text-xs font-semibold text-[#D92D20] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3 py-2">{{ loadError }}</p>
+      <p v-if="loadError && tampilan !== 'kehadiran'" class="text-xs font-semibold text-[#D92D20] bg-[#FEF3F2] border border-[#FECDCA] rounded-xl px-3 py-2">{{ loadError }}</p>
 
       <div v-if="!aksesRaporKosong" class="inline-flex rounded-xl border border-[#E2E8F0] p-1 bg-white" role="group" aria-label="Tampilan">
         <button
-          v-for="t in ([['daftar', 'Daftar Raport'], ['leger', 'Leger Rombel']] as const)" :key="t[0]"
+          v-for="t in ([['daftar', 'Daftar Raport'], ['leger', 'Leger Rombel'], ['kehadiran', 'Rekap Kehadiran']] as const)" :key="t[0]"
           type="button"
-          class="px-4 py-1.5 rounded-lg text-xs font-bold transition"
+          class="px-4 py-2.5 min-h-[44px] rounded-lg text-[13px] font-bold transition cursor-pointer"
           :class="tampilan === t[0] ? 'bg-[#1B5FD9] text-white' : 'text-[#475467] hover:bg-[#F2F4F7]'"
           :aria-pressed="tampilan === t[0]"
           @click="tampilan = t[0]"
@@ -555,6 +561,26 @@ const handleSelectModule = (title: string) => {
           :praktik-opsi="praktik.opsi[selectedClass] ?? []"
           @toast="triggerToast"
           @berubah="legerBerubah"
+        />
+      </template>
+
+      <template v-if="!aksesRaporKosong && tampilan === 'kehadiran'">
+        <div v-if="selectedClass === 'all'" class="bg-white border border-[#E7EBF2] rounded-3xl px-6 py-14 text-center">
+          <p class="text-[19px] font-extrabold text-[#101828]">
+            Pilih rombel dulu
+          </p>
+          <p class="text-[15px] text-[#344054] mt-2">
+            Rekap kehadiran ditampilkan per rombel. Tekan nama rombel pada pilihan di atas, misalnya {{ kelasTampil[0]?.name ?? 'rombel Anda' }}.
+          </p>
+        </div>
+        <RekapKehadiranTab
+          v-else
+          :siswa="siswaLeger"
+          :rekap="rekapKehadiranSiswa"
+          :class-name="selectedClassName"
+          :loading="loading"
+          :error="loadError"
+          @coba-lagi="loadReports"
         />
       </template>
 

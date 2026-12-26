@@ -1,6 +1,6 @@
 // Tes Raport Siswa — jalankan: node tests/raport.mjs
 import assert from 'node:assert/strict'
-import { susunRaport, rentangSemester } from '../app/composables/raportCore.ts'
+import { susunRaport, rentangSemester, rekapKehadiran, saringRekapKehadiran, hariTanggalIndonesia } from '../app/composables/raportCore.ts'
 
 const siswa = (id, class_id) => ({ id, nisn: `N${id}`, nis: null, name: `Siswa ${id}`, gender: 'L', class_id })
 const n = (buku_id, siswa_id, jenis, nilai) => ({ buku_id, siswa_id, jenis, nilai })
@@ -818,3 +818,68 @@ assert.deepEqual(smkRingkas.mulokKosong, ['Mulok SMK'], 'Mulok SMK kosong disebu
 assert.equal(smkRingkas.ekskulWajib, 'Muhadoroh'); assert.equal(smkRingkas.ekskulWajibTerisi, false)
 assert.equal(smkRingkas.ttdTerisi, false, 'TTD kosong hanya verifikasi')
 console.log('raport: ringkasan status per siswa lulus')
+
+// --- Rekap Kehadiran per siswa: angka harus sama persis absen rapor ---
+{
+  const bukuRekap = [
+    { id: 'mtk', kelas_id: 'k1', mapel: 'Matematika', guru: 'Bu M', kkm: 75 },
+    { id: 'ict', kelas_id: 'k1', mapel: 'ICT', guru: 'Pak I', kkm: 75 },
+    { id: 'ipa', kelas_id: 'k1', mapel: 'IPA', guru: 'Bu P', kkm: 75 },
+    { id: 'bing', kelas_id: 'k1', mapel: 'Bahasa Inggris', guru: 'Bu E', kkm: 75 },
+    { id: 'mulok', kelas_id: 'k1', mapel: 'Unggul Office', guru: 'Bu O', kkm: 75, kategori: 'Kelompok Muatan Lokal' },
+    { id: 'pramuka', kelas_id: 'k1', mapel: 'Pramuka', guru: 'Pak R', kkm: 75, kategori: 'Kelompok Muatan Lokal' },
+    { id: 'ub', kelas_id: 'k1', mapel: 'Unggul Bahasa', guru: 'Bu U', kkm: 75, kategori: 'Muatan Keunggulan', unggulanTerjadwal: false }
+  ]
+  const pertemuanRekap = [
+    { buku_id: 'mtk', pertemuan_ke: 14, tanggal: '2026-12-08' },
+    { buku_id: 'ict', pertemuan_ke: 11, tanggal: '2026-12-10' },
+    { buku_id: 'ipa', pertemuan_ke: 12, tanggal: '2026-12-10' },
+    { buku_id: 'bing', pertemuan_ke: 9, tanggal: '2026-11-18' },
+    { buku_id: 'ipa', pertemuan_ke: 8, tanggal: '2026-11-18' },
+    { buku_id: 'mulok', pertemuan_ke: 3, tanggal: '2026-12-01' },
+    { buku_id: 'pramuka', pertemuan_ke: 5, tanggal: '2026-12-05' },
+    { buku_id: 'ub', pertemuan_ke: 2, tanggal: '2026-12-02' },
+    { buku_id: 'mtk', pertemuan_ke: 15 } // tanpa tanggal
+  ]
+  const kehadiranRekap = [
+    { buku_id: 'mtk', pertemuan_ke: 14, siswa_id: 'a', status: 'A' },
+    { buku_id: 'ict', pertemuan_ke: 11, siswa_id: 'a', status: 'A' },
+    { buku_id: 'ipa', pertemuan_ke: 12, siswa_id: 'a', status: 'S' }, // bentrok hari sama, Alpa menang
+    { buku_id: 'bing', pertemuan_ke: 9, siswa_id: 'a', status: 'S' },
+    { buku_id: 'ipa', pertemuan_ke: 8, siswa_id: 'a', status: 'S' }, // hari sama = 1 hari sakit
+    { buku_id: 'mulok', pertemuan_ke: 3, siswa_id: 'a', status: 'A' }, // Mulok dibuang
+    { buku_id: 'ub', pertemuan_ke: 2, siswa_id: 'a', status: 'A' }, // III tak terjadwal dibuang
+    { buku_id: 'pramuka', pertemuan_ke: 5, siswa_id: 'a', status: 'I' }, // Pramuka dipertahankan
+    { buku_id: 'mtk', pertemuan_ke: 15, siswa_id: 'a', status: 'I' } // tanpa tanggal: per tanda
+  ]
+  const rekap = rekapKehadiran({ buku: bukuRekap, pertemuan: pertemuanRekap, kehadiran: kehadiranRekap }, ['a', 'b'])
+  assert.deepEqual(rekap.a.hari, { sakit: 1, izin: 2, alpa: 2 }, 'hari unik + bentrok A>S + Mulok/III dibuang + Pramuka dipertahankan')
+  assert.deepEqual(rekap.a.persen, { sakit: 1, izin: 2, alpa: 2 }, 'persen dari 120 hari efektif, 1 hari = 1%')
+  assert.equal(rekap.b.bersih, true)
+  assert.deepEqual(rekap.b.hari, { sakit: 0, izin: 0, alpa: 0 })
+  // Angka sama dengan absen rapor dari input yang sama.
+  const raporA = susunRaport({ kelas: [{ id: 'k1', name: '7.1', wali: '' }], siswa: [siswa('a', 'k1')],
+    buku: bukuRekap, pertemuan: pertemuanRekap, kehadiran: kehadiranRekap, nilai: [] })[0]
+  assert.deepEqual(rekap.a.hari, raporA.absen, 'rekap = absen rapor/leger')
+  // Rincian: terbaru dulu, bentrok terlihat, tanpa tanggal di akhir.
+  assert.equal(rekap.a.rincian[0].tanggal, '2026-12-10')
+  assert.equal(rekap.a.rincian[0].status, 'A')
+  assert.equal(rekap.a.rincian[0].bentrok, true)
+  assert.deepEqual(rekap.a.rincian[0].tanda.map(t => `${t.mapel}:${t.status}`), ['ICT:A', 'IPA:S'], 'semua tanda mentah terlihat')
+  const hariSakit = rekap.a.rincian.find(h => h.tanggal === '2026-11-18')
+  assert.equal(hariSakit.tanda.length, 2, 'multi-mapel hari sama satu kartu tanggal')
+  assert.equal(rekap.a.rincian.at(-1).tanggal, null, 'tanpa tanggal di akhir')
+  assert.deepEqual(rekap.a.perMapel.find(m => m.mapel === 'IPA'), { mapel: 'IPA', sakit: 2, izin: 0, alpa: 0 }, 'per-mapel dari tanda mentah')
+  assert.equal(rekap.a.perMapel.some(m => m.mapel === 'Unggul Office'), false)
+  assert.equal(hariTanggalIndonesia('2026-12-08'), 'Selasa, 8 Desember 2026')
+  // Filter + urut.
+  const daftar = [
+    { name: 'Budi', rekap: rekap.a },
+    { name: 'Ani', rekap: rekap.b },
+    { name: 'Citra', rekap: { ...rekap.b, hari: { sakit: 5, izin: 0, alpa: 1 } } }
+  ]
+  assert.deepEqual(saringRekapKehadiran(daftar, 'alpa', '', 'nama').map(x => x.name), ['Budi', 'Citra'])
+  assert.deepEqual(saringRekapKehadiran(daftar, 'semua', 'cit', 'nama').map(x => x.name), ['Citra'])
+  assert.deepEqual(saringRekapKehadiran(daftar, 'semua', '', 'sakit').map(x => x.name), ['Citra', 'Budi', 'Ani'])
+  console.log('raport: rekap kehadiran per siswa lulus')
+}

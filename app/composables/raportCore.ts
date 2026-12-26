@@ -231,6 +231,18 @@ const NAMA_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Jul
 
 /** Tanggal ISO (YYYY-MM-DD dari kolom date) -> format Indonesia panjang,
  *  mis. "2026-12-19" -> "19 Desember 2026". Kosong/tidak sah -> ''. */
+const NAMA_HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']
+
+/** Tanggal ISO -> "Senin, 8 Desember 2026" (hari dihitung UTC agar tidak geser zona). */
+export function hariTanggalIndonesia(iso: string | null | undefined): string {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? '').trim())
+  if (!cocok) return ''
+  const [tahun, bulan, hari] = [Number(cocok[1]), Number(cocok[2]), Number(cocok[3])]
+  const d = new Date(Date.UTC(tahun, bulan - 1, hari))
+  if (d.getUTCFullYear() !== tahun || d.getUTCMonth() !== bulan - 1 || d.getUTCDate() !== hari) return ''
+  return `${NAMA_HARI[d.getUTCDay()]}, ${hari} ${NAMA_BULAN[bulan - 1]} ${tahun}`
+}
+
 export function tanggalIndonesia(iso: string | null | undefined): string {
   const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? '').trim())
   if (!cocok) return ''
@@ -244,6 +256,20 @@ export function tanggalIndonesia(iso: string | null | undefined): string {
 export function katrol(asli: number, min: number, max: number, k: { tertinggi: number; terendah: number }): number {
   return max === min ? k.tertinggi : (k.tertinggi - k.terendah) / (max - min) * (asli - min) + k.terendah
 }
+
+// Aturan ketidakhadiran rapor/leger/rekap kehadiran (SATU sumber, jangan
+// diduplikasi): S/I/A hanya dari buku mapel aktif. Buku Kelompok Muatan
+// Lokal (bukan mapel aktif, input hanya Leger) dan buku III Muatan
+// Unggulan yang tidak terjadwal di rombel itu dibuang; Pramuka/Ekskul/
+// Muhadoroh terjadwal perilaku lamanya dipertahankan. Buku tanpa metadata
+// (fixture lama) tetap dihitung seperti semula.
+export const KUNCI_ABSEN = { S: 'sakit', I: 'izin', A: 'alpa' } as const
+export type StatusAbsen = keyof typeof KUNCI_ABSEN
+export const BERAT_ABSEN: Record<StatusAbsen, number> = { I: 1, S: 2, A: 3 }
+export const bukuAbsenDibuangDari = (buku: InputRaport['buku']): Set<string> => new Set(buku
+  .filter(b => (b.kategori === MULOK && !/^\s*(pramuka|ekskul)\s*$/i.test(b.mapel) && !/muhad\w*roh/i.test(b.mapel))
+    || (b.kategori === 'Muatan Keunggulan' && b.unggulanTerjadwal === false))
+  .map(b => b.id))
 
 const kelompok = <T>(daftar: T[], kunci: (x: T) => string) => {
   const peta = new Map<string, T[]>()
@@ -392,20 +418,12 @@ export function susunRaport(input: InputRaport): RaportSiswa[] {
   // status bentrok di tanggal yang sama diambil paling berat Alpa > Sakit >
   // Izin. Pertemuan tanpa tanggal dihitung per tanda seperti semula.
   const perSiswa = new Map(hasil.map(s => [s.id, s]))
-  const kunciAbsen = { S: 'sakit', I: 'izin', A: 'alpa' } as const
-  const beratAbsen = { I: 1, S: 2, A: 3 } as const
+  const kunciAbsen = KUNCI_ABSEN
+  const beratAbsen = BERAT_ABSEN
   const tanggalPertemuan = new Map(input.pertemuan
     .filter(p => p.tanggal)
     .map(p => [`${p.buku_id}:${p.pertemuan_ke}`, String(p.tanggal).slice(0, 10)]))
-  // S/I/A hanya dari buku mapel aktif: buku Kelompok Muatan Lokal (bukan
-  // mapel aktif, input hanya Leger) dan buku III yang tidak terjadwal di
-  // rombel itu tidak ikut menghitung hari ketidakhadiran. Pramuka/Ekskul/
-  // Muhadoroh terjadwal perilaku lamanya dipertahankan. Buku tanpa
-  // metadata di input.buku (fixture lama) tetap dihitung seperti semula.
-  const bukuAbsenDibuang = new Set(input.buku
-    .filter(b => (b.kategori === MULOK && !/^\s*(pramuka|ekskul)\s*$/i.test(b.mapel) && !/muhad\w*roh/i.test(b.mapel))
-      || (b.kategori === 'Muatan Keunggulan' && b.unggulanTerjadwal === false))
-    .map(b => b.id))
+  const bukuAbsenDibuang = bukuAbsenDibuangDari(input.buku)
   const hariAbsen = new Map<string, keyof typeof kunciAbsen>()
   for (const a of input.kehadiran) {
     const status = a.status as keyof typeof kunciAbsen
@@ -566,6 +584,117 @@ export function deskripsiKemajuan(nilai: number, kkm: number): string {
 /** Persentase hari tidak hadir dari hari efektif; null bila hari efektif belum diketahui. */
 export const persenHari = (hari: number, hariEfektif: number): number | null =>
   hariEfektif > 0 ? Math.min(100, Math.round(hari / hariEfektif * 100)) : null
+
+// ---- Rekap Kehadiran per siswa (tab Rekap Kehadiran) ----
+// Rincian tanda S/I/A Agenda Guru per siswa dengan aturan PERSIS rapor:
+// hari unik per tanggal pertemuan, bentrok Alpa > Sakit > Izin, pertemuan
+// tanpa tanggal dihitung per tanda, buku Mulok non-aktif & III tak
+// terjadwal dibuang (bukuAbsenDibuangDari), persen dari HARI_EFEKTIF.
+// Angka hari/persen di sini harus sama dengan s.absen rapor/leger.
+export interface TandaAbsen { status: StatusAbsen; mapel: string; guru: string; pertemuanKe: number; tanggal: string | null }
+export interface HariAbsen {
+  /** ISO YYYY-MM-DD; null = tanggal pertemuan belum diisi guru. */
+  tanggal: string | null
+  /** Status yang dihitung untuk hari ini (pemenang bentrok). */
+  status: StatusAbsen
+  /** Semua tanda mentah hari itu, tidak ada yang disembunyikan. */
+  tanda: TandaAbsen[]
+  /** Ada lebih dari satu status berbeda di hari yang sama. */
+  bentrok: boolean
+}
+export interface RekapKehadiranSiswa {
+  hari: { sakit: number; izin: number; alpa: number }
+  persen: { sakit: number; izin: number; alpa: number }
+  /** Rincian per tanggal, terbaru dulu; tanpa tanggal di akhir. */
+  rincian: HariAbsen[]
+  /** Hitungan tanda mentah per mata pelajaran. */
+  perMapel: { mapel: string; sakit: number; izin: number; alpa: number }[]
+  bersih: boolean
+}
+
+export function rekapKehadiran(
+  input: Pick<InputRaport, 'buku' | 'pertemuan' | 'kehadiran'>,
+  siswaIds: string[]
+): Record<string, RekapKehadiranSiswa> {
+  const dibuang = bukuAbsenDibuangDari(input.buku)
+  const bukuPerId = new Map(input.buku.map(b => [b.id, b]))
+  const tanggalPertemuan = new Map(input.pertemuan
+    .filter(p => p.tanggal)
+    .map(p => [`${p.buku_id}:${p.pertemuan_ke}`, String(p.tanggal).slice(0, 10)]))
+  const dicari = new Set(siswaIds)
+  const tandaPerSiswa = new Map<string, TandaAbsen[]>()
+  for (const a of input.kehadiran) {
+    const status = a.status as StatusAbsen
+    if (!dicari.has(a.siswa_id) || !KUNCI_ABSEN[status] || dibuang.has(a.buku_id)) continue
+    const buku = bukuPerId.get(a.buku_id)
+    const tanda: TandaAbsen = {
+      status,
+      mapel: buku?.mapel ?? '—',
+      guru: buku?.guru ?? '',
+      pertemuanKe: a.pertemuan_ke,
+      tanggal: tanggalPertemuan.get(`${a.buku_id}:${a.pertemuan_ke}`) ?? null
+    }
+    const daftar = tandaPerSiswa.get(a.siswa_id) ?? []
+    daftar.push(tanda)
+    tandaPerSiswa.set(a.siswa_id, daftar)
+  }
+  const hasil: Record<string, RekapKehadiranSiswa> = {}
+  for (const id of siswaIds) {
+    const semua = tandaPerSiswa.get(id) ?? []
+    const perTanggal = new Map<string, TandaAbsen[]>()
+    const tanpaTanggal: TandaAbsen[] = []
+    for (const t of semua) {
+      if (!t.tanggal) { tanpaTanggal.push(t); continue }
+      const daftar = perTanggal.get(t.tanggal) ?? []
+      daftar.push(t)
+      perTanggal.set(t.tanggal, daftar)
+    }
+    const buatHari = (tanggal: string | null, tanda: TandaAbsen[]): HariAbsen => {
+      const urut = [...tanda].sort((x, y) => BERAT_ABSEN[y.status] - BERAT_ABSEN[x.status] || x.mapel.localeCompare(y.mapel))
+      return { tanggal, status: urut[0]!.status, tanda: urut, bentrok: new Set(tanda.map(t => t.status)).size > 1 }
+    }
+    const rincian = [
+      ...[...perTanggal.entries()].sort((a, b) => b[0].localeCompare(a[0])).map(([tanggal, tanda]) => buatHari(tanggal, tanda)),
+      ...tanpaTanggal.sort((x, y) => x.mapel.localeCompare(y.mapel) || x.pertemuanKe - y.pertemuanKe).map(t => buatHari(null, [t]))
+    ]
+    const hari = { sakit: 0, izin: 0, alpa: 0 }
+    for (const h of rincian) hari[KUNCI_ABSEN[h.status]]++
+    const perMapelPeta = new Map<string, { mapel: string; sakit: number; izin: number; alpa: number }>()
+    for (const t of semua) {
+      const baris = perMapelPeta.get(t.mapel) ?? { mapel: t.mapel, sakit: 0, izin: 0, alpa: 0 }
+      baris[KUNCI_ABSEN[t.status]]++
+      perMapelPeta.set(t.mapel, baris)
+    }
+    hasil[id] = {
+      hari,
+      persen: {
+        sakit: persenHari(hari.sakit, HARI_EFEKTIF) ?? 0,
+        izin: persenHari(hari.izin, HARI_EFEKTIF) ?? 0,
+        alpa: persenHari(hari.alpa, HARI_EFEKTIF) ?? 0
+      },
+      rincian,
+      perMapel: [...perMapelPeta.values()].sort((a, b) => (b.alpa - a.alpa) || (b.sakit - a.sakit) || (b.izin - a.izin) || a.mapel.localeCompare(b.mapel)),
+      bersih: semua.length === 0
+    }
+  }
+  return hasil
+}
+
+export type FilterRekapKehadiran = 'semua' | 'alpa' | 'sakit' | 'izin'
+export type UrutRekapKehadiran = 'nama' | 'alpa' | 'sakit' | 'izin'
+
+/** Saring + urut daftar kartu Rekap Kehadiran (murni, untuk UI & tes). */
+export function saringRekapKehadiran<T extends { name: string; rekap: RekapKehadiranSiswa }>(
+  daftar: T[], filter: FilterRekapKehadiran, cari: string, urut: UrutRekapKehadiran
+): T[] {
+  const q = cari.trim().toLowerCase()
+  const tersaring = daftar.filter(x =>
+    (filter === 'semua' || x.rekap.hari[filter] > 0)
+    && (!q || x.name.toLowerCase().includes(q)))
+  return tersaring.sort((a, b) => urut === 'nama'
+    ? a.name.localeCompare(b.name)
+    : b.rekap.hari[urut] - a.rekap.hari[urut] || a.name.localeCompare(b.name))
+}
 
 export interface BarisRapor { no: string; nama: string; m: RaportMapel | null }
 export interface KelompokRapor { judul: string; baris: BarisRapor[] }

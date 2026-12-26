@@ -1,5 +1,5 @@
 import { ambilSemua } from './useAbsensiData'
-import { susunRaport, type InputRaport, type RaportSiswa } from './raportCore'
+import { rekapKehadiran, susunRaport, type InputRaport, type RaportSiswa, type RekapKehadiranSiswa } from './raportCore'
 import { useProduktif, type DataProduktif } from './useProduktif'
 import { cacheKelasRaport, cacheSiswaRaport, invalidasiCacheRaport, kunciKelasRaport, kunciSiswaRaport } from './raportCache'
 import { tambahOpsiProduktifPraktik } from './raportSmk'
@@ -53,12 +53,12 @@ export const useRaportSiswa = () => {
   type PraktikRaport = { tersedia: boolean; pilihan: Record<string, string>; opsi: Record<string, { id: string; nama: string }[]> }
   const praktikKosong: PraktikRaport = { tersedia: false, pilihan: {}, opsi: {} }
 
-  const muatBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null; praktik: PraktikRaport; ttdTersedia: boolean }> => {
+  const muatBaru = async (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null; praktik: PraktikRaport; ttdTersedia: boolean; rekapKehadiran: Record<string, RekapKehadiranSiswa> }> => {
     // Daftar rombel yang sudah dimuat halaman tidak diambil ulang.
     const kelas = daftarKelas?.length
       ? daftarKelas.filter(k => !kelasId || k.id === kelasId)
       : await ambilKelas(grade, tahunAjaran, kelasId)
-    if (!kelas.length) return { kelas: [], siswa: [], tanggalRapor: null, tanggalLeger: null, praktik: praktikKosong, ttdTersedia: false }
+    if (!kelas.length) return { kelas: [], siswa: [], tanggalRapor: null, tanggalLeger: null, praktik: praktikKosong, ttdTersedia: false, rekapKehadiran: {} }
     const kelasIds = kelas.map(k => k.id)
 
     const [siswaHasil, bukuRes, jadwalAsli, produktif, subjekRes] = await Promise.all([
@@ -285,7 +285,11 @@ export const useRaportSiswa = () => {
       tanggalRapor: (pengaturan?.tanggal_rapor ?? null) as string | null,
       tanggalLeger: (pengaturan?.tanggal_leger ?? null) as string | null,
       praktik: { tersedia: pilihanPraktik.tersedia, pilihan: pilihanPraktikKelas, opsi: opsiPraktikFinal },
-      ttdTersedia: siswaHasil.ttdTersedia
+      ttdTersedia: siswaHasil.ttdTersedia,
+      // Rincian tab Rekap Kehadiran dari data Agenda yang SUDAH dimuat di
+      // gelombang ini (buku/pertemuan/kehadiran rombel terpilih): tanpa
+      // query tambahan, aturan hitung sama persis rapor (raportCore).
+      rekapKehadiran: rekapKehadiran({ buku, pertemuan, kehadiran }, idSiswa)
     }
   }
 
@@ -295,7 +299,7 @@ export const useRaportSiswa = () => {
   // ini menginvalidasi lewat invalidasiCache; F5 selalu mengambil data segar.
   const muatKelas = (grade: 'SMP' | 'SMK', tahunAjaran: string): Promise<KelasRaport[]> =>
     cacheKelasRaport.ambil(kunciKelasRaport(grade, tahunAjaran), () => muatKelasBaru(grade, tahunAjaran))
-  const muat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null; praktik: PraktikRaport; ttdTersedia: boolean }> =>
+  const muat = (grade: 'SMP' | 'SMK', tahunAjaran: string, semester: 1 | 2, kelasId?: string | null, daftarKelas?: KelasRaport[]): Promise<{ kelas: KelasRaport[]; siswa: RaportSiswa[]; tanggalRapor: string | null; tanggalLeger: string | null; praktik: PraktikRaport; ttdTersedia: boolean; rekapKehadiran: Record<string, RekapKehadiranSiswa> }> =>
     cacheSiswaRaport.ambil(kunciSiswaRaport(grade, tahunAjaran, semester, kelasId), () => muatBaru(grade, tahunAjaran, semester, kelasId, daftarKelas))
   const kelasSudahDimuat = (grade: 'SMP' | 'SMK', tahunAjaran: string) =>
     cacheKelasRaport.punya(kunciKelasRaport(grade, tahunAjaran))
