@@ -75,7 +75,7 @@ export function dokumenCetakLeger(students: RaportSiswa[], meta: MetaCetakLeger)
     const ekskul = pisahEkskul(s.ekskul, grade)
     const pilihan = Array.from({ length: nPilihan }, (_, j) =>
       `<td class="kiri">${esc(ekskul.pilihan[j]?.nama || '-')}</td><td class="c b">${esc(ekskul.pilihan[j]?.nilai || '-')}</td>`).join('')
-    return `<tr><td class="c">${i + 1}</td><td class="mono">${esc(s.nis || '-')}</td><td class="mono">${esc(s.nisn || '-')}</td>`
+    return `<tr><td class="c">${i + 1}</td><td class="c mono">${esc(s.nis || '-')}</td><td class="c mono">${esc(s.nisn || '-')}</td>`
       + `<td class="kiri b">${esc(s.name)}</td>`
       + kolom.map(k => selNilai(nilai(s, k), k.kkm)).join('')
       + `<td class="c b">${s.jumlah ?? '-'}</td>`
@@ -121,7 +121,7 @@ thead th { background: #fff; font-weight: 600; text-align: center; }
 .teks-hijau { color: #2E7D52; } .teks-merah { color: #C4453C; }
 .sel-tegak { vertical-align: bottom; padding-bottom: 1.1mm; }
 .tegak { display: inline-block; writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; line-height: 1.1; white-space: nowrap; }
-.ttd { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 7.8pt; } .ttd p { margin: 0; }
+.ttd { display: flex; justify-content: space-between; margin-top: 2mm; font-size: 10.5pt; line-height: 1.25; } .ttd p { margin: 0; }
 .ttd .nama { margin-top: 17mm; font-weight: bold; text-decoration: underline; }
 </style></head><body>
 <h1>${judul}</h1>

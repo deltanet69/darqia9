@@ -34,6 +34,8 @@ for (const n of [30, 36, 44]) {
   assert.match(html, /Kelas : X TKJ 1/)
   assert.match(html, /Ekskul Pilihan 3/, 'ekskul pilihan 1-3 seperti contoh')
   assert.match(html, /Ket\. Naik\/Lulus/)
+  assert.match(html, /\.ttd \{[^}]*font-size: 10\.5pt;/, 'font TTD kepala dan wali sama besar terbaca')
+  assert.match(html, /<td class="c mono">26270<\/td><td class="c mono">31060<\/td>/, 'NIS dan NISN rata tengah')
   assert.match(html, /Kepala SMK IT ATTAQWA 9/)
   assert.match(html, /H\. Abd\. Muiz, M\.Pd/)
   assert.match(html, /Wali Contoh/)

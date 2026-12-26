@@ -262,8 +262,8 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         <thead>
           <tr>
             <th rowspan="2" :class="[TH, KUNCI.no, 'md:z-[2]']">No</th>
-            <th rowspan="2" :class="[TH_KIRI, KUNCI.nis, 'md:z-[2]']">NIS</th>
-            <th rowspan="2" :class="[TH_KIRI, KUNCI.nisn, 'md:z-[2]']">NISN</th>
+            <th rowspan="2" :class="[TH, KUNCI.nis, 'md:z-[2]']">NIS</th>
+            <th rowspan="2" :class="[TH, KUNCI.nisn, 'md:z-[2]']">NISN</th>
             <th rowspan="2" :class="[TH_KIRI, KUNCI.nama, 'md:z-[2]']">Nama Siswa</th>
             <th v-for="g in spanKelompok" :key="g.kelompok" :colspan="g.jumlah" :class="[TH, 'whitespace-normal leading-tight']">{{ g.kelompok }}</th>
             <th v-if="!kolom.length" :class="TH">Mata Pelajaran</th>
@@ -303,8 +303,8 @@ const ubahKeputusan = async (s: RaportSiswa, nilai: string) => {
         <tbody>
           <tr v-for="(s, i) in urut" :key="s.id" class="group">
             <td :class="[TD, KUNCI.no]">{{ i + 1 }}</td>
-            <td :class="[TD_KIRI, KUNCI.nis, 'font-mono']">{{ s.nis || '-' }}</td>
-            <td :class="[TD_KIRI, KUNCI.nisn, 'font-mono']">{{ s.nisn || '-' }}</td>
+            <td :class="[TD, KUNCI.nis, 'font-mono']">{{ s.nis || '-' }}</td>
+            <td :class="[TD, KUNCI.nisn, 'font-mono']">{{ s.nisn || '-' }}</td>
             <td :class="[TD_KIRI, KUNCI.nama, 'font-bold text-[#101828]']">{{ s.name }}</td>
             <td
               v-for="k in kolom" :key="k.kunci"
