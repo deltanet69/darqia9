@@ -35,7 +35,7 @@ const ketidakhadiran = computed(() => [
 }))
 
 // Kelas Tailwind sel tabel lembar raport (garis hitam 0,3 mm seperti format cetak sekolah).
-const SEL = 'border-[0.3mm] border-solid border-black px-[1.6mm] py-[0.3mm] align-middle'
+const SEL = 'border-[0.3mm] border-solid border-black px-[1.6mm] py-[0.45mm] align-middle'
 const TH = `${SEL} font-bold text-center`
 const TENGAH = `${SEL} text-center`
 const ABU = 'bg-[#bfbfbf]'
@@ -44,10 +44,10 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
 </script>
 
 <template>
-  <!-- Lembar putih 21 x 32 cm, margin 7 mm seperti raport fisik sekolah (tinggi penuh hanya di layar, saat cetak ukuran dari @page); teks hitam di atas putih agar sama dengan hasil cetak. -->
-  <article class="box-border w-[210mm] min-h-[320mm] print:min-h-0 bg-white p-[7mm] text-[9.5pt] leading-[1.2] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+  <!-- Lembar putih 21 x 32 cm sama seperti SMP; margin 5,5 mm dan huruf 10 pt (SMP 7 mm/9,5 pt) karena hasil cetak fisik SMK terbukti sedikit lebih kecil dari SMP di kertas yang sama (foto user 26 Des 2026), jadi skala isi SMK dinaikkan sedikit agar setara. Tinggi penuh hanya di layar, saat cetak ukuran dari @page. -->
+  <article class="box-border w-[210mm] min-h-[320mm] print:min-h-0 bg-white p-[5.5mm] text-[10pt] leading-[1.2] text-black [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
     <header class="mb-[3mm] flex items-center text-left font-bold">
-      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[19mm] w-[18mm] flex-none object-contain">
+      <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[20mm] w-[19mm] flex-none object-contain">
       <div class="flex-1 leading-[1.4]">
         <p>{{ judul }}</p>
         <p>{{ schoolName.toUpperCase() }}</p>
