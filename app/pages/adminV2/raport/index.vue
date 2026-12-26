@@ -14,7 +14,7 @@ import RaportKertasSmp from '~/components/adminV2/raport/smp/RaportKertasSmp.vue
 import RaportKertasSmk from '~/components/adminV2/raport/smk/RaportKertasSmk.vue'
 import RaportLegerSmp from '~/components/adminV2/raport/smp/RaportLegerSmp.vue'
 import RaportLegerSmk from '~/components/adminV2/raport/smk/RaportLegerSmk.vue'
-import { urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
+import { ringkasanStatusSiswa, urutAbjadDaftarRaport, type RaportSiswa } from '~/composables/raportCore'
 import { kunciSiswaRaport } from '~/composables/raportCache'
 import { cakupanRaporDariRbac } from '~/composables/rbacCore'
 import { cetakLeger } from '~/composables/cetakLeger'
@@ -247,6 +247,8 @@ const filteredList = computed(() => {
   }))
 })
 
+// Ringkasan detail status PER SISWA (kekurangan tiap anak) dari data yang sudah dimuat.
+const ringkasanPerSiswa = computed(() => new Map(filteredList.value.map(s => [s.id, ringkasanStatusSiswa(s, grade.value)])))
 const gradedCount = computed(() => filteredList.value.filter(s => s.ketuntasan !== 'Belum Dinilai').length)
 const completedCount = computed(() => filteredList.value.filter(s => s.ketuntasan === 'Tuntas').length)
 const completionRate = computed(() => gradedCount.value ? Math.round((completedCount.value / gradedCount.value) * 100) : 0)
@@ -621,7 +623,7 @@ const handleSelectModule = (title: string) => {
                       'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.ketuntasan === 'Belum Dinilai'
                     }"
                   >
-                    {{ s.ketuntasan }}
+                    {{ s.ketuntasan === 'Remedial' ? `Remedial ${ringkasanPerSiswa.get(s.id)?.remedial.length ?? 0} mapel` : s.ketuntasan }}
                   </span>
                 </td>
                 <td class="py-3.5 px-4 text-center">
@@ -633,8 +635,16 @@ const handleSelectModule = (title: string) => {
                       'bg-[#EFF2F7] text-[#475467] border-[#E2E8F0]': s.status === 'Belum Ada Nilai'
                     }"
                   >
-                    {{ s.status }}
+                    {{ s.status === 'Belum Lengkap' ? `Belum Lengkap ${ringkasanPerSiswa.get(s.id)?.kurangItem ?? 0} item` : s.status }}
                   </span>
+                  <div v-if="ringkasanPerSiswa.get(s.id)" class="mt-1.5 text-left text-[11px] leading-relaxed text-[#475467] min-w-[180px] max-w-[260px] whitespace-normal">
+                    <p v-for="baris in ringkasanPerSiswa.get(s.id)!.baris" :key="baris">{{ baris }}</p>
+                    <p class="text-[#98A2B3]">
+                      Ekskul {{ ringkasanPerSiswa.get(s.id)!.ekskulWajib }} {{ ringkasanPerSiswa.get(s.id)!.ekskulWajibTerisi ? 'terisi' : 'kosong' }}
+                      · TTD {{ ringkasanPerSiswa.get(s.id)!.ttdLabel }}
+                      · Kehadiran KBM {{ ringkasanPerSiswa.get(s.id)!.kehadiranKbm ?? '—' }}%
+                    </p>
+                  </div>
                 </td>
                 <td class="py-3.5 px-4">
                   <select

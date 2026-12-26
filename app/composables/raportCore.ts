@@ -434,6 +434,68 @@ export function ringkasNilai(s: RaportSiswa): void {
   s.status = !dinilai.length ? 'Belum Ada Nilai' : s.mapel.every(m => (m.ujianPraktik && m.nilai === null) || (m.nilai !== null && (m.manual || (m.mode === 'akhir' && m.kurang === '')))) ? 'Siap Cetak' : 'Belum Lengkap'
 }
 
+
+export interface RingkasanStatusSiswa {
+  mapelLengkap: number; mapelTotal: number
+  belumAdaNilai: string[]
+  komponenKurang: { mapel: string; komponen: string }[]
+  mulokTerisi: number; mulokTotal: number; mulokKosong: string[]
+  remedial: { mapel: string; nilai: number; kkm: number }[]
+  ekskulWajib: string; ekskulWajibTerisi: boolean
+  ttdTerisi: boolean; ttdLabel: string
+  kehadiranKbm: number | null
+  kurangItem: number
+  dikejar: string[]
+  lengkap: boolean
+  baris: string[]
+}
+
+/** Ringkasan detail status rapor PER SISWA untuk Daftar Raport: wali/guru
+ * langsung melihat kekurangan anaknya tanpa membuka rapor satu-satu.
+ * Murni dari data RaportSiswa yang sudah dimuat, tanpa query tambahan.
+ * Definisi status/ketuntasan TIDAK berubah: kelengkapan mapel mengikuti
+ * ringkasNilai (manual Leger lengkap; otomatis lengkap bila mode akhir dan
+ * kurang=''; ujian praktik kosong dikecualikan). Ekskul/TTD hanya verifikasi. */
+export function ringkasanStatusSiswa(s: RaportSiswa, grade: 'SMP' | 'SMK'): RingkasanStatusSiswa {
+  const adalahMulok = (m: RaportMapel) => m.kelompokSmp === 'mulok' || m.mulok === true
+  const mapel = s.mapel.filter(m => !adalahMulok(m) && !m.ujianPraktik)
+  const mulok = s.mapel.filter(adalahMulok)
+  const lengkapMapel = (m: RaportMapel) => m.nilai !== null && (m.manual || (m.mode === 'akhir' && m.kurang === ''))
+  const belumAdaNilai = mapel.filter(m => m.nilai === null).map(m => m.mapel)
+  const komponenKurang = mapel.filter(m => m.nilai !== null && !lengkapMapel(m))
+    .map(m => ({ mapel: m.mapel, komponen: m.kurang || 'komponen akhir' }))
+  const mulokKosong = mulok.filter(m => m.nilai === null).map(m => m.mulokSmp || m.mapel)
+  const remedial = s.mapel.filter(m => m.nilai !== null && m.nilai < m.kkm)
+    .map(m => ({ mapel: m.mulokSmp || m.mapel, nilai: m.nilai!, kkm: m.kkm }))
+  const wajib = EKSKUL_WAJIB[grade]
+  const ekskulWajibTerisi = s.ekskul.some(e => samaNama(e.nama, wajib) && !!e.nilai)
+  const ttd = namaTercetakTtd({ ayah: s.ttdNamaAyah, ibu: s.ttdNamaIbu, wali: s.ttdNamaWali }, s.ttdPilihan)
+  const kurangItem = belumAdaNilai.length + komponenKurang.length + mulokKosong.length
+  const guruDikejar = [...new Set(mapel.filter(m => !lengkapMapel(m)).map(m => m.guru ? `guru ${m.mapel} (${m.guru})` : `guru ${m.mapel}`))]
+  const dikejar = [...guruDikejar, ...(mulokKosong.length ? ['input Mulok di Leger Rombel'] : [])]
+  const lengkap = kurangItem === 0 && remedial.length === 0
+  const labelMulok = grade === 'SMP' ? 'Muatan Lokal IV' : 'Muatan Lokal'
+  const baris = lengkap
+    ? [`Nilai mapel ${mapel.length}/${mapel.length} lengkap · ${labelMulok} ${mulok.length}/${mulok.length} terisi · tidak ada remedial. Semua lengkap.`]
+    : [
+        `Nilai mapel ${mapel.length - belumAdaNilai.length - komponenKurang.length} dari ${mapel.length} lengkap`
+          + (belumAdaNilai.length ? ` — belum ada nilai: ${belumAdaNilai.join(', ')}` : '')
+          + (komponenKurang.length ? ` — komponen kosong: ${komponenKurang.map(k => `${k.mapel} (${k.komponen})`).join(', ')}` : ''),
+        `${labelMulok} ${mulok.length - mulokKosong.length} dari ${mulok.length} terisi`
+          + (mulokKosong.length ? ` — kosong: ${mulokKosong.join(', ')} (input di Leger Rombel)` : ''),
+        ...(remedial.length ? [`Remedial: ${remedial.map(r => `${r.mapel} ${r.nilai} (KKM ${r.kkm})`).join(', ')}`] : []),
+        ...(dikejar.length ? [`Yang harus dikejar: ${dikejar.join('; ')}`] : [])
+      ]
+  return {
+    mapelLengkap: mapel.length - belumAdaNilai.length - komponenKurang.length, mapelTotal: mapel.length,
+    belumAdaNilai, komponenKurang,
+    mulokTerisi: mulok.length - mulokKosong.length, mulokTotal: mulok.length, mulokKosong,
+    remedial, ekskulWajib: wajib, ekskulWajibTerisi,
+    ttdTerisi: !!ttd.nama, ttdLabel: ttd.nama ? `${s.ttdPilihan}: ${ttd.nama}` : 'kosong',
+    kehadiranKbm: s.kehadiranKbm, kurangItem, dikejar, lengkap, baris
+  }
+}
+
 /**
  * Peringkat ordinal UNIK per rombel (1..N, tidak ada peringkat double).
  * Urutan: Jumlah desc -> rata-rata desc -> jumlah mapel tuntas (>= KKM) desc ->

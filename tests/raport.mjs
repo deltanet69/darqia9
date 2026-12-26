@@ -775,3 +775,46 @@ const hariUnik = susunRaport({ grade: 'SMK', semester: 1, kelas: [{ id: 'k1', na
 assert.deepEqual(hariUnik.absen, { sakit: 2, izin: 1, alpa: 1 }, '7 tanda lintas mapel = 4 hari unik')
 assert.equal(persenHari(hariUnik.absen.sakit, hariUnik.hariEfektif), 2, 'persen tetap hari unik / 120 dibulatkan')
 console.log('raport: master III/IV terpisah, ekskul, hari unik lulus')
+
+// 5) Ringkasan status PER SISWA: detail kekurangan tiap anak untuk wali/guru.
+import { ringkasanStatusSiswa } from '../app/composables/raportCore.ts'
+const mapelTes = (mapel, extra = {}) => ({ bukuId: mapel, mapel, kategori: '', guru: `Guru ${mapel}`, kkm: 79,
+  mode: 'akhir', hadir: 20, pertemuan: 20, kehadiran: 100, tugas: 80, jumlahTugas: 5, pts: 80, pas: 80,
+  nilaiAsli: 85, nilaiOtomatis: 85, manual: false, nilai: 85, kurang: '', predikat: 'B', ...extra })
+const siswaTes = (mapel, extra = {}) => ({ id: 'x', nisn: '', nis: '', name: 'Tes', gender: 'L', classId: 'k1',
+  className: '7.1', waliKelas: '', waliNomor: '', orangTua: '', ttdPilihan: 'ibu', ttdNamaAyah: '',
+  ttdNamaIbu: 'Ibu Tes', ttdNamaWali: '', ttdHubunganWali: '', hariEfektif: 120, mapel, jumlah: null,
+  rataRata: null, peringkat: 1, jumlahDiperingkat: 1, ketuntasan: 'Tuntas', status: 'Siap Cetak',
+  kehadiranKbm: 98.2, absen: { sakit: 0, izin: 0, alpa: 0 },
+  ekskul: [{ nama: 'Pramuka', nilai: 'Baik' }], keputusan: '', ...extra })
+
+const lengkap = ringkasanStatusSiswa(siswaTes([mapelTes('Matematika'),
+  mapelTes('Unggul Office', { kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', manual: true }),
+  mapelTes('Ujian Praktik', { ujianPraktik: true, nilai: null })]), 'SMP')
+assert.equal(lengkap.lengkap, true, 'siswa lengkap + ujian praktik kosong dikecualikan')
+assert.match(lengkap.baris[0], /Semua lengkap/)
+
+const kurang = ringkasanStatusSiswa(siswaTes([
+  mapelTes('ICT', { nilai: null, kurang: 'Pertemuan' }),
+  mapelTes('Matematika', { nilai: 76, kurang: 'PAS' }),
+  mapelTes('Bahasa Inggris', { nilai: 74 }),
+  mapelTes('IPA', { nilai: 70, manual: true, kurang: 'PAS' }),
+  mapelTes('Unggul Office', { kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', nilai: null, manual: true })
+]), 'SMP')
+assert.deepEqual(kurang.belumAdaNilai, ['ICT'])
+assert.deepEqual(kurang.komponenKurang, [{ mapel: 'Matematika', komponen: 'PAS' }], 'manual Leger dianggap lengkap walau kurang PAS')
+assert.deepEqual(kurang.mulokKosong, ['Unggul Office'])
+assert.equal(kurang.kurangItem, 3)
+assert.deepEqual(kurang.remedial.map(r => r.mapel), ['Matematika', 'Bahasa Inggris', 'IPA'], 'remedial multi beserta nilai/KKM')
+assert.ok(kurang.dikejar.some(d => d.includes('guru ICT')) && kurang.dikejar.some(d => d.includes('Leger Rombel')))
+assert.match(kurang.baris.join('\n'), /Matematika \(PAS\)/)
+assert.match(kurang.baris.join('\n'), /Bahasa Inggris 74 \(KKM 79\)/)
+assert.equal(kurang.ekskulWajibTerisi, true); assert.equal(kurang.ttdTerisi, true)
+
+const smkRingkas = ringkasanStatusSiswa(siswaTes([
+  mapelTes('Mulok SMK', { mulok: true, nilai: null, manual: true })
+], { ekskul: [], ttdNamaIbu: '' }), 'SMK')
+assert.deepEqual(smkRingkas.mulokKosong, ['Mulok SMK'], 'Mulok SMK kosong disebut')
+assert.equal(smkRingkas.ekskulWajib, 'Muhadoroh'); assert.equal(smkRingkas.ekskulWajibTerisi, false)
+assert.equal(smkRingkas.ttdTerisi, false, 'TTD kosong hanya verifikasi')
+console.log('raport: ringkasan status per siswa lulus')
