@@ -91,6 +91,9 @@ cek('impor replace tidak menimpa Pindah/Lulus/Calon jadi Nonaktif', () => {
     { id: 'f', nisn: '006', student_status: 'Aktif' }
   ]
   assert.deepEqual(idNonaktifImporReplace(lama, ['006']), ['a', 'e'])
+  // NISN berubah: NISN lama '001' absen dari file, tetapi id 'a' hadir
+  // lewat NIS-nya -> tidak boleh jadi Nonaktif (insiden 26 Des 2026).
+  assert.deepEqual(idNonaktifImporReplace(lama, ['006'], ['a']), ['e'])
 })
 
 cek('portal ortu: status Keluar sudah dibersihkan, non-aktif tetap ditolak active', () => {

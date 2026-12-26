@@ -98,14 +98,19 @@ export function bolehUbahStatusSiswa(opts: {
 
 // Impor mode replace: siswa lama yang tidak ada di file impor dinonaktifkan,
 // KECUALI arsip Pindah/Lulus (labelnya tidak boleh tertimpa Nonaktif) dan
-// Calon Siswa SPMB (bukan milik daftar operasional).
+// Calon Siswa SPMB (bukan milik daftar operasional). Kehadiran di file juga
+// dihitung per id (idDipertahankan, hasil cocok NIS/NISN): siswa yang
+// NISN-nya berubah tetap hadir lewat NIS-nya, NISN lama yang absen dari file
+// TIDAK boleh membuatnya Nonaktif (insiden 26 Des 2026).
 export function idNonaktifImporReplace(
   siswaLama: { id: string, nisn: unknown, student_status?: unknown }[],
-  nisnDipertahankan: string[]
+  nisnDipertahankan: string[],
+  idDipertahankan: string[] = []
 ): string[] {
   const dipertahankan = new Set(nisnDipertahankan.map(v => bersih(v)))
+  const idHadir = new Set(idDipertahankan)
   return siswaLama
-    .filter(s => !dipertahankan.has(bersih(s.nisn)))
+    .filter(s => !idHadir.has(s.id) && !dipertahankan.has(bersih(s.nisn)))
     .filter(s => !['Pindah', 'Lulus', 'Calon Siswa'].includes(String(s.student_status ?? '')))
     .map(s => s.id)
 }

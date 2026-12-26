@@ -238,11 +238,11 @@ const handleApplyImport = () => {
               <div class="flex flex-wrap gap-4 text-xs">
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input v-model="importMode" type="radio" value="append" class="text-blue-600" />
-                  <span class="text-slate-700"><b class="font-bold text-slate-900">Tambah Baru (Append)</b> &mdash; Hanya siswa baru, NISN yang sudah ada ditolak</span>
+                  <span class="text-slate-700"><b class="font-bold text-slate-900">Tambah Baru (Append)</b> &mdash; Hanya siswa baru, NIS/NISN yang sudah ada ditolak</span>
                 </label>
                 <label class="flex items-center gap-2 cursor-pointer">
                   <input v-model="importMode" type="radio" value="replace" class="text-rose-600" />
-                  <span class="text-rose-600"><b class="font-bold">Perbarui (Replace)</b> &mdash; Perbarui siswa yang sama (NISN), sel kosong tidak menghapus; siswa lama yang tidak ada di file dinonaktifkan (arsip Pindah/Lulus aman)</span>
+                  <span class="text-rose-600"><b class="font-bold">Perbarui (Replace)</b> &mdash; Perbarui siswa yang sama (patokan NIS dulu, baru NISN; NISN berubah memperbarui siswa yang sama), sel kosong tidak menghapus; siswa lama yang tidak ada di file dinonaktifkan (arsip Pindah/Lulus aman)</span>
                 </label>
               </div>
             </div>

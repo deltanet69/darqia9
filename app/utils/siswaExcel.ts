@@ -381,6 +381,79 @@ export function gabungImporSiswa<T extends Record<string, unknown>>(lama: T, bar
   return hasil as T
 }
 
+export interface SiswaLamaImpor {
+  id: string
+  nis?: unknown
+  nisn?: unknown
+  student_status?: unknown
+}
+
+export type HasilCocokImporSiswa =
+  | { jenis: 'baru' }
+  | { jenis: 'cocok', siswa: SiswaLamaImpor, lewat: 'NIS' | 'NISN', nisnBerubah: boolean }
+  | { jenis: 'konflik', siswaNis: SiswaLamaImpor, siswaNisn: SiswaLamaImpor }
+  | { jenis: 'nisn-jenjang-lain' }
+
+/**
+ * Pencocokan baris impor ke siswa lama (insiden 26 Des 2026: NISN berubah,
+ * patokan harus NIS). Urutan: NIS dulu — NIS sama di jenjang yang sama =
+ * siswa yang sama, NISN di file memperbarui NISN lama pada baris (id) yang
+ * sama sehingga relasi nilai/kehadiran/keuangan tidak berpindah. NIS kosong
+ * atau tidak ketemu -> cocokkan NISN. NIS dan NISN menunjuk dua siswa
+ * berbeda = konflik, baris wajib ditolak (jangan menebak). NIK bukan patokan
+ * pencocokan (hanya dicek ganda oleh pemanggil).
+ * `siswaSejenjang` WAJIB hanya siswa jenjang halaman ini: NIS unik per
+ * jenjang (index students_grade_nis_unique, migrasi 0012), NIS yang sama di
+ * jenjang lain adalah siswa lain. NISN unik lintas jenjang, jadi NISN milik
+ * jenjang lain dilaporkan terpisah. Perbandingan persis sesudah trim (nol di
+ * depan NIS berarti, tidak dinormalisasi).
+ */
+export function cocokkanImporSiswa(
+  baris: { nis?: unknown, nisn?: unknown },
+  siswaSejenjang: SiswaLamaImpor[],
+  nisnJenjangLain: Iterable<string> = []
+): HasilCocokImporSiswa {
+  const nis = bersih(baris.nis)
+  const nisn = bersih(baris.nisn)
+  const siswaNis = nis ? siswaSejenjang.find(s => bersih(s.nis) === nis) : undefined
+  const siswaNisn = nisn ? siswaSejenjang.find(s => bersih(s.nisn) === nisn) : undefined
+  if (siswaNis && siswaNisn && siswaNis.id !== siswaNisn.id) {
+    return { jenis: 'konflik', siswaNis, siswaNisn }
+  }
+  if (siswaNis) {
+    // NISN baru milik siswa jenjang lain juga konflik: jangan rebut NISN itu.
+    if (nisn && bersih(siswaNis.nisn) !== nisn && new Set(nisnJenjangLain).has(nisn)) {
+      return { jenis: 'nisn-jenjang-lain' }
+    }
+    return { jenis: 'cocok', siswa: siswaNis, lewat: 'NIS', nisnBerubah: !!nisn && bersih(siswaNis.nisn) !== nisn }
+  }
+  if (siswaNisn) return { jenis: 'cocok', siswa: siswaNisn, lewat: 'NISN', nisnBerubah: false }
+  if (nisn && new Set(nisnJenjangLain).has(nisn)) return { jenis: 'nisn-jenjang-lain' }
+  return { jenis: 'baru' }
+}
+
+/**
+ * Id siswa lama yang barisnya hadir di file (lewat NIS maupun NISN, termasuk
+ * baris konflik = kedua siswanya hadir). Dipakai mode replace agar siswa
+ * yang NISN-nya berubah tidak ikut dinonaktifkan hanya karena NISN lamanya
+ * absen dari file.
+ */
+export function idHadirImporSiswa(
+  baris: Array<{ nis?: unknown, nisn?: unknown }>,
+  siswaSejenjang: SiswaLamaImpor[]
+): string[] {
+  const perNis = new Map(siswaSejenjang.filter(s => bersih(s.nis)).map(s => [bersih(s.nis), s.id]))
+  const perNisn = new Map(siswaSejenjang.filter(s => bersih(s.nisn)).map(s => [bersih(s.nisn), s.id]))
+  const hasil = new Set<string>()
+  for (const b of baris) {
+    const idNis = bersih(b.nis) ? perNis.get(bersih(b.nis)) : undefined
+    const idNisn = bersih(b.nisn) ? perNisn.get(bersih(b.nisn)) : undefined
+    if (idNis) hasil.add(idNis)
+    if (idNisn) hasil.add(idNisn)
+  }
+  return [...hasil]
+}
+
 /** Nilai tampilan satu siswa sejajar KOLOM_SISWA (tanggal HH/BB/TTTT). */
 export function barisSiswaExcel(item: Record<string, any>): string[] {
   return KOLOM_SISWA.map((c) => {
@@ -458,7 +531,7 @@ export async function unduhExcelSiswa(namaFile: string, grade: 'SMP' | 'SMK', it
     [],
     ['1. Data diisi mulai baris 3. Baris 1 adalah judul bagian, baris 2 nama kolom. Jangan ubah kedua baris ini.'],
     ['2. Wajib diisi per baris: Nama, NISN (tepat 10 digit), Gender (L/P). Kolom lain boleh menyusul; kelengkapan data master dikejar lewat Portal Orang Tua.'],
-    ['3. Pencocokan siswa lama memakai NISN. Mode Perbarui (Replace): sel kosong TIDAK menghapus data lama, hanya sel terisi yang diterapkan. RFID kosong tidak menonaktifkan kartu.'],
+    ['3. Pencocokan siswa lama memakai NIS lebih dulu (NIS sama = siswa sama, NISN baru memperbarui NISN lama), baru NISN bila NIS kosong/tidak ketemu. NIS dan NISN yang menunjuk dua siswa berbeda ditolak. Mode Perbarui (Replace): sel kosong TIDAK menghapus data lama, hanya sel terisi yang diterapkan. RFID kosong tidak menonaktifkan kartu.'],
     ['4. Kolom NIS, NISN, NIK, No. KK, NPSN/NSM, RT/RW, kode pos, dan No. HP berformat Teks agar angka 0 di depan dan digit ke-16 tidak hilang. Jangan ubah formatnya menjadi Angka.'],
     ['5. Tanggal ditulis HH/BB/TTTT, misalnya 14/03/2011.'],
     ['6. JurusanPilihanSPMB hanya AKL, TBSM, atau TKJ (nama panjang juga diterima; OTKP/TKR/DKV lama otomatis dipindah ke penggantinya). Kolom Jurusan adalah jurusan rombel siswa.'],

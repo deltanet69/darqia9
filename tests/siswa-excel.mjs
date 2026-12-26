@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import {
   KOLOM_SISWA, KOLOM_IMPOR_SISWA, HEADER_SISWA, aoaDataSiswa, barisSiswaExcel,
-  parseSiswa, parseSiswaCsv, gabungImporSiswa, tanggalSelSiswa
+  parseSiswa, parseSiswaCsv, gabungImporSiswa, tanggalSelSiswa,
+  cocokkanImporSiswa, idHadirImporSiswa
 } from '../app/utils/siswaExcel.ts'
 
 let lulus = 0
@@ -191,6 +192,64 @@ cek('wajib impor ramping: tanpa Nama/NISN/Gender ditolak, sisanya boleh kosong',
   assert.equal(buat({ NISN: '0012345685', Gender: 'P' }).status, 'gagal')
   assert.equal(buat({ Nama: 'SISWA R', Gender: 'P' }).status, 'gagal')
   assert.equal(buat({ Nama: 'SISWA R', NISN: '0012345685' }).status, 'gagal')
+})
+
+cek('pencocokan impor: NIS patokan dulu, NISN berubah = siswa sama', () => {
+  const lama = [
+    { id: 'a', nis: '1001', nisn: '0012345678', student_status: 'Aktif' },
+    { id: 'b', nis: '1002', nisn: '0012345679', student_status: 'Aktif' },
+    { id: 'c', nis: '', nisn: '0012345680', student_status: 'Nonaktif' }
+  ]
+  // Insiden 26 Des 2026: NIS sama, NISN baru -> baris lama yang sama.
+  const ganti = cocokkanImporSiswa({ nis: '1001', nisn: '0099999999' }, lama)
+  assert.equal(ganti.jenis, 'cocok')
+  assert.equal(ganti.siswa.id, 'a')
+  assert.equal(ganti.lewat, 'NIS')
+  assert.equal(ganti.nisnBerubah, true)
+  // NIS + NISN sama persis.
+  const sama = cocokkanImporSiswa({ nis: '1001', nisn: '0012345678' }, lama)
+  assert.equal(sama.jenis, 'cocok')
+  assert.equal(sama.nisnBerubah, false)
+  // NIS kosong / tidak ketemu -> NISN.
+  assert.equal(cocokkanImporSiswa({ nis: '', nisn: '0012345679' }, lama).siswa.id, 'b')
+  assert.equal(cocokkanImporSiswa({ nis: '7777', nisn: '0012345679' }, lama).lewat, 'NISN')
+  // NIS kosong tidak boleh cocok ke siswa ber-NIS kosong.
+  assert.equal(cocokkanImporSiswa({ nis: '', nisn: '0012345680' }, lama).lewat, 'NISN')
+  // Benar-benar baru.
+  assert.equal(cocokkanImporSiswa({ nis: '2001', nisn: '0022345678' }, lama).jenis, 'baru')
+})
+
+cek('pencocokan impor: konflik NIS vs NISN dan NISN jenjang lain ditolak', () => {
+  const lama = [
+    { id: 'a', nis: '1001', nisn: '0012345678', student_status: 'Aktif' },
+    { id: 'b', nis: '1002', nisn: '0012345679', student_status: 'Aktif' }
+  ]
+  const konflik = cocokkanImporSiswa({ nis: '1001', nisn: '0012345679' }, lama)
+  assert.equal(konflik.jenis, 'konflik')
+  assert.equal(konflik.siswaNis.id, 'a')
+  assert.equal(konflik.siswaNisn.id, 'b')
+  // NIS cocok di jenjang ini, NISN baru milik jenjang lain: jangan rebut.
+  assert.equal(
+    cocokkanImporSiswa({ nis: '1001', nisn: '0055555555' }, lama, ['0055555555']).jenis,
+    'nisn-jenjang-lain')
+  // Tanpa NIS cocok, NISN jenjang lain juga ditolak (NIS unik per jenjang,
+  // jadi NIS sama di jenjang lain bukan siswa ini — pemanggil hanya
+  // meneruskan siswa sejenjang).
+  assert.equal(
+    cocokkanImporSiswa({ nis: '1001', nisn: '0055555555' }, [], ['0055555555']).jenis,
+    'nisn-jenjang-lain')
+  assert.equal(cocokkanImporSiswa({ nis: '1001', nisn: '0099999999' }, []).jenis, 'baru')
+})
+
+cek('id hadir impor: NISN berubah tetap hadir lewat NIS (tidak Nonaktif)', () => {
+  const lama = [
+    { id: 'a', nis: '1001', nisn: '0012345678', student_status: 'Aktif' },
+    { id: 'b', nis: '1002', nisn: '0012345679', student_status: 'Aktif' }
+  ]
+  assert.deepEqual(idHadirImporSiswa([{ nis: '1001', nisn: '0099999999' }], lama), ['a'])
+  // Baris konflik: kedua siswa hadir, tidak ada yang dinonaktifkan.
+  assert.deepEqual(idHadirImporSiswa([{ nis: '1001', nisn: '0012345679' }], lama).sort(), ['a', 'b'])
+  assert.deepEqual(idHadirImporSiswa([{ nis: '', nisn: '0099999999' }], lama), [])
 })
 
 console.log(`\n${lulus} tes lulus`)
