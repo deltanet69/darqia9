@@ -20,6 +20,8 @@ const judul = computed(() => props.semester === 1
 
 // Alamat & kepala sekolah dari tab Data Guru file raport SMP.
 const sekolah = { logo: '/asset/logosmp.webp', alamat: 'UJUNGHARAPAN BAHAGIA BABELAN BEKASI', kepala: 'Yulianti, S.Pd', nomor: 'NUPTK. 4059758659230200' }
+// Nama sekolah di kop header & TTD kepsek rapor SMP memakai singkatan (BCA); label khusus rapor agar permukaan lain tidak ikut berubah.
+const namaSekolahRapor = computed(() => /\(BCA\)\s*$/i.test(props.schoolName.trim()) ? props.schoolName.trim() : props.schoolName.trim() + ' (BCA)')
 
 const kelompok = computed(() => kelompokRaporSmp(props.student.mapel))
 const ekskul = computed(() => barisEkskulRapor(props.student.ekskul, 'SMP'))
@@ -50,7 +52,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
       <img :src="sekolah.logo" :alt="`Logo ${schoolName}`" class="mr-[4mm] h-[19mm] w-[18mm] flex-none object-contain">
       <div class="flex-1 leading-[1.4]">
         <p>{{ judul }}</p>
-        <p>{{ schoolName.toUpperCase() }}</p>
+        <p>{{ namaSekolahRapor.toUpperCase() }}</p>
         <p v-if="sekolah.alamat">{{ sekolah.alamat }}</p>
       </div>
     </header>
@@ -144,7 +146,7 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
     </div>
     <div class="mt-[6mm] text-center">
       <p>Mengetahui,</p>
-      <p>Kepala {{ schoolName }}</p>
+      <p>Kepala {{ namaSekolahRapor }}</p>
       <p class="mt-[17mm] font-bold underline">{{ sekolah.kepala }}</p>
       <p v-if="sekolah.nomor">{{ sekolah.nomor }}</p>
     </div>
