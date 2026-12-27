@@ -16,7 +16,9 @@ const pill = {
 }
 
 const domain = computed(() => props.jenjang === 'SMP' ? 'smpitbca' : 'smkitattaqwa9')
-const KEPUTUSAN = ['Belum Diputuskan', 'Lulus', 'Tidak Lulus', 'Cadangan']
+const pillKeputusan = (b: Baris) => b.keputusan === 'Lulus' ? pill.ok
+  : b.keputusan === 'Tidak Lulus' ? pill.bad
+    : b.keputusan === 'Cadangan' ? pill.warn : pill.mut
 
 const saran = (b: Baris) => {
   const s = props.flow.rekomendasi(b)
@@ -79,7 +81,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
             <th class="px-4 py-2.5 font-medium">Pendaftar</th>
-            <th class="px-3 py-2.5 font-medium">Gel.</th>
+            <th class="px-3 py-2.5 font-medium">Gelombang</th>
             <th class="px-3 py-2.5 font-medium">Nilai Tes</th>
             <th class="px-3 py-2.5 font-medium">Nilai Wawancara</th>
             <th class="px-3 py-2.5 font-medium">Saran Sistem</th>
@@ -94,13 +96,10 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
             </td>
-            <td data-label="Gel." class="px-3 py-3">
-              <select v-model.number="flow.kepForm[b.id]!.gel" :aria-label="`Gelombang ${b.r.s_nama}`" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-                <option v-for="g in flow.gelombangList" :key="g.gelombang" :value="g.gelombang">{{ g.gelombang }}</option>
-              </select>
-            </td>
+            <td data-label="Gelombang" class="whitespace-nowrap px-3 py-3 text-slate-600">Gelombang {{ b.gel }}</td>
             <td data-label="Nilai Tes" class="px-3 py-3">
-              {{ b.tes ? b.tes.skor : '—' }}
+              <span v-if="b.tes" class="text-[15px] font-semibold" :class="b.tes.skor >= flow.batasTes(b.gel) ? 'text-emerald-600' : 'text-rose-600'">{{ b.tes.skor }}</span>
+              <span v-else>—</span>
               <span class="block text-xs text-slate-400">min. {{ flow.batasTes(b.gel) }}</span>
             </td>
             <td data-label="Nilai Wawancara" class="whitespace-nowrap px-3 py-3 text-[13px]">
@@ -112,11 +111,8 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
             <td data-label="Saran Sistem" class="px-3 py-3">
               <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="saran(b).kelas">{{ saran(b).teks }}</span>
             </td>
-            <td data-label="Keputusan" class="w-[176px] px-3 py-3">
-              <select v-model="flow.kepForm[b.id]!.keputusan" :aria-label="`Keputusan ${b.r.s_nama}`" class="w-full rounded-lg border border-slate-300 px-2 py-2 text-sm">
-                <option v-for="k in KEPUTUSAN" :key="k">{{ k }}</option>
-              </select>
-              <button type="button" class="mt-1.5 w-full whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-center text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900" @click="flow.simpanKeputusan(b.id)">Simpan Keputusan</button>
+            <td data-label="Keputusan" class="whitespace-nowrap px-3 py-3">
+              <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pillKeputusan(b)">{{ b.keputusan || 'Belum Diputuskan' }}</span>
             </td>
             <td data-label="WA Hasil" class="whitespace-nowrap px-3 py-3">
               <span v-if="b.dikabari" class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="pill.ok">Sudah Dikirim</span>
