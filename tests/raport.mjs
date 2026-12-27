@@ -42,7 +42,7 @@ assert.equal(per.d.rataRata, null)
 assert.equal(per.d.peringkat, 4)
 assert.equal(per.d.ketuntasan, 'Belum Dinilai')
 assert.equal(per.d.status, 'Belum Ada Nilai')
-assert.equal(per.d.mapel[0].kurang, 'Tugas')
+assert.equal(per.d.mapel[0].kurang, 'Tugas, PTS, PAS') // semua komponen kurang disebut
 assert.deepEqual(hasil.map(s => s.id), ['a', 'c', 'b', 'd'])
 
 // Tanpa PAS: nilai sementara, belum siap cetak.
@@ -58,19 +58,72 @@ assert.equal(sementara.mapel[0].mode, 'sementara')
 assert.equal(sementara.rataRata, 86) // 30 + 16 + 40
 assert.equal(sementara.status, 'Belum Lengkap')
 
-// Baru PAS yang masuk (belum ada jurnal pertemuan/tugas/PTS): nilai tetap tampil
-// dari komponen yang ada, status Belum Lengkap sampai semua komponen terisi.
+// Keputusan manajemen 27 Des 2026: salah satu nilai kosong -> nilai akhir
+// otomatis kosong (strip), bukan renormalisasi, bukan 0. Baru PAS yang masuk
+// belum menghasilkan nilai sampai Tugas + PTS ikut terisi. Pertemuan kosong
+// TIDAK mengosongkan.
 const pasSaja = susunRaport({
   kelas: [{ id: 'k1', name: 'X TKJ 1', wali: '' }],
-  siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
+  siswa: [siswa('a', 'k1'), siswa('b', 'k1'), siswa('c', 'k1')],
   buku: [{ id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', guru: 'G', kkm: 75 }],
   pertemuan: [], kehadiran: [],
-  nilai: [n('bi', 'a', 'pas', '90'), n('bi', 'b', 'tugas', '80'), n('bi', 'b', 'pas', '70')]
+  nilai: [n('bi', 'a', 'pas', '90'), n('bi', 'b', 'tugas', '80'), n('bi', 'b', 'pas', '70'),
+    n('bi', 'c', 'tugas', '80'), n('bi', 'c', 'pts', '80'), n('bi', 'c', 'pas', '80')]
 })
-assert.equal(pasSaja[0].mapel[0].nilai, 90)
-assert.equal(pasSaja[0].mapel[0].kurang, 'Pertemuan')
-assert.equal(pasSaja[0].status, 'Belum Lengkap')
-assert.equal(pasSaja[1].mapel[0].nilai, 73.3) // (80*0,2 + 70*0,4) / 0,6
+const pasPer = Object.fromEntries(pasSaja.map(x => [x.id, x]))
+assert.equal(pasPer.a.mapel[0].nilai, null)
+assert.equal(pasPer.a.mapel[0].kurang, 'Tugas, PTS')
+assert.equal(pasPer.b.mapel[0].nilai, null)
+assert.equal(pasPer.b.mapel[0].kurang, 'PTS')
+assert.equal(pasPer.c.mapel[0].nilai, 80) // lengkap walau tanpa catatan pertemuan
+assert.equal(pasPer.c.mapel[0].kurang, '')
+
+// Kasus Rasya XII TKJ 2 persis: Matematika PAS kosong, Kewirausahaan PTS+PAS
+// kosong -> dua-duanya strip di leger, tidak masuk jumlah/rata-rata, tidak
+// menggeser katrol teman yang lengkap, popup menyebut semua komponen kurang.
+const bukuRasya = [
+  { id: 'mtk', kelas_id: 'k1', mapel: 'Matematika', guru: 'G', kkm: 85 },
+  { id: 'kwu', kelas_id: 'k1', mapel: 'Kewirausahaan', guru: 'G', kkm: 85 },
+  { id: 'bi', kelas_id: 'k1', mapel: 'Bahasa Indonesia', guru: 'G', kkm: 85 }
+]
+const nilaiRasya = [
+  n('mtk', 'rasya', 'tugas', '75'), n('mtk', 'rasya', 'tugas', '60'), n('mtk', 'rasya', 'tugas', '65'), n('mtk', 'rasya', 'pts', '90'),
+  n('kwu', 'rasya', 'tugas', '72'),
+  n('bi', 'rasya', 'tugas', '80'), n('bi', 'rasya', 'pts', '80'), n('bi', 'rasya', 'pas', '80'),
+  ...['mtk', 'kwu', 'bi'].flatMap(b => [n(b, 'teman', 'tugas', '80'), n(b, 'teman', 'pts', '80'), n(b, 'teman', 'pas', '80')])
+]
+const rasyaHasil = susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'XII TKJ 2', wali: '' }],
+  siswa: [siswa('rasya', 'k1'), siswa('teman', 'k1')],
+  buku: bukuRasya,
+  pertemuan: bukuRasya.map(b => ({ buku_id: b.id, pertemuan_ke: 1 })),
+  kehadiran: [], nilai: nilaiRasya
+})
+const rasya = rasyaHasil.find(x => x.id === 'rasya')
+const teman = rasyaHasil.find(x => x.id === 'teman')
+const mapelRasya = Object.fromEntries(rasya.mapel.map(m => [m.mapel, m]))
+assert.equal(mapelRasya.Matematika.nilai, null, 'Matematika PAS kosong -> strip, bukan 86')
+assert.equal(mapelRasya.Matematika.kurang, 'PAS')
+assert.equal(mapelRasya.Kewirausahaan.nilai, null, 'Kewirausahaan PTS+PAS kosong -> strip, bukan 87')
+assert.equal(mapelRasya.Kewirausahaan.kurang, 'PTS, PAS')
+assert.equal(rasya.status, 'Belum Lengkap')
+assert.equal(rasya.jumlah, mapelRasya['Bahasa Indonesia'].nilai, 'jumlah hanya mapel lengkap')
+assert.equal(rasya.rataRata, mapelRasya['Bahasa Indonesia'].nilai, 'rata-rata hanya mapel lengkap')
+assert.equal(teman.mapel.find(m => m.mapel === 'Matematika').nilai, 95, 'katrol hanya dari siswa lengkap (min=maks -> tertinggi XII)')
+// Manual Leger eksplisit tetap menimpa (keputusan manusia), mapel lain tetap strip.
+const rasyaManual = susunRaport({
+  grade: 'SMK', semester: 1,
+  kelas: [{ id: 'k1', name: 'XII TKJ 2', wali: '' }],
+  siswa: [siswa('rasya', 'k1'), siswa('teman', 'k1')],
+  buku: bukuRasya,
+  pertemuan: bukuRasya.map(b => ({ buku_id: b.id, pertemuan_ke: 1 })),
+  kehadiran: [], nilai: nilaiRasya,
+  nilaiManual: [{ student_id: 'rasya', buku_id: 'mtk', nilai: 88 }]
+}).find(x => x.id === 'rasya')
+assert.equal(rasyaManual.mapel.find(m => m.mapel === 'Matematika').nilai, 88, 'manual Leger tetap berlaku')
+assert.equal(rasyaManual.mapel.find(m => m.mapel === 'Kewirausahaan').nilai, null)
+assert.equal(rasyaManual.status, 'Belum Lengkap')
 
 assert.deepEqual(rentangSemester('2026/2027', 1), { dari: '2026-07-01', sampai: '2026-12-31' })
 assert.deepEqual(rentangSemester('2026/2027', 2), { dari: '2027-01-01', sampai: '2027-06-30' })
@@ -385,7 +438,7 @@ const lisan = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1', name:
     bs('uo', 'Unggul Office', 'Kelompok Muatan Lokal')],
   pertemuan: [{ buku_id: 'mtk', pertemuan_ke: 1 }, { buku_id: 'tf', pertemuan_ke: 1 }],
   kehadiran: [{ buku_id: 'tf', pertemuan_ke: 1, siswa_id: 'b', status: 'S' }],
-  nilai: ['mtk', 'tf', 'ubu', 'ts'].flatMap(b => [n(b, 'a', 'pas', '80'), n(b, 'b', 'pas', '60')]),
+  nilai: ['mtk', 'tf', 'ubu', 'ts'].flatMap(b => ['tugas', 'pts', 'pas'].flatMap(j => [n(b, 'a', j, '80'), n(b, 'b', j, '60')])),
   mulokSmp: [{ student_id: 'a', mulok: 'Ubudiyah', nilai: 90 }, { student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }]
 })
 const la = lisan.find(s => s.id === 'a'), lb = lisan.find(s => s.id === 'b')
@@ -423,7 +476,7 @@ const belumTerjadwal = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k
     { ...bs('ubh', 'Unggul Bahasa', 'Muatan Keunggulan'), unggulanTerjadwal: false },
     { ...bs('ict', 'ICT', 'Muatan Keunggulan'), unggulanTerjadwal: false },
     { ...bs('tf', 'Unggul Tahfidz', 'Muatan Keunggulan'), unggulanTerjadwal: false }],
-  pertemuan: [], kehadiran: [], nilai: [n('mtk', 'a', 'pas', '80'), n('ict', 'a', 'pas', '90'), n('tf', 'a', 'pas', '80')] })[0]
+  pertemuan: [], kehadiran: [], nilai: ['tugas', 'pts', 'pas'].flatMap(j => [n('mtk', 'a', j, '80'), n('ict', 'a', j, '90'), n('tf', 'a', j, '80')]) })[0]
 assert.equal(belumTerjadwal.mapel.some(m => m.kelompokSmp === 'unggulan'), false)
 assert.deepEqual(kelompokRapor(belumTerjadwal.mapel, 'SMP').map(g => g.judul),
   ['I. MUATAN NASIONAL', 'II. MUATAN KEWILAYAHAN', 'III. KELOMPOK MUATAN LOKAL'])
@@ -686,7 +739,7 @@ const englishClub = susunRaport({ grade: 'SMP', semester: 1, kelas: [{ id: 'k1',
   siswa: [siswa('a', 'k1'), siswa('b', 'k1')],
   buku: [bs('mtk', 'Matematika', 'Muatan Nasional'),
     { ...bs('ec', 'English Club', 'Muatan Keunggulan'), unggulanTerjadwal: true }],
-  pertemuan: [], kehadiran: [], nilai: [n('ec', 'a', 'pas', '80'), n('ec', 'b', 'pas', '60')],
+  pertemuan: [], kehadiran: [], nilai: ['tugas', 'pts', 'pas'].flatMap(j => [n('ec', 'a', j, '80'), n('ec', 'b', j, '60')]),
   mulokSmp: [{ student_id: 'a', mulok: 'Unggul Bahasa', nilai: 88 }],
   ekskul: [{ student_id: 'a', nama: 'Pramuka', nilai: 'A', urutan: 0 }, { student_id: 'a', nama: 'Futsal', nilai: 'B', urutan: 1 }] })
 const ea = englishClub.find(s => s.id === 'a')
@@ -795,17 +848,23 @@ assert.equal(lengkap.lengkap, true, 'siswa lengkap + ujian praktik kosong dikecu
 assert.match(lengkap.baris[0], /Semua lengkap/)
 
 const kurang = ringkasanStatusSiswa(siswaTes([
-  mapelTes('ICT', { nilai: null, kurang: 'Pertemuan' }),
-  mapelTes('Matematika', { nilai: 76, kurang: 'PAS' }),
+  mapelTes('ICT', { nilai: null, nilaiAsli: null, nilaiOtomatis: null, kurang: 'Tugas, PTS' }),
+  mapelTes('Matematika', { nilai: null, nilaiAsli: null, nilaiOtomatis: null, kurang: 'PAS' }),
+  mapelTes('Kewirausahaan', { nilai: null, nilaiAsli: null, nilaiOtomatis: null, kurang: 'PTS, PAS' }),
   mapelTes('Bahasa Inggris', { nilai: 74 }),
   mapelTes('IPA', { nilai: 70, manual: true, kurang: 'PAS' }),
   mapelTes('Unggul Office', { kelompokSmp: 'mulok', mulokSmp: 'Unggul Office', nilai: null, manual: true })
 ]), 'SMP')
-assert.deepEqual(kurang.belumAdaNilai, ['ICT'])
-assert.deepEqual(kurang.komponenKurang, [{ mapel: 'Matematika', komponen: 'PAS' }], 'manual Leger dianggap lengkap walau kurang PAS')
+assert.deepEqual(kurang.belumAdaNilai, [])
+assert.deepEqual(kurang.komponenKurang, [
+  { mapel: 'ICT', komponen: 'Tugas, PTS' },
+  { mapel: 'Matematika', komponen: 'PAS' },
+  { mapel: 'Kewirausahaan', komponen: 'PTS, PAS' }
+], 'semua komponen kurang disebut; manual Leger dianggap lengkap walau kurang PAS')
 assert.deepEqual(kurang.mulokKosong, ['Unggul Office'])
-assert.equal(kurang.kurangItem, 3)
-assert.deepEqual(kurang.remedial.map(r => r.mapel), ['Matematika', 'Bahasa Inggris', 'IPA'], 'remedial multi beserta nilai/KKM')
+assert.equal(kurang.kurangItem, 4)
+assert.equal(kurang.mapelLengkap, 2)
+assert.deepEqual(kurang.remedial.map(r => r.mapel), ['Bahasa Inggris', 'IPA'], 'remedial hanya nilai terisi di bawah KKM')
 assert.ok(kurang.dikejar.some(d => d.includes('guru ICT')) && kurang.dikejar.some(d => d.includes('Leger Rombel')))
 assert.match(kurang.baris.join('\n'), /Matematika \(PAS\)/)
 assert.match(kurang.baris.join('\n'), /Bahasa Inggris 74 \(KKM 79\)/)

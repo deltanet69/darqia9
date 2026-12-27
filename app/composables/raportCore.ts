@@ -479,9 +479,12 @@ export function ringkasanStatusSiswa(s: RaportSiswa, grade: 'SMP' | 'SMK'): Ring
   const mapel = s.mapel.filter(m => !adalahMulok(m) && !m.ujianPraktik)
   const mulok = s.mapel.filter(adalahMulok)
   const lengkapMapel = (m: RaportMapel) => m.nilai !== null && (m.manual || (m.mode === 'akhir' && m.kurang === ''))
-  const belumAdaNilai = mapel.filter(m => m.nilai === null).map(m => m.mapel)
-  const komponenKurang = mapel.filter(m => m.nilai !== null && !lengkapMapel(m))
-    .map(m => ({ mapel: m.mapel, komponen: m.kurang || 'komponen akhir' }))
+  // Nilai akhir kosong bila komponen belum lengkap (keputusan manajemen
+  // 27 Des 2026): mapel belum lengkap disebut beserta SEMUA komponen yang
+  // kurang (m.kurang), bukan hanya masuk daftar belum ada nilai.
+  const komponenKurang = mapel.filter(m => !lengkapMapel(m) && !m.manual && m.kurang !== '')
+    .map(m => ({ mapel: m.mapel, komponen: m.kurang }))
+  const belumAdaNilai = mapel.filter(m => m.nilai === null && m.kurang === '').map(m => m.mapel)
   const mulokKosong = mulok.filter(m => m.nilai === null).map(m => m.mulokSmp || m.mapel)
   const remedial = s.mapel.filter(m => m.nilai !== null && m.nilai < m.kkm)
     .map(m => ({ mapel: m.mulokSmp || m.mapel, nilai: m.nilai!, kkm: m.kkm }))
@@ -496,7 +499,7 @@ export function ringkasanStatusSiswa(s: RaportSiswa, grade: 'SMP' | 'SMK'): Ring
   const baris = lengkap
     ? [`Nilai mapel ${mapel.length}/${mapel.length} lengkap · ${labelMulok} ${mulok.length}/${mulok.length} terisi · tidak ada remedial. Semua lengkap.`]
     : [
-        `Nilai mapel ${mapel.length - belumAdaNilai.length - komponenKurang.length} dari ${mapel.length} lengkap`
+        `Nilai mapel ${mapel.filter(lengkapMapel).length} dari ${mapel.length} lengkap`
           + (belumAdaNilai.length ? ` — belum ada nilai: ${belumAdaNilai.join(', ')}` : '')
           + (komponenKurang.length ? ` — komponen kosong: ${komponenKurang.map(k => `${k.mapel} (${k.komponen})`).join(', ')}` : ''),
         `${labelMulok} ${mulok.length - mulokKosong.length} dari ${mulok.length} terisi`
@@ -505,7 +508,7 @@ export function ringkasanStatusSiswa(s: RaportSiswa, grade: 'SMP' | 'SMK'): Ring
         ...(dikejar.length ? [`Yang harus dikejar: ${dikejar.join('; ')}`] : [])
       ]
   return {
-    mapelLengkap: mapel.length - belumAdaNilai.length - komponenKurang.length, mapelTotal: mapel.length,
+    mapelLengkap: mapel.filter(lengkapMapel).length, mapelTotal: mapel.length,
     belumAdaNilai, komponenKurang,
     mulokTerisi: mulok.length - mulokKosong.length, mulokTotal: mulok.length, mulokKosong,
     remedial, ekskulWajib: wajib, ekskulWajibTerisi,

@@ -125,7 +125,7 @@ const eksporCsv = () => {
     i + 1, b.siswa.name, b.siswa.nisn, b.hasil.attendanceNormalized, b.hasil.taskNormalized ?? '', b.hasil.pts ?? '',
     ...(mode.value === 'akhir' ? [b.hasil.pas ?? ''] : []),
     b.hasil.finalScore ?? '', b.predikat,
-    b.hasil.finalScore === null ? `Menunggu ${b.hasil.missing}` : b.hasil.finalScore >= kkm.value ? 'Tuntas' : 'Belum Tuntas'
+    b.hasil.finalScore === null ? `Belum Lengkap (${b.hasil.missing})` : b.hasil.finalScore >= kkm.value ? 'Tuntas' : 'Belum Tuntas'
   ].map(sel).join(','))
   const judul = `Nilai ${bukuAktif.value.mapel} - Rombel ${props.className} - Semester ${semester.value} ${props.academicYear} - KKM ${kkm.value}`
   const blob = new Blob(['﻿' + [sel(judul), kepala.map(sel).join(','), ...isi].join('\n')], { type: 'text/csv;charset=utf-8' })
@@ -267,7 +267,7 @@ const eksporCsv = () => {
                 class="px-2.5 py-0.5 rounded-full text-[10.5px] font-bold whitespace-nowrap"
                 :class="row.hasil.finalScore === null ? 'bg-[#F2F4F7] text-[#475467]' : row.hasil.finalScore >= kkm ? 'bg-[#E7F6ED] text-[#166534]' : 'bg-[#FEF3F2] text-[#D92D20]'"
               >
-                {{ row.hasil.finalScore === null ? `Menunggu ${row.hasil.missing}` : row.hasil.finalScore >= kkm ? 'Tuntas' : 'Belum Tuntas' }}
+                {{ row.hasil.finalScore === null ? `Belum Lengkap (${row.hasil.missing})` : row.hasil.finalScore >= kkm ? 'Tuntas' : 'Belum Tuntas' }}
               </span>
             </td>
           </tr>

@@ -218,28 +218,28 @@ export const calculateAgendaScore = (input: {
     : 0
   const taskSum = input.tasks.reduce((total, score) => total + score, 0)
   const taskNormalized = input.tasks.length > 0 ? roundOne(taskSum / input.tasks.length) : null
-  const missing = input.meetingCount === 0
-    ? 'Pertemuan'
-    : taskNormalized === null
-      ? 'Tugas'
-      : input.pts === null
-        ? 'PTS'
-        : input.mode === 'akhir' && input.pas === null
-          ? 'PAS'
-          : ''
+  // Keputusan manajemen 27 Des 2026: patokan rekap Agenda Mengajar — salah
+  // satu nilai kosong, nilai akhir otomatis kosong (strip). Komponen wajib:
+  // Tugas (minimal 1 terisi) + PTS, dan pada fase akhir + PAS. Pertemuan/
+  // Kehadiran TIDAK mengosongkan (catatannya hanya ada di sebagian data).
+  // `missing` menyebut SEMUA komponen yang kurang, bukan hanya yang pertama.
+  const kurang: string[] = []
+  if (taskNormalized === null) kurang.push('Tugas')
+  if (input.pts === null) kurang.push('PTS')
+  if (input.mode === 'akhir' && input.pas === null) kurang.push('PAS')
+  const missing = kurang.join(', ')
 
-  // Nilai dihitung dari komponen yang sudah terisi, bobotnya dinormalisasi ulang
-  // (mis. baru PAS yang masuk -> nilai = PAS). Komponen kosong tidak mengosongkan
-  // nilai raport; `missing` tetap menandai kelengkapan untuk status Belum Lengkap.
-  // Kehadiran saja tanpa nilai tugas/PTS/PAS belum menghasilkan nilai.
+  // Komponen wajib belum lengkap -> tidak ada nilai akhir (bukan renormalisasi
+  // komponen terisi, bukan dihitung 0). Lengkap -> rumus bobot seperti semula;
+  // kehadiran tanpa catatan pertemuan tidak ikut bobot (dinormalisasi dari
+  // komponen nilai yang lengkap).
   const komponen: [number, number][] = []
   if (input.meetingCount > 0) komponen.push([attendanceNormalized, 0.3])
   if (taskNormalized !== null) komponen.push([taskNormalized, 0.2])
   if (input.pts !== null) komponen.push([input.pts, input.mode === 'sementara' ? 0.5 : 0.1])
   if (input.mode === 'akhir' && input.pas !== null) komponen.push([input.pas, 0.4])
-  const adaNilai = taskNormalized !== null || input.pts !== null || (input.mode === 'akhir' && input.pas !== null)
   const totalBobot = komponen.reduce((t, [, b]) => t + b, 0)
-  const weighted = adaNilai && totalBobot > 0
+  const weighted = missing === '' && totalBobot > 0
     ? komponen.reduce((t, [v, b]) => t + v * b, 0) / totalBobot
     : null
 
