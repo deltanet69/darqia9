@@ -38,6 +38,16 @@ export const batasLulusTes = (kkm: number | null | undefined) => {
   return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : KKM_BAWAAN_TES
 }
 
+// Pencarian daftar SPMB: semua kata kunci harus cocok di salah satu field
+// (nama anak/wali, NISN, no. pendaftaran, HP, jurusan, NIS). Tanda hubung dan
+// spasi diabaikan supaya "SPMB27 SMP C7B4" dan "0812-3456" tetap ketemu.
+export function cocokPencarianSpmb(kata: string, field: Array<string | null | undefined>): boolean {
+  const kunci = String(kata || '').toLowerCase().split(/\s+/).map(s => s.replace(/[^a-z0-9]/g, '')).filter(Boolean)
+  if (!kunci.length) return true
+  const jerami = field.map(f => String(f || '').toLowerCase().replace(/[^a-z0-9]/g, ''))
+  return kunci.every(k => jerami.some(j => j.includes(k)))
+}
+
 export function sudahBayar(status: string): boolean {
   const s = String(status || '').trim().toLowerCase()
   return s === 'pembayaran terverifikasi' || s === 'diterima'

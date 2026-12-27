@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
-import { BERKAS_WAJIB } from '~/utils/spmbFlowCore'
+import { BERKAS_WAJIB, cocokPencarianSpmb } from '~/utils/spmbFlowCore'
+import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 
 // Langkah 1 — Data Pendaftar: strip ringkasan alur + tabel semua pendaftar jenjang ini.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -24,8 +25,10 @@ const strip = computed(() => {
   ]
 })
 
+const cari = ref('')
+const cocokCari = (b: SpmbFlow['baris'][number]) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
 const tampil = computed(() => props.flow.baris.filter(b =>
-  filter.value === 'semua' ? true : String(b.r.status).trim().toLowerCase() === 'menunggu verifikasi'
+  (filter.value === 'semua' || String(b.r.status).trim().toLowerCase() === 'menunggu verifikasi') && cocokCari(b)
 ))
 
 const kelasStatus = (status: string, bayar: boolean) =>
@@ -46,7 +49,9 @@ const kelasStatus = (status: string, bayar: boolean) =>
       </div>
     </div>
 
-    <div class="mt-4 flex flex-wrap gap-1.5">
+    <CariSpmb v-model="cari" class="mt-4" :tampil="tampil.length" :total="flow.baris.length" />
+
+    <div class="mt-3 flex flex-wrap gap-1.5">
       <button
         v-for="f in [{ k: 'semua', l: 'Semua' }, { k: 'menunggu', l: 'Menunggu Verifikasi' }]" :key="f.k" type="button"
         class="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
@@ -91,7 +96,7 @@ const kelasStatus = (status: string, bayar: boolean) =>
             </td>
           </tr>
           <tr v-if="!tampil.length">
-            <td colspan="6" class="px-4 py-8 text-center text-slate-400">{{ filter === 'menunggu' ? 'Tidak ada pendaftar yang menunggu verifikasi.' : `Belum ada pendaftar ${jenjang}.` }}</td>
+            <td colspan="6" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : filter === 'menunggu' ? 'Tidak ada pendaftar yang menunggu verifikasi.' : `Belum ada pendaftar ${jenjang}.` }}</td>
           </tr>
         </tbody>
       </table>

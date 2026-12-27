@@ -3,6 +3,8 @@ import { computed, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { useSpmbAdmin } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
+import { cocokPencarianSpmb } from '~/utils/spmbFlowCore'
+import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 
 // Langkah 5 — Siswa SPMB: anak berkeputusan Lulus dicatat sebagai calon siswa (tanpa rombel).
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -18,6 +20,10 @@ async function masukkan() {
   admin.termuat.value = false
   admin.muat()
 }
+
+const cari = ref('')
+const cocokCari = (b: Baris) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
+const tampil = computed(() => props.flow.lulusList.filter(cocokCari))
 
 const PILL_TAHAP1: Record<string, string> = {
   Lunas: 'bg-emerald-50 text-emerald-700',
@@ -44,7 +50,9 @@ async function simpanNis(b: Baris) {
     <h2 class="text-[17px] font-semibold">Siswa SPMB</h2>
     <p class="mt-1 text-[13.5px] text-slate-500">Hanya anak berkeputusan Lulus. Centang lalu catat — anak jadi Siswa SPMB dengan NIS sementara untuk pembayaran administrasi. NIS resmi dan rombel diatur saat tahun ajaran dimulai.</p>
 
-    <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+    <CariSpmb v-model="cari" class="mt-4" :tampil="tampil.length" :total="flow.lulusList.length" />
+
+    <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
       <table class="tabel-kartu w-full min-w-[1000px] text-left text-sm font-normal">
         <thead>
           <tr class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -59,7 +67,7 @@ async function simpanNis(b: Baris) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="b in flow.lulusList" :key="b.id" class="border-t border-slate-100 align-top">
+          <tr v-for="b in tampil" :key="b.id" class="border-t border-slate-100 align-top">
             <td class="px-4 py-3">
               <input v-if="bisaDipilih(b)" type="checkbox" class="h-5 w-5 accent-[#123A7D]" :aria-label="`Pilih ${b.r.s_nama}`" :checked="flow.pilihTempat.has(b.id)" @change="flow.toggleTempat(b.id, ($event.target as HTMLInputElement).checked)">
             </td>
@@ -105,7 +113,7 @@ async function simpanNis(b: Baris) {
               <span v-else class="text-xs text-slate-400">Catat dulu sebagai Siswa SPMB</span>
             </td>
           </tr>
-          <tr v-if="!flow.lulusList.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">Belum ada anak yang diputuskan Lulus di {{ jenjang }}.</td></tr>
+          <tr v-if="!tampil.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada siswa yang cocok dengan pencarian ini.' : `Belum ada anak yang diputuskan Lulus di ${jenjang}.` }}</td></tr>
         </tbody>
       </table>
     </div>

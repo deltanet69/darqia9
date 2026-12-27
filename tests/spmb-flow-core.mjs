@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
-  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, KKM_BAWAAN_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean,
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, KKM_BAWAAN_TES, batasLulusTes, cocokPencarianSpmb, jadwalKartu, dalamJamKirim, pesanAntrean,
   SPMB_MAPEL, kelompokMapel, soalPerMapel,
   FUNGSI_WA, fungsiWaDariLabel, labelSumberWa, penjelasanGalatWa, slugWa
 } from '../app/utils/spmbFlowCore.ts'
@@ -248,6 +248,21 @@ cek('labelSumberWa + penjelasanGalatWa: bahasa awam, galat mentah tidak bocor ja
   assert.match(penjelasanGalatWa('Nomor WA wali tidak valid'), /Perbaiki nomor/)
   assert.match(penjelasanGalatWa(''), /tanpa keterangan/)
   assert.match(penjelasanGalatWa('ECONNRESET aneh'), /detail teknis/)
+})
+
+cek('cocokPencarianSpmb: nama/NISN/no pendaftaran/HP, tanda hubung dan kata majemuk', () => {
+  const f = ['SPMB27-SMP-C7B4BT', 'Zilan Aqila Purwanto', '0012345678', 'Budi Santoso', '0812-3456-7890', 'TKJ', '']
+  assert.equal(cocokPencarianSpmb('', f), true)
+  assert.equal(cocokPencarianSpmb('zilan', f), true)
+  assert.equal(cocokPencarianSpmb('aqila purwanto', f), true)
+  assert.equal(cocokPencarianSpmb('c7b4', f), true)
+  assert.equal(cocokPencarianSpmb('SPMB27 SMP', f), true)
+  assert.equal(cocokPencarianSpmb('0012345', f), true)
+  assert.equal(cocokPencarianSpmb('08123456', f), true)
+  assert.equal(cocokPencarianSpmb('budi tkj', f), true)
+  assert.equal(cocokPencarianSpmb('zilan budi', f), true)
+  assert.equal(cocokPencarianSpmb('rahma', f), false)
+  assert.equal(cocokPencarianSpmb('zilan rahma', f), false)
 })
 
 console.log(`\n${lolos} tes lolos`)

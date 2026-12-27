@@ -2,7 +2,8 @@
 import { computed, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
-import { MIN_RATA_WAWANCARA, rataWawancara } from '~/utils/spmbFlowCore'
+import { MIN_RATA_WAWANCARA, cocokPencarianSpmb, rataWawancara } from '~/utils/spmbFlowCore'
+import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 
 // Langkah 4 — Hasil Tes & Keputusan: saran sistem, keputusan petugas, WA hasil, tayang ke orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -25,7 +26,10 @@ const saran = (b: Baris) => {
 }
 const bisaDikabari = (b: Baris) => b.keputusan === 'Lulus' || b.keputusan === 'Tidak Lulus'
 const saring = ref<'semua' | 'lulus' | 'bawah'>('semua')
-const tampil = computed(() => saring.value === 'lulus' ? props.flow.lulusTes : saring.value === 'bawah' ? props.flow.bawahBatas : props.flow.selesaiTes)
+const cari = ref('')
+const cocokCari = (b: SpmbFlow['baris'][number]) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
+const dasar = computed(() => saring.value === 'lulus' ? props.flow.lulusTes : saring.value === 'bawah' ? props.flow.bawahBatas : props.flow.selesaiTes)
+const tampil = computed(() => dasar.value.filter(cocokCari))
 const belumDiterima = computed(() => props.flow.lulusTes.filter(b => !b.studentId).length)
 const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.flow.belumDikabari.length)
 </script>
@@ -52,7 +56,9 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
       </div>
     </div>
 
-    <div class="mt-4 flex flex-wrap gap-1.5">
+    <CariSpmb v-model="cari" class="mt-4" :tampil="tampil.length" :total="dasar.length" />
+
+    <div class="mt-3 flex flex-wrap gap-1.5">
       <button
         v-for="f in [{ k: 'semua', l: `Semua (${flow.selesaiTes.length})` }, { k: 'lulus', l: `Lulus Tes (${flow.lulusTes.length})` }, { k: 'bawah', l: `Di Bawah Minimal (${flow.bawahBatas.length})` }]" :key="f.k" type="button"
         class="rounded-full px-3.5 py-1.5 text-xs font-medium transition"
@@ -128,7 +134,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
               </div>
             </td>
           </tr>
-          <tr v-if="!flow.baris.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">Belum ada siswa {{ jenjang }} yang selesai tes.</td></tr>
+          <tr v-if="!tampil.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada siswa yang cocok dengan pencarian ini.' : `Belum ada siswa ${jenjang} yang selesai tes.` }}</td></tr>
         </tbody>
       </table>
     </div>

@@ -3,7 +3,8 @@ import { computed, ref, watch } from 'vue'
 import { useQueryRef } from '~/composables/useQueryRef'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
-import { SPMB_MAPEL } from '~/utils/spmbFlowCore'
+import { SPMB_MAPEL, cocokPencarianSpmb } from '~/utils/spmbFlowCore'
+import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 import PengujianBankSoalAdmin from '~/components/adminV2/spmb/flow/PengujianBankSoalAdmin.vue'
 
 // Langkah 3 — Tes & Wawancara: jadwal tes, Bank Soal SPMB, hasil tes, wawancara orang tua.
@@ -45,10 +46,14 @@ const statusTes = (b: SpmbFlow['baris'][number]) => {
 // Keputusan Diterima / Tidak Diterima hanya di Langkah 4 (data tes + wawancara
 // ada di sana); tabel ini murni hasil tes + rincian jawaban.
 
+const cari = ref('')
+const cocokCari = (b: SpmbFlow['baris'][number]) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
+const barisHasilTes = computed(() => props.flow.baris.filter(cocokCari))
 const filterW = ref<'semua' | 'Perencanaan' | 'Terjadwal' | 'Selesai'>('semua')
-const barisWawancara = computed(() => props.flow.baris.filter(b =>
+const dasarWawancara = computed(() => props.flow.baris.filter(b =>
   filterW.value === 'semua' || props.flow.statusWawancara(b) === filterW.value
 ))
+const barisWawancara = computed(() => dasarWawancara.value.filter(cocokCari))
 // Gelombang ditampilkan sebagai baris ringkasan; form hanya terbuka satu.
 const gelTerbuka = ref<number | null>(null)
 // Gelombang yang baru ditambah langsung terbuka formnya.
@@ -222,6 +227,7 @@ const ringkasWawancara = computed(() => ({
         <p class="font-semibold">Hasil Tes</p>
         <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Tabel ini hanya hasil tes: keputusan Diterima / Tidak Diterima hanya ada di Langkah 4 Keputusan, karena di sana nilai tes dan wawancara tampil bersama. Yang di bawah KKM tidak otomatis gugur, tetap bisa diterima manual oleh petugas setelah digabung nilai wawancara. Tombol Kirim Link Tes memasukkan pesan berisi link tes dan kartu tes anak ke antrean WA; token tes ada di kartu tes.</p>
       </div>
+      <CariSpmb v-model="cari" class="mt-3" :tampil="barisHasilTes.length" :total="flow.baris.length" />
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
         <table class="tabel-kartu w-full min-w-[840px] text-left text-sm font-normal">
           <thead>
@@ -236,7 +242,7 @@ const ringkasWawancara = computed(() => ({
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in flow.baris" :key="b.id" class="border-t border-slate-100 align-top">
+            <tr v-for="b in barisHasilTes" :key="b.id" class="border-t border-slate-100 align-top">
               <td data-label="No. Pendaftaran" class="whitespace-nowrap px-4 py-3 text-slate-500">{{ b.id }}</td>
               <td data-label="Nama" class="px-3 py-3">{{ b.r.s_nama }}</td>
               <td data-label="Gel." class="px-3 py-3">{{ b.gel }}</td>
@@ -259,7 +265,7 @@ const ringkasWawancara = computed(() => ({
                 </div>
               </td>
             </tr>
-            <tr v-if="!flow.baris.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">Belum ada pendaftar {{ jenjang }}.</td></tr>
+            <tr v-if="!barisHasilTes.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : `Belum ada pendaftar ${jenjang}.` }}</td></tr>
           </tbody>
         </table>
       </div>
@@ -271,6 +277,7 @@ const ringkasWawancara = computed(() => ({
         <p class="font-semibold">Tes Baca Qur'an &amp; Wawancara</p>
         <p class="mt-1">Alurnya tiga tahap: <b>1 Perencanaan</b> (tanggal wawancara gelombang belum diatur di Jadwal Tes) → <b>2 Terjadwal</b> (tanggal sudah diatur) → <b>3 Selesai</b> (tiga skor terisi, status naik sendiri). Semua perubahan tersimpan otomatis, tidak perlu tombol Simpan. Skor hanya terlihat oleh manajemen sekolah, tidak tampil di halaman orang tua.</p>
       </div>
+      <CariSpmb v-model="cari" class="mt-3" :tampil="barisWawancara.length" :total="dasarWawancara.length" />
       <div class="mt-3 grid grid-cols-3 gap-2 text-center">
         <button type="button" class="rounded-xl border px-3 py-2.5 transition" :class="filterW === 'Perencanaan' ? 'border-amber-400 bg-amber-50' : 'border-slate-200 bg-white hover:border-slate-300'" @click="filterW = filterW === 'Perencanaan' ? 'semua' : 'Perencanaan'">
           <span class="block text-lg font-bold text-amber-700">{{ ringkasWawancara.Perencanaan }}</span>
@@ -335,7 +342,7 @@ const ringkasWawancara = computed(() => ({
                 <span v-else class="text-slate-300">Otomatis</span>
               </td>
             </tr>
-            <tr v-if="!barisWawancara.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">Tidak ada data pada saringan ini.</td></tr>
+            <tr v-if="!barisWawancara.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : 'Tidak ada data pada saringan ini.' }}</td></tr>
           </tbody>
         </table>
       </div>
