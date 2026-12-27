@@ -332,3 +332,57 @@ export function ortuSiswaDariReg(r: any, studentId: string): Array<Record<string
   }
   return ortu
 }
+
+/* ---------- Lanjutan internal antar jenjang (migrasi 0193) ---------- */
+
+export interface SiswaAsalLanjutan {
+  id: string
+  nis: string
+  grade: string
+  name: string
+  student_status: string
+  birth_date?: string | null
+  lewat: 'NISN' | 'NIK'
+}
+
+// Status yang dianggap masih bersekolah di jenjang asal. Calon Siswa jenjang
+// lain bukan lanjutan (belum pernah jadi siswa aktif di sana).
+const STATUS_ASAL_AKTIF = ['Aktif', 'Siswa Aktif', '']
+
+/**
+ * Cari siswa jenjang LAIN yang kemungkinan orang yang sama dengan pendaftar:
+ * NISN sama persis, cadangan NIK + tanggal lahir sama. Hanya siswa yang masih
+ * aktif di jenjang asal. Hasilnya kandidat untuk dikonfirmasi admin — fungsi
+ * ini tidak menautkan apa pun.
+ */
+export async function cariSiswaAsalLanjutan(
+  admin: any,
+  reg: { jenjang?: string, s_nisn?: string | null, s_nik?: string | null, s_tgl?: string | null }
+): Promise<SiswaAsalLanjutan | null> {
+  const tujuan = jenjangKeyDariJenjang(String(reg.jenjang || ''))
+  const nisn = String(reg.s_nisn || '').replace(/\D/g, '')
+  const nik = String(reg.s_nik || '').replace(/\D/g, '')
+  const tgl = String(reg.s_tgl || '').slice(0, 10)
+  const kolom = 'id, nis, grade, name, student_status, birth_date'
+  const layak = (s: any) => s && s.grade !== tujuan && STATUS_ASAL_AKTIF.includes(String(s.student_status || '').trim())
+  if (nisn.length === 10) {
+    const { data } = await admin.from('students').select(kolom).eq('nisn', nisn).neq('grade', tujuan)
+    const s = (data || []).find(layak)
+    if (s) return { ...s, lewat: 'NISN' }
+  }
+  if (nik.length === 16 && /^\d{4}-\d{2}-\d{2}$/.test(tgl)) {
+    const { data } = await admin.from('students').select(kolom).eq('nik', nik).neq('grade', tujuan)
+    const s = (data || []).find((x: any) => layak(x) && String(x.birth_date || '').slice(0, 10) === tgl)
+    if (s) return { ...s, lewat: 'NIK' }
+  }
+  return null
+}
+
+/** Kolom lanjutan (0193) mungkin belum ada: probe sekali per request. */
+export async function kolomLanjutanAda(admin: any): Promise<{ siswaAsal: boolean, regLanjutan: boolean }> {
+  const [a, b] = await Promise.all([
+    admin.from('students').select('siswa_asal_id').limit(1),
+    admin.from('spmb_registrations').select('lanjutan_status').limit(1)
+  ])
+  return { siswaAsal: !a.error, regLanjutan: !b.error }
+}

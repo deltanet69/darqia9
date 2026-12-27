@@ -5,6 +5,7 @@ import { useSpmbAdmin } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
 import { cocokPencarianSpmb } from '~/utils/spmbFlowCore'
 import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
+import BadgeLanjutan from '~/components/adminV2/spmb/flow/BadgeLanjutan.vue'
 
 // Langkah 5 — Siswa SPMB: anak berkeputusan Lulus dicatat sebagai calon siswa (tanpa rombel).
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -22,7 +23,7 @@ async function masukkan() {
 }
 
 const cari = ref('')
-const cocokCari = (b: Baris) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
+const cocokCari = (b: Baris) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis, b.lanjutan?.asalNis])
 const tampil = computed(() => props.flow.lulusList.filter(cocokCari))
 const belumDikabariLulus = computed(() => props.flow.lulusList.filter(b => !b.dikabari))
 
@@ -34,8 +35,10 @@ const PILL_TAHAP1: Record<string, string> = {
 const keu = (b: Baris) => props.flow.keuMap[b.id]
 const calon = (b: Baris) => keu(b)?.status === 'Calon Siswa'
 // Siswa SPMB yang sudah tercatat tapi belum punya kode tetap bisa dicentang untuk dipasangi kode.
-const bisaDipilih = (b: Baris) => !b.studentId || (calon(b) && !keu(b)?.kode)
-const hanyaKode = computed(() => props.flow.pilihTempat.size > 0 && props.flow.lulusList.filter(b => props.flow.pilihTempat.has(b.id)).every(b => b.studentId))
+const perluPerbaikan = (b: Baris) => b.lanjutan?.keadaan === 'perlu_perbaikan'
+const bisaDipilih = (b: Baris) => !b.studentId || perluPerbaikan(b) || (calon(b) && !keu(b)?.kode)
+const hanyaKode = computed(() => props.flow.pilihTempat.size > 0 && props.flow.lulusList.filter(b => props.flow.pilihTempat.has(b.id)).every(b => b.studentId && !perluPerbaikan(b)))
+const adaPerbaikanDipilih = computed(() => props.flow.lulusList.some(b => props.flow.pilihTempat.has(b.id) && perluPerbaikan(b)))
 
 // Satu baris saja yang sedang diisi NIS resminya.
 const nisEdit = ref<string | null>(null)
@@ -83,12 +86,14 @@ async function simpanNis(b: Baris) {
             <td data-label="Pendaftar" class="px-3 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
+              <BadgeLanjutan :flow="flow" :baris="b" :jenjang="jenjang" />
             </td>
             <td data-label="Jenjang &amp; Jurusan" class="px-3 py-3">{{ jenjang }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</td>
             <td data-label="NIS" class="px-3 py-3">
               <template v-if="b.studentId">
                 <span class="whitespace-nowrap font-mono text-[13px]">{{ keu(b)?.nis || b.nis || '—' }}</span>
                 <span class="block text-xs text-slate-400">{{ calon(b) ? 'Sementara' : 'Resmi' }}</span>
+                <span v-if="b.lanjutan?.keadaan === 'tertaut'" class="block text-xs text-slate-400">ex-{{ b.lanjutan.asalGrade === 'SMP' ? 'SMP IT BCA' : 'SMK IT Attaqwa 9' }} · {{ b.lanjutan.asalNis }}</span>
                 <template v-if="calon(b)">
                   <form v-if="nisEdit === b.id" class="mt-2 flex flex-wrap gap-1.5" @submit.prevent="simpanNis(b)">
                     <input v-model="nisBaru" inputmode="numeric" maxlength="20" :aria-label="`NIS resmi ${b.r.s_nama}`" placeholder="NIS resmi" class="w-32 rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
@@ -101,7 +106,9 @@ async function simpanNis(b: Baris) {
               <span v-else class="text-slate-400">—</span>
             </td>
             <td data-label="Status" class="px-3 py-3">
-              <span v-if="b.studentId && keu(b) && !calon(b)" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">Siswa aktif (NIS resmi)</span>
+              <span v-if="perluPerbaikan(b)" class="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Perlu perbaikan tautan</span>
+              <span v-else-if="b.lanjutan?.keadaan === 'tertaut' && b.studentId" class="whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Calon {{ jenjang }} · Lanjutan {{ b.lanjutan.asalGrade === 'SMP' ? 'SMP BCA' : 'SMK Attaqwa 9' }}</span>
+              <span v-else-if="b.studentId && keu(b) && !calon(b)" class="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700">Siswa aktif (NIS resmi)</span>
               <span v-else-if="b.studentId" class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">Sudah tercatat sebagai Siswa SPMB</span>
               <span v-else class="whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700">Belum dicatat</span>
             </td>
@@ -121,7 +128,7 @@ async function simpanNis(b: Baris) {
             <td data-label="Akses Portal Orang Tua" class="px-3 py-3">
               <div v-if="b.studentId" class="flex flex-wrap items-center gap-2">
                 <span class="whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium" :class="flow.aksesTerkirim(b) ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'">{{ flow.aksesTerkirim(b) ? 'Sudah dikirim' : keu(b)?.tahap1 === 'Lunas' ? 'Lunas, belum dikirim' : 'Menunggu lunas Tahap Awal' }}</span>
-                <button type="button" :disabled="flow.sedangAkses || keu(b)?.tahap1 !== 'Lunas'" :title="keu(b)?.tahap1 === 'Lunas' ? '' : 'Akses portal baru dikirim setelah Pembayaran Tahap Awal lunas'" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimAkses([b.id])">{{ flow.aksesTerkirim(b) ? 'Kirim Ulang' : 'Kirim Akses via WA' }}</button>
+                <button type="button" :disabled="flow.sedangAkses || keu(b)?.tahap1 !== 'Lunas'" :title="keu(b)?.tahap1 === 'Lunas' ? '' : 'Akses portal baru dikirim setelah Pembayaran Tahap Awal lunas'" class="whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimAkses([b.id])">{{ b.lanjutan?.keadaan === 'tertaut' ? (flow.aksesTerkirim(b) ? 'Kirim Ulang Info NIS &amp; Tagihan' : 'Kirim Info NIS &amp; Tagihan via WA') : (flow.aksesTerkirim(b) ? 'Kirim Ulang' : 'Kirim Akses via WA') }}</button>
               </div>
               <span v-else class="text-xs text-slate-400">Catat dulu sebagai Siswa SPMB</span>
             </td>
@@ -141,7 +148,7 @@ async function simpanNis(b: Baris) {
         </select>
         <p class="mt-1.5 text-xs text-slate-500">Dipasang ke siswa yang dicentang, termasuk Siswa SPMB yang belum punya kode, lalu tagihan Tingkat 1 (administrasi Tahap 1) dirilis.</p>
         <button type="button" :disabled="flow.menempatkan || !flow.pilihTempat.size || (hanyaKode && !flow.kodeTerima)" class="mt-3 min-h-[44px] w-full rounded-lg bg-[#2563EB] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1D4FD0] disabled:opacity-50 sm:w-auto" @click="masukkan()">
-          {{ flow.menempatkan ? 'Memproses…' : `${hanyaKode ? 'Pasang Kode Keuangan' : 'Catat sebagai Siswa SPMB'} (${flow.pilihTempat.size})` }}
+          {{ flow.menempatkan ? 'Memproses…' : `${adaPerbaikanDipilih ? 'Catat Ulang (Perbaikan Lanjutan)' : hanyaKode ? 'Pasang Kode Keuangan' : 'Catat sebagai Siswa SPMB'} (${flow.pilihTempat.size})` }}
         </button>
       </div>
 

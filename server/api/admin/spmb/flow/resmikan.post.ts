@@ -1,5 +1,6 @@
 import { gerbangAdminUsers } from '../../../../utils/adminUsersGate'
 import { catatLogServer } from '../../../../utils/catatLogServer'
+import { salinFotoSiswa } from '../../../../utils/fotoSiswa'
 
 // POST /api/admin/spmb/flow/resmikan { studentId, nis }
 // Tetapkan NIS resmi untuk Siswa SPMB: NIS sementara diganti di data siswa, pendaftaran, dan seluruh catatan
@@ -23,6 +24,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 500, statusMessage: 'NIS resmi gagal ditetapkan.' })
   }
   const h = data as { nis_lama: string, nis_baru: string, grade: string, nama: string }
+  // Foto anak lanjutan disalin ke nama NIS sementara saat penempatan;
+  // ikutkan ke NIS resmi (best-effort, tidak menggagalkan penetapan).
+  await salinFotoSiswa(h.nis_lama, h.nis_baru)
   await catatLogServer(db, { id: uid, nama: caller.user_metadata?.name || email }, 'SPMB', 'tetapkan NIS resmi', `${h.nama} (${h.grade}): ${h.nis_lama} -> ${h.nis_baru}`)
   return { ok: true, ...h }
 })

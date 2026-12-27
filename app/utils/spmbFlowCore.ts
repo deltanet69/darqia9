@@ -314,3 +314,54 @@ export function soalPerMapel<T extends { mapel?: string | null }>(bank: T[], n: 
     return Array.from({ length: kuota[i]! }, (_, j) => dasar[(acak.geser + j) % dasar.length]!)
   })
 }
+
+/* ---------- Lanjutan internal antar jenjang (SMP -> SMK) ---------- */
+// Satu orang, dua enrollment: record jenjang asal utuh, jenjang tujuan dibuatkan
+// record Calon Siswa baru yang tertaut (students.siswa_asal_id, migrasi 0193).
+// NIS/NISN unik PER JENJANG, jadi anak lanjutan tidak nabrak master siswa
+// maupun kode keuangan jenjang asal.
+
+export type KeadaanLanjutan = 'menunggu_konfirmasi' | 'tertaut' | 'bukan' | 'perlu_perbaikan'
+
+export interface InfoLanjutan {
+  keadaan: KeadaanLanjutan
+  asalId: string
+  asalNama: string
+  asalGrade: string
+  asalNis: string
+  asalStatus: string
+  lewat: 'NISN' | 'NIK'
+  // Sisa tagihan di jenjang asal (peringatan saja, tidak digabung ke tujuan).
+  tunggakanAsal?: number
+}
+
+export const labelLanjutan = (asalGrade: string): string =>
+  asalGrade === 'SMP' ? 'Lanjutan SMP BCA' : asalGrade === 'SMK' ? 'Lanjutan SMK Attaqwa 9' : `Lanjutan ${asalGrade}`
+
+export type AksiPenempatanLanjutan =
+  | 'taut_sejenjang' // sudah ada siswa di jenjang tujuan: tautkan, jangan buat ganda
+  | 'buat_baru' // pendaftar luar / bukan orang yang sama: record baru tanpa tautan asal
+  | 'buat_baru_tertaut' // lanjutan terkonfirmasi: record baru + siswa_asal_id
+  | 'menunggu_konfirmasi' // kandidat beda jenjang belum dikonfirmasi admin: jangan menaut diam-diam
+  | 'perbaiki_tertaut_salah' // pendaftaran terlanjur tertaut ke record jenjang asal: buat record tujuan, pindah tautan
+
+/**
+ * Keputusan penempatan satu pendaftar terkait lanjutan internal.
+ * `gradeTertaut`: grade record yang sekarang ditunjuk student_id pendaftaran
+ * (null bila belum ditempatkan). Kandidat = siswa aktif jenjang lain yang
+ * NISN-nya (atau NIK+tanggal lahirnya) sama.
+ */
+export function aksiPenempatanLanjutan(o: {
+  jenjangTujuan: string
+  gradeTertaut: string | null
+  adaSejenjang: boolean
+  adaKandidatBedaJenjang: boolean
+  konfirmasi: 'tertaut' | 'bukan' | null
+}): AksiPenempatanLanjutan {
+  if (o.gradeTertaut && o.gradeTertaut !== o.jenjangTujuan) return 'perbaiki_tertaut_salah'
+  if (o.adaSejenjang) return 'taut_sejenjang'
+  if (!o.adaKandidatBedaJenjang) return 'buat_baru'
+  if (o.konfirmasi === 'tertaut') return 'buat_baru_tertaut'
+  if (o.konfirmasi === 'bukan') return 'buat_baru'
+  return 'menunggu_konfirmasi'
+}

@@ -1,7 +1,7 @@
 import { gerbangAdminUsers } from '../../../../utils/adminUsersGate'
 import { catatLogServer } from '../../../../utils/catatLogServer'
 import { hashSandiOrtu, sandiAcakOrtu } from '../../../../utils/ortuSandi'
-import { DOMAIN_SPMB, antrikanWaFlow, jenjangKeyDariJenjang, renderTemplateFlow, type BarisRegFlow } from '../../../../utils/spmbFlow'
+import { DOMAIN_SPMB, antrikanWaFlow, jenjangKeyDariJenjang, kolomLanjutanAda, renderTemplateFlow, type BarisRegFlow } from '../../../../utils/spmbFlow'
 import { nomorWa62 } from '../../../../utils/spmbWaTemplate'
 import { LABEL_WA_AKSES } from '../../../../../app/utils/spmbFlowCore'
 import { KUNCI_TPL_LUNAS, LABEL_WA_LUNAS, setinganTahapAwalLengkap } from '../../../../../app/utils/spmbTahapAwalCore'
@@ -37,6 +37,24 @@ export default defineEventHandler(async (event) => {
   if (eAkun) throw createError({ statusCode: 503, statusMessage: 'Portal orang tua belum siap. Terapkan migrasi 0080.' })
   const akunMap = new Map<string, { must_change_password: boolean }>((akunAda || []).map((a: any) => [a.student_id, a]))
 
+  // Anak lanjutan internal (0193): akun portal orang tua yang SAMA dipakai
+  // untuk enrollment tujuan. Bila akun jenjang asal sudah aktif (kata sandi
+  // sudah diganti orang tua), hash-nya disalin ke record tujuan dan WA hanya
+  // berisi info NIS + tagihan — tidak ada kata sandi baru, tidak ada reset.
+  const kolomLanjutan = await kolomLanjutanAda(admin)
+  const asalDariSiswa = new Map<string, string>()
+  const akunAsalMap = new Map<string, { password_hash: string, must_change_password: boolean }>()
+  if (kolomLanjutan.siswaAsal && idSiswa.length) {
+    const { data: siswaTujuan } = await admin.from('students').select('id, siswa_asal_id').in('id', idSiswa)
+    for (const s of siswaTujuan || []) if (s.siswa_asal_id) asalDariSiswa.set(s.id, s.siswa_asal_id)
+    const idAsal = [...new Set(asalDariSiswa.values())]
+    if (idAsal.length) {
+      const { data: akunAsal } = await admin.from('parent_accounts')
+        .select('student_id, password_hash, must_change_password').in('student_id', idAsal)
+      for (const a of akunAsal || []) akunAsalMap.set(a.student_id, a)
+    }
+  }
+
   // Akses yang masih menunggu giliran kirim tidak boleh ditimpa kata sandi baru (kata sandi di WA pertama jadi tidak berlaku).
   const { data: menunggu } = await admin.from('wa_outbox').select('reg_id').in('reg_id', regIds).in('status', [LABEL_WA_AKSES, LABEL_WA_LUNAS]).eq('keadaan', 'antre')
   const sedangAntre = new Set((menunggu || []).map((o: any) => o.reg_id))
@@ -57,7 +75,7 @@ export default defineEventHandler(async (event) => {
   const metaAkses = pakaiTemplateLunas
     ? { fungsi: 'pembayaran', templateKunci: KUNCI_TPL_LUNAS, sumber: 'admin', batchId, dikirimOleh: caller.user_metadata?.name || email || null }
     : { fungsi: 'akses', templateKunci: 'akses_portal', sumber: 'admin', batchId, dikirimOleh: caller.user_metadata?.name || email || null }
-  const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, sudahAktif: 0, belumDicatat: 0, tidakDitemukan: 0, belumLunas: 0, saklarMati: 0 }
+  const hasil = { diantrikan: 0, sudahAntre: 0, tanpaNomor: 0, gagal: 0, sudahAktif: 0, belumDicatat: 0, tidakDitemukan: 0, belumLunas: 0, saklarMati: 0, infoLanjutan: 0 }
   for (const id of regIds) {
     const r = (regs || []).find((x: any) => x.id === id) as (BarisRegFlow & { student_id: string | null }) | undefined
     if (!r) { hasil.tidakDitemukan++; continue }
@@ -78,6 +96,29 @@ export default defineEventHandler(async (event) => {
     const nisn = String((r as any).s_nisn || '').trim()
     const nis = String((r as any).nis || '').trim()
     if (!nisn && !nis) { hasil.gagal++; continue }
+
+    // Lanjutan internal berakun asal aktif: salin hash yang sama, kirim info
+    // NIS & tagihan saja. Akun tujuan yang sudah aktif tidak disentuh.
+    const asalId = asalDariSiswa.get(r.student_id)
+    const akunAsal = asalId ? akunAsalMap.get(asalId) : undefined
+    if (akunAsal && !akunAsal.must_change_password) {
+      const { error: eSalin } = await admin.from('parent_accounts').upsert({
+        student_id: r.student_id, password_hash: akunAsal.password_hash, must_change_password: false,
+        failed_count: 0, locked_until: null, updated_at: new Date().toISOString()
+      }, { onConflict: 'student_id' })
+      if (eSalin) { hasil.gagal++; continue }
+      const keyInfo = jenjangKeyDariJenjang(r.jenjang)
+      const alamatInfo = `https://parent.${DOMAIN_SPMB[keyInfo].replace(/^spmb\./, '')}`
+      const renderInfo = renderTemplateFlow(isiTemplate, r, null, { variabel: variabelTahapAwal(konteks[id]) })
+      const isiInfo = [['{nisn}', nisn || nis], ['{kata_sandi}', '(kata sandi yang sama seperti akun sebelumnya)'], ['{link_portal}', alamatInfo]]
+        .reduce((t, [tag, nilai]) => t.split(tag).join(nilai), renderInfo)
+        + `\n\nNIS ${keyInfo} ananda: ${nis}. Bapak/Ibu masuk dengan NISN dan kata sandi yang sama seperti sebelumnya — tidak ada kata sandi baru.`
+      const keadaanInfo = await antrikanWaFlow(admin, r, labelPesan, isiInfo, `${r.id}:akses:${Date.now()}`, null, metaAkses)
+      if (keadaanInfo === 'antre') { hasil.diantrikan++; hasil.infoLanjutan++ }
+      else if (keadaanInfo === 'sudah_antre') hasil.sudahAntre++
+      else hasil.gagal++
+      continue
+    }
 
     const sandi = sandiAcakOrtu()
     const { error } = await admin.from('parent_accounts').upsert({

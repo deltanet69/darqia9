@@ -4,6 +4,7 @@ import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
 import { MIN_RATA_WAWANCARA, cocokPencarianSpmb, rataWawancara } from '~/utils/spmbFlowCore'
 import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
+import BadgeLanjutan from '~/components/adminV2/spmb/flow/BadgeLanjutan.vue'
 
 // Langkah 4 — Hasil Tes & Keputusan: saran sistem, keputusan petugas, WA hasil, tayang ke orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -95,6 +96,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
             <td data-label="Pendaftar" class="px-4 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
+              <BadgeLanjutan :flow="flow" :baris="b" :jenjang="jenjang" />
             </td>
             <td data-label="Gelombang" class="whitespace-nowrap px-3 py-3 text-slate-600">Gelombang {{ b.gel }}</td>
             <td data-label="Nilai Tes" class="px-3 py-3">
@@ -124,7 +126,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
               <div class="ml-auto flex w-[164px] flex-col gap-1.5">
                 <span v-if="b.studentId" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.ok">Sudah jadi siswa</span>
                 <template v-else>
-                  <button type="button" :disabled="flow.sedangTerima" class="w-full whitespace-nowrap rounded-lg bg-[#1B5FD9] px-3 py-2 text-center text-xs font-medium text-white transition hover:bg-[#175CD3] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">Diterima</button>
+                  <button type="button" :disabled="flow.sedangTerima || b.lanjutan?.keadaan === 'menunggu_konfirmasi'" :title="b.lanjutan?.keadaan === 'menunggu_konfirmasi' ? 'Konfirmasi lanjutan internal dulu' : ''" class="w-full whitespace-nowrap rounded-lg bg-[#1B5FD9] px-3 py-2 text-center text-xs font-medium text-white transition hover:bg-[#175CD3] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">Diterima</button>
                   <button type="button" :disabled="b.keputusan === 'Tidak Lulus'" class="w-full whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 py-2 text-center text-xs font-medium text-rose-600 transition hover:bg-rose-50 disabled:opacity-50" @click="flow.putuskanTidakDiterima([b.id])">Tidak Diterima</button>
                 </template>
               </div>
