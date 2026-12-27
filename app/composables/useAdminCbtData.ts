@@ -1009,6 +1009,21 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     if (e) throw new Error(e.message)
   }
 
+  // Nilai manual CBT (0192): nilai akhir penugasan selesai ditetapkan
+  // Superadmin/guru mapel dengan alasan wajib, tanpa mengarang jawaban dan
+  // tanpa ujian ulang (mis. jawaban hilang karena bug sistem). nilai null =
+  // hapus, kembali ke hitungan jawaban. Gerbang hak ditegakkan RPC server;
+  // sebelum migrasi dirun, pesan jujur menyebut file migrasinya.
+  const setNilaiManual = async (assignmentId: string, nilai: number | null, alasan: string) => {
+    const { data, error: e } = await client.rpc('cbt_set_nilai_manual', {
+      p_assignment_id: assignmentId, p_nilai: nilai, p_alasan: alasan
+    })
+    if (e) throw new Error(/cbt_set_nilai_manual/.test(e.message)
+      ? 'Jalankan migrasi 0192_nilai_manual_cbt.sql di Supabase SQL Editor.'
+      : e.message)
+    return data as { nilaiManual: number | null, alasanManual: string | null, nilaiJawaban: number, nilai: number }
+  }
+
   // Indeks soal ringan (id, nomor, grup cerita per bank) untuk form Buat Ujian: tanpa teks/opsi/rubrik,
   // jadi daftar mapel & jumlah soal tampil tanpa menunggu isi seluruh bank soal.
   type IndeksSoal = { id: string, number: number, storyGroup?: string }
@@ -1920,6 +1935,7 @@ export const useAdminCbtData = (source: AssessmentSource = 'cbt') => {
     loadEsai,
     loadJawaban,
     koreksiEsai,
+    setNilaiManual,
     pulihkanUjian,
     adminBukaKunci,
     adminResetPelanggaran,

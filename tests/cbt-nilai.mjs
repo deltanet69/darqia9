@@ -31,4 +31,9 @@ assert.deepEqual(rekapNilai([
   { status: 'Belum Selesai', nilai: null }
 ]), { peserta: 5, dinilai: 3, tuntas: 2, perluKoreksi: 1, rata: 78.3 }, 'rata-rata hanya dari nilai final')
 assert.equal(rekapNilai([]).rata, null)
+const manual = (nilai, menunggu = 0) => ({ status: 'selesai', menunggu, nilai, nilaiManual: nilai })
+assert.equal(statusNilai(manual(82, 5), 75, false), 'Tuntas', 'nilai manual final walau esai menunggu koreksi')
+assert.equal(statusNilai(manual(60), 75, false), 'Remedial', 'status nilai manual mengikuti KKM')
+assert.equal(statusNilai({ status: 'selesai', menunggu: 1, nilai: 90, nilaiManual: null }, 75, false), 'Perlu Koreksi', 'tanpa manual, esai menunggu tetap menahan')
+
 console.log('ok nilai siswa')

@@ -14,14 +14,20 @@ export interface NilaiPenugasan {
   esaiSoal: number
   menunggu: number
   nilai: number | null
+  // Nilai manual CBT (0192): nilai akhir ditetapkan guru/Superadmin dengan
+  // alasan, menimpa hitungan jawaban. Null = hitungan jawaban biasa.
+  nilaiManual?: number | null
+  alasanManual?: string | null
+  nilaiJawaban?: number | null
 }
 
 export type StatusNilai = 'Tuntas' | 'Remedial' | 'Perlu Koreksi' | 'Belum Selesai' | 'Tidak Ikut'
 
 // ujianBerakhir: jadwal ujian sudah lewat (siswa yang belum mulai = tidak ikut).
-export const statusNilai = (r: Pick<NilaiPenugasan, 'status' | 'menunggu' | 'nilai'>, kkm: number, ujianBerakhir: boolean): StatusNilai => {
+export const statusNilai = (r: Pick<NilaiPenugasan, 'status' | 'menunggu' | 'nilai' | 'nilaiManual'>, kkm: number, ujianBerakhir: boolean): StatusNilai => {
   if (r.status !== 'selesai') return ujianBerakhir && r.status === 'belum_mulai' ? 'Tidak Ikut' : 'Belum Selesai'
-  if (r.menunggu > 0) return 'Perlu Koreksi'
+  // Nilai manual adalah nilai final: tidak ditahan koreksi esai.
+  if (r.nilaiManual == null && r.menunggu > 0) return 'Perlu Koreksi'
   return (r.nilai ?? 0) >= kkm ? 'Tuntas' : 'Remedial'
 }
 

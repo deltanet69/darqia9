@@ -21,6 +21,8 @@ interface Props {
   esaiSoal: number
   menunggu: number
   nilaiAkhir: number | null
+  nilaiManual?: number | null
+  alasanManual?: string | null
   label: string
   kkm: number
   daftar: JawabanPenugasan[]
@@ -128,6 +130,15 @@ const labelOpsi = (j: JawabanPenugasan, huruf: string) => {
         <span>Detail Jawaban · {{ nama }} · {{ kelas }} · NISN {{ nisn || '-' }} · {{ mapel }}</span>
       </div>
 
+      <div
+        v-if="nilaiManual != null"
+        class="p-3.5 rounded-xl bg-[#FFFAEB] border border-[#FEDF89] text-[#7A3A06] text-xs leading-relaxed"
+      >
+        <b>Nilai akhir ditetapkan manual: {{ nilaiManual }}.</b>
+        <span v-if="alasanManual"> Alasan: {{ alasanManual }}</span>
+        <span class="block mt-1">Jawaban di bawah tampil apa adanya dari server dan tidak diubah oleh nilai manual.</span>
+      </div>
+
       <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 border-b border-[#E7EBF2] pb-4">
         <div>
           <span class="block text-[10px] text-[#667085]">Nilai Objektif</span>
@@ -141,7 +152,7 @@ const labelOpsi = (j: JawabanPenugasan, huruf: string) => {
         </div>
         <div>
           <span class="block text-[10px] text-[#667085]">Nilai Akhir (KKM {{ kkm }})</span>
-          <b class="text-xl font-mono font-semibold text-[#087C52]">{{ nilaiAkhir ?? '-' }} · {{ label }}</b>
+          <b class="text-xl font-mono font-semibold text-[#087C52]">{{ nilaiAkhir ?? '-' }}<span v-if="nilaiManual != null" class="ml-1.5 align-middle text-[10px] font-sans font-extrabold px-2 py-0.5 rounded-full bg-[#FFFAEB] border border-[#FEDF89] text-[#B54708]">Nilai Manual</span> · {{ label }}</b>
         </div>
         <div>
           <span class="block text-[10px] text-[#667085]">Total Soal</span>

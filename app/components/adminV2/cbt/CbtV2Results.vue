@@ -20,7 +20,8 @@ const emit = defineEmits<{
   (e: 'open-drawer', type: string, payload?: any): void
 }>()
 
-const cbtData = useAdminCbtData(props.source ?? 'cbt')
+const sumber = props.source ?? 'cbt'
+const cbtData = useAdminCbtData(sumber)
 
 // 3 Modes: classes | students | detail — disimpan di URL agar Back persis.
 // Mode lama 'essay' dialiaskan ke 'detail' agar tautan lama tidak rusak.
@@ -154,6 +155,55 @@ const simpanSkorEsai = async (questionId: string, persen: number) => {
   jawaban.value = await cbtData.loadJawaban(s.id, true)
 }
 
+// Nilai manual CBT (0192): jalan resmi menetapkan nilai akhir penugasan
+// selesai (mis. jawaban hilang karena bug sistem) tanpa ujian ulang dan
+// tanpa jawaban palsu. Hanya CBT; hak per ujian sama dengan koreksi esai
+// (izin ubah Nilai Siswa atau pengampu), gerbang akhir di RPC server.
+const manualTarget = ref<Baris | null>(null)
+const manualNilai = ref<number | null>(null)
+const manualAlasan = ref('')
+const manualMenyimpan = ref(false)
+const bolehNilaiManual = (s: Baris) => sumber === 'cbt' && s.status === 'selesai' && cbtData.bolehKoreksiUjian(s.exam)
+const bukaNilaiManual = (s: Baris) => {
+  manualTarget.value = s
+  manualNilai.value = s.nilaiManual ?? s.nilai
+  manualAlasan.value = s.alasanManual ?? ''
+}
+const tutupNilaiManual = () => {
+  if (!manualMenyimpan.value) manualTarget.value = null
+}
+const simpanNilaiManual = async (hapus = false) => {
+  const s = manualTarget.value
+  if (!s) return
+  const alasan = manualAlasan.value.trim()
+  if (alasan.length < 5) {
+    emit('toast', 'Alasan nilai manual wajib diisi (minimal 5 karakter).')
+    return
+  }
+  if (!hapus && (manualNilai.value === null || !Number.isFinite(manualNilai.value) || manualNilai.value < 0 || manualNilai.value > 100)) {
+    emit('toast', 'Nilai manual harus 0 sampai 100.')
+    return
+  }
+  manualMenyimpan.value = true
+  try {
+    await cbtData.setNilaiManual(s.id, hapus ? null : manualNilai.value, alasan)
+    const segar = await cbtData.loadNilai([s.examId], { paksa: true })
+    rows.value = [...rows.value.filter(r => r.examId !== s.examId), ...segar]
+    const baru = segar.find(r => r.id === s.id)
+    if (baru && selectedStudent.value?.id === s.id) {
+      selectedStudent.value = { ...baru, exam: s.exam, label: statusNilai(baru, s.exam.kkm, s.exam.status === 'Selesai') }
+    }
+    manualTarget.value = null
+    emit('toast', hapus
+      ? `Nilai manual ${s.nama} dihapus, kembali ke hitungan jawaban.`
+      : `Nilai manual ${s.nama} tersimpan.`)
+  } catch (e: any) {
+    emit('toast', e?.message ?? 'Nilai manual gagal disimpan.')
+  } finally {
+    manualMenyimpan.value = false
+  }
+}
+
 const csvSel = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`
 const exportCsv = async (classId: string | null) => {
   if (memuat.value) { emit('toast', 'Nilai masih dimuat, ekspor tunggu sampai selesai agar CSV tidak kepotong.'); return }
@@ -173,13 +223,14 @@ const exportCsv = async (classId: string | null) => {
     s.objektif,
     s.esaiSoal ? s.esai : '-',
     s.nilai ?? '',
+    s.nilaiManual ?? '',
     s.exam.kkm,
     csvSel(s.label),
     csvSel(s.submittedAt ? new Date(s.submittedAt).toLocaleString('id-ID') : '')
   ].join(','))
 
   const csvContent = '\uFEFF' + [
-    'No,NISN,Nama Siswa,Kelas,Mapel,Ujian,Nilai Objektif,Nilai Esai,Nilai Akhir,KKM,Status,Waktu Submit',
+    'No,NISN,Nama Siswa,Kelas,Mapel,Ujian,Nilai Objektif,Nilai Esai,Nilai Akhir,Nilai Manual,KKM,Status,Waktu Submit',
     ...rows
   ].join('\n')
 
@@ -386,8 +437,23 @@ const exportCsv = async (classId: string | null) => {
                   >
                     {{ s.label }}
                   </span>
+                  <span
+                    v-if="s.nilaiManual != null"
+                    class="block mt-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-[#FFFAEB] border border-[#FEDF89] text-[#B54708]"
+                    :title="s.alasanManual || 'Nilai akhir ditetapkan manual'"
+                  >
+                    Nilai Manual
+                  </span>
                 </td>
                 <td class="py-3 px-4 text-right whitespace-nowrap">
+                  <button
+                    v-if="bolehNilaiManual(s)"
+                    type="button"
+                    class="text-xs font-bold text-[#B54708] hover:underline inline-flex items-center gap-1 mr-3"
+                    @click="bukaNilaiManual(s)"
+                  >
+                    <span>{{ s.nilaiManual != null ? 'Ubah Nilai Manual' : 'Nilai Manual' }}</span>
+                  </button>
                   <button
                     v-if="s.status === 'selesai'"
                     type="button"
@@ -425,6 +491,8 @@ const exportCsv = async (classId: string | null) => {
       :esai-soal="selectedStudent.esaiSoal"
       :menunggu="selectedStudent.menunggu"
       :nilai-akhir="selectedStudent.nilai"
+      :nilai-manual="selectedStudent.nilaiManual"
+      :alasan-manual="selectedStudent.alasanManual"
       :label="selectedStudent.label"
       :kkm="selectedStudent.exam.kkm"
       :daftar="jawaban"
@@ -434,5 +502,73 @@ const exportCsv = async (classId: string | null) => {
       @toast="emit('toast', $event)"
       @kembali="riwayatHasil.kembali({ hasil: 'students' })"
     />
+
+    <!-- MODAL NILAI MANUAL CBT (0192) -->
+    <div
+      v-if="manualTarget"
+      class="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-3"
+      @click.self="tutupNilaiManual"
+    >
+      <section class="bg-white rounded-2xl w-full max-w-md p-5 space-y-3 shadow-xl">
+        <div>
+          <h3 class="text-base font-extrabold text-[#101828]">Nilai Manual</h3>
+          <p class="text-xs text-[#667085] mt-0.5">
+            {{ manualTarget.nama }} · {{ manualTarget.exam.classroom }} · {{ manualTarget.exam.subject }}
+          </p>
+          <p class="text-xs text-[#667085] mt-2">
+            Nilai dari jawaban tersimpan: <b class="text-[#101828]">{{ manualTarget.nilaiJawaban ?? manualTarget.nilai ?? '-' }}</b>.
+            Nilai manual menimpa nilai akhir di Nilai Siswa dan Agenda, tercatat di Log Aktivitas.
+            Jawaban siswa tidak diubah.
+          </p>
+        </div>
+        <label class="block">
+          <span class="block text-xs font-bold text-[#344054] mb-1">Nilai akhir (0-100)</span>
+          <input
+            v-model.number="manualNilai"
+            type="number"
+            min="0"
+            max="100"
+            step="0.01"
+            class="w-full border border-[#E7EBF2] rounded-xl p-2.5 text-sm font-mono font-semibold text-[#101828] outline-none focus:border-[#1B5FD9]"
+          >
+        </label>
+        <label class="block">
+          <span class="block text-xs font-bold text-[#344054] mb-1">Alasan (wajib)</span>
+          <textarea
+            v-model="manualAlasan"
+            rows="3"
+            placeholder="Contoh: jawaban susulan tidak tersimpan karena bug sistem, siswa sudah ujian dan tidak ujian ulang. Nilai ditetapkan guru mapel."
+            class="w-full border border-[#E7EBF2] rounded-xl p-2.5 text-sm text-[#101828] outline-none focus:border-[#1B5FD9]"
+          />
+        </label>
+        <div class="flex flex-wrap items-center gap-2 pt-1">
+          <button
+            type="button"
+            :disabled="manualMenyimpan"
+            class="px-4 py-2 rounded-xl bg-[#1B5FD9] hover:bg-[#1750B8] text-white text-xs font-bold shadow-sm disabled:opacity-60"
+            @click="simpanNilaiManual(false)"
+          >
+            {{ manualMenyimpan ? 'Menyimpan...' : 'Simpan Nilai Manual' }}
+          </button>
+          <button
+            v-if="manualTarget.nilaiManual != null"
+            type="button"
+            :disabled="manualMenyimpan"
+            class="px-4 py-2 rounded-xl border border-[#F5B5B5] bg-white text-[#C43232] text-xs font-bold disabled:opacity-60"
+            @click="simpanNilaiManual(true)"
+          >
+            Hapus nilai manual
+          </button>
+          <button
+            type="button"
+            :disabled="manualMenyimpan"
+            class="px-4 py-2 rounded-xl border border-[#E7EBF2] bg-white text-[#344054] text-xs font-bold disabled:opacity-60"
+            @click="tutupNilaiManual"
+          >
+            Batal
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
