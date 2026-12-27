@@ -688,16 +688,21 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'WA hasil gagal dikirim.')) }
   }
   // Skor di bawah batas: keputusan jadi Tidak Lulus lalu orang tuanya dikabari lewat antrean WA.
-  async function tidakLulusKabari(ids: string[]) {
-    const target = bawahBatas.value.filter(b => ids.includes(b.id))
-    if (!target.length) return gagal('Tidak ada siswa di bawah nilai minimal yang perlu dikabari.')
+  // Tombol Tidak Diterima hanya mencatat keputusan — WA hasil selalu tombol
+  // terpisah (Kirim WA Hasil), tidak pernah ikut terkirim dari tombol ini.
+  async function putuskanTidakDiterima(ids: string[]) {
+    const target = baris.value.filter(b => ids.includes(b.id) && b.tes && !b.studentId && b.keputusan !== 'Tidak Lulus')
+    if (!target.length) return gagal('Tidak ada siswa yang perlu ditandai tidak diterima.')
+    const daftar = target.map(b => `${b.r.s_nama} (skor ${b.tes!.skor}, KKM ${batasTes(b.gel)})`).join(', ')
+    if (typeof window !== 'undefined' && !window.confirm(`Tandai ${daftar} sebagai Tidak Diterima? WA hasil belum dikirim — kirim terpisah lewat tombol Kirim WA Hasil.`)) return
     try {
-      for (const b of target.filter(x => x.keputusan !== 'Tidak Lulus')) {
+      for (const b of target) {
         await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Tidak Lulus' } })
       }
-      await kirimWaHasil(target.map(b => b.id))
+      ok('Keputusan Tidak Diterima tersimpan. WA hasil bisa dikirim lewat tombol Kirim WA Hasil.')
+      await muat()
       target.forEach(b => segarkanBarisForm(b.id))
-    } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
+    } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Diterima gagal disimpan.')) }
   }
   const kirimWaHasilSemua = () => kirimWaHasil(belumDikabari.value.map(b => b.id))
   /* ---------- Langkah 4 & 5: Kode Keuangan saat Terima ---------- */
@@ -859,7 +864,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // wawancara
     wawForm, wawSimpan, statusWawancara, simpanWawancara,
     // keputusan
-    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
+    kepForm, lulusTes, selesaiTes, bawahBatas, putuskanTidakDiterima, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
     // pembayaran tahap awal
