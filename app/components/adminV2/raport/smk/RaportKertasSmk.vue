@@ -131,13 +131,13 @@ const SATU_BARIS = '[&_td]:whitespace-nowrap [&_td]:overflow-hidden'
         <p>Mengetahui,</p>
         <p>Orang Tua/Wali</p>
       </div>
-      <div class="pl-[30mm] text-left">
+      <div class="pl-[25mm] text-left">
         <p>Diberikan di : Bekasi</p>
         <p>Tanggal : {{ tanggalIndonesia(tanggalTerbit) || '-' }}</p>
         <p>Wali Kelas</p>
       </div>
       <p class="mt-[17mm] font-bold underline">{{ student.orangTua || '' }}</p>
-      <div class="mt-[17mm] pl-[30mm] text-left">
+      <div class="mt-[17mm] pl-[25mm] text-left">
         <p class="font-bold underline">{{ student.waliKelas }}</p>
         <p v-if="student.waliNomor">{{ student.waliNomor }}</p>
       </div>
