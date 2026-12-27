@@ -141,7 +141,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
   function rekomendasi(b: Baris) {
     return rekomendasiKelulusan(b.tes, b.waw, batasTes(b.gel))
   }
-  // Skor tes minimal lulus untuk gelombang ini (minimal 75).
+  // Skor tes minimal lulus untuk gelombang ini = KKM gelombang (skor pas KKM ikut lulus).
   const batasTes = (gel: number) => batasLulusTes(gelDari(gel)?.kkm)
   // Pendaftar yang lulus tes masuk (skor >= batas) — daftar di Langkah 4.
   const lulusTes = computed(() => baris.value.filter(b => b.tes && b.tes.skor >= batasTes(b.gel)))
@@ -699,8 +699,24 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
       target.forEach(b => segarkanBarisForm(b.id))
     } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
   }
-  const tidakLulusKabariSemua = () => tidakLulusKabari(bawahBatas.value.filter(b => !b.dikabari).map(b => b.id))
   const kirimWaHasilSemua = () => kirimWaHasil(belumDikabari.value.map(b => b.id))
+  // Keputusan manual di bawah KKM: hanya mencatat Tidak Lulus (WA hasil tetap
+  // dikirim terpisah lewat tombol Kirim WA Hasil), supaya petugas bisa
+  // menggabungkannya dulu dengan nilai wawancara sebelum orang tua dikabari.
+  async function putuskanTidakLulus(ids: string[]) {
+    const target = baris.value.filter(b => ids.includes(b.id) && b.tes && !b.studentId && b.keputusan !== 'Tidak Lulus')
+    if (!target.length) return gagal('Tidak ada siswa yang perlu ditandai tidak lulus.')
+    const daftar = target.map(b => `${b.r.s_nama} (skor ${b.tes!.skor}, KKM ${batasTes(b.gel)})`).join(', ')
+    if (typeof window !== 'undefined' && !window.confirm(`Tandai ${daftar} sebagai Tidak Lulus? Ini keputusan manual petugas; WA hasil belum dikirim.`)) return
+    try {
+      for (const b of target) {
+        await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Tidak Lulus' } })
+      }
+      ok('Keputusan Tidak Lulus tersimpan. WA hasil bisa dikirim lewat tombol Kirim WA Hasil.')
+      await muat()
+      target.forEach(b => segarkanBarisForm(b.id))
+    } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
+  }
 
   /* ---------- Langkah 4 & 5: Kode Keuangan saat Terima ---------- */
   // Satu pilihan dipakai tombol Terima (Langkah 4) dan Catat (Langkah 5). Kosong = kode dipasang belakangan di menu Keuangan.
@@ -739,11 +755,18 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'Penempatan gagal.')) } finally { menempatkan.value = false }
   }
 
-  // Terima siswa yang lulus tes: keputusan jadi Lulus lalu langsung masuk Data Siswa — satu klik, tanpa pindah menu.
+  // Terima siswa: keputusan jadi Lulus lalu langsung masuk Data Siswa — satu klik, tanpa pindah menu.
+  // Di bawah KKM pun boleh (keputusan manual petugas sesudah digabung nilai wawancara),
+  // tapi wajib konfirmasi supaya tidak ada anak diterima karena salah klik.
   const sedangTerima = ref(false)
   async function terimaSiswa(ids: string[]) {
     const target = baris.value.filter(b => ids.includes(b.id) && !b.studentId)
     if (!target.length) return gagal('Tidak ada siswa baru yang perlu diterima.')
+    const bawahKkm = target.filter(b => b.tes && b.tes.skor < batasTes(b.gel))
+    if (bawahKkm.length && typeof window !== 'undefined') {
+      const daftar = bawahKkm.map(b => `${b.r.s_nama} (skor ${b.tes!.skor}, KKM ${batasTes(b.gel)})`).join(', ')
+      if (!window.confirm(`Terima ${daftar} sebagai siswa? Skornya di bawah KKM, jadi ini keputusan manual petugas (digabung nilai wawancara). Anak langsung tercatat sebagai Siswa SPMB.`)) return
+    }
     sedangTerima.value = true
     try {
       for (const b of target.filter(x => x.keputusan !== 'Lulus')) {
@@ -854,7 +877,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // wawancara
     wawForm, wawSimpan, statusWawancara, simpanWawancara,
     // keputusan
-    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, tidakLulusKabariSemua, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
+    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, putuskanTidakLulus, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
     // pembayaran tahap awal

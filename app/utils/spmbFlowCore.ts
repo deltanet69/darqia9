@@ -29,9 +29,14 @@ export function jumlahBerkas(dokumen: Record<string, string> | null | undefined)
   return daftarBerkas(dokumen).filter(b => b.ada).length
 }
 
-// Skor tes minimal untuk dianggap lulus tes masuk; KKM gelombang yang lebih tinggi tetap dipakai.
-export const MIN_SKOR_TES = 75
-export const batasLulusTes = (kkm: number | null | undefined) => Math.max(MIN_SKOR_TES, Number(kkm) || 0)
+// Batas lulus tes = KKM gelombang apa adanya (KKM 50 berarti skor 50 lulus).
+// Angka bawaan hanya dipakai bila gelombang belum punya KKM (data belum lengkap),
+// supaya batasnya tidak jatuh ke 0 dan semua anak dianggap lulus.
+export const KKM_BAWAAN_TES = 75
+export const batasLulusTes = (kkm: number | null | undefined) => {
+  const n = kkm === null || kkm === undefined ? NaN : Number(kkm)
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : KKM_BAWAAN_TES
+}
 
 export function sudahBayar(status: string): boolean {
   const s = String(status || '').trim().toLowerCase()

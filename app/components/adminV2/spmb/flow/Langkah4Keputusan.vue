@@ -33,7 +33,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
 <template>
   <section class="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 class="text-[17px] font-semibold">Keputusan</h2>
-    <p class="mt-1 text-[13.5px] text-slate-500">Nilai tes + wawancara digabung jadi saran sistem (tes mencapai KKM dan rata-rata skor wawancara minimal 60), keputusan akhir tetap petugas. Skor 75 ke atas bisa langsung diterima sebagai Siswa SPMB.</p>
+    <p class="mt-1 text-[13.5px] text-slate-500">Nilai tes + wawancara digabung jadi saran sistem (tes mencapai KKM gelombang dan rata-rata skor wawancara minimal 60), keputusan akhir tetap petugas. Yang mencapai KKM bisa langsung diterima sebagai Siswa SPMB; yang di bawah KKM tetap bisa diterima atau ditolak manual oleh petugas setelah digabung nilai wawancara.</p>
 
     <div class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
       <p class="font-semibold">Orang tua melihat hasil di mana?</p>
@@ -119,8 +119,10 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
             <td class="px-4 py-3 text-right">
               <div class="flex flex-wrap justify-end gap-2">
                 <span v-if="b.studentId" class="whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium" :class="pill.ok">Sudah jadi siswa</span>
-                <button v-else-if="b.tes!.skor < flow.batasTes(b.gel)" type="button" :disabled="b.dikabari" class="whitespace-nowrap rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-rose-700 disabled:opacity-50" @click="flow.tidakLulusKabari([b.id])">Tidak Lulus &amp; Kabari</button>
-                <button v-else type="button" :disabled="flow.sedangTerima" class="whitespace-nowrap rounded-lg bg-[#123A7D] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0B2A5B] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">Terima</button>
+                <template v-else>
+                  <button type="button" :disabled="flow.sedangTerima" class="whitespace-nowrap rounded-lg bg-[#123A7D] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#0B2A5B] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">{{ b.tes!.skor < flow.batasTes(b.gel) ? 'Diterima (Manual)' : 'Terima' }}</button>
+                  <button v-if="b.tes!.skor < flow.batasTes(b.gel)" type="button" :disabled="b.dikabari" class="whitespace-nowrap rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-rose-700 disabled:opacity-50" @click="flow.tidakLulusKabari([b.id])">Tidak Lulus &amp; Kabari</button>
+                </template>
                 <button type="button" class="rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="flow.simpanKeputusan(b.id)">Simpan</button>
               </div>
             </td>
@@ -133,9 +135,6 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
     <div class="mt-3 flex flex-wrap items-center gap-3">
       <button v-if="belumDiterima" type="button" :disabled="flow.sedangTerima" class="rounded-lg bg-[#123A7D] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0B2A5B] disabled:opacity-50" @click="flow.terimaSemua()">
         {{ flow.sedangTerima ? 'Memproses…' : `Terima Semua yang Lulus Tes (${belumDiterima})` }}
-      </button>
-      <button v-if="flow.bawahBatas.some(b => !b.dikabari)" type="button" class="rounded-lg bg-rose-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-rose-700" @click="flow.tidakLulusKabariSemua()">
-        Tidak Lulus &amp; Kabari Semua di Bawah Minimal ({{ flow.bawahBatas.filter(b => !b.dikabari).length }})
       </button>
       <button type="button" :disabled="!flow.belumDikabari.length" class="rounded-lg bg-[#128C4B] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimWaHasilSemua()">
         Kirim WA Hasil ke Semua yang Belum Dikabari ({{ flow.belumDikabari.length }})

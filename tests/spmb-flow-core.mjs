@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
-  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, MIN_SKOR_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean,
+  nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, KKM_BAWAAN_TES, batasLulusTes, jadwalKartu, dalamJamKirim, pesanAntrean,
   SPMB_MAPEL, kelompokMapel, soalPerMapel,
   FUNGSI_WA, fungsiWaDariLabel, labelSumberWa, penjelasanGalatWa, slugWa
 } from '../app/utils/spmbFlowCore.ts'
@@ -199,12 +199,16 @@ cek('pesanAntrean: jujur soal antre, gagal, tanpa nomor, dan di luar jam kirim',
   assert.match(pesanAntrean({ diantrikan: 0, sudahAntre: 2 }, siang), /sudah ada di antrean/)
 })
 
-cek('batasLulusTes: minimal 75, KKM gelombang yang lebih tinggi tetap dipakai', () => {
-  assert.equal(MIN_SKOR_TES, 75)
-  assert.equal(batasLulusTes(70), 75)
-  assert.equal(batasLulusTes(0), 75)
-  assert.equal(batasLulusTes(undefined), 75)
+cek('batasLulusTes: persis KKM gelombang, skor pas KKM lulus', () => {
+  assert.equal(batasLulusTes(50), 50)
+  assert.equal(batasLulusTes(70), 70)
+  assert.equal(batasLulusTes(0), 0)
   assert.equal(batasLulusTes(80), 80)
+  assert.equal(batasLulusTes(120), 100)
+  // Gelombang belum punya KKM: pakai angka bawaan, bukan 0.
+  assert.equal(KKM_BAWAAN_TES, 75)
+  assert.equal(batasLulusTes(undefined), 75)
+  assert.equal(batasLulusTes(null), 75)
 })
 
 cek('FUNGSI_WA: tujuh fungsi urut preview', () => {
