@@ -188,6 +188,10 @@ const digitSel = (v: unknown, panjang = 0) => {
   const d = String(Math.round(v))
   return panjang && d.length >= panjang - 2 && d.length < panjang ? d.padStart(panjang, '0') : d
 }
+// Sel angka Excel hanya menyimpan 15 digit signifikan: NIK/No KK 16 digit
+// yang terlanjur jadi angka sudah kehilangan digit terakhir dan tidak bisa
+// dipulihkan — wajib ditolak, bukan diterima diam-diam dengan nilai rusak.
+const angkaKehilanganPresisi = (v: unknown) => typeof v === 'number' && Math.abs(v) >= 1e15
 const hpSel = (v: unknown) => {
   const d = digitSel(v).replace(/^\+?62/, '0')
   return /^8\d/.test(d) ? `0${d}` : d
@@ -196,6 +200,11 @@ const hpSel = (v: unknown) => {
 export interface BarisImporSiswa {
   baris: number
   label: string
+  /** Identitas mentah dari file, tetap ada walau baris gagal validasi —
+   *  mode replace memakainya agar siswa yang hadir di file (tetapi barisnya
+   *  ditolak) tidak ikut dinonaktifkan. */
+  nis: string
+  nisn: string
   status: 'siap' | 'gagal' | 'dilewati'
   alasan: string
   /** Nilai terisi dari file, kunci StudentItem. Sel kosong tidak masuk. */
@@ -213,13 +222,23 @@ function bacaSel(v: unknown, c: KolomSiswa, grade: 'SMP' | 'SMK'): { nilai: unkn
   const t = bersih(v)
   switch (c.jenis) {
     case 'nisn': { const d = digitSel(v, 10); return /^\d{10}$/.test(d) ? { nilai: d } : { galat: 'harus tepat 10 digit angka' } }
-    case 'nik': { const d = digitSel(v); return /^\d{16}$/.test(d) ? { nilai: d } : { galat: 'harus tepat 16 digit angka (format kolom Teks)' } }
+    case 'nik': {
+      if (typeof v === 'number') return { galat: 'terbaca sebagai angka, digit ke-16 hilang di Excel — format kolom sebagai Teks lalu ketik ulang' }
+      const d = digitSel(v)
+      return /^\d{16}$/.test(d) ? { nilai: d } : { galat: 'harus tepat 16 digit angka (format kolom Teks)' }
+    }
     case 'digit': {
       // NIS/No. ijazah/UID RFID bisa mengandung huruf/tanda: simpan apa adanya.
-      if (['nis', 'prevDiplomaNo', 'rfidUid'].includes(c.kunci)) return { nilai: t }
+      if (['nis', 'prevDiplomaNo', 'rfidUid'].includes(c.kunci)) {
+        return angkaKehilanganPresisi(v)
+          ? { galat: 'terbaca sebagai angka panjang, digitnya hilang di Excel — format kolom sebagai Teks lalu ketik ulang' }
+          : { nilai: t }
+      }
       const d = digitSel(v)
-      if (c.kunci === 'prevSchoolNpsn') return /^\d{8}$/.test(d) ? { nilai: d } : { galat: 'NPSN harus tepat 8 digit' }
-      if (c.kunci.endsWith('PostalCode') || c.kunci === 'postalCode') return /^\d{5}$/.test(d) ? { nilai: d } : { galat: 'kode pos harus tepat 5 digit' }
+      // Sel angka kehilangan nol depan: pulihkan seperti NISN.
+      if (c.kunci === 'prevSchoolNpsn') { const x = digitSel(v, 8); return /^\d{8}$/.test(x) ? { nilai: x } : { galat: 'NPSN harus tepat 8 digit' } }
+      if (c.kunci.endsWith('PostalCode') || c.kunci === 'postalCode') { const x = digitSel(v, 5); return /^\d{5}$/.test(x) ? { nilai: x } : { galat: 'kode pos harus tepat 5 digit' } }
+      if (c.kunci === 'rt' || c.kunci === 'rw') { const x = digitSel(v, 3); return /^\d{1,3}$/.test(x) ? { nilai: x } : { galat: 'RT/RW hanya boleh angka' } }
       return d ? { nilai: d } : { galat: 'hanya boleh angka' }
     }
     case 'hp': { const d = hpSel(v); return /^08\d{7,12}$/.test(d) ? { nilai: d } : { galat: 'tidak valid (awali 08)' } }
@@ -228,7 +247,8 @@ function bacaSel(v: unknown, c: KolomSiswa, grade: 'SMP' | 'SMK'): { nilai: unkn
       const d = tanggalSelSiswa(v)
       if (!d) return { galat: 'tidak valid, gunakan HH/BB/TTTT' }
       const lahir = Date.parse(d)
-      if (lahir > Date.now()) return { galat: 'tanggal tidak boleh di masa depan' }
+      // TanggalMasuk/TanggalStatus boleh direncanakan ke depan; tanggal lahir tidak.
+      if (/birthDate$/i.test(c.kunci) && lahir > Date.now()) return { galat: 'tanggal lahir tidak boleh di masa depan' }
       if (/^(father|mother|guardian)BirthDate$/.test(c.kunci)) {
         const umur = (Date.now() - lahir) / 31557600000
         if (umur < 15 || umur > 110) return { galat: 'umur harus 15-110 tahun' }
@@ -241,12 +261,14 @@ function bacaSel(v: unknown, c: KolomSiswa, grade: 'SMP' | 'SMK'): { nilai: unkn
       return /^\d{1,4}$/.test(t) ? { nilai: Number(t) } : { galat: 'harus angka' }
     }
     case 'desimal': {
-      const n = Number(t.replace(',', '.'))
+      // Locale Indonesia: 1.234,5 = 1234.5; 2,5 = 2.5; 2.5 tetap 2.5.
+      const normal = /^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t.replace(',', '.')
+      const n = typeof v === 'number' ? v : Number(normal)
       if (!Number.isFinite(n) || n < 0) return { galat: 'harus angka' }
       if (c.kunci === 'attendancePct' && n > 100) return { galat: 'presensi maksimal 100' }
       return { nilai: n }
     }
-    case 'gender': return /^l/i.test(t) ? { nilai: 'L' } : /^p/i.test(t) ? { nilai: 'P' } : { galat: 'isi L atau P' }
+    case 'gender': return /^(l|laki-laki|laki)$/i.test(t) ? { nilai: 'L' } : /^(p|perempuan)$/i.test(t) ? { nilai: 'P' } : { galat: 'isi L atau P' }
     case 'jenjang': {
       const x = t.toUpperCase()
       if (x !== 'SMP' && x !== 'SMK') return { galat: 'isi SMP atau SMK' }
@@ -254,7 +276,8 @@ function bacaSel(v: unknown, c: KolomSiswa, grade: 'SMP' | 'SMK'): { nilai: unkn
     }
     case 'status': {
       const peta: Record<string, string> = {
-        aktif: 'Aktif', nonaktif: 'Nonaktif', pindah: 'Pindah', 'pindah sekolah': 'Pindah',
+        aktif: 'Aktif', nonaktif: 'Nonaktif', 'non-aktif': 'Nonaktif', 'tidak aktif': 'Nonaktif',
+        pindah: 'Pindah', 'pindah sekolah': 'Pindah',
         lulus: 'Lulus', 'lulus/alumni': 'Lulus', alumni: 'Lulus'
       }
       const x = peta[t.toLowerCase()]
@@ -302,6 +325,7 @@ export function parseSiswa(aoa: unknown[][], grade: 'SMP' | 'SMK'): HasilParseSi
   }
   const kolomTakDikenal = judulMentah.filter((j, i) => j && !kolomPerPosisi[i])
   const terlihat = new Set<string>()
+  const terlihatNis = new Set<string>()
   const hasil: BarisImporSiswa[] = []
   aoa.slice(headerIdx + 1).forEach((sel, i) => {
     const baris = headerIdx + i + 2
@@ -309,25 +333,45 @@ export function parseSiswa(aoa: unknown[][], grade: 'SMP' | 'SMK'): HasilParseSi
     const hadir: string[] = []
     const peringatan: string[] = []
     let galat = ''
+    // Identitas mentah dicatat sebelum validasi kolom lain, supaya baris
+    // gagal pun tetap dikenal kehadirannya oleh mode replace.
+    let nisMentah = ''
+    let nisnMentah = ''
+    let namaMentah = ''
     kolomPerPosisi.forEach((c, pos) => {
-      if (!c || c.exportSaja || galat) return
+      if (!c || c.exportSaja) return
       const mentah = sel[pos]
-      if (!bersih(mentah)) return
-      if (hadir.includes(c.kunci)) { peringatan.push(`Kolom ${c.judul} ganda, nilai terakhir dipakai.`); }
+      if (c.kunci === 'nis' && !nisMentah) nisMentah = bersih(mentah)
+      if (c.kunci === 'nisn' && !nisnMentah) nisnMentah = digitSel(mentah, 10)
+      if (c.kunci === 'name' && !namaMentah) namaMentah = bersih(mentah)
+      if (galat || !bersih(mentah)) return
+      if (hadir.includes(c.kunci)) {
+        peringatan.push(`Kolom ${c.judul} ganda, nilai pertama dipakai dan sisanya diabaikan.`)
+        return
+      }
       const b = bacaSel(mentah, c, grade)
       if ('galat' in b) { galat = `${c.judul}: ${b.galat}.`; return }
       data[c.kunci] = b.nilai
-      if (!hadir.includes(c.kunci)) hadir.push(c.kunci)
+      hadir.push(c.kunci)
     })
     if (!hadir.length && !galat) return // baris kosong
-    const label = bersih(data.name) || bersih(data.nisn) || '(tanpa nama)'
-    const gagal = (alasan: string) => hasil.push({ baris, label, status: 'gagal', alasan, data: null, hadir, peringatan })
+    const label = bersih(data.name) || namaMentah || nisnMentah || '(tanpa nama)'
+    const gagal = (alasan: string) => hasil.push({
+      baris, label, nis: nisMentah, nisn: nisnMentah, status: 'gagal', alasan, data: null, hadir, peringatan
+    })
     if (galat) return gagal(galat)
     if (!bersih(data.name)) return gagal('Nama wajib diisi.')
     if (!bersih(data.nisn)) return gagal('NISN wajib diisi (tepat 10 digit).')
     if (!data.gender) return gagal('Gender wajib diisi (L/P).')
+    if (bersih(data.name).toUpperCase() === 'SISWA CONTOH' && String(data.nisn) === '0000000001') {
+      return gagal('ini baris contoh template, hapus baris ini sebelum impor.')
+    }
     if (terlihat.has(String(data.nisn))) return gagal(`NISN ${data.nisn} ganda di dalam file.`)
     terlihat.add(String(data.nisn))
+    if (bersih(data.nis) && terlihatNis.has(bersih(data.nis))) {
+      return gagal(`NIS ${data.nis} ganda di dalam file (NISN berbeda). Periksa NIS kedua baris.`)
+    }
+    if (bersih(data.nis)) terlihatNis.add(bersih(data.nis))
     if (data.birthOrder && data.siblingsCount && Number(data.birthOrder) > Number(data.siblingsCount)) {
       return gagal('AnakKe tidak boleh lebih besar dari JmlSaudara.')
     }
@@ -338,7 +382,10 @@ export function parseSiswa(aoa: unknown[][], grade: 'SMP' | 'SMK'): HasilParseSi
     if (JURUSAN_ROMBEL_LAMA.includes(jurusanRombel)) {
       peringatan.push(`Jurusan rombel "${data.major}" adalah jurusan lama; tidak diremap otomatis, periksa rombelnya.`)
     }
-    hasil.push({ baris, label, status: 'siap', alasan: '', data, hadir, peringatan })
+    hasil.push({
+      baris, label, nis: bersih(data.nis), nisn: bersih(data.nisn),
+      status: 'siap', alasan: '', data, hadir, peringatan
+    })
   })
   return { baris: hasil, kolomTakDikenal }
 }
@@ -454,6 +501,54 @@ export function idHadirImporSiswa(
   return [...hasil]
 }
 
+/**
+ * Ambil semua halaman query PostgREST (batas bawaan 1000 baris per request).
+ * Tanpa ini pencocokan impor diam-diam buta terhadap siswa di luar 1000
+ * baris pertama begitu total siswa dua jenjang melewati batas itu.
+ */
+export async function ambilSemuaHalaman<T>(
+  ambil: (dari: number, sampai: number) => Promise<{ data: T[] | null, error: unknown }>,
+  ukuran = 1000
+): Promise<{ data: T[], error: unknown }> {
+  const semua: T[] = []
+  for (let dari = 0; ; dari += ukuran) {
+    const hasil = await ambil(dari, dari + ukuran - 1)
+    if (hasil.error) return { data: [], error: hasil.error }
+    semua.push(...(hasil.data ?? []))
+    if ((hasil.data?.length ?? 0) < ukuran) break
+  }
+  return { data: semua, error: null }
+}
+
+/**
+ * UID RFID di file yang tidak boleh dipasang: ganda di dalam file, atau
+ * sudah milik siswa/guru lain. Memasang paksa (upsert onConflict uid)
+ * mencabut kartu pemilik lama diam-diam.
+ */
+export function uidRfidBentrok(
+  uidPerNisn: Map<string, string>,
+  pemilikUid: Map<string, { studentId: string | null, teacherId: string | null }>,
+  idPerNisn: Map<string, string>
+): Map<string, string> {
+  const hasil = new Map<string, string>()
+  const uidTerlihat = new Map<string, string>()
+  for (const [nisn, uid] of uidPerNisn) {
+    const pertama = uidTerlihat.get(uid)
+    if (pertama && pertama !== nisn) {
+      hasil.set(nisn, `UID RFID ${uid} ganda di dalam file (juga untuk NISN ${pertama}), kartu tidak dipasang.`)
+      continue
+    }
+    uidTerlihat.set(uid, nisn)
+    const pemilik = pemilikUid.get(uid)
+    if (pemilik && pemilik.studentId !== idPerNisn.get(nisn)) {
+      hasil.set(nisn, pemilik.teacherId
+        ? `UID RFID ${uid} sudah dipakai kartu guru, kartu tidak dipasang.`
+        : `UID RFID ${uid} sudah dipakai siswa lain, kartu tidak dipasang.`)
+    }
+  }
+  return hasil
+}
+
 /** Nilai tampilan satu siswa sejajar KOLOM_SISWA (tanggal HH/BB/TTTT). */
 export function barisSiswaExcel(item: Record<string, any>): string[] {
   return KOLOM_SISWA.map((c) => {
@@ -464,7 +559,7 @@ export function barisSiswaExcel(item: Record<string, any>): string[] {
     const v = item[c.kunci]
     if (v === null || v === undefined) return ''
     if (c.jenis === 'tgl') return isoKeHbt(bersih(v))
-    if (c.jenis === 'yaTidak') return v ? 'Ya' : ''
+    if (c.jenis === 'yaTidak') return v ? 'Ya' : 'Tidak'
     return bersih(v)
   })
 }
@@ -490,21 +585,15 @@ export async function bacaFileSiswa(file: File, grade: 'SMP' | 'SMK'): Promise<H
 }
 
 /**
- * Tulis .xlsx template/ekspor. items kosong = template dengan satu baris
- * contoh dummy fiktif. Kolom digit panjang berformat Teks sampai baris 500.
+ * Tulis .xlsx template/ekspor. Baris contoh dummy hanya bila pemanggil
+ * meneruskannya eksplisit (template); ekspor tanpa siswa menghasilkan
+ * header saja, bukan siswa contoh yang bisa ikut terimpor. Kolom digit
+ * panjang berformat Teks sampai baris 500.
  */
 export async function unduhExcelSiswa(namaFile: string, grade: 'SMP' | 'SMK', items: Array<Record<string, any>>) {
   const XLSX = await import('xlsx')
   const wb = XLSX.utils.book_new()
-  const contoh: Record<string, any> = {
-    nis: '0000001', nisn: '0000000001', name: 'SISWA CONTOH', gender: 'L', level: grade,
-    className: 'NAMA KELAS SESUAI SISTEM', birthPlace: 'BEKASI', birthDate: '2012-01-01',
-    religion: 'Islam', address: 'Alamat contoh', city: 'Kab. Bekasi', province: 'Jawa Barat',
-    livingType: 'Bersama orang tua', fatherName: 'AYAH CONTOH', motherName: 'IBU CONTOH',
-    prevSchool: 'SEKOLAH CONTOH', status: 'Aktif', attendancePct: 100,
-    entryYear: String(new Date().getFullYear())
-  }
-  const data = items.length ? items : [contoh]
+  const data = items
   const ws = XLSX.utils.aoa_to_sheet(aoaDataSiswa(data))
   const akhir = Math.max(data.length + 1, 500)
   KOLOM_SISWA.forEach((c, col) => {
@@ -529,7 +618,7 @@ export async function unduhExcelSiswa(namaFile: string, grade: 'SMP' | 'SMK', it
   const petunjuk = XLSX.utils.aoa_to_sheet([
     [`Petunjuk impor Data Master Siswa ${grade}`],
     [],
-    ['1. Data diisi mulai baris 3. Baris 1 adalah judul bagian, baris 2 nama kolom. Jangan ubah kedua baris ini.'],
+    ['1. Data diisi mulai baris 3. Baris 1 adalah judul bagian, baris 2 nama kolom. Jangan ubah kedua baris ini. Baris SISWA CONTOH pada template wajib dihapus sebelum impor.'],
     ['2. Wajib diisi per baris: Nama, NISN (tepat 10 digit), Gender (L/P). Kolom lain boleh menyusul; kelengkapan data master dikejar lewat Portal Orang Tua.'],
     ['3. Pencocokan siswa lama memakai NIS lebih dulu (NIS sama = siswa sama, NISN baru memperbarui NISN lama), baru NISN bila NIS kosong/tidak ketemu. NIS dan NISN yang menunjuk dua siswa berbeda ditolak. Mode Perbarui (Replace): sel kosong TIDAK menghapus data lama, hanya sel terisi yang diterapkan. RFID kosong tidak menonaktifkan kartu.'],
     ['4. Kolom NIS, NISN, NIK, No. KK, NPSN/NSM, RT/RW, kode pos, dan No. HP berformat Teks agar angka 0 di depan dan digit ke-16 tidak hilang. Jangan ubah formatnya menjadi Angka.'],

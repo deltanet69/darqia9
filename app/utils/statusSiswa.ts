@@ -111,6 +111,8 @@ export function idNonaktifImporReplace(
   const idHadir = new Set(idDipertahankan)
   return siswaLama
     .filter(s => !idHadir.has(s.id) && !dipertahankan.has(bersih(s.nisn)))
-    .filter(s => !['Pindah', 'Lulus', 'Calon Siswa'].includes(String(s.student_status ?? '')))
+    // Yang sudah Nonaktif tidak dinonaktifkan ulang: tanggal/alasan arsip
+    // lamanya tidak boleh tertimpa dan riwayat tidak boleh bertambah.
+    .filter(s => !['Pindah', 'Lulus', 'Calon Siswa', 'Nonaktif'].includes(String(s.student_status ?? '')))
     .map(s => s.id)
 }

@@ -301,7 +301,7 @@ const handleApplyImport = () => {
             </ul>
           </div>
           <div v-if="jumlahUbahStatus" class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-amber-800 text-xs">
-            {{ jumlahUbahStatus }} baris berstatus non-Aktif. Perubahan status hanya diterapkan bila Anda Superadmin/Admin TU dan TanggalStatus + AlasanStatus terisi; riwayatnya dicatat di arsip.
+            {{ jumlahUbahStatus }} baris berstatus non-Aktif. Untuk siswa lama, perubahan status hanya diterapkan bila Anda Superadmin/Admin TU dan TanggalStatus + AlasanStatus terisi; riwayatnya dicatat di arsip. Siswa baru langsung tercatat dengan status dari file.
           </div>
           <div
             v-if="missingClasses.length"

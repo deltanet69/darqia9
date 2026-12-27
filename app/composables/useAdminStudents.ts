@@ -4,7 +4,8 @@ import { KOLOM_BARU_0163, KOLOM_BARU_0164, kekuranganMaster } from '~/utils/data
 import { useRbac } from '~/composables/useRbac'
 import { cakupanSiswaDariRbac, rombelWaliIds } from '~/composables/rbacCore'
 import {
-  cocokkanImporSiswa, gabungImporSiswa, idHadirImporSiswa, unduhExcelSiswa, type BarisImporSiswa
+  JURUSAN_SPMB_KANON, ambilSemuaHalaman, cocokkanImporSiswa, gabungImporSiswa, idHadirImporSiswa,
+  uidRfidBentrok, unduhExcelSiswa, type BarisImporSiswa
 } from '~/utils/siswaExcel'
 import {
   barisRiwayatStatus, bolehUbahStatusSiswa, idNonaktifImporReplace, labelStatusSiswa,
@@ -387,9 +388,12 @@ export const useAdminStudents = () => {
 
   // Ambil id siswa yang punya kartu RFID aktif (dipakai filter RFID dan statistik).
   const fetchActiveRfidIds = async () => {
-    const rfidResult = await supabase.from('rfid_cards').select('student_id').eq('active', true).not('student_id', 'is', null)
+    // Paginasi: batas bawaan PostgREST 1000 baris per request.
+    const rfidResult = await ambilSemuaHalaman<any>((dari, sampai) => supabase.from('rfid_cards')
+      .select('student_id').eq('active', true).not('student_id', 'is', null)
+      .order('uid').range(dari, sampai))
     if (rfidResult.error) throw rfidResult.error
-    return (rfidResult.data ?? []).map((item: any) => item.student_id).filter(Boolean) as string[]
+    return rfidResult.data.map((item: any) => item.student_id).filter(Boolean) as string[]
   }
 
   // Statistik per jenjang: dihitung sekali lalu di-cache; tidak ikut berjalan saat cari/filter/pindah halaman.
@@ -829,19 +833,23 @@ export const useAdminStudents = () => {
       return { ...b, data }
     })
     // NISN unik lintas jenjang di database: cek semua jenjang agar impor tidak menimpa/menabrak siswa jenjang lain.
+    // Paginasi wajib: tanpa range, PostgREST memotong di 1000 baris dan
+    // pencocokan buta terhadap siswa di luar potongan itu.
     const [allResult, nikResult] = await Promise.all([
-      supabase.from('students').select('id, nis, nisn, grade, student_status'),
-      supabase.from('students').select('nik, nisn').not('nik', 'is', null)
+      ambilSemuaHalaman<any>((dari, sampai) => supabase.from('students')
+        .select('id, nis, nisn, grade, student_status').order('id').range(dari, sampai)),
+      ambilSemuaHalaman<any>((dari, sampai) => supabase.from('students')
+        .select('nik, nisn').not('nik', 'is', null).order('id').range(dari, sampai))
     ])
     if (allResult.error) {
-      return { success: false, message: 'Data siswa yang sudah ada gagal diperiksa: ' + allResult.error.message }
+      return { success: false, message: 'Data siswa yang sudah ada gagal diperiksa: ' + (allResult.error as any).message }
     }
     const otherGradeNisn = new Set((allResult.data ?? []).filter((item: any) => item.grade !== grade.value).map((item: any) => clean(item.nisn)))
     // NIS hanya unik per jenjang (0012): pencocokan NIS dibatasi siswa
     // sejenjang ini; NISN unik lintas jenjang dicek lewat otherGradeNisn.
     const existingStudents = (allResult.data ?? []).filter((item: any) => item.grade === grade.value)
     if (nikResult.error) {
-      return { success: false, message: 'NIK siswa yang sudah ada gagal diperiksa: ' + nikResult.error.message }
+      return { success: false, message: 'NIK siswa yang sudah ada gagal diperiksa: ' + (nikResult.error as any).message }
     }
     const nikOwner = new Map((nikResult.data ?? []).map((item: any) => [clean(item.nik), clean(item.nisn)]))
     const seenNik = new Set<string>()
@@ -917,16 +925,24 @@ export const useAdminStudents = () => {
           failedRows.push(label + ': perubahan status wajib mengisi TanggalStatus dan AlasanStatus.')
           continue
         }
-        pendingStatus = {
+        // Siswa baru langsung berstatus dari file: tidak ada riwayat
+        // perubahan dari status lama yang tidak pernah ada.
+        pendingStatus = existing ? {
           nisn: normalizedNisn, lama: statusLama,
           input: {
             statusBaru: statusBaru as StatusSiswa, tanggalEfektif: clean(item.statusDate),
             alasan: clean(item.statusReason), sekolahTujuan: clean(item.transferSchool),
             nomorSurat: clean(item.transferLetterNo)
           }
-        }
+        } : null
       }
       const lama = existing ? lamaById.get(existing.id) : undefined
+      if (mode === 'replace' && existing && !lama) {
+        // Tanpa baris lama, merge akan menulis null ke kolom yang tidak ada
+        // di file. Tolak barisnya daripada menghapus data lama.
+        failedRows.push(label + ': data siswa lama gagal dibaca untuk merge, baris dilewati agar data lama tidak terhapus.')
+        continue
+      }
       const hadir = [...b.hadir]
       const nik = clean(item.nik)
       // NIK milik siswa yang sama (NISN lama sebelum berubah) bukan bentrok.
@@ -952,6 +968,24 @@ export const useAdminStudents = () => {
         failedRows.push(label + ': kelas "' + gabungan.className + '" gagal dibuat.')
         continue
       }
+      // Jurusan menempel ke rombel, bukan ke siswa: Jurusan di file tanpa
+      // Kelas (atau beda dari jurusan rombel tujuan) tidak punya tempat
+      // tersimpan. Tolak barisnya daripada mengabaikan diam-diam.
+      if (hadir.includes('major') && clean(item.major)) {
+        if (!cls) {
+          failedRows.push(label + ': Jurusan "' + clean(item.major) + '" tanpa Kelas tidak bisa diterapkan, isi kolom Kelas rombelnya.')
+          continue
+        }
+        const kanonJurusan = (v: unknown) => JURUSAN_SPMB_KANON[clean(v).toLowerCase()] || clean(v).toLocaleLowerCase('id-ID')
+        if (grade.value === 'SMP') {
+          failedRows.push(label + ': Jurusan "' + clean(item.major) + '" tidak berlaku untuk SMP, kosongkan kolom Jurusan.')
+          continue
+        }
+        if (clean(cls.major) && kanonJurusan(cls.major) !== kanonJurusan(item.major)) {
+          failedRows.push(label + ': Jurusan "' + clean(item.major) + '" tidak cocok dengan jurusan rombel "' + cls.name + '" (' + cls.major + '). Periksa Kelas/Jurusan-nya.')
+          continue
+        }
+      }
       seenNisn.add(normalizedNisn)
       if (pendingStatus) statusBerubah.push(pendingStatus)
       if (normalizedNis) seenNis.add(normalizedNis)
@@ -970,16 +1004,27 @@ export const useAdminStudents = () => {
     }
     const idByNisn = new Map<string, string>()
     let tersimpan = 0
-    if (payloads.length) {
+    // Simpan per chunk; chunk yang ditolak database diulang per baris agar
+    // satu baris rusak tidak menggagalkan seluruh file dan baris penyebabnya
+    // dilaporkan persis.
+    const simpanChunk = async (chunk: Record<string, any>[]): Promise<void> => {
       const result = mode === 'replace'
-        ? await supabase.from('students').upsert(payloads, { onConflict: 'nisn' }).select('id, nisn')
-        : await supabase.from('students').insert(payloads).select('id, nisn')
-      if (result.error) {
-        error.value = mutationErrorMessage('Impor gagal disimpan ke Supabase: ', result.error)
-        return { success: false, message: error.value, successCount: 0, failedRows }
+        ? await supabase.from('students').upsert(chunk, { onConflict: 'nisn' }).select('id, nisn')
+        : await supabase.from('students').insert(chunk).select('id, nisn')
+      if (!result.error) {
+        for (const row of result.data ?? []) idByNisn.set(clean((row as any).nisn), (row as any).id)
+        tersimpan += chunk.length
+        return
       }
-      for (const row of result.data ?? []) idByNisn.set(clean((row as any).nisn), (row as any).id)
-      tersimpan += payloads.length
+      if (chunk.length > 1) {
+        for (const satu of chunk) await simpanChunk([satu])
+        return
+      }
+      failedRows.push('NISN ' + clean(chunk[0]?.nisn) + ' (' + clean(chunk[0]?.name) + ') gagal disimpan: '
+        + mutationErrorMessage('', result.error))
+    }
+    for (let i = 0; i < payloads.length; i += 100) {
+      await simpanChunk(payloads.slice(i, i + 100))
     }
     // NISN berubah pada siswa yang sama (cocok NIS): update baris lama per
     // id. Id tidak berubah, jadi nilai/kehadiran/keuangan tetap menempel.
@@ -997,12 +1042,37 @@ export const useAdminStudents = () => {
       const message = failedRows.join(' ') || 'Tidak ada baris valid untuk diimpor.'
       return { success: false, message, successCount: 0, failedRows }
     }
-    // RFID hanya disentuh bila kolomnya hadir dan terisi di file.
-    for (const [nisn, uid] of rfidPerNisn) {
-      const id = idByNisn.get(nisn)
-      if (!id) continue
-      const rfidResult = await syncRfid(id, uid)
-      if (rfidResult.error) failedRows.push('RFID NISN ' + nisn + ' gagal: ' + rfidResult.error.message)
+    // RFID hanya disentuh bila kolomnya hadir dan terisi di file. UID ganda
+    // di file / sudah milik siswa atau guru lain ditolak per baris: upsert
+    // onConflict uid akan mencabut kartu pemilik lama diam-diam.
+    if (rfidPerNisn.size) {
+      const uids = [...new Set(rfidPerNisn.values())]
+      const pemilikUid = new Map<string, { studentId: string | null, teacherId: string | null }>()
+      let cekRfidGagal = false
+      for (let i = 0; i < uids.length; i += 500) {
+        const hasil = await supabase.from('rfid_cards')
+          .select('uid, student_id, teacher_id').in('uid', uids.slice(i, i + 500))
+        if (hasil.error) {
+          // Tanpa cek kepemilikan, memasang kartu bisa mencabut milik orang
+          // lain: lewati semua RFID pada impor ini.
+          failedRows.push('Kepemilikan kartu RFID gagal diperiksa, kartu tidak dipasang: ' + hasil.error.message)
+          cekRfidGagal = true
+          break
+        }
+        for (const row of hasil.data ?? []) {
+          pemilikUid.set(clean((row as any).uid), {
+            studentId: (row as any).student_id ?? null, teacherId: (row as any).teacher_id ?? null
+          })
+        }
+      }
+      const bentrok = uidRfidBentrok(rfidPerNisn, pemilikUid, idByNisn)
+      for (const [nisn, uid] of cekRfidGagal ? [] : rfidPerNisn) {
+        const id = idByNisn.get(nisn)
+        if (!id) continue
+        if (bentrok.has(nisn)) { failedRows.push('RFID NISN ' + nisn + ': ' + bentrok.get(nisn)); continue }
+        const rfidResult = await syncRfid(id, uid)
+        if (rfidResult.error) failedRows.push('RFID NISN ' + nisn + ' gagal: ' + rfidResult.error.message)
+      }
     }
     // Riwayat perubahan status; penanda jujur bila migrasi 0179 belum jalan.
     let riwayatBelumTersimpan = 0
@@ -1016,20 +1086,38 @@ export const useAdminStudents = () => {
       // hadir lewat NIS maupun NISN) tidak ikut dinonaktifkan; yang
       // dinonaktifkan hanya yang absen total. NISN berubah tidak lagi
       // membuat baris lama terlihat absen.
-      const retained = barisImpor.map(b => clean(b.data?.nisn)).filter(Boolean)
-      const idHadir = idHadirImporSiswa(barisImpor.map(b => ({ nis: b.data?.nis, nisn: b.data?.nisn })), existingStudents)
+      // Identitas baris gagal validasi pun hadir (b.nis/b.nisn dari parser):
+      // siswa yang ada di file tetapi barisnya ditolak tidak dinonaktifkan.
+      const retained = barisImpor.map(b => clean(b.nisn)).filter(Boolean)
+      const idHadir = idHadirImporSiswa(barisImpor.map(b => ({ nis: b.nis, nisn: b.nisn })), existingStudents)
       // Arsip Pindah/Lulus (dan Calon SPMB) tidak tertimpa jadi Nonaktif.
       const staleIds = idNonaktifImporReplace(existingStudents, retained, idHadir)
-      if (staleIds.length) {
-        const staleResult = await supabase.from('students').update({ active: false, student_status: 'Nonaktif' }).in('id', staleIds)
-        if (staleResult.error) failedRows.push('Data lama gagal dinonaktifkan: ' + staleResult.error.message)
+      if (staleIds.length && !bolehUbahStatus.value) {
+        // Penonaktifan massal adalah perubahan status: tunduk izin yang sama.
+        failedRows.push(staleIds.length + ' siswa lama tidak ada di file tetapi tidak dinonaktifkan: '
+          + 'mengubah status hanya boleh Superadmin/Admin TU.')
+      } else if (staleIds.length) {
+        const inputNonaktif: UbahStatusInput = {
+          statusBaru: 'Nonaktif', tanggalEfektif: new Date().toISOString().slice(0, 10),
+          alasan: 'Tidak ada di file impor Perbarui (Replace) Data Master Siswa'
+        }
+        const staleResult = await supabase.from('students')
+          .update(payloadUbahStatus(inputNonaktif, ada.ada0179)).in('id', staleIds)
+        if (staleResult.error) {
+          failedRows.push('Data lama gagal dinonaktifkan: ' + staleResult.error.message)
+        } else {
+          const statusLamaPerId = new Map(existingStudents.map((x: any) => [x.id, clean(x.student_status) || 'Aktif']))
+          for (const id of staleIds) {
+            if (!(await catatRiwayatStatus(id, statusLamaPerId.get(id) ?? 'Aktif', inputNonaktif))) riwayatBelumTersimpan++
+          }
+        }
       }
     }
     await load(true)
     syncSheetsLater()
     closeImportModal()
     operationMessage.value = tersimpan + ' siswa berhasil diimpor.'
-      + (nikDikosongkan.length ? ' NIK dikosongkan karena ganda pada ' + nikDikosongkan.length + ' siswa: ' + nikDikosongkan.join(', ') + '.' : '')
+      + (nikDikosongkan.length ? ' NIK dari file tidak diterapkan karena ganda pada ' + nikDikosongkan.length + ' siswa (NIK lama tetap): ' + nikDikosongkan.join(', ') + '.' : '')
       + (riwayatBelumTersimpan ? ' Keterangan/riwayat status ' + riwayatBelumTersimpan + ' siswa belum tersimpan karena migrasi 0179 belum dijalankan.' : '')
       + (failedRows.length ? ' ' + failedRows.length + ' baris ditolak: ' + failedRows.join(' ') : '')
     return { success: true, message: operationMessage.value, successCount: tersimpan, failedRows }
@@ -1147,7 +1235,8 @@ export const useAdminStudents = () => {
     }
     const items = (result.data ?? []).map(mapRow)
     await unduhExcelSiswa(
-      'data-induk-siswa-' + level.toLowerCase() + '-' + new Date().toISOString().slice(0, 10) + '.xlsx',
+      'data-induk-siswa-' + level.toLowerCase() + '-'
+      + new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()) + '.xlsx',
       level, items as unknown as Array<Record<string, any>>)
   }
 
