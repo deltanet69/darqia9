@@ -700,24 +700,6 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
   }
   const kirimWaHasilSemua = () => kirimWaHasil(belumDikabari.value.map(b => b.id))
-  // Keputusan manual di bawah KKM: hanya mencatat Tidak Lulus (WA hasil tetap
-  // dikirim terpisah lewat tombol Kirim WA Hasil), supaya petugas bisa
-  // menggabungkannya dulu dengan nilai wawancara sebelum orang tua dikabari.
-  async function putuskanTidakLulus(ids: string[]) {
-    const target = baris.value.filter(b => ids.includes(b.id) && b.tes && !b.studentId && b.keputusan !== 'Tidak Lulus')
-    if (!target.length) return gagal('Tidak ada siswa yang perlu ditandai tidak lulus.')
-    const daftar = target.map(b => `${b.r.s_nama} (skor ${b.tes!.skor}, KKM ${batasTes(b.gel)})`).join(', ')
-    if (typeof window !== 'undefined' && !window.confirm(`Tandai ${daftar} sebagai Tidak Lulus? Ini keputusan manual petugas; WA hasil belum dikirim.`)) return
-    try {
-      for (const b of target) {
-        await $fetch('/api/admin/spmb/flow/alur', { method: 'POST', body: { id: b.id, gelombang: b.gel, keputusan_tes: 'Tidak Lulus' } })
-      }
-      ok('Keputusan Tidak Lulus tersimpan. WA hasil bisa dikirim lewat tombol Kirim WA Hasil.')
-      await muat()
-      target.forEach(b => segarkanBarisForm(b.id))
-    } catch (e: any) { gagal(galat(e, 'Keputusan Tidak Lulus gagal disimpan.')) }
-  }
-
   /* ---------- Langkah 4 & 5: Kode Keuangan saat Terima ---------- */
   // Satu pilihan dipakai tombol Terima (Langkah 4) dan Catat (Langkah 5). Kosong = kode dipasang belakangan di menu Keuangan.
   const kodeTerima = ref('')
@@ -877,7 +859,7 @@ export function useSpmbFlow(jenjang: Ref<SpmbJenjangKey>, notif: (pesan: string,
     // wawancara
     wawForm, wawSimpan, statusWawancara, simpanWawancara,
     // keputusan
-    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, putuskanTidakLulus, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
+    kepForm, lulusTes, selesaiTes, bawahBatas, tidakLulusKabari, batasTes, terimaSiswa, terimaSemua, sedangTerima, simpanKeputusan, yangDiputuskan, belumDikabari, kirimWaHasil, kirimWaHasilSemua,
     // penempatan
     pilihTempat, lulusList, toggleTempat, menempatkan, prosesPenempatan,
     // pembayaran tahap awal

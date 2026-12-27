@@ -64,7 +64,9 @@ export const SETINGAN_TAHAP_AWAL_BAWAAN: SetinganTahapAwal = {
   caraBayar: 'Transfer Bank BRI 479401018388534 a.n. Dian Hardianti, atau bayar langsung ke Staf TU sekolah pada jam kerja.',
   bukti: 'wa',
   lewatBatas: 'tunggu',
-  kirimTagihanOtomatis: true,
+  // WA tidak boleh langsung terkirim begitu tombol Terima diklik (aturan owner
+  // 27 Dec 2026); tagihan dikirim manual sesudah keputusan final.
+  kirimTagihanOtomatis: false,
   kirimLunasOtomatis: true
 }
 

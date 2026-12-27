@@ -42,8 +42,8 @@ const statusTes = (b: SpmbFlow['baris'][number]) => {
     ? { teks: `Lulus tes · min. ${batas}`, kelas: pill.ok }
     : { teks: `Di bawah ${batas}`, kelas: pill.bad }
 }
-const lulusTes = (b: SpmbFlow['baris'][number]) => !!b.tes && b.tes.skor >= props.flow.batasTes(b.gel)
-const belumDiterima = computed(() => props.flow.lulusTes.filter(b => !b.studentId).length)
+// Keputusan Diterima / Tidak Diterima hanya di Langkah 4 (data tes + wawancara
+// ada di sana); tabel ini murni hasil tes + rincian jawaban.
 
 const filterW = ref<'semua' | 'Perencanaan' | 'Terjadwal' | 'Selesai'>('semua')
 const barisWawancara = computed(() => props.flow.baris.filter(b =>
@@ -220,11 +220,8 @@ const ringkasWawancara = computed(() => ({
     <div v-else-if="sub === 'hasiltes'" class="mt-4">
       <div class="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
         <p class="font-semibold">Hasil Tes</p>
-        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Siswa yang skornya mencapai KKM gelombangnya lulus tes dan bisa langsung diterima sebagai siswa dari tabel ini, tanpa pindah menu. Yang di bawah KKM tidak otomatis gugur: petugas tetap bisa memutuskan Diterima / Tidak Diterima secara manual setelah digabung nilai wawancara. Tombol Kirim Link Tes memasukkan pesan berisi link tes dan kartu tes anak ke antrean WA; token tes ada di kartu tes.</p>
+        <p class="mt-1">Nilai muncul otomatis begitu anak selesai tes dari link uniknya — petugas tidak perlu input nilai. Tabel ini hanya hasil tes: keputusan Diterima / Tidak Diterima hanya ada di Langkah 4 Keputusan, karena di sana nilai tes dan wawancara tampil bersama. Yang di bawah KKM tidak otomatis gugur, tetap bisa diterima manual oleh petugas setelah digabung nilai wawancara. Tombol Kirim Link Tes memasukkan pesan berisi link tes dan kartu tes anak ke antrean WA; token tes ada di kartu tes.</p>
       </div>
-      <button v-if="belumDiterima" type="button" :disabled="flow.sedangTerima" class="mt-3 rounded-lg bg-[#1B5FD9] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#175CD3] disabled:opacity-50" @click="flow.terimaSemua()">
-        {{ flow.sedangTerima ? 'Memproses…' : `Terima Semua yang Lulus Tes (${belumDiterima})` }}
-      </button>
       <div class="mt-3 overflow-x-auto rounded-xl border border-slate-200">
         <table class="tabel-kartu w-full min-w-[840px] text-left text-sm font-normal">
           <thead>
@@ -254,14 +251,10 @@ const ringkasWawancara = computed(() => ({
                   <button v-if="!b.tes" type="button" :disabled="flow.linkSedangKirim.has(b.id)" class="w-full whitespace-nowrap rounded-lg bg-[#128C4B] px-3 py-2 text-center text-xs font-medium text-white transition hover:bg-[#0F7A41] disabled:opacity-50" @click="flow.kirimLinkTes(b.id)">{{ flow.linkSedangKirim.has(b.id) ? 'Mengirim…' : 'Kirim Link Tes via WA' }}</button>
                   <template v-else>
                     <span v-if="b.studentId" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.ok">Sudah jadi siswa</span>
-                    <template v-else>
-                      <button type="button" :disabled="flow.sedangTerima" class="w-full whitespace-nowrap rounded-lg bg-[#1B5FD9] px-3 py-2 text-center text-xs font-medium text-white transition hover:bg-[#175CD3] disabled:opacity-50" @click="flow.terimaSiswa([b.id])">{{ lulusTes(b) ? 'Terima sebagai Siswa' : 'Diterima (Manual)' }}</button>
-                      <span v-if="!lulusTes(b) && b.keputusan === 'Tidak Lulus'" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.bad">Keputusan: Tidak Lulus</span>
-                      <button v-else-if="!lulusTes(b)" type="button" class="w-full whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 py-2 text-center text-xs font-medium text-rose-600 transition hover:bg-rose-50" @click="flow.putuskanTidakLulus([b.id])">Tidak Diterima</button>
-                    </template>
+                    <span v-else-if="b.keputusan === 'Lulus'" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.ok">Keputusan: Lulus</span>
+                    <span v-else-if="b.keputusan === 'Tidak Lulus'" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.bad">Keputusan: Tidak Lulus</span>
                     <span v-if="b.dikabari" class="w-full whitespace-nowrap rounded-lg px-3 py-2 text-center text-xs font-medium" :class="pill.ok">WA hasil terkirim</span>
-                    <button v-else-if="b.keputusan === 'Lulus' || b.keputusan === 'Tidak Lulus'" type="button" class="w-full whitespace-nowrap rounded-lg border border-emerald-200 bg-white px-3 py-2 text-center text-xs font-medium text-emerald-700 transition hover:bg-emerald-50" @click="flow.kirimWaHasil([b.id])">Kirim WA Hasil</button>
-                    <button type="button" class="w-full whitespace-nowrap rounded-lg px-3 py-1.5 text-center text-xs font-medium text-slate-500 transition hover:bg-slate-100 hover:text-slate-800" @click="flow.bukaRincian(b.id, b.r.s_nama)">Lihat Jawaban</button>
+                    <button type="button" class="w-full whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 py-2 text-center text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900" @click="flow.bukaRincian(b.id, b.r.s_nama)">Lihat Jawaban</button>
                   </template>
                 </div>
               </td>
