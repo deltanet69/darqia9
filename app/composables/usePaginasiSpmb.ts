@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { jepitHalaman, jumlahHalaman, potongHalaman } from '~/composables/paginasiCore'
 
 // Pagination client-side bersama untuk SEMUA listing siswa SPMB
@@ -18,5 +18,9 @@ export function usePaginasiSpmb<T>(sumber: () => T[], reset: () => unknown[] = (
   const halamanAman = computed(() => jepitHalaman(halaman.value, total.value, perHalaman.value))
   const barisHalaman = computed(() => potongHalaman(sumber(), halaman.value, perHalaman.value))
 
-  return { halaman, perHalaman, total, totalHalaman, halamanAman, barisHalaman }
+  // reactive() WAJIB: template hanya meng-unwrap ref top-level, jadi object
+  // biasa membuat pg.barisHalaman tetap ComputedRef (v-for mengiterasi
+  // propertinya -> b.r undefined -> section blank). reactive meng-unwrap
+  // ref bersarang saat diakses, di template maupun script.
+  return reactive({ halaman, perHalaman, total, totalHalaman, halamanAman, barisHalaman })
 }

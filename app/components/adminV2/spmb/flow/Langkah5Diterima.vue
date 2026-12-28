@@ -46,11 +46,11 @@ const labelKode = computed(() => adaBelumDicatat.value
 const semuaTampilTerpilih = computed(() => tampil.value.length > 0 && tampil.value.every(b => props.flow.pilihTempat.has(b.id)))
 
 const kotakHalaman = ref<HTMLInputElement | null>(null)
-const halamanTerpilih = computed(() => pg.barisHalaman.value.filter(b => props.flow.pilihTempat.has(b.id)).length)
+const halamanTerpilih = computed(() => pg.barisHalaman.filter(b => props.flow.pilihTempat.has(b.id)).length)
 watchEffect(() => {
-  if (kotakHalaman.value) kotakHalaman.value.indeterminate = halamanTerpilih.value > 0 && halamanTerpilih.value < pg.barisHalaman.value.length
+  if (kotakHalaman.value) kotakHalaman.value.indeterminate = halamanTerpilih.value > 0 && halamanTerpilih.value < pg.barisHalaman.length
 })
-const toggleHalaman = (on: boolean) => pg.barisHalaman.value.forEach(b => props.flow.toggleTempat(b.id, on))
+const toggleHalaman = (on: boolean) => pg.barisHalaman.forEach(b => props.flow.toggleTempat(b.id, on))
 const pilihSemuaTampil = () => tampil.value.forEach(b => props.flow.toggleTempat(b.id, true))
 const kosongkanPilihan = () => [...props.flow.pilihTempat].forEach(id => props.flow.toggleTempat(id, false))
 

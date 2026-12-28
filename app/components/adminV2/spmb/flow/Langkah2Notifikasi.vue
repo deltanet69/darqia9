@@ -63,7 +63,7 @@ const barisTampil = computed(() => {
   })
 })
 const pgWa = usePaginasiSpmb(() => barisTampil.value, () => [cariWa.value, filterWa.value, props.jenjang])
-const barisHalaman = pgWa.barisHalaman
+const barisHalaman = computed(() => pgWa.barisHalaman)
 const semuaHalamanTerpilih = computed(() =>
   barisHalaman.value.length > 0 && barisHalaman.value.every(b => flow.pilihWa.has(b.id)))
 const toggleHalamanIni = (on: boolean) => barisHalaman.value.forEach(b => flow.toggleWa(b.id, on))
@@ -94,8 +94,8 @@ const namaFungsi = (id: string) => FUNGSI_WA.find(f => f.id === id)?.nama || id
 const pgLog = usePaginasiSpmb(() => flow.logBaris, () => [flow.logTab, flow.logFungsi, flow.logTemplate, flow.logRentang, flow.logCari])
 // Baris halaman ini dikelompokkan per hari (urut server dipertahankan).
 const logPerHari = computed(() => {
-  const mulai = (pgLog.halamanAman.value - 1) * pgLog.perHalaman.value
-  const potong = pgLog.barisHalaman.value
+  const mulai = (pgLog.halamanAman - 1) * pgLog.perHalaman
+  const potong = pgLog.barisHalaman
     .map((r, i) => ({ r, urut: mulai + i + 1 }))
   const grup: Array<{ hari: string, rows: typeof potong }> = []
   for (const item of potong) {

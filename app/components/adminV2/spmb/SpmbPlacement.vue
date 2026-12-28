@@ -27,11 +27,11 @@ const tujuan = ref('')
 const namaKelas = computed(() => new Map(kelas.value.map(k => [k.id, k.name])))
 const pg = usePaginasiSpmb(() => baris.value, () => [props.jenjang])
 const kotakHalaman = ref<HTMLInputElement | null>(null)
-const halamanTerpilih = computed(() => pg.barisHalaman.value.filter(b => terpilih.value.has(b.id)).length)
+const halamanTerpilih = computed(() => pg.barisHalaman.filter(b => terpilih.value.has(b.id)).length)
 watchEffect(() => {
-  if (kotakHalaman.value) kotakHalaman.value.indeterminate = halamanTerpilih.value > 0 && halamanTerpilih.value < pg.barisHalaman.value.length
+  if (kotakHalaman.value) kotakHalaman.value.indeterminate = halamanTerpilih.value > 0 && halamanTerpilih.value < pg.barisHalaman.length
 })
-const toggleHalaman = (on: boolean) => pg.barisHalaman.value.forEach(b => toggle(b.id, on))
+const toggleHalaman = (on: boolean) => pg.barisHalaman.forEach(b => toggle(b.id, on))
 
 async function muat() {
   memuat.value = true
