@@ -5,7 +5,7 @@ import {
   BERKAS_WAJIB, daftarBerkas, jumlahBerkas, sudahBayar,
   rekomendasiKelulusan, rataWawancara, pilihCepat, ringkasanAlur,
   nomorGelombangBaru, estimasiKirimWa, isiYangKurang, sudahDikabariHasil, KKM_BAWAAN_TES, batasLulusTes, cocokPencarianSpmb, jadwalKartu, dalamJamKirim, pesanAntrean,
-  SPMB_MAPEL, kelompokMapel, soalPerMapel,
+  SPMB_MAPEL, kelompokMapel, soalPerMapel, catatanKeadaanPenempatan,
   FUNGSI_WA, fungsiWaDariLabel, labelSumberWa, penjelasanGalatWa, slugWa
 } from '../app/utils/spmbFlowCore.ts'
 
@@ -263,6 +263,18 @@ cek('cocokPencarianSpmb: nama/NISN/no pendaftaran/HP, tanda hubung dan kata maje
   assert.equal(cocokPencarianSpmb('zilan budi', f), true)
   assert.equal(cocokPencarianSpmb('rahma', f), false)
   assert.equal(cocokPencarianSpmb('zilan rahma', f), false)
+})
+
+
+cek('catatanKeadaanPenempatan: kegagalan disebut apa adanya, bukan generik NISN', () => {
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'gagal_buat_siswa' }]), /1 gagal dibuatkan data Siswa SPMB/)
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'gagal_sinkron_pendaftaran' }]), /gagal disinkronkan/)
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'belum_lulus' }, { keadaan: 'belum_lulus' }]), /2 belum berkeputusan Lulus/)
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'tidak_ditemukan' }]), /tidak ditemukan/)
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'sudah_ditempatkan' }]), /sudah tercatat sebelumnya/)
+  assert.match(catatanKeadaanPenempatan([{ keadaan: 'diperbaiki_lanjutan' }]), /tautan lama diperbaiki/)
+  assert.equal(catatanKeadaanPenempatan([{ keadaan: 'ditempatkan' }]), '')
+  assert.equal(catatanKeadaanPenempatan([]), '')
 })
 
 console.log(`\n${lolos} tes lolos`)

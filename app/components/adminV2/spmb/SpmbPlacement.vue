@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch, watchEffect } from 'vue'
+import PaginationSpmb from '~/components/adminV2/spmb/flow/PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 import { jenjangKeyDari, type SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 
 // Penempatan Kelas: siswa yang sudah dicatat sebagai Siswa SPMB (Langkah 5) ditampung tanpa kelas,
@@ -23,7 +25,13 @@ const terpilih = ref<Set<string>>(new Set())
 const tujuan = ref('')
 
 const namaKelas = computed(() => new Map(kelas.value.map(k => [k.id, k.name])))
-const semuaTerpilih = computed(() => baris.value.length > 0 && terpilih.value.size === baris.value.length)
+const pg = usePaginasiSpmb(() => baris.value, () => [props.jenjang])
+const kotakHalaman = ref<HTMLInputElement | null>(null)
+const halamanTerpilih = computed(() => pg.barisHalaman.value.filter(b => terpilih.value.has(b.id)).length)
+watchEffect(() => {
+  if (kotakHalaman.value) kotakHalaman.value.indeterminate = halamanTerpilih.value > 0 && halamanTerpilih.value < pg.barisHalaman.value.length
+})
+const toggleHalaman = (on: boolean) => pg.barisHalaman.value.forEach(b => toggle(b.id, on))
 
 async function muat() {
   memuat.value = true
@@ -103,7 +111,7 @@ watch(() => props.jenjang, () => { terpilih.value = new Set(); tujuan.value = ''
       <table class="tabel-kartu w-full min-w-[560px] text-left text-sm">
         <thead>
           <tr class="border-b border-[#EFF2F7] text-xs text-[#667085]">
-            <th class="w-12 px-4 py-2.5 font-medium"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" aria-label="Pilih semua Siswa SPMB" :checked="semuaTerpilih" @change="terpilih = ($event.target as HTMLInputElement).checked ? new Set(baris.map(b => b.id)) : new Set()"></th>
+            <th class="w-12 px-4 py-2.5 font-medium"><input ref="kotakHalaman" type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" aria-label="Pilih semua di halaman ini" :checked="pg.barisHalaman.length > 0 && halamanTerpilih === pg.barisHalaman.length" @change="toggleHalaman(($event.target as HTMLInputElement).checked)"></th>
             <th class="px-2 py-2.5 font-medium">Siswa</th>
             <th class="px-2 py-2.5 font-medium">{{ jenjang === 'SMK' ? 'Jurusan' : 'Minat' }}</th>
             <th class="px-2 py-2.5 font-medium">NIS</th>
@@ -111,7 +119,7 @@ watch(() => props.jenjang, () => { terpilih.value = new Set(); tujuan.value = ''
           </tr>
         </thead>
         <tbody>
-          <tr v-for="b in baris" :key="b.id" class="border-b border-[#F5F7FA]" :class="terpilih.has(b.id) ? 'bg-[#F5F8FF]' : ''">
+          <tr v-for="b in pg.barisHalaman" :key="b.id" class="border-b border-[#F5F7FA]" :class="terpilih.has(b.id) ? 'bg-[#F5F8FF]' : ''">
             <td class="px-4 py-3"><input type="checkbox" class="h-5 w-5 accent-[#1B5FD9]" :aria-label="`Pilih ${b.nama}`" :checked="terpilih.has(b.id)" @change="toggle(b.id, ($event.target as HTMLInputElement).checked)"></td>
             <td data-label="Siswa" class="px-2 py-3">
               <span class="font-medium text-[#101828]">{{ b.nama }}</span>
@@ -124,11 +132,15 @@ watch(() => props.jenjang, () => { terpilih.value = new Set(); tujuan.value = ''
               <span v-else class="whitespace-nowrap rounded-full bg-[#F2F4F7] px-2.5 py-0.5 text-xs font-medium text-[#475467]">Siswa SPMB</span>
             </td>
           </tr>
-          <tr v-if="!baris.length">
+          <tr v-if="!pg.barisHalaman.length">
             <td colspan="5" class="px-4 py-8 text-center text-[#667085]">{{ memuat ? 'Memuat Siswa SPMB…' : `Belum ada Siswa SPMB ${jenjang}.` }}</td>
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <div class="px-4 pb-4">
+      <PaginationSpmb v-model:halaman="pg.halaman" v-model:per-halaman="pg.perHalaman" :total="baris.length" />
     </div>
 
     <p v-if="belumDicatat" class="border-t border-[#EFF2F7] px-4 py-3 text-xs text-[#93370D]">{{ belumDicatat }} siswa sudah Lulus tapi belum dicatat sebagai Siswa SPMB — catat dulu di tab Tes &amp; Kelulusan, Langkah 5.</p>

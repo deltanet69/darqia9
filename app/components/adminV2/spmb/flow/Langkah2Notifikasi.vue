@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import { JENIS_TEMPLATE, TAG_AKSES, TAG_TEMPLATE, type SpmbFlow, type Tpl, type WaLogRow } from '~/composables/useSpmbFlow'
 import { FUNGSI_WA, dalamJamKirim, estimasiKirimWa, labelSumberWa, penjelasanGalatWa } from '~/utils/spmbFlowCore'
 import PanelTahapAwal from './PanelTahapAwal.vue'
+import PaginationSpmb from './PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 
 // Langkah 2 — Notifikasi WhatsApp dalam 3 tab (Template / Kirim WA / Log WA)
 // supaya tidak menumpuk panjang ke bawah. Restruktur tampilan saja: logika
@@ -33,16 +35,6 @@ const labelAntrean = (k: string) => k === 'terkirim' ? 'Terkirim' : k === 'gagal
 const ringkasJenis = (perJenis?: Record<string, number>) =>
   Object.entries(perJenis || {}).map(([label, n]) => `${label} ${n}×`).join(' · ')
 
-// --- pagination bersama (client-side dari data yang sudah dimuat) ---
-const nomorHalaman = (total: number, kini: number): Array<number | string> => {
-  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1)
-  const set = [...new Set([1, 2, kini - 1, kini, kini + 1, total - 1, total].filter(n => n >= 1 && n <= total))].sort((a, b) => a - b)
-  const out: Array<number | string> = []
-  set.forEach((n, i) => { if (i && n - (set[i - 1] as number) > 1) out.push('…'); out.push(n) })
-  return out
-}
-const kelasPg = (aktif: boolean) =>
-  `min-w-9 rounded-lg border px-2.5 py-1.5 text-[13px] transition ${aktif ? 'border-[#123A7D] bg-[#123A7D] font-semibold text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`
 
 // --- tab Kirim WA: pencarian + filter + pagination daftar calon ---
 const FILTER_WA = [
@@ -56,9 +48,6 @@ const FILTER_WA = [
 ] as const
 const cariWa = ref('')
 const filterWa = ref<string>('semua')
-const halamanWa = ref(1)
-const perWa = ref(10)
-watch([cariWa, filterWa, perWa], () => { halamanWa.value = 1 })
 
 const barisTampil = computed(() => {
   const q = cariWa.value.trim().toLowerCase()
@@ -73,10 +62,8 @@ const barisTampil = computed(() => {
     return true
   })
 })
-const totalHalamanWa = computed(() => Math.max(1, Math.ceil(barisTampil.value.length / perWa.value)))
-const halamanWaAman = computed(() => Math.min(halamanWa.value, totalHalamanWa.value))
-const barisHalaman = computed(() =>
-  barisTampil.value.slice((halamanWaAman.value - 1) * perWa.value, halamanWaAman.value * perWa.value))
+const pgWa = usePaginasiSpmb(() => barisTampil.value, () => [cariWa.value, filterWa.value, props.jenjang])
+const barisHalaman = pgWa.barisHalaman
 const semuaHalamanTerpilih = computed(() =>
   barisHalaman.value.length > 0 && barisHalaman.value.every(b => flow.pilihWa.has(b.id)))
 const toggleHalamanIni = (on: boolean) => barisHalaman.value.forEach(b => flow.toggleWa(b.id, on))
@@ -104,16 +91,11 @@ const ketikCari = (v: string) => {
 const sumberBaris = (r: WaLogRow) => [labelSumberWa(r.sumber), r.dikirimOleh].filter(Boolean).join(' · ')
 const namaFungsi = (id: string) => FUNGSI_WA.find(f => f.id === id)?.nama || id
 
-const halamanLog = ref(1)
-const perLog = ref(10)
-watch([perLog, () => flow.logTab, () => flow.logFungsi, () => flow.logTemplate, () => flow.logRentang, () => flow.logCari],
-  () => { halamanLog.value = 1 })
-const totalHalamanLog = computed(() => Math.max(1, Math.ceil(flow.logBaris.length / perLog.value)))
-const halamanLogAman = computed(() => Math.min(halamanLog.value, totalHalamanLog.value))
+const pgLog = usePaginasiSpmb(() => flow.logBaris, () => [flow.logTab, flow.logFungsi, flow.logTemplate, flow.logRentang, flow.logCari])
 // Baris halaman ini dikelompokkan per hari (urut server dipertahankan).
 const logPerHari = computed(() => {
-  const mulai = (halamanLogAman.value - 1) * perLog.value
-  const potong = flow.logBaris.slice(mulai, mulai + perLog.value)
+  const mulai = (pgLog.halamanAman.value - 1) * pgLog.perHalaman.value
+  const potong = pgLog.barisHalaman.value
     .map((r, i) => ({ r, urut: mulai + i + 1 }))
   const grup: Array<{ hari: string, rows: typeof potong }> = []
   for (const item of potong) {
@@ -307,24 +289,7 @@ const jamSaja = (iso: string | null | undefined) => {
         </table>
       </div>
 
-      <!-- pagination daftar kirim -->
-      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-slate-500">
-        <label class="flex items-center gap-2">Tampil
-          <select v-model.number="perWa" aria-label="Baris per halaman" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-            <option :value="10">10</option><option :value="20">20</option><option :value="50">50</option>
-          </select> per halaman
-        </label>
-        <span>{{ barisTampil.length ? `Menampilkan ${(halamanWaAman - 1) * perWa + 1}–${Math.min(halamanWaAman * perWa, barisTampil.length)} dari ${barisTampil.length}` : 'Tidak ada data' }}</span>
-        <span class="flex-1" />
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" :class="kelasPg(false)" :disabled="halamanWaAman <= 1" aria-label="Halaman sebelumnya" @click="halamanWa = halamanWaAman - 1">‹</button>
-          <template v-for="(n, i) in nomorHalaman(totalHalamanWa, halamanWaAman)" :key="i">
-            <span v-if="n === '…'" class="px-1">…</span>
-            <button v-else type="button" :class="kelasPg(n === halamanWaAman)" @click="halamanWa = n as number">{{ n }}</button>
-          </template>
-          <button type="button" :class="kelasPg(false)" :disabled="halamanWaAman >= totalHalamanWa" aria-label="Halaman berikutnya" @click="halamanWa = halamanWaAman + 1">›</button>
-        </div>
-      </div>
+      <PaginationSpmb v-model:halaman="pgWa.halaman" v-model:per-halaman="pgWa.perHalaman" :total="barisTampil.length" satuan="calon" />
 
       <!-- bar kirim melayang: centang lintas halaman tidak hilang -->
       <div v-if="flow.pilihWa.size" class="sticky bottom-3 z-20 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg">
@@ -403,24 +368,9 @@ const jamSaja = (iso: string | null | undefined) => {
         {{ flow.logMemuat ? 'Memuat log WA…' : flow.logTab === 'antre' ? 'Antrean kosong — tidak ada pesan menunggu giliran. Di luar jam 06.00–21.00 WIB antrean menunggu jam kirim.' : 'Tidak ada log WA yang cocok dengan filter ini.' }}
       </p>
 
-      <!-- pagination log -->
-      <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13px] text-slate-500">
-        <label class="flex items-center gap-2">Tampil
-          <select v-model.number="perLog" aria-label="Log per halaman" class="rounded-lg border border-slate-300 px-2 py-1.5 text-sm">
-            <option :value="10">10</option><option :value="20">20</option><option :value="50">50</option>
-          </select> per halaman
-        </label>
-        <span>{{ flow.logBaris.length ? `Menampilkan ${(halamanLogAman - 1) * perLog + 1}–${Math.min(halamanLogAman * perLog, flow.logBaris.length)} dari ${flow.logBaris.length} termuat` : 'Tidak ada data' }}<template v-if="flow.logTotal > flow.logBaris.length"> (total {{ flow.logTotal }} di server)</template></span>
-        <span class="flex-1" />
-        <div class="flex flex-wrap items-center gap-1.5">
-          <button type="button" :class="kelasPg(false)" :disabled="halamanLogAman <= 1" aria-label="Halaman log sebelumnya" @click="halamanLog = halamanLogAman - 1">‹</button>
-          <template v-for="(n, i) in nomorHalaman(totalHalamanLog, halamanLogAman)" :key="i">
-            <span v-if="n === '…'" class="px-1">…</span>
-            <button v-else type="button" :class="kelasPg(n === halamanLogAman)" @click="halamanLog = n as number">{{ n }}</button>
-          </template>
-          <button type="button" :class="kelasPg(false)" :disabled="halamanLogAman >= totalHalamanLog" aria-label="Halaman log berikutnya" @click="halamanLog = halamanLogAman + 1">›</button>
-        </div>
-      </div>
+      <PaginationSpmb v-model:halaman="pgLog.halaman" v-model:per-halaman="pgLog.perHalaman" :total="flow.logBaris.length" satuan="log termuat">
+        <template v-if="flow.logTotal > flow.logBaris.length"> (total {{ flow.logTotal }} di server)</template>
+      </PaginationSpmb>
 
       <button v-if="flow.logBaris.length < flow.logTotal" type="button" :disabled="flow.logMemuat" class="mt-3 w-full rounded-xl border border-dashed border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-[#123A7D] transition hover:bg-slate-50 disabled:opacity-50" @click="flow.muatLog(true)">
         {{ flow.logMemuat ? 'Memuat…' : `Muat 50 log berikutnya dari server (${flow.logBaris.length} dari ${flow.logTotal} termuat)` }}

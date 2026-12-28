@@ -7,6 +7,8 @@ import SpmbFormManual from '~/components/adminV2/spmb/SpmbFormManual.vue'
 import SpmbFlow from '~/components/adminV2/spmb/SpmbFlow.vue'
 import SpmbWaPanel from '~/components/adminV2/spmb/SpmbWaPanel.vue'
 import SpmbExcelModal from '~/components/adminV2/spmb/SpmbExcelModal.vue'
+import PaginationSpmb from '~/components/adminV2/spmb/flow/PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 import {
   SPMB_JURUSAN_SMK, SPMB_TAHUN_AJARAN, csvSpmb, fmtWaktuSpmb, jenjangKeyDari, useSpmbAdmin,
   type SpmbAdminRecord, type SpmbJenjangKey, type SpmbStatus
@@ -131,6 +133,7 @@ const tersaring = computed(() => {
   })
   return rows
 })
+const pg = usePaginasiSpmb(() => tersaring.value, () => [cari.value, filterStatus.value, filterJurusan.value, filterSumber.value, urut.value, tampilSampah.value, props.jenjang])
 
 const pilihan = computed(() => admin.records.value.find(r => r.id === pilihanId.value) || null)
 const untukEdit = computed(() => (editId.value ? admin.records.value.find(r => r.id === editId.value) || null : null))
@@ -397,7 +400,7 @@ function eksporCsv() {
               <button v-for="c in chips" :key="c.label" type="button" class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition" :class="filterStatus === c.label ? 'bg-slate-900 text-white shadow' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'" :aria-pressed="filterStatus === c.label" @click="filterStatus = c.label">{{ c.label }} <span class="rounded-full px-1.5 text-xs" :class="filterStatus === c.label ? 'bg-white/20' : 'bg-white text-slate-500'">{{ c.jumlah }}</span></button>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span class="inline-flex items-center gap-1">Menampilkan <b class="text-slate-700">{{ tersaring.length }}</b> dari {{ tampilSampah ? sampah.length : aktif.length }} pendaftar {{ jenjang }}
+              <span class="inline-flex items-center gap-1">{{ tersaring.length }} dari {{ tampilSampah ? sampah.length : aktif.length }} pendaftar {{ jenjang }} cocok dengan saringan
                 <button type="button" title="Muat ulang data pendaftar" aria-label="Muat ulang data pendaftar" :disabled="menyegarkan" class="inline-flex h-9 w-9 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-60" @click="segarkan"><svg class="h-4 w-4" :class="{ 'animate-spin': menyegarkan }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36" /><path d="M21 3v6h-6" /></svg></button>
               </span>
               <button v-if="filterStatus !== 'Semua' || filterJurusan !== 'Semua jurusan' || filterSumber !== 'Semua sumber' || cari" type="button" class="min-h-9 rounded-full px-3 font-semibold text-blue-700 transition hover:bg-blue-50" @click="filterStatus = 'Semua'; filterJurusan = 'Semua jurusan'; filterSumber = 'Semua sumber'; cari = ''">Reset filter</button>
@@ -418,7 +421,7 @@ function eksporCsv() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="r in tersaring" :key="r.id" class="border-t border-slate-100 align-top transition hover:bg-blue-50/40">
+                <tr v-for="r in pg.barisHalaman" :key="r.id" class="border-t border-slate-100 align-top transition hover:bg-blue-50/40">
                   <td class="px-4 py-3">
                     <div class="flex items-center gap-3">
                       <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-black text-blue-600 ring-1 ring-blue-100">{{ inisialNama(r.s_nama) }}</span>
@@ -450,7 +453,7 @@ function eksporCsv() {
             </table>
           </div>
           <ul v-if="tersaring.length" class="grid gap-3 bg-slate-50/60 p-4 sm:grid-cols-2 lg:hidden">
-            <li v-for="r in tersaring" :key="r.id" class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-200 hover:shadow-md">
+            <li v-for="r in pg.barisHalaman" :key="r.id" class="flex flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-blue-200 hover:shadow-md">
               <div class="flex items-start gap-3">
                 <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-50 to-sky-100 text-sm font-black text-blue-700 ring-1 ring-blue-100">{{ inisialNama(r.s_nama) }}</span>
                 <div class="min-w-0 flex-1">
@@ -480,6 +483,9 @@ function eksporCsv() {
               </div>
             </li>
           </ul>
+          <div v-if="tersaring.length" class="border-t border-slate-100 px-4 pb-4">
+            <PaginationSpmb v-model:halaman="pg.halaman" v-model:per-halaman="pg.perHalaman" :total="tersaring.length" satuan="pendaftar" />
+          </div>
           <div v-else class="px-4 py-12 text-center">
             <span class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></svg>

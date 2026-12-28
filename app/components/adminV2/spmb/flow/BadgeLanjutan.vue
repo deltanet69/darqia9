@@ -43,7 +43,7 @@ const rupiah = (n: number) => 'Rp' + Math.round(n).toLocaleString('id-ID')
       Ditandai bukan orang yang sama — NISN dobel antar jenjang, untuk dicek TU.
     </span>
     <span v-else-if="baris.lanjutan.keadaan === 'perlu_perbaikan'" class="block text-xs text-amber-700">
-      Masih tertaut ke record {{ baris.lanjutan.asalGrade }}. Centang lalu catat ulang untuk membuat record {{ jenjang }} terpisah.
+      Masih tertaut ke record {{ baris.lanjutan.asalGrade }}. Centang lalu Pasang Kode untuk membuat record {{ jenjang }} terpisah.
     </span>
   </div>
 </template>

@@ -4,6 +4,8 @@ import type { SpmbJenjangKey } from '~/composables/useSpmbAdmin'
 import type { SpmbFlow } from '~/composables/useSpmbFlow'
 import { BERKAS_WAJIB, cocokPencarianSpmb } from '~/utils/spmbFlowCore'
 import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
+import PaginationSpmb from '~/components/adminV2/spmb/flow/PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 
 // Langkah 1 — Data Pendaftar: strip ringkasan alur + tabel semua pendaftar jenjang ini.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -30,6 +32,7 @@ const cocokCari = (b: SpmbFlow['baris'][number]) => cocokPencarianSpmb(cari.valu
 const tampil = computed(() => props.flow.baris.filter(b =>
   (filter.value === 'semua' || String(b.r.status).trim().toLowerCase() === 'menunggu verifikasi') && cocokCari(b)
 ))
+const pg = usePaginasiSpmb(() => tampil.value, () => [cari.value, filter.value, props.jenjang])
 
 const kelasStatus = (status: string, bayar: boolean) =>
   bayar ? 'bg-emerald-50 text-emerald-700'
@@ -73,7 +76,7 @@ const kelasStatus = (status: string, bayar: boolean) =>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="b in tampil" :key="b.id" class="border-t border-slate-100 align-top">
+          <tr v-for="b in pg.barisHalaman" :key="b.id" class="border-t border-slate-100 align-top">
             <td data-label="Calon Siswa" class="px-4 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }} · NISN {{ b.r.s_nisn || '—' }}{{ b.r.jurusan ? ` · ${b.r.jurusan}` : '' }}</span>
@@ -95,11 +98,13 @@ const kelasStatus = (status: string, bayar: boolean) =>
               <button type="button" class="whitespace-nowrap rounded-lg bg-[#2563EB] px-3 py-1.5 text-xs font-medium text-white transition hover:bg-[#1D4FD0]" @click="emit('detail', b.id)">Lihat Detail &amp; Dokumen</button>
             </td>
           </tr>
-          <tr v-if="!tampil.length">
+          <tr v-if="!pg.barisHalaman.length">
             <td colspan="6" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : filter === 'menunggu' ? 'Tidak ada pendaftar yang menunggu verifikasi.' : `Belum ada pendaftar ${jenjang}.` }}</td>
           </tr>
         </tbody>
       </table>
     </div>
+
+    <PaginationSpmb v-model:halaman="pg.halaman" v-model:per-halaman="pg.perHalaman" :total="tampil.length" satuan="pendaftar" />
   </section>
 </template>

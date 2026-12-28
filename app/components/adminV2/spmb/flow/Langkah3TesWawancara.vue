@@ -6,6 +6,8 @@ import type { SpmbFlow } from '~/composables/useSpmbFlow'
 import { SPMB_MAPEL, cocokPencarianSpmb } from '~/utils/spmbFlowCore'
 import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 import PengujianBankSoalAdmin from '~/components/adminV2/spmb/flow/PengujianBankSoalAdmin.vue'
+import PaginationSpmb from '~/components/adminV2/spmb/flow/PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 
 // Langkah 3 — Tes & Wawancara: jadwal tes, Bank Soal SPMB, hasil tes, wawancara orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -54,6 +56,8 @@ const dasarWawancara = computed(() => props.flow.baris.filter(b =>
   filterW.value === 'semua' || props.flow.statusWawancara(b) === filterW.value
 ))
 const barisWawancara = computed(() => dasarWawancara.value.filter(cocokCari))
+const pgTes = usePaginasiSpmb(() => barisHasilTes.value, () => [cari.value, props.jenjang])
+const pgWaw = usePaginasiSpmb(() => barisWawancara.value, () => [cari.value, filterW.value, props.jenjang])
 // Gelombang ditampilkan sebagai baris ringkasan; form hanya terbuka satu.
 const gelTerbuka = ref<number | null>(null)
 // Gelombang yang baru ditambah langsung terbuka formnya.
@@ -242,7 +246,7 @@ const ringkasWawancara = computed(() => ({
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in barisHasilTes" :key="b.id" class="border-t border-slate-100 align-top">
+            <tr v-for="b in pgTes.barisHalaman" :key="b.id" class="border-t border-slate-100 align-top">
               <td data-label="No. Pendaftaran" class="whitespace-nowrap px-4 py-3 text-slate-500">{{ b.id }}</td>
               <td data-label="Nama" class="px-3 py-3">{{ b.r.s_nama }}</td>
               <td data-label="Gel." class="px-3 py-3">{{ b.gel }}</td>
@@ -265,10 +269,11 @@ const ringkasWawancara = computed(() => ({
                 </div>
               </td>
             </tr>
-            <tr v-if="!barisHasilTes.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : `Belum ada pendaftar ${jenjang}.` }}</td></tr>
+            <tr v-if="!pgTes.barisHalaman.length"><td colspan="7" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : `Belum ada pendaftar ${jenjang}.` }}</td></tr>
           </tbody>
         </table>
       </div>
+      <PaginationSpmb v-model:halaman="pgTes.halaman" v-model:per-halaman="pgTes.perHalaman" :total="barisHasilTes.length" satuan="pendaftar" />
     </div>
 
     <!-- Wawancara -->
@@ -308,7 +313,7 @@ const ringkasWawancara = computed(() => ({
             </tr>
           </thead>
           <tbody>
-            <tr v-for="b in barisWawancara" :key="b.id" class="border-t border-slate-100 align-top">
+            <tr v-for="b in pgWaw.barisHalaman" :key="b.id" class="border-t border-slate-100 align-top">
               <td data-label="Pendaftar" class="px-4 py-3">
                 {{ b.r.s_nama }}
                 <span class="block text-xs text-slate-400">{{ b.id }}</span>
@@ -342,10 +347,11 @@ const ringkasWawancara = computed(() => ({
                 <span v-else class="text-slate-300">Otomatis</span>
               </td>
             </tr>
-            <tr v-if="!barisWawancara.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : 'Tidak ada data pada saringan ini.' }}</td></tr>
+            <tr v-if="!pgWaw.barisHalaman.length"><td colspan="9" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada pendaftar yang cocok dengan pencarian ini.' : 'Tidak ada data pada saringan ini.' }}</td></tr>
           </tbody>
         </table>
       </div>
+      <PaginationSpmb v-model:halaman="pgWaw.halaman" v-model:per-halaman="pgWaw.perHalaman" :total="barisWawancara.length" satuan="pendaftar" />
     </div>
 
     <!-- Rincian jawaban satu calon siswa -->

@@ -111,7 +111,11 @@ export default defineEventHandler(async (event) => {
       active: true,
       ...(asal && kolomLanjutan.siswaAsal ? { siswa_asal_id: asal.id } : {})
     }).select('id').single()
-    if (error || !baru) return null
+    if (error || !baru) {
+      // Hanya kode error + id pendaftaran: detail Postgres bisa memuat NIK/NISN.
+      console.error('[spmb-penempatan] gagal buat siswa', r.id, error?.code || 'tanpa-data')
+      return null
+    }
     const studentId = baru.id as string
     // Data orang tua/wali ke student_parents (dari blok formulir 0109 bila ada,
     // jika tidak dari kolom penerima notifikasi; anak lanjutan tanpa blok
@@ -140,6 +144,7 @@ export default defineEventHandler(async (event) => {
         ? { lanjutan_student_id: asalId, lanjutan_status: 'tertaut', lanjutan_dicatat_at: new Date().toISOString() }
         : {})
     }).eq('id', id)
+    if (error) console.error('[spmb-penempatan] gagal sinkron pendaftaran', id, error.code || 'tanpa-kode')
     return !error
   }
 

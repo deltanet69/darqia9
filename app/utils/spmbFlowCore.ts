@@ -365,3 +365,24 @@ export function aksiPenempatanLanjutan(o: {
   if (o.konfirmasi === 'bukan') return 'buat_baru'
   return 'menunggu_konfirmasi'
 }
+
+/**
+ * Catatan jujur hasil penempatan (endpoint penempatan) untuk toast admin:
+ * setiap keadaan yang tidak berhasil disebut apa adanya, bukan disapu jadi
+ * "periksa NISN/keputusan". Keadaan berhasil (ditempatkan, tertaut, dsb.)
+ * dihitung pemanggil; di sini hanya catatan tambahannya.
+ */
+export function catatanKeadaanPenempatan(hasil: Array<{ keadaan: string }>): string {
+  const n = (k: string) => hasil.filter(h => h.keadaan === k).length
+  return [
+    n('ditempatkan_lanjutan') ? `${n('ditempatkan_lanjutan')} anak lanjutan tercatat dengan record jenjang tujuan terpisah.` : '',
+    n('diperbaiki_lanjutan') ? `${n('diperbaiki_lanjutan')} tautan lama diperbaiki jadi record jenjang tujuan terpisah.` : '',
+    n('menunggu_konfirmasi_lanjutan') ? `${n('menunggu_konfirmasi_lanjutan')} menunggu konfirmasi lanjutan internal dulu (tombol Tautkan / Bukan Orang yang Sama).` : '',
+    n('perlu_perbaikan_manual') ? `${n('perlu_perbaikan_manual')} perlu perbaikan manual (sudah ada kode/pembayaran jenjang tujuan).` : '',
+    n('gagal_buat_siswa') ? `${n('gagal_buat_siswa')} gagal dibuatkan data Siswa SPMB — database menolak record baru (kemungkinan data bentrok dengan record lain). Coba lagi; bila tetap gagal, catat nama anaknya untuk dicek.` : '',
+    n('gagal_sinkron_pendaftaran') ? `${n('gagal_sinkron_pendaftaran')} data siswanya terbentuk tapi pendaftaran gagal disinkronkan — cek dulu daftarnya sebelum mencatat ulang.` : '',
+    n('belum_lulus') ? `${n('belum_lulus')} belum berkeputusan Lulus.` : '',
+    n('tidak_ditemukan') ? `${n('tidak_ditemukan')} pendaftaran tidak ditemukan (mungkin sudah dihapus).` : '',
+    n('sudah_ditempatkan') ? `${n('sudah_ditempatkan')} sudah tercatat sebelumnya.` : ''
+  ].filter(Boolean).join(' ')
+}

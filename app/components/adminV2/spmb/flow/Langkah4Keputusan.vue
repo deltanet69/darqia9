@@ -5,6 +5,8 @@ import type { Baris, SpmbFlow } from '~/composables/useSpmbFlow'
 import { MIN_RATA_WAWANCARA, cocokPencarianSpmb, rataWawancara } from '~/utils/spmbFlowCore'
 import CariSpmb from '~/components/adminV2/spmb/flow/CariSpmb.vue'
 import BadgeLanjutan from '~/components/adminV2/spmb/flow/BadgeLanjutan.vue'
+import PaginationSpmb from '~/components/adminV2/spmb/flow/PaginationSpmb.vue'
+import { usePaginasiSpmb } from '~/composables/usePaginasiSpmb'
 
 // Langkah 4 — Hasil Tes & Keputusan: saran sistem, keputusan petugas, WA hasil, tayang ke orang tua.
 const props = defineProps<{ flow: SpmbFlow, jenjang: SpmbJenjangKey }>()
@@ -33,6 +35,7 @@ const cari = ref('')
 const cocokCari = (b: SpmbFlow['baris'][number]) => cocokPencarianSpmb(cari.value, [b.id, b.r.s_nama, b.r.s_nisn, b.r.o_nama, b.r.o_hp, b.r.jurusan, b.nis])
 const dasar = computed(() => saring.value === 'lulus' ? props.flow.lulusTes : saring.value === 'bawah' ? props.flow.bawahBatas : props.flow.selesaiTes)
 const tampil = computed(() => dasar.value.filter(cocokCari))
+const pg = usePaginasiSpmb(() => tampil.value, () => [cari.value, saring.value, props.jenjang])
 const belumDiterima = computed(() => props.flow.lulusTes.filter(b => !b.studentId).length)
 const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.flow.belumDikabari.length)
 </script>
@@ -92,7 +95,7 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
           </tr>
         </thead>
         <tbody>
-          <tr v-for="b in tampil" :key="b.id" class="border-t border-slate-100 align-top">
+          <tr v-for="b in pg.barisHalaman" :key="b.id" class="border-t border-slate-100 align-top">
             <td data-label="Pendaftar" class="px-4 py-3">
               {{ b.r.s_nama }}
               <span class="block text-xs text-slate-400">{{ b.id }}</span>
@@ -132,10 +135,12 @@ const sudahDikabari = computed(() => props.flow.yangDiputuskan.length - props.fl
               </div>
             </td>
           </tr>
-          <tr v-if="!tampil.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada siswa yang cocok dengan pencarian ini.' : `Belum ada siswa ${jenjang} yang selesai tes.` }}</td></tr>
+          <tr v-if="!pg.barisHalaman.length"><td colspan="8" class="px-4 py-8 text-center text-slate-400">{{ cari ? 'Tidak ada siswa yang cocok dengan pencarian ini.' : `Belum ada siswa ${jenjang} yang selesai tes.` }}</td></tr>
         </tbody>
       </table>
     </div>
+
+    <PaginationSpmb v-model:halaman="pg.halaman" v-model:per-halaman="pg.perHalaman" :total="tampil.length" />
 
     <div class="mt-3 flex flex-wrap items-center gap-3">
       <button v-if="belumDiterima" type="button" :disabled="flow.sedangTerima" class="rounded-lg bg-[#1B5FD9] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#175CD3] disabled:opacity-50" @click="flow.terimaSemua()">
