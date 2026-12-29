@@ -23,6 +23,7 @@ const spmb = useSpmbForm(key, {
   lengkapi: {
     id: r.id,
     dokumenAda: Object.keys(r.dokumen || {}).filter(k => r.dokumen?.[k]),
+    dokumenLama: { ...(r.dokumen || {}) },
     simpan: async (isian, dokumen) => {
       const supabase = useSupabaseClient()
       const { data, error } = await supabase

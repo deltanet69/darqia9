@@ -91,6 +91,10 @@ const isEmail = (v: string) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)
 export interface SpmbLengkapiOpsi {
   id: string
   dokumenAda: string[]
+  // Path dokumen lama per kunci (bila diketahui pemanggil): sesudah simpan
+  // berhasil, berkas lama yang terganti dibersihkan agar tidak menumpuk
+  // salinan yatim di storage setiap kali admin/orang tua mengganti berkas.
+  dokumenLama?: Record<string, string>
   simpan: (data: Record<string, unknown>, dokumen: Record<string, string>) => Promise<void>
 }
 export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manual?: boolean, onSukses?: (reg: SpmbRegistration) => void, lengkapi?: SpmbLengkapiOpsi } = {}) {
@@ -484,6 +488,16 @@ export function useSpmbForm(initialJenjang: 'smp' | 'smk' = 'smk', opsi: { manua
       }
       statusKirim.value = 'Menyimpan data…'
       await l.simpan(barisFormulir(), dokumen)
+      // Simpan berhasil: berkas lama yang terganti tidak lagi dirujuk data,
+      // bersihkan dari storage (best-effort — kegagalan bersih-bersih tidak
+      // menggagalkan simpan yang sudah berhasil, hanya dicatat).
+      const usang = Object.entries(dokumen)
+        .map(([k, path]) => l.dokumenLama?.[k] && l.dokumenLama[k] !== path ? l.dokumenLama[k] : '')
+        .filter(Boolean)
+      if (usang.length) {
+        const { error: eHapus } = await supabase.storage.from('spmb-bukti').remove(usang)
+        if (eHapus) console.warn('SPMB: berkas dokumen lama gagal dibersihkan.', eHapus.message)
+      }
     } catch (e: any) {
       galatKirim.value = e?.data?.statusMessage || e?.data?.message || 'Data gagal disimpan. Periksa koneksi lalu coba lagi.'
       if (e?.statusCode === 409 || e?.response?.status === 409) { errs.s_nisn = true; step.value = 1; scrollToTop() }

@@ -165,40 +165,6 @@ function bukaFormulir(id = '') {
 function kembaliDetail() { riwayat.kembali({ detail: undefined, edit: undefined, form: undefined }) }
 function kembaliFormulir() { riwayat.kembali({ edit: undefined, form: undefined }) }
 
-async function simpanFormulir(record: SpmbAdminRecord, asli?: File | null) {
-  if (asli) {
-    try {
-      const supabase = useSupabaseClient()
-      const berkas = await kompresGambar(asli)
-      const nama = berkas.name.replace(/[^\w.\-]+/g, '_')
-      const { error } = await supabase.storage.from('spmb-bukti').upload(`${record.id}/${nama}`, berkas)
-      if (!error) {
-        record.bukti_path = `${record.id}/${nama}`
-        record.bukti = nama
-      }
-    } catch { /* nama berkas tetap tercatat dari formulir */ }
-  }
-  const i = admin.records.value.findIndex(r => r.id === record.id)
-  const waBerubah = i >= 0 && admin.records.value[i]!.o_hp !== record.o_hp
-  if (i >= 0) admin.records.value[i] = record
-  else admin.records.value.push(record)
-  admin.simpan()
-  const tersimpanDb = await admin.simpanRecordDb(record)
-  if (!tersimpanDb) {
-    toast(`Data ${record.s_nama} belum tersimpan ke database. Periksa koneksi lalu simpan lagi.`, 'failed')
-    return
-  }
-  if (i >= 0) {
-    toast(waBerubah
-      ? `Nomor WA wali ${record.s_nama} diperbarui ke ${record.o_hp}. Kirim ulang notifikasi WA dari tombol di bawah.`
-      : `Data ${record.s_nama} diperbarui.`)
-    riwayat.ganti({ detail: record.id, edit: undefined, form: undefined })
-  } else {
-    toast(`Pendaftaran manual ${record.s_nama} tersimpan dengan ID ${record.id}.`)
-    riwayat.ganti({ detail: undefined, edit: undefined, form: undefined })
-  }
-}
-
 // Wizard edit menyimpan langsung ke database; daftar dimuat ulang dari sana,
 // lalu kembali ke detail agar notifikasi WA bisa dikirim ulang.
 function editSelesai(waBerubah: boolean) {

@@ -41,6 +41,7 @@ const keadaanLangkah = (i: number): 'selesai' | 'aktif' | 'nanti' | 'tolak' => {
   return 'nanti'
 }
 const dokumenSaya = computed(() => x.value.dokumen || {})
+const adaDokumen = computed(() => Object.values(dokumenSaya.value).some(Boolean))
 // Formulir lengkap (ada data ayah) memakai KTP per orang; formulir lama satu 'ktp'.
 const formLengkap = computed(() => !!x.value.ayah)
 const urutanDokumen = computed(() => SPMB_DOKUMEN_URUTAN.filter((k) => {
@@ -298,10 +299,14 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
             <h3 class="text-[15px] font-bold text-slate-900">Dokumen Pendukung</h3>
           </div>
           <div class="space-y-4 p-4 text-sm sm:p-6">
-            <template v-if="x.via !== 'Manual'">
+            <!-- Dokumen tampil sama untuk manual & online: yang menentukan
+                 ada/tidaknya berkas terunggah, bukan jalur pendaftarannya.
+                 Dulu manual selalu teks "dokumen fisik" walau Admin TU sudah
+                 mengunggah dokumennya, jadi admin mengunggah ulang berkali-kali. -->
+            <template v-if="x.via !== 'Manual' || adaDokumen">
               <div v-for="kunci in urutanDokumen" :key="kunci">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="text-[13px] font-semibold text-slate-600">{{ SPMB_DOKUMEN_LABEL[kunci] }}</span>
+                  <span class="text-[13px] font-semibold text-slate-600">{{ SPMB_DOKUMEN_LABEL[kunci] }}<span v-if="kunci === 'ijazah'" class="font-medium text-slate-400"> · opsional</span></span>
                   <span v-if="dokumenSaya[kunci]" class="flex shrink-0 items-center gap-2 text-xs font-bold">
                     <span class="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-600 ring-1 ring-emerald-100">Terunggah</span>
                     <a :href="urlBukti(dokumenSaya[kunci])" target="_blank" rel="noopener" class="text-[#175CD3] hover:underline">Buka</a>
@@ -313,7 +318,7 @@ const urlBukti = (path: string, unduh = false) => `/api/admin/spmb/bukti?path=${
                   <img :src="urlBukti(dokumenSaya[kunci])" :alt="SPMB_DOKUMEN_LABEL[kunci]" class="max-h-44 w-full object-contain" loading="lazy">
                 </a>
               </div>
-              <p class="text-xs leading-relaxed text-slate-400">Dokumen diunggah orang tua saat pendaftaran, tersimpan terkompresi di penyimpanan privat sekolah.</p>
+              <p class="text-xs leading-relaxed text-slate-400">{{ x.via === 'Manual' ? 'Dokumen diunggah Admin TU saat pendaftaran manual, tersimpan terkompresi di penyimpanan privat sekolah. Yang belum ada ditandai Belum diunggah — unggah lewat tombol Edit, tidak perlu mengulang yang sudah terunggah.' : 'Dokumen diunggah orang tua saat pendaftaran, tersimpan terkompresi di penyimpanan privat sekolah.' }}</p>
             </template>
             <p v-else class="font-medium text-slate-500">Pendaftaran manual — dokumen fisik diserahkan langsung ke panitia.</p>
           </div>

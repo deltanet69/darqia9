@@ -66,6 +66,13 @@ export default defineEventHandler(async (event) => {
   const { error: eReg } = await db.from('spmb_registrations').update({ ...ubah, dokumen }).eq('id', r.id)
   if (eReg) throw eReg.code === '23505' ? nisnDipakai() : createError({ statusCode: 500, statusMessage: 'Data gagal disimpan. Coba lagi sebentar lagi.' })
 
+  // Berkas lama yang terganti tidak lagi dirujuk data: bersihkan agar tidak
+  // menumpuk salinan yatim di storage (best-effort, simpan sudah berhasil).
+  const usang = Object.entries(masuk)
+    .map(([k, p]) => r.dokumen?.[k] && r.dokumen[k] !== p ? r.dokumen[k] : '')
+    .filter(Boolean)
+  if (usang.length) await db.storage.from('spmb-bukti').remove(usang).catch(() => {})
+
   const ortu = ortuSiswaDariReg(gabung, sesi.studentId)
   if (ortu.length) await db.from('student_parents').upsert(ortu, { onConflict: 'student_id,relationship' })
   await catatLogOrtu(db, sesi, 'Melengkapi data SPMB', r.id)
