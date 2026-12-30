@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
-import { aliranBayar, formatTanggal, rp, type Cutoff, type Pembayaran } from '~/composables/keuanganCore'
+import { aliranBayar, formatTanggal, rp, statusBuktiSerah, type Cutoff, type Pembayaran } from '~/composables/keuanganCore'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 
 // Cut-off DIREDEFINISI hasil meeting manajemen 4 Nov 2026:
@@ -10,7 +10,10 @@ import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 //   Transfer & QRIS langsung masuk rekening — tidak ikut cut-off.
 // - Alur: pilih tampilan Harian / Mingguan / Kustom -> daftar transaksi
 //   tunai dalam rentang tampil -> klik Release -> isi jumlah yang
-//   diserahkan + bukti pemasukan -> transaksi tunai terkunci.
+//   diserahkan (+ berkas bukti serah terima, boleh menyusul) -> terkunci.
+// - Bukti serah terima = berkas foto/PDF asli di bucket privat. Hierarki
+//   UX-nya satu aksi utama per keadaan: belum ada -> tombol Unggah Bukti
+//   langsung membuka pemilih berkas; sudah ada -> Lihat Bukti, Ganti kecil.
 const grade = useAdminGrade()
 const K = useKeuangan()
 const notif = ref('')
@@ -23,11 +26,14 @@ const sibuk = ref(false)
 const rilisBuka = ref(false)
 const rilisJumlah = ref('')
 const rilisOleh = ref('Anis Azyzy, S.T')
-const rilisBukti = ref(false)
+const rilisBerkas = ref<File | null>(null)
 const ubahTarget = ref<Cutoff | null>(null)
 const ubahOleh = ref('')
-const ubahBukti = ref(false)
 const ubahJumlah = ref('')
+// Satu pemilih berkas bersama: target unggah = cut-off yang diklik.
+const inputBerkas = ref<HTMLInputElement | null>(null)
+const targetUnggah = ref<Cutoff | null>(null)
+const unggahSibuk = ref('') // kode cut-off yang sedang diunggah buktinya
 const sibukUbah = ref(false)
 const konfirmHapus = ref<Cutoff | null>(null)
 const sibukHapus = ref(false)
@@ -67,17 +73,61 @@ const terakhir = computed(() => cutoffs.value[0])
 
 const bukaRilis = () => {
   rilisJumlah.value = String(totalTunaiTerbuka.value)
-  rilisBukti.value = false
+  rilisBerkas.value = null
   rilisBuka.value = true
 }
+
+// --- Bukti serah terima: satu klik langsung ke pemilih berkas ---
+const pilihBukti = (c: Cutoff) => { targetUnggah.value = c; inputBerkas.value?.click() }
+const berkasDipilih = async (e: Event) => {
+  const input = e.target as HTMLInputElement
+  const berkas = input.files?.[0]
+  input.value = ''
+  const c = targetUnggah.value
+  targetUnggah.value = null
+  if (!berkas || !c) return
+  unggahSibuk.value = c.kode
+  try {
+    await K.unggahBuktiCutoff(c, berkas)
+    tampilNotif(`Bukti serah terima ${c.kode} terunggah dan tersimpan.`)
+  } catch (err: any) {
+    tampilNotif(err?.message || 'Berkas bukti gagal diunggah.')
+  } finally { unggahSibuk.value = '' }
+}
+const lihatBukti = async (c: Cutoff) => {
+  try {
+    const url = await K.urlBuktiCutoff(c)
+    if (url) window.open(url, '_blank', 'noopener')
+  } catch (err: any) {
+    tampilNotif(err?.message || 'Berkas bukti tidak bisa dibuka.')
+  }
+}
+const hapusBukti = async (c: Cutoff) => {
+  unggahSibuk.value = c.kode
+  try {
+    await K.hapusBuktiCutoff(c)
+    tampilNotif(`Berkas bukti ${c.kode} dihapus.`)
+  } catch (err: any) {
+    tampilNotif(err?.message || 'Berkas bukti gagal dihapus.')
+  } finally { unggahSibuk.value = '' }
+}
+const tanggalBukti = (c: Cutoff) => c.buktiPada ? formatTanggal(c.buktiPada.slice(0, 10)) : ''
 const angkaRilis = computed(() => Math.max(0, parseInt(rilisJumlah.value.replace(/[^0-9]/g, ''), 10) || 0))
 
 const rilis = async () => {
   sibuk.value = true
   try {
     const { cutoff: c, modeLama } = await K.buatCutoff(grade.value, rentang.value.dariISO, rentang.value.sampaiISO, rilisOleh.value.trim() || 'Anis Azyzy, S.T', angkaRilis.value)
-    if (rilisBukti.value) await K.unggahBuktiCutoff(c)
-    tampilNotif(`Release cut-off ${c.kode} selesai: ${c.trx} transaksi TUNAI (${rp(c.total)}) terkunci & diserahkan ke yayasan${angkaRilis.value !== c.total ? ` — jumlah diserahkan ${rp(angkaRilis.value)} (selisih ${rp(Math.abs(angkaRilis.value - c.total))})` : ''}.${modeLama ? ' Catatan: masih mode lama (semua metode) — jalankan migrasi 0030 agar cut-off khusus tunai.' : ''}`)
+    let catatanBukti = ''
+    if (rilisBerkas.value) {
+      try {
+        await K.unggahBuktiCutoff(c, rilisBerkas.value)
+        catatanBukti = ' Berkas bukti serah terima terunggah.'
+      } catch (err: any) {
+        catatanBukti = ` Berkas bukti belum terunggah (${err?.message || 'gagal'}) — unggah menyusul dari Riwayat Cut-off, jangan release ulang.`
+      }
+    }
+    tampilNotif(`Release cut-off ${c.kode} selesai: ${c.trx} transaksi TUNAI (${rp(c.total)}) terkunci & diserahkan ke yayasan${angkaRilis.value !== c.total ? ` — jumlah diserahkan ${rp(angkaRilis.value)} (selisih ${rp(Math.abs(angkaRilis.value - c.total))})` : ''}.${catatanBukti}${modeLama ? ' Catatan: masih mode lama (semua metode) — jalankan migrasi 0030 agar cut-off khusus tunai.' : ''}`)
     rilisBuka.value = false
     await tampilkan()
   } catch (e: any) {
@@ -85,14 +135,14 @@ const rilis = async () => {
   } finally { sibuk.value = false }
 }
 
-const bukaUbah = (c: Cutoff) => { ubahTarget.value = c; ubahOleh.value = c.oleh; ubahBukti.value = c.bukti; ubahJumlah.value = c.jumlahSetor !== null && c.jumlahSetor !== undefined ? String(c.jumlahSetor) : '' }
+const bukaUbah = (c: Cutoff) => { ubahTarget.value = c; ubahOleh.value = c.oleh; ubahJumlah.value = c.jumlahSetor !== null && c.jumlahSetor !== undefined ? String(c.jumlahSetor) : '' }
 const simpanUbah = async () => {
   if (!ubahTarget.value) return
   sibukUbah.value = true
   try {
     const jumlah = ubahJumlah.value.trim() === '' ? null : Math.max(0, parseInt(ubahJumlah.value.replace(/[^0-9]/g, ''), 10) || 0)
-    await K.ubahCutoff(ubahTarget.value, ubahOleh.value.trim(), ubahBukti.value, jumlah)
-    tampilNotif(`Cut-off ${ubahTarget.value.kode} diperbarui — penanggung jawab, jumlah setor & status bukti serah tersimpan.`)
+    await K.ubahCutoff(ubahTarget.value, ubahOleh.value.trim(), jumlah)
+    tampilNotif(`Cut-off ${ubahTarget.value.kode} diperbarui — penanggung jawab & jumlah diserahkan tersimpan.`)
     ubahTarget.value = null
   } catch (e: any) {
     tampilNotif(e?.message || 'Perubahan cut-off gagal disimpan.')
@@ -116,6 +166,8 @@ tampilkan()
 
 <template>
   <div class="space-y-5">
+    <!-- Pemilih berkas bukti bersama (satu klik dari baris/modal mana pun) -->
+    <input ref="inputBerkas" type="file" accept="image/png,image/jpeg,image/webp,application/pdf" class="hidden" @change="berkasDipilih">
     <!-- Floating Toast Notification -->
     <div v-if="notif" class="fixed bottom-5 left-1/2 z-[90] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl bg-[#101828] px-4 py-3 text-[13px] font-medium text-white shadow-xl animate-fade-in">
       {{ notif }}
@@ -449,9 +501,23 @@ tampilkan()
                   </template>
                   <span v-else class="text-slate-400">&mdash;</span>
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap">
-                  <span v-if="c.bukti" class="rounded-full bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-bold text-[#067647] border border-emerald-200">Sudah Diunggah</span>
-                  <span v-else class="rounded-full bg-[#FFFAEB] px-2.5 py-0.5 text-[11px] font-bold text-[#B54708] border border-amber-200">Belum</span>
+                <td class="py-3.5 px-4">
+                  <template v-if="statusBuktiSerah(c) === 'berkas'">
+                    <span class="rounded-full bg-[#ECFDF3] px-2.5 py-0.5 text-[11px] font-bold text-[#067647] border border-emerald-200">Ada Berkas</span>
+                    <span class="mt-1 block max-w-[220px] truncate text-[11.5px] font-medium text-slate-600" :title="c.buktiNama">{{ c.buktiNama }}</span>
+                    <span v-if="tanggalBukti(c)" class="block text-[11px] text-slate-400">Diunggah {{ tanggalBukti(c) }}</span>
+                    <span class="mt-1.5 flex items-center gap-2">
+                      <button type="button" @click="lihatBukti(c)" class="rounded-lg bg-[#1B5FD9] px-2.5 py-1 text-[12px] font-bold text-white hover:bg-[#154cb0]">Lihat Bukti</button>
+                      <button type="button" :disabled="unggahSibuk === c.kode" @click="pilihBukti(c)" class="text-[12px] font-semibold text-slate-500 hover:underline disabled:opacity-40">{{ unggahSibuk === c.kode ? 'Mengunggah…' : 'Ganti' }}</button>
+                    </span>
+                  </template>
+                  <template v-else>
+                    <span v-if="statusBuktiSerah(c) === 'tercatat'" class="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600 border border-slate-300">Tercatat, Tanpa Berkas</span>
+                    <span v-else class="rounded-full bg-[#FFFAEB] px-2.5 py-0.5 text-[11px] font-bold text-[#B54708] border border-amber-200">Belum Ada Bukti</span>
+                    <span class="mt-1.5 block">
+                      <button type="button" :disabled="unggahSibuk === c.kode" @click="pilihBukti(c)" class="rounded-lg bg-[#067647] px-2.5 py-1 text-[12px] font-bold text-white hover:bg-[#05603a] disabled:opacity-40">{{ unggahSibuk === c.kode ? 'Mengunggah…' : 'Unggah Bukti' }}</button>
+                    </span>
+                  </template>
                 </td>
                 <td class="py-3.5 px-4 text-slate-600 text-[12.5px] whitespace-nowrap">{{ c.oleh }}</td>
                 <td class="py-3.5 px-4 text-right whitespace-nowrap">
@@ -473,11 +539,14 @@ tampilkan()
                 <span class="font-bold text-slate-900 text-[13px] block">{{ c.kode }}</span>
                 <span class="text-[11.5px] text-slate-500">{{ c.dari }} s/d {{ c.sampai }}</span>
               </div>
-              <span v-if="c.bukti" class="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[10.5px] font-bold text-[#067647] border border-emerald-200 shrink-0">
-                Bukti Ada
+              <span v-if="statusBuktiSerah(c) === 'berkas'" class="rounded-full bg-[#ECFDF3] px-2 py-0.5 text-[10.5px] font-bold text-[#067647] border border-emerald-200 shrink-0">
+                Ada Berkas
+              </span>
+              <span v-else-if="statusBuktiSerah(c) === 'tercatat'" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 border border-slate-300 shrink-0">
+                Tanpa Berkas
               </span>
               <span v-else class="rounded-full bg-[#FFFAEB] px-2 py-0.5 text-[10.5px] font-bold text-[#B54708] border border-amber-200 shrink-0">
-                Belum Bukti
+                Belum Ada Bukti
               </span>
             </div>
 
@@ -492,6 +561,15 @@ tampilkan()
                   {{ c.jumlahSetor !== null ? rp(c.jumlahSetor) : '—' }}
                 </span>
               </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <template v-if="statusBuktiSerah(c) === 'berkas'">
+                <button type="button" @click="lihatBukti(c)" class="rounded-lg bg-[#1B5FD9] px-3 py-1.5 text-[12px] font-bold text-white">Lihat Bukti</button>
+                <button type="button" :disabled="unggahSibuk === c.kode" @click="pilihBukti(c)" class="text-[12px] font-semibold text-slate-500 disabled:opacity-40">{{ unggahSibuk === c.kode ? 'Mengunggah…' : 'Ganti' }}</button>
+                <span class="min-w-0 truncate text-[11px] text-slate-400">{{ c.buktiNama }}</span>
+              </template>
+              <button v-else type="button" :disabled="unggahSibuk === c.kode" @click="pilihBukti(c)" class="rounded-lg bg-[#067647] px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">{{ unggahSibuk === c.kode ? 'Mengunggah…' : 'Unggah Bukti' }}</button>
             </div>
 
             <div class="flex items-center justify-between text-[11.5px] pt-1.5 border-t border-slate-100">
@@ -527,10 +605,18 @@ tampilkan()
             <label class="mb-1 block text-[12px] font-semibold text-slate-700">Diserahkan Oleh (Petugas Sekolah)</label>
             <input v-model="rilisOleh" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-[13.5px] focus:border-[#1B5FD9] focus:outline-none">
           </div>
-          <label class="flex items-center gap-2.5 rounded-xl border border-slate-200 p-3 text-[13px] text-slate-700 cursor-pointer">
-            <input v-model="rilisBukti" type="checkbox" class="h-4 w-4 accent-[#1B5FD9]">
-            <span>Bukti pemasukan / serah terima fisik sudah siap</span>
-          </label>
+          <div>
+            <label class="mb-1 block text-[12px] font-semibold text-slate-700">Bukti Serah Terima <span class="font-medium text-slate-400">(foto/PDF, boleh menyusul)</span></label>
+            <label v-if="!rilisBerkas" class="block cursor-pointer rounded-xl border-[1.5px] border-dashed border-[#B2CCFF] bg-[#F5F9FF] p-4 text-center hover:bg-[#EFF4FF]">
+              <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" class="hidden" @change="rilisBerkas = ($event.target as HTMLInputElement).files?.[0] || null">
+              <span class="text-[13px] font-bold text-[#175CD3]">Pilih berkas bukti</span>
+              <span class="mt-1 block text-[11.5px] leading-relaxed text-slate-500">Foto tanda terima / slip setor. Kosongkan bila belum ada — bisa diunggah menyusul dari Riwayat Cut-off.</span>
+            </label>
+            <div v-else class="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-[#F0FDF6] p-3">
+              <span class="min-w-0 truncate text-[12.5px] font-semibold text-slate-800">{{ rilisBerkas.name }}</span>
+              <button type="button" @click="rilisBerkas = null" class="shrink-0 text-[12px] font-semibold text-[#B42318] hover:underline">Batalkan berkas</button>
+            </div>
+          </div>
         </div>
 
         <p v-if="angkaRilis !== totalTunaiTerbuka" class="mt-3 rounded-xl bg-[#FFFAEB] p-2.5 text-[12px] font-medium text-[#B54708]">
@@ -561,10 +647,22 @@ tampilkan()
             <label class="mb-1 block text-[12px] font-semibold text-slate-700">Jumlah Diserahkan (Rp)</label>
             <input v-model="ubahJumlah" inputmode="numeric" placeholder="Kosongkan bila belum dicatat" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-[13.5px] tabular-nums focus:border-[#1B5FD9] focus:outline-none">
           </div>
-          <label class="flex items-center gap-2.5 rounded-xl border border-slate-200 p-3 text-[13px] text-slate-700 cursor-pointer">
-            <input v-model="ubahBukti" type="checkbox" class="h-4 w-4 accent-[#1B5FD9]">
-            <span>Bukti serah ke keuangan pusat sudah diunggah / diterima</span>
-          </label>
+          <div>
+            <label class="mb-1 block text-[12px] font-semibold text-slate-700">Bukti Serah Terima</label>
+            <div v-if="statusBuktiSerah(ubahTarget) === 'berkas'" class="rounded-xl border border-emerald-200 bg-[#F0FDF6] p-3">
+              <span class="block truncate text-[12.5px] font-semibold text-slate-800">{{ ubahTarget.buktiNama }}</span>
+              <span v-if="tanggalBukti(ubahTarget)" class="mt-0.5 block text-[11px] text-slate-500">Diunggah {{ tanggalBukti(ubahTarget) }}</span>
+              <span class="mt-2 flex items-center gap-2">
+                <button type="button" @click="lihatBukti(ubahTarget)" class="rounded-lg bg-[#1B5FD9] px-2.5 py-1 text-[12px] font-bold text-white hover:bg-[#154cb0]">Lihat</button>
+                <button type="button" :disabled="unggahSibuk === ubahTarget.kode" @click="pilihBukti(ubahTarget)" class="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-[12px] font-semibold text-slate-700 disabled:opacity-40">{{ unggahSibuk === ubahTarget.kode ? 'Mengunggah…' : 'Ganti Berkas' }}</button>
+                <button type="button" :disabled="unggahSibuk === ubahTarget.kode" @click="hapusBukti(ubahTarget)" class="text-[12px] font-semibold text-[#B42318] hover:underline disabled:opacity-40">Hapus</button>
+              </span>
+            </div>
+            <div v-else>
+              <p v-if="statusBuktiSerah(ubahTarget) === 'tercatat'" class="mb-2 text-[12px] text-slate-500">Dulu hanya dicatat tanpa berkas. Lengkapi dengan unggahan berkasnya:</p>
+              <button type="button" :disabled="unggahSibuk === ubahTarget.kode" @click="pilihBukti(ubahTarget)" class="w-full rounded-xl bg-[#067647] px-4 py-2.5 text-[13px] font-bold text-white hover:bg-[#05603a] disabled:opacity-40">{{ unggahSibuk === ubahTarget.kode ? 'Mengunggah…' : 'Unggah Bukti' }}</button>
+            </div>
+          </div>
         </div>
 
         <div class="mt-5 flex justify-end gap-2">

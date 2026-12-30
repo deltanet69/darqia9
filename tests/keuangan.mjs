@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict'
 import {
   BAYAR_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  alokasiWaterfall, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, labelKelasSiswa, nomorHalaman, potongHalaman, rekapPerKelas,
-  ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, statusTahap1, terbilangRupiah, totalPaket, urlFotoSiswa
+  alokasiWaterfall, berkasBuktiSerahValid, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, labelKelasSiswa, nomorHalaman, pathBuktiSerah, potongHalaman, rekapPerKelas,
+  ringkasKeterangan, rp, saringSiswa, selisihHari, statusBuktiSerah, statusDari, statusTahap1, terbilangRupiah, totalPaket, urlFotoSiswa
 } from '../app/composables/keuanganCore.ts'
 
 let lulus = 0
@@ -187,6 +187,23 @@ cek('labelKelasSiswa: identitas detail pembayaran (calon/rombel/tanpa rombel/alu
 cek('urlFotoSiswa: NIS calon alfanumerik ter-encode aman', () => {
   assert.equal(urlFotoSiswa('2526011067'), '/api/kartu/foto/2526011067')
   assert.equal(urlFotoSiswa('SPMB27SMPYCX349'), '/api/kartu/foto/SPMB27SMPYCX349')
+})
+
+cek('statusBuktiSerah: berkas asli > centang lama tanpa berkas > belum', () => {
+  assert.equal(statusBuktiSerah({ bukti: true, buktiPath: 'id/1-bukti.jpg' }), 'berkas')
+  assert.equal(statusBuktiSerah({ bukti: false, buktiPath: 'id/1-bukti.jpg' }), 'berkas')
+  assert.equal(statusBuktiSerah({ bukti: true, buktiPath: '' }), 'tercatat')
+  assert.equal(statusBuktiSerah({ bukti: true }), 'tercatat')
+  assert.equal(statusBuktiSerah({ bukti: false, buktiPath: '' }), 'belum')
+})
+
+cek('berkasBuktiSerahValid + pathBuktiSerah: foto/PDF maks 10MB, path aman', () => {
+  assert.equal(berkasBuktiSerahValid({ type: 'image/jpeg', size: 500000 }), '')
+  assert.equal(berkasBuktiSerahValid({ type: 'application/pdf', size: 500000 }), '')
+  assert.match(berkasBuktiSerahValid({ type: 'application/zip', size: 100 }), /foto/)
+  assert.match(berkasBuktiSerahValid({ type: 'image/png', size: 11 * 1024 * 1024 }), /10 MB/)
+  assert.equal(pathBuktiSerah('abc-123', 'Bukti Serah 27 Des (1).JPG', 123), 'abc-123/123-bukti-serah-27-des-1-.jpg')
+  assert.equal(pathBuktiSerah('abc-123', '../../etc/passwd', 123), 'abc-123/123-..-..-etc-passwd')
 })
 
 console.log(`\n${lulus} uji lulus`)

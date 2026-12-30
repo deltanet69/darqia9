@@ -78,8 +78,28 @@ export interface Cutoff {
   trx: number
   total: number
   oleh: string
-  bukti: boolean
+  bukti: boolean // centang lama; status tampil ditentukan buktiPath (berkas asli)
+  buktiPath?: string // path berkas bukti serah terima di bucket privat keuangan-bukti
+  buktiNama?: string
+  buktiPada?: string // ISO waktu unggah
   jumlahSetor?: number | null // uang tunai fisik yang benar-benar diserahkan (Release cut-off)
+}
+
+// Status bukti serah terima cut-off: berkas asli > centang lama tanpa berkas > belum.
+export const statusBuktiSerah = (c: Pick<Cutoff, 'bukti' | 'buktiPath'>): 'berkas' | 'tercatat' | 'belum' =>
+  c.buktiPath ? 'berkas' : c.bukti ? 'tercatat' : 'belum'
+
+// Berkas bukti yang diterima: foto tanda terima/slip setor atau PDF, maks 10 MB.
+export const MAKS_BUKTI_SERAH = 10 * 1024 * 1024
+export const berkasBuktiSerahValid = (f: { type: string, size: number }): string =>
+  !/^(image\/(png|jpeg|webp)|application\/pdf)$/.test(f.type)
+    ? 'Berkas bukti harus foto (JPG/PNG/WebP) atau PDF.'
+    : f.size > MAKS_BUKTI_SERAH ? 'Berkas bukti maksimal 10 MB.' : ''
+
+// Path storage bukti: <id cut-off>/<waktu>-<nama aman>. Nama asli disimpan terpisah.
+export const pathBuktiSerah = (cutoffId: string, namaBerkas: string, waktu: number): string => {
+  const aman = namaBerkas.toLowerCase().replace(/[^a-z0-9.]+/g, '-').replace(/^-+|-+$/g, '').slice(-80) || 'bukti'
+  return `${cutoffId}/${waktu}-${aman}`
 }
 
 export interface RincianTingkat {

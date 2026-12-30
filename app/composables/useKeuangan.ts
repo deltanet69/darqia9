@@ -13,10 +13,11 @@ import { computed, ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   BAYAR_CONTOH, CUTOFF_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  formatTanggal, hitungSiswa, jejakUbahBayar, ringkasKeterangan, selisihHari, statusDari,
+  berkasBuktiSerahValid, formatTanggal, hitungSiswa, jejakUbahBayar, pathBuktiSerah, ringkasKeterangan, selisihHari, statusDari,
   type BarisSiswa, type Cutoff, type Grade, type ItemBayar, type PaketKeuangan, type Pembayaran,
   type PenetapanSiswa, type RekapBayar, type SiswaInduk
 } from './keuanganCore'
+import { kompresGambar } from '~/utils/kompresGambar'
 
 // Release Tagihan (meeting 4 Nov 2026): tagihan satu tingkat dinyatakan
 // resmi diterbitkan ke wali — nanti tampil sebagai notifikasi di Portal
@@ -45,7 +46,8 @@ const buatAwal = (): KeadaanKeuangan => ({
 })
 
 const KOL_PEMBAYARAN = 'id, no_kwitansi, no_invoice, grade, nis, tingkat, nominal, keterangan, metode, petugas, tanggal, cutoff_id'
-const KOL_CUTOFF = 'id, kode, grade, dari, sampai, trx, total, oleh, bukti, jumlah_setor'
+const KOL_CUTOFF = 'id, kode, grade, dari, sampai, trx, total, oleh, bukti, jumlah_setor, bukti_path, bukti_nama, bukti_pada'
+const BUCKET_BUKTI = 'keuangan-bukti'
 
 export const useKeuangan = () => {
   const client = useSupabaseClient() as unknown as SupabaseClient
@@ -138,10 +140,15 @@ export const useKeuangan = () => {
         client.from('keuangan_keterangan').select('nama').order('urutan'),
         client.from('keuangan_rilis_tagihan').select('nis, tingkat, dirilis_pada, oleh').eq('grade', grade)
       ])
-      // Pra-migrasi 0030 kolom jumlah_setor belum ada: ulangi tanpa kolom itu.
-      const cutoffRes = cutoffAwal.error && /jumlah_setor/i.test(String(cutoffAwal.error.message || ''))
-        ? await client.from('keuangan_cutoff').select(KOL_CUTOFF.replace(', jumlah_setor', '')).eq('grade', grade).order('created_at', { ascending: false }).limit(24)
-        : cutoffAwal
+      // Pra-migrasi kolom baru belum ada (0030 jumlah_setor, 0195 bukti_*):
+      // ulangi bertahap tanpa kolom itu agar halaman tetap jalan.
+      let cutoffRes: any = cutoffAwal
+      if (cutoffRes.error && /bukti_path|bukti_nama|bukti_pada/i.test(String(cutoffRes.error.message || ''))) {
+        cutoffRes = await client.from('keuangan_cutoff').select(KOL_CUTOFF.replace(', bukti_path, bukti_nama, bukti_pada', '')).eq('grade', grade).order('created_at', { ascending: false }).limit(24)
+      }
+      if (cutoffRes.error && /jumlah_setor/i.test(String(cutoffRes.error.message || ''))) {
+        cutoffRes = await client.from('keuangan_cutoff').select('id, kode, grade, dari, sampai, trx, total, oleh, bukti').eq('grade', grade).order('created_at', { ascending: false }).limit(24)
+      }
       for (const r of [paketRes, tetapRes, rekapRes, cutoffRes, ketRes]) if (r.error) throw r.error
       if (siswaRes.error) throw siswaRes.error
       const namaKelas = new Map<string, string>((kelasRes.data || []).map((k: any) => [k.id, k.name]))
@@ -179,6 +186,7 @@ export const useKeuangan = () => {
     id: c.id, kode: c.kode, grade: c.grade,
     dari: formatTanggal(c.dari), sampai: formatTanggal(c.sampai), dariISO: c.dari, sampaiISO: c.sampai,
     hari: selisihHari(c.dari, c.sampai), trx: c.trx, total: Number(c.total), oleh: c.oleh || '', bukti: !!c.bukti,
+    buktiPath: c.bukti_path || '', buktiNama: c.bukti_nama || '', buktiPada: c.bukti_pada || '',
     jumlahSetor: c.jumlah_setor === null || c.jumlah_setor === undefined ? null : Number(c.jumlah_setor)
   })
 
@@ -507,24 +515,75 @@ export const useKeuangan = () => {
     return { cutoff: c, modeLama }
   }
 
-  const unggahBuktiCutoff = async (c: Cutoff) => {
+  // Unggah/ganti berkas bukti serah terima cut-off (foto/PDF) ke bucket
+  // privat keuangan-bukti (migrasi 0195). Satu aksi dari baris riwayat,
+  // modal Release, maupun modal Ubah — status mengikuti berkas aslinya.
+  const unggahBuktiCutoff = async (c: Cutoff, berkas: File) => {
+    const tidakValid = berkasBuktiSerahValid(berkas)
+    if (tidakValid) throw new Error(tidakValid)
     const target = state.value.cutoffs.find(x => x.kode === c.kode)
-    if (target) target.bukti = true
-    if (lokal.value || !c.id) return
-    const { error } = await client.from('keuangan_cutoff').update({ bukti: true }).eq('id', c.id)
-    if (error) tanganiGalat(error)
+    const lama = target?.buktiPath || c.buktiPath || ''
+    const pada = new Date().toISOString()
+    if (lokal.value || !c.id) {
+      // Mode contoh lokal: berkas hanya hidup di sesi ini (object URL).
+      if (target) { target.bukti = true; target.buktiPath = URL.createObjectURL(berkas); target.buktiNama = berkas.name; target.buktiPada = pada }
+      return
+    }
+    const siap = await kompresGambar(berkas)
+    const path = pathBuktiSerah(c.id, siap.name, Date.now())
+    const { error: galatUnggah } = await client.storage.from(BUCKET_BUKTI).upload(path, siap, { contentType: siap.type })
+    if (galatUnggah) {
+      throw new Error(/bucket|not found/i.test(String(galatUnggah.message || ''))
+        ? 'Upload bukti belum bisa: jalankan dulu migrasi 0195_keuangan_bukti_serah.sql di Supabase SQL Editor.'
+        : `Berkas bukti gagal diunggah: ${galatUnggah.message}`)
+    }
+    const { error } = await client.from('keuangan_cutoff')
+      .update({ bukti: true, bukti_path: path, bukti_nama: berkas.name, bukti_pada: pada }).eq('id', c.id)
+    if (error) {
+      await client.storage.from(BUCKET_BUKTI).remove([path]).catch(() => {})
+      throw new Error(/bukti_path|bukti_nama|bukti_pada|schema cache/i.test(String(error.message || ''))
+        ? 'Upload bukti belum bisa: jalankan dulu migrasi 0195_keuangan_bukti_serah.sql di Supabase SQL Editor.'
+        : `Berkas bukti gagal dicatat: ${error.message}`)
+    }
+    if (target) { target.bukti = true; target.buktiPath = path; target.buktiNama = berkas.name; target.buktiPada = pada }
+    if (lama && lama !== path && !/^(blob:|https?:)/.test(lama)) await client.storage.from(BUCKET_BUKTI).remove([lama]).catch(() => {})
+    catat('Keuangan', 'Unggah bukti serah cut-off', c.kode)
   }
 
-  // Ubah catatan cut-off (penanggung jawab + status bukti serah + jumlah
-  // setor). Rentang, jumlah transaksi, dan total TIDAK bisa diubah — angka
-  // itu berasal dari transaksi yang terkunci di dalamnya.
-  const ubahCutoff = async (c: Cutoff, oleh: string, bukti: boolean, jumlahSetor?: number | null) => {
+  // Hapus berkas bukti (catatan cut-off tetap ada, status kembali belum).
+  const hapusBuktiCutoff = async (c: Cutoff) => {
     const target = state.value.cutoffs.find(x => x.kode === c.kode)
-    if (target) { target.oleh = oleh; target.bukti = bukti; if (jumlahSetor !== undefined) target.jumlahSetor = jumlahSetor }
+    const lama = target?.buktiPath || c.buktiPath || ''
+    if (!lokal.value && c.id) {
+      const { error } = await client.from('keuangan_cutoff')
+        .update({ bukti: false, bukti_path: null, bukti_nama: null, bukti_pada: null }).eq('id', c.id)
+      if (error) throw new Error(`Bukti gagal dihapus: ${error.message}`)
+      if (lama && !/^(blob:|https?:)/.test(lama)) await client.storage.from(BUCKET_BUKTI).remove([lama]).catch(() => {})
+    }
+    if (target) { target.bukti = false; target.buktiPath = ''; target.buktiNama = ''; target.buktiPada = '' }
+    catat('Keuangan', 'Hapus bukti serah cut-off', c.kode)
+  }
+
+  // Tautan bertanda tangan 1 jam untuk membuka berkas bukti (staf login).
+  const urlBuktiCutoff = async (c: Cutoff): Promise<string> => {
+    const path = c.buktiPath || ''
+    if (!path) return ''
+    if (/^(blob:|https?:)/.test(path)) return path
+    const { data, error } = await client.storage.from(BUCKET_BUKTI).createSignedUrl(path, 3600)
+    if (error || !data?.signedUrl) throw new Error('Berkas bukti tidak bisa dibuka. Coba lagi sebentar.')
+    return data.signedUrl
+  }
+
+  // Ubah catatan cut-off (penanggung jawab + jumlah setor; berkas bukti
+  // diurus unggahBuktiCutoff/hapusBuktiCutoff). Rentang, jumlah transaksi,
+  // dan total TIDAK bisa diubah — angka itu berasal dari transaksi terkunci.
+  const ubahCutoff = async (c: Cutoff, oleh: string, jumlahSetor?: number | null) => {
+    const target = state.value.cutoffs.find(x => x.kode === c.kode)
+    if (target) { target.oleh = oleh; if (jumlahSetor !== undefined) target.jumlahSetor = jumlahSetor }
     if (lokal.value || !c.id) return
-    let { error } = await client.from('keuangan_cutoff').update({ oleh, bukti, jumlah_setor: jumlahSetor ?? null }).eq('id', c.id)
+    let { error } = await client.from('keuangan_cutoff').update({ oleh, jumlah_setor: jumlahSetor ?? null }).eq('id', c.id)
     if (error && /jumlah_setor/i.test(String(error.message || ''))) {
-      ;({ error } = await client.from('keuangan_cutoff').update({ oleh, bukti }).eq('id', c.id))
+      ;({ error } = await client.from('keuangan_cutoff').update({ oleh }).eq('id', c.id))
     }
     if (error) { tanganiGalat(error); throw error }
     catat('Keuangan', 'Ubah cut-off', c.kode)
@@ -545,6 +604,7 @@ export const useKeuangan = () => {
     // 0027 belum dijalankan) pesannya mengandung "schema cache" dan akan
     // keliru membalik halaman ke mode contoh lokal.
     if (error) throw new Error('Hapus cut-off belum bisa: jalankan dulu migrasi 0027_keuangan_cutoff_crud.sql di Supabase SQL Editor.')
+    if (c.buktiPath && !/^(blob:|https?:)/.test(c.buktiPath)) await client.storage.from(BUCKET_BUKTI).remove([c.buktiPath]).catch(() => {})
     state.value.cutoffs = state.value.cutoffs.filter(x => x.kode !== c.kode)
     catat('Keuangan', 'Hapus cut-off', `${c.kode} - ${c.trx} transaksi dibuka kembali`)
   }
@@ -553,7 +613,7 @@ export const useKeuangan = () => {
     state, lokal, pesanGalat, muatSemua, barisSiswa, siswaSatu,
     muatRiwayat, muatBayarSiswa, simpanBayar, hapusBayar, ubahBayar,
     simpanPenetapan, simpanPaket, hapusPaket, simpanPaketBanyak, simpanPenetapanBanyak,
-    tambahKeterangan, hapusKeterangan, buatCutoff, unggahBuktiCutoff, ubahCutoff, hapusCutoff,
+    tambahKeterangan, hapusKeterangan, buatCutoff, unggahBuktiCutoff, hapusBuktiCutoff, urlBuktiCutoff, ubahCutoff, hapusCutoff,
     rilisTagihan, sudahDirilis
   }
 }
