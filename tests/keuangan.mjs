@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict'
 import {
   BAYAR_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  alokasiWaterfall, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, nomorHalaman, potongHalaman, rekapPerKelas,
-  ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, statusTahap1, terbilangRupiah, totalPaket
+  alokasiWaterfall, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, labelKelasSiswa, nomorHalaman, potongHalaman, rekapPerKelas,
+  ringkasKeterangan, rp, saringSiswa, selisihHari, statusDari, statusTahap1, terbilangRupiah, totalPaket, urlFotoSiswa
 } from '../app/composables/keuanganCore.ts'
 
 let lulus = 0
@@ -171,6 +171,22 @@ cek('jejakUbahBayar: hanya field berubah, lama→baru + alasan', () => {
   const panjang = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'QRIS', tanggalISO: '2026-10-29', noInvoice: '01/01/12/2026' }, 'x'.repeat(400))
   assert.ok(panjang.length <= 300)
   assert.match(panjang, /nominal Rp 500\.000→Rp 750\.000/)
+})
+
+cek('labelKelasSiswa: identitas detail pembayaran (calon/rombel/tanpa rombel/alumni)', () => {
+  // Kasus screenshot 30 Des 2026: calon SPMB tampil "Kelas Siswa SPMB" membingungkan.
+  assert.equal(labelKelasSiswa({ kelas: 'Siswa SPMB', status: 'Calon Siswa' }), 'Calon Siswa SPMB (belum ada rombel)')
+  assert.equal(labelKelasSiswa({ kelas: 'Siswa SPMB', status: 'Calon Siswa' }, true), 'Calon Siswa SPMB')
+  assert.equal(labelKelasSiswa({ kelas: 'VIII. B', status: 'Aktif' }), 'Kelas VIII. B')
+  assert.equal(labelKelasSiswa({ kelas: 'XI TKJ 1', status: 'Aktif' }, true), 'Kelas XI TKJ 1')
+  assert.equal(labelKelasSiswa({ kelas: 'Tanpa Kelas', status: 'Aktif' }), 'Belum ada rombel')
+  assert.equal(labelKelasSiswa({ kelas: '', status: 'Aktif' }), 'Belum ada rombel')
+  assert.equal(labelKelasSiswa({ kelas: 'Alumni - AKL', status: 'Lulus' }), 'Alumni - AKL')
+})
+
+cek('urlFotoSiswa: NIS calon alfanumerik ter-encode aman', () => {
+  assert.equal(urlFotoSiswa('2526011067'), '/api/kartu/foto/2526011067')
+  assert.equal(urlFotoSiswa('SPMB27SMPYCX349'), '/api/kartu/foto/SPMB27SMPYCX349')
 })
 
 console.log(`\n${lulus} uji lulus`)

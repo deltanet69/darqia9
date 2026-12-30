@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
 import {
-  LABEL_TINGKAT, formatTanggal, inisialNama, namaItem, persenTeks, rp,
+  LABEL_TINGKAT, formatTanggal, inisialNama, labelKelasSiswa, namaItem, persenTeks, rp, urlFotoSiswa,
   type Pembayaran
 } from '~/composables/keuanganCore'
 import KeuanganFormBayar from './KeuanganFormBayar.vue'
@@ -47,6 +47,17 @@ onMounted(async () => {
 })
 
 const siswa = computed(() => K.siswaSatu(grade.value, props.nis))
+// Foto identitas: gagal muat (belum ada foto) -> tampil inisial, bukan gambar rusak.
+const fotoGagal = ref(false)
+watch(() => props.nis, () => { fotoGagal.value = false })
+// "Kelas: VIII. B" untuk rombel asli; calon/tanpa rombel labelnya sudah utuh.
+const labelKelasDetail = computed(() => {
+  const s = siswa.value
+  if (!s) return ''
+  return s.status === 'Calon Siswa' || s.kelas === 'Siswa SPMB' || !s.kelas || s.kelas === 'Tanpa Kelas' || /^alumni/i.test(s.kelas)
+    ? labelKelasSiswa(s)
+    : s.kelas
+})
 const tampilNotif = (t: string) => { notif.value = t; setTimeout(() => { notif.value = '' }, 3400) }
 
 const setelahBayar = async (b: Pembayaran) => {
@@ -129,7 +140,7 @@ const simpanTambahan = async () => {
         <div class="overflow-hidden rounded-[20px] border border-[#E7EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)]">
           <!-- Header Banner Digital Identity -->
           <div
-            class="relative px-5 pt-4 pb-11 text-white"
+            class="relative px-5 py-3.5 text-white"
             :class="grade === 'SMP' ? 'bg-gradient-to-r from-[#064E3B] via-[#059669] to-[#047857]' : 'bg-gradient-to-r from-[#0A2A5C] via-[#1B5FD9] to-[#0D3B82]'"
           >
             <div class="flex items-center justify-between">
@@ -142,13 +153,24 @@ const simpanTambahan = async () => {
             </div>
           </div>
 
-          <!-- Profil Utama (Avatar + Identitas) -->
-          <div class="px-5 pb-5 pt-0">
-            <div class="-mt-7 flex items-start gap-3.5">
-              <div class="relative rounded-2xl bg-white p-1 shadow-md ring-1 ring-slate-100 shrink-0">
+          <!-- Profil Utama (Foto + Nama + NIS + Kelas) — anti salah input pembayaran.
+               Nama WAJIB di area putih: versi lama tertarik menimpa banner hijau
+               sehingga teks gelapnya tidak kelihatan. -->
+          <div class="px-5 pb-5 pt-4">
+            <div class="flex items-center gap-3.5">
+              <div class="relative shrink-0">
+                <img
+                  v-if="!fotoGagal"
+                  :src="urlFotoSiswa(siswa.nis)"
+                  :alt="`Foto ${siswa.nama}`"
+                  class="h-[88px] w-[72px] rounded-[14px] border object-cover"
+                  :class="grade === 'SMP' ? 'border-[#C3EAD2] bg-[#E7F6ED]' : 'border-[#C9DCFB] bg-[#E8F0FE]'"
+                  @error="fotoGagal = true"
+                >
                 <span
-                  class="flex h-14 w-14 items-center justify-center rounded-xl text-[18px] font-black shadow-inner"
-                  :class="grade === 'SMP' ? 'bg-gradient-to-br from-[#E7F6ED] to-[#C3EAD2] text-[#14532D]' : 'bg-gradient-to-br from-[#E8F0FE] to-[#C9DCFB] text-[#0A2A5C]'"
+                  v-else
+                  class="flex h-[88px] w-[72px] items-center justify-center rounded-[14px] border text-[24px] font-black"
+                  :class="grade === 'SMP' ? 'border-[#C3EAD2] bg-gradient-to-br from-[#E7F6ED] to-[#C3EAD2] text-[#14532D]' : 'border-[#C9DCFB] bg-gradient-to-br from-[#E8F0FE] to-[#C9DCFB] text-[#0A2A5C]'"
                 >
                   {{ inisialNama(siswa.nama) }}
                 </span>
@@ -156,10 +178,13 @@ const simpanTambahan = async () => {
                   <span class="h-1.5 w-1.5 rounded-full bg-white"></span>
                 </span>
               </div>
-              <div class="min-w-0 flex-1 pt-1.5">
-                <h2 class="text-[17px] font-extrabold text-slate-900 leading-tight truncate">{{ siswa.nama }}</h2>
-                <p class="mt-0.5 text-[12px] font-medium text-slate-500">
-                  NIS <b :class="grade === 'SMP' ? 'text-[#067647]' : 'text-[#1B5FD9]'">{{ siswa.nis }}</b> &middot; NISN {{ siswa.nisn }}
+              <div class="min-w-0 flex-1">
+                <h2 class="text-[18px] font-extrabold text-slate-900 leading-tight [overflow-wrap:anywhere]">{{ siswa.nama }}</h2>
+                <p class="mt-1 text-[12.5px] font-medium text-slate-500">
+                  NIS <b :class="grade === 'SMP' ? 'text-[#067647]' : 'text-[#1B5FD9]'">{{ siswa.nis }}</b> &middot; NISN {{ siswa.nisn || '—' }}
+                </p>
+                <p class="mt-0.5 text-[12.5px] text-slate-600">
+                  Kelas: <b class="text-slate-900">{{ labelKelasDetail }}</b>
                 </p>
               </div>
             </div>
@@ -167,7 +192,7 @@ const simpanTambahan = async () => {
             <!-- Chips Informasi Siswa -->
             <div class="mt-4 flex flex-wrap items-center gap-1.5">
               <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
-                Kelas {{ siswa.kelas }}
+                {{ labelKelasSiswa(siswa, true) }}
               </span>
               <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">
                 Angkatan {{ siswa.angkatan }}

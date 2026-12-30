@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useKeuangan } from '~/composables/useKeuangan'
-import { LABEL_TINGKAT, METODE_BAYAR, namaItem, rp, type BarisSiswa, type ItemBayar, type Pembayaran } from '~/composables/keuanganCore'
+import { LABEL_TINGKAT, METODE_BAYAR, inisialNama, labelKelasSiswa, namaItem, rp, urlFotoSiswa, type BarisSiswa, type ItemBayar, type Pembayaran } from '~/composables/keuanganCore'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 
 // Form Input Pembayaran NEMPEL di halaman (bukan popup) — hasil meeting
@@ -24,7 +24,9 @@ const tingkatAwal = (): number | null => {
 }
 const itemBaru = (keterangan = ''): BarisItem => ({ keterangan, nominal: '', tingkat: tingkatAwal() })
 const items = ref<BarisItem[]>([itemBaru('SPP')])
-watch(() => props.siswa.nis, () => { items.value = [itemBaru('SPP')] })
+// Strip identitas di atas form (anti salah input): foto gagal muat -> inisial.
+const fotoGagal = ref(false)
+watch(() => props.siswa.nis, () => { items.value = [itemBaru('SPP')]; fotoGagal.value = false })
 const metode = ref<Pembayaran['metode']>('Tunai')
 const tanggal = ref(new Date().toISOString().slice(0, 10))
 const noInvoice = ref('')
@@ -92,6 +94,33 @@ const simpan = async () => {
       <span class="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-[#1B5FD9] shrink-0">
         <AdminV2Icon name="plus" :size="16" />
       </span>
+    </div>
+
+    <!-- Strip identitas siswa yang dibayar (cek ulang sebelum Simpan) -->
+    <div
+      class="mt-4 flex items-center gap-3 rounded-[14px] border p-2.5"
+      :class="siswa.grade === 'SMP' ? 'border-[#ABEFC6] bg-[#F0FDF6]' : 'border-[#B2CCFF] bg-[#EFF4FF]'"
+    >
+      <img
+        v-if="!fotoGagal"
+        :src="urlFotoSiswa(siswa.nis)"
+        :alt="`Foto ${siswa.nama}`"
+        class="h-[54px] w-[44px] shrink-0 rounded-[10px] border border-white object-cover"
+        @error="fotoGagal = true"
+      >
+      <span
+        v-else
+        class="flex h-[54px] w-[44px] shrink-0 items-center justify-center rounded-[10px] border border-white text-[15px] font-black"
+        :class="siswa.grade === 'SMP' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'"
+      >
+        {{ inisialNama(siswa.nama) }}
+      </span>
+      <div class="min-w-0">
+        <p class="text-[14.5px] font-extrabold leading-tight text-slate-900 [overflow-wrap:anywhere]">{{ siswa.nama }}</p>
+        <p class="mt-0.5 text-[11.5px] font-medium text-slate-500">
+          NIS <b :class="siswa.grade === 'SMP' ? 'text-[#067647]' : 'text-[#1B5FD9]'">{{ siswa.nis }}</b> &middot; {{ labelKelasSiswa(siswa, true) }}
+        </p>
+      </div>
     </div>
 
     <!-- Daftar Item Pembayaran -->

@@ -119,6 +119,21 @@ export const rp = (n: number): string => 'Rp ' + Math.round(n || 0).toString().r
 export const persenTeks = (p: number): string => p.toFixed(2).replace('.', ',') + '%'
 export const inisialNama = (nama: string): string => nama.split(' ').filter(Boolean).slice(0, 2).map(k => k[0]).join('').toUpperCase()
 
+// Label kelas untuk kartu identitas & form pembayaran (anti salah input):
+// calon SPMB belum punya rombel, jadi jangan tampil "Kelas Siswa SPMB".
+// ringkas = untuk chip/strip; tanpa ringkas calon diberi keterangan rombel.
+export const labelKelasSiswa = (s: Pick<SiswaInduk, 'kelas' | 'status'>, ringkas = false): string => {
+  const kelas = (s.kelas || '').trim()
+  if (s.status === 'Calon Siswa' || kelas === 'Siswa SPMB') return ringkas ? 'Calon Siswa SPMB' : 'Calon Siswa SPMB (belum ada rombel)'
+  if (!kelas || kelas === 'Tanpa Kelas') return 'Belum ada rombel'
+  if (/^alumni/i.test(kelas)) return kelas
+  return `Kelas ${kelas}`
+}
+
+// URL foto siswa untuk staf (folder foto per NIS; calon SPMB jatuh ke pas
+// foto dokumen pendaftaran di server). Gagal muat -> pemanggil tampil inisial.
+export const urlFotoSiswa = (nis: string): string => `/api/kartu/foto/${encodeURIComponent(nis)}`
+
 export const totalPaket = (p: PaketKeuangan): number => p.nominal.reduce((a, b) => a + b, 0)
 
 // Alokasi waterfall: total uang masuk dituang berurutan ke daftar tagihan

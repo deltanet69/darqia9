@@ -6,18 +6,29 @@ import { join } from 'node:path'
 const DIR = process.env.NUXT_FOTO_SISWA_DIR || '/srv/darqia/foto-siswa'
 const EKSTENSI: [string, string][] = [['thumb.jpg', 'image/jpeg'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['png', 'image/png'], ['webp', 'image/webp']]
 
-// Sajikan berkas foto siswa berdasarkan NIS. NIS divalidasi ketat (angka saja) agar tidak bisa dipakai membaca berkas lain.
-export const sajikanFotoSiswa = async (event: any, nis: string) => {
-  if (!/^\d{4,20}$/.test(nis)) throw createError({ statusCode: 400, statusMessage: 'NIS tidak valid.' })
+// NIS siswa aktif angka; NIS calon SPMB alfanumerik (cth SPMB27SMPYCX349).
+// Pola ketat tanpa titik/garis miring agar tidak bisa dipakai membaca berkas lain.
+export const NIS_FOTO_VALID = /^[0-9A-Za-z-]{4,30}$/
+
+// Baca foto dari folder per NIS; null bila belum ada (pemanggil boleh fallback).
+export const bacaFotoFolder = async (nis: string): Promise<{ buf: Buffer, mime: string } | null> => {
+  if (!NIS_FOTO_VALID.test(nis)) return null
   for (const [ext, mime] of EKSTENSI) {
     try {
-      const buf = await readFile(join(DIR, `${nis}.${ext}`))
-      setResponseHeader(event, 'Content-Type', mime)
-      setResponseHeader(event, 'Cache-Control', 'private, max-age=3600')
-      return buf
+      return { buf: await readFile(join(DIR, `${nis}.${ext}`)), mime }
     } catch { /* coba ekstensi berikutnya */ }
   }
-  throw createError({ statusCode: 404, statusMessage: 'Foto siswa belum tersedia.' })
+  return null
+}
+
+// Sajikan berkas foto siswa berdasarkan NIS dari folder foto.
+export const sajikanFotoSiswa = async (event: any, nis: string) => {
+  if (!NIS_FOTO_VALID.test(nis)) throw createError({ statusCode: 400, statusMessage: 'NIS tidak valid.' })
+  const foto = await bacaFotoFolder(nis)
+  if (!foto) throw createError({ statusCode: 404, statusMessage: 'Foto siswa belum tersedia.' })
+  setResponseHeader(event, 'Content-Type', foto.mime)
+  setResponseHeader(event, 'Cache-Control', 'private, max-age=3600')
+  return foto.buf
 }
 
 /**
