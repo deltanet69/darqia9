@@ -221,8 +221,8 @@ const tautanWA = computed(() => {
                     TERVERIFIKASI
                   </span>
                 </div>
-                <p class="font-bold underline text-slate-900 text-[13px]">Anis Azyzy, S.T</p>
-                <p class="text-[10.5px] text-slate-500 mt-0.5">NIP/Petugas: 2026.KEU.001</p>
+                <p class="font-bold underline text-slate-900 text-[13px]">{{ bayar?.petugas || 'Petugas Keuangan' }}</p>
+                <p class="text-[10.5px] text-slate-500 mt-0.5">Petugas yang mencatat pembayaran</p>
               </div>
             </div>
           </div>

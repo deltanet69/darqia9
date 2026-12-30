@@ -94,7 +94,7 @@ const rilis = async (t: number) => {
   if (!s) return
   sibukRilis.value = t
   try {
-    await K.rilisTagihan(grade.value, s.nis, t, 'Anis Azyzy, S.T')
+    await K.rilisTagihan(grade.value, s.nis, t, await K.namaPetugasSaya())
     tampilNotif(`Tagihan ${LABEL_TINGKAT[grade.value][t]} untuk ${s.nama} sudah di-Release — akan tampil sebagai notifikasi tagihan di Portal Orang Tua.${s.hitung.saldo > 0 ? ` Saldo ${rp(s.hitung.saldo)} ikut menutup tagihan ini.` : ''}`)
   } catch (e: any) {
     tampilNotif(e?.message || 'Release tagihan gagal.')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
 import { aliranBayar, formatTanggal, noKwitansiTampil, potongHalaman, rp, statusBuktiSerah, type Cutoff, type Pembayaran } from '~/composables/keuanganCore'
@@ -26,7 +26,7 @@ const rowsRentang = ref<Pembayaran[]>([])
 const sibuk = ref(false)
 const rilisBuka = ref(false)
 const rilisJumlah = ref('')
-const rilisOleh = ref('Anis Azyzy, S.T')
+const rilisOleh = ref('')
 const rilisBerkas = ref<File | null>(null)
 const ubahTarget = ref<Cutoff | null>(null)
 const ubahOleh = ref('')
@@ -61,6 +61,7 @@ const tampilkan = async () => {
   rowsRentang.value = rows
 }
 watch([mode, acuan, dari, sampai], tampilkan)
+onMounted(async () => { void tampilkan(); if (!rilisOleh.value) rilisOleh.value = await K.namaPetugasSaya() })
 watch(grade, tampilkan)
 
 const tunai = computed(() => rowsRentang.value.filter(b => b.metode === 'Tunai'))
@@ -126,7 +127,7 @@ const angkaRilis = computed(() => Math.max(0, parseInt(rilisJumlah.value.replace
 const rilis = async () => {
   sibuk.value = true
   try {
-    const { cutoff: c, modeLama } = await K.buatCutoff(grade.value, rentang.value.dariISO, rentang.value.sampaiISO, rilisOleh.value.trim() || 'Anis Azyzy, S.T', angkaRilis.value)
+    const { cutoff: c, modeLama } = await K.buatCutoff(grade.value, rentang.value.dariISO, rentang.value.sampaiISO, rilisOleh.value.trim() || await K.namaPetugasSaya(), angkaRilis.value)
     let catatanBukti = ''
     if (rilisBerkas.value) {
       try {

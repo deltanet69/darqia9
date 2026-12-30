@@ -57,6 +57,28 @@ export const useKeuangan = () => {
 
   const lokal = computed(() => state.value.keadaan === 'belum-migrasi')
 
+  // Petugas = akun yang sedang login (nama guru tertaut > nama metadata > email).
+  // Tidak pernah nama hardcode: siapa yang input, dia yang tercatat.
+  let namaPetugasCache = ''
+  const namaPetugasSaya = async (): Promise<string> => {
+    if (namaPetugasCache) return namaPetugasCache
+    try {
+      const { data } = await client.auth.getUser()
+      const u = data?.user
+      if (u?.id) {
+        try {
+          const { data: guru } = await client.from('teachers').select('name').eq('user_id', u.id).maybeSingle()
+          if (guru?.name) namaPetugasCache = guru.name
+        } catch { /* kolom user_id belum ada */ }
+        if (!namaPetugasCache) {
+          const meta: any = u.user_metadata
+          namaPetugasCache = String(meta?.name || meta?.full_name || '').trim() || u.email || ''
+        }
+      }
+    } catch { /* belum login */ }
+    return namaPetugasCache || 'Petugas Keuangan'
+  }
+
   const tanganiGalat = (error: any): boolean => {
     const pesan = String(error?.message || error || '')
     if (error?.code === '42P01' || error?.code === 'PGRST205' || /does not exist|schema cache|Could not find the table/i.test(pesan)) {
@@ -306,10 +328,11 @@ export const useKeuangan = () => {
   // Simpan pembayaran model LIST: satu pembayaran, banyak item keterangan.
   // tingkat selalu null (waterfall) — pembayaran menempel ke siswa; alokasi
   // ke tingkat dihitung ulang oleh keuanganCore dari total riwayat.
-  const simpanBayar = async (input: { grade: Grade, nis: string, nominal: number, items: ItemBayar[], metode: Pembayaran['metode'], petugas: string, tanggalISO: string, noKwitansi?: string }): Promise<Pembayaran> => {
+  const simpanBayar = async (input: { grade: Grade, nis: string, nominal: number, items: ItemBayar[], metode: Pembayaran['metode'], petugas?: string, tanggalISO: string, noKwitansi?: string }): Promise<Pembayaran> => {
     const items = input.items.filter(i => i.keterangan.trim() && i.nominal > 0)
     if (!items.length) throw new Error('Isi minimal satu keterangan pembayaran dengan nominal di atas 0.')
     const keterangan = ringkasKeterangan(items, input.grade)
+    const petugas = await namaPetugasSaya()
     // Satu nomor resmi: No. Kwitansi manual staff (kolom warisan no_invoice);
     // kosong = tampil nomor otomatis sistem.
     const noKwitansi = input.noKwitansi?.trim() || ''
@@ -319,14 +342,14 @@ export const useKeuangan = () => {
     for (const it of items) if (!state.value.keterangan.includes(it.keterangan.trim())) void tambahKeterangan(it.keterangan.trim())
     if (lokal.value) {
       const no = 'KEU-' + input.tanggalISO.slice(0, 4) + '-' + String(++state.value.urutKwitansiLokal).padStart(4, '0')
-      const b: Pembayaran = { no, noInvoice: noKwitansi || null, nis: input.nis, grade: input.grade, tingkat: null, nominal: input.nominal, keterangan, items, metode: input.metode, petugas: input.petugas, tanggal: formatTanggal(input.tanggalISO), tanggalISO: input.tanggalISO, cutoff: null }
+      const b: Pembayaran = { no, noInvoice: noKwitansi || null, nis: input.nis, grade: input.grade, tingkat: null, nominal: input.nominal, keterangan, items, metode: input.metode, petugas, tanggal: formatTanggal(input.tanggalISO), tanggalISO: input.tanggalISO, cutoff: null }
       state.value.bayarLokal.push(b)
       await segarkanRekap(b.grade, b.nis)
       return b
     }
     const sisip = (tingkat: number | null) => client.from('keuangan_pembayaran').insert({
       grade: input.grade, nis: input.nis, tingkat, nominal: input.nominal,
-      keterangan, metode: input.metode, petugas: input.petugas, tanggal: input.tanggalISO, no_invoice: noKwitansi || null
+      keterangan, metode: input.metode, petugas, tanggal: input.tanggalISO, no_invoice: noKwitansi || null
     }).select(KOL_PEMBAYARAN).single()
     let { data, error } = await sisip(null)
     if (error && /tingkat/i.test(String(error.message || ''))) {
@@ -648,7 +671,7 @@ export const useKeuangan = () => {
 
   return {
     state, lokal, pesanGalat, muatSemua, barisSiswa, siswaSatu,
-    muatRiwayat, muatPemasukanMingguIni, muatBayarSiswa, simpanBayar, hapusBayar, ubahBayar,
+    namaPetugasSaya, muatRiwayat, muatPemasukanMingguIni, muatBayarSiswa, simpanBayar, hapusBayar, ubahBayar,
     simpanPenetapan, simpanPaket, hapusPaket, simpanPaketBanyak, simpanPenetapanBanyak,
     tambahKeterangan, hapusKeterangan, buatCutoff, unggahBuktiCutoff, hapusBuktiCutoff, urlBuktiCutoff, ubahCutoff, hapusCutoff,
     rilisTagihan, sudahDirilis

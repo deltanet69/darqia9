@@ -72,7 +72,7 @@ const simpan = async () => {
   sibuk.value = true
   try {
     const daftar: ItemBayar[] = itemValid.value.map(b => ({ keterangan: b.keterangan.trim(), nominal: angkaItem(b), tingkat: b.tingkat }))
-    const b = await K.simpanBayar({ grade: props.siswa.grade, nis: props.siswa.nis, nominal: total.value, items: daftar, metode: metode.value, petugas: 'Anis Azyzy, S.T', tanggalISO: tanggal.value, noKwitansi: noKwitansi.value })
+    const b = await K.simpanBayar({ grade: props.siswa.grade, nis: props.siswa.nis, nominal: total.value, items: daftar, metode: metode.value, tanggalISO: tanggal.value, noKwitansi: noKwitansi.value })
     items.value = [itemBaru('SPP')]
     noKwitansi.value = ''
     emit('tersimpan', b)
