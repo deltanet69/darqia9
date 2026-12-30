@@ -3,12 +3,14 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
 import {
-  LABEL_TINGKAT, inisialNama, nomorHalaman, persenTeks, potongHalaman, rekapPerKelas, rp, saringSiswa
+  inisialNama, persenTeks, potongHalaman, rp, saringSiswa
 } from '~/composables/keuanganCore'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 import KeuanganKode from './KeuanganKode.vue'
 import KeuanganCutoff from './KeuanganCutoff.vue'
 import KeuanganRiwayat from './KeuanganRiwayat.vue'
+import KeuanganOverview from './KeuanganOverview.vue'
+import KeuanganPager from './KeuanganPager.vue'
 
 const emit = defineEmits<{ buka: [nis: string] }>()
 
@@ -52,20 +54,7 @@ const totalSemua = computed(() => baris.value.reduce((a, s) => ({
   sisa: a.sisa + s.hitung.sisa
 }), { tagihan: 0, bayar: 0, totalBayar: 0, saldo: 0, sisa: 0 }))
 
-const persenRealisasi = computed(() => {
-  if (!totalSemua.value.tagihan) return '0%'
-  return persenTeks((totalSemua.value.totalBayar / totalSemua.value.tagihan) * 100)
-})
-
 const belumKode = computed(() => baris.value.filter(s => !s.kode).length)
-const rekapKelas = computed(() => rekapPerKelas(baris.value))
-const perTingkat = computed(() => [0, 1, 2, 3].map(t => ({
-  label: LABEL_TINGKAT[grade.value][t],
-  tagihan: baris.value.reduce((a, s) => a + s.hitung.per[t].total, 0),
-  bayar: baris.value.reduce((a, s) => a + s.hitung.per[t].bayar, 0),
-  siswa: baris.value.filter(s => s.hitung.per[t].total > 0).length
-})))
-const bayarTerakhir = computed(() => [...K.state.value.bayarLokal].reverse().slice(0, 5))
 const daftarTampil = computed(() => saringSiswa(baris.value, { cari: cari.value, kelas: fKelas.value, status: fStatus.value, urut: urut.value }))
 const hal = computed(() => potongHalaman(daftarTampil.value, halaman.value, perHalaman.value))
 watch([cari, fKelas, fStatus, urut, grade, perHalaman], () => { halaman.value = 1 })
@@ -77,7 +66,6 @@ const hasilCepat = computed(() => {
   return baris.value.filter(s => s.nis.toLowerCase().includes(q) || s.nama.toLowerCase().includes(q)).slice(0, 6)
 })
 
-const cutoffTerakhir = computed(() => K.state.value.cutoffs.find(c => c.grade === grade.value))
 
 const tampilNotif = (teks: string) => { notif.value = teks; setTimeout(() => { notif.value = '' }, 3200) }
 
@@ -220,381 +208,7 @@ defineExpose({ judulHalaman })
 
     <!-- ===== TAB 1: OVERVIEW ===== -->
     <template v-if="tab === 'overview'">
-      <!-- 4 KARTU KPI FINANSIAL MODERN & BERKELAS (ZERO TEXT CLIPPING, NO RAINBOW BORDERS) -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <!-- KPI 1: Total Tagihan (HERO EXECUTIVE BLUE GRADIENT) -->
-        <section
-          class="rounded-[20px] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(27,95,217,0.3)] flex flex-col justify-between text-white transition-all min-h-[155px] relative overflow-hidden"
-          :class="grade === 'SMP'
-            ? 'bg-gradient-to-br from-[#16A34A] via-[#15803D] to-[#14532D]'
-            : 'bg-gradient-to-br from-[#1B5FD9] via-[#1651bd] to-[#0A2A5C]'"
-        >
-          <!-- Watermark Shield Icon -->
-          <div class="absolute -right-5 -bottom-5 w-28 h-28 opacity-10 pointer-events-none text-white">
-            <AdminV2Icon name="shield" :size="112" />
-          </div>
-
-          <div class="relative z-10">
-            <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-white/80">
-                Total Tagihan {{ grade }}
-              </span>
-              <span class="w-8 h-8 rounded-xl bg-white/20 flex items-center justify-center text-white shrink-0">
-                <AdminV2Icon name="layers" :size="16" />
-              </span>
-            </div>
-            <div class="text-[26px] sm:text-[28px] font-black tracking-tight text-white mt-1.5 tabular-nums">
-              {{ rp(totalSemua.tagihan) }}
-            </div>
-          </div>
-
-          <div class="relative z-10 pt-2 border-t border-white/15 mt-3 flex items-center justify-between text-xs text-white/80">
-            <span class="font-medium">{{ baris.length }} siswa terdaftar</span>
-            <span class="text-[11px] font-bold bg-white/20 px-2 py-0.5 rounded-full text-white">Konsep Flat</span>
-          </div>
-        </section>
-
-        <!-- KPI 2: Total Sudah Dibayar (CLEAN WHITE CARD WITH EMERALD ACCENTS) -->
-        <section class="bg-white border border-[#E7EBF2] rounded-[20px] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] hover:shadow-md transition-all flex flex-col justify-between min-h-[155px]">
-          <div>
-            <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Total Sudah Dibayar
-              </span>
-              <span class="w-8 h-8 rounded-xl bg-emerald-50 flex items-center justify-center text-[#12B76A] shrink-0">
-                <AdminV2Icon name="check" :size="16" />
-              </span>
-            </div>
-            <div class="text-[26px] sm:text-[28px] font-black tracking-tight text-emerald-700 mt-1.5 tabular-nums">
-              {{ rp(totalSemua.totalBayar) }}
-            </div>
-          </div>
-
-          <div class="pt-2 border-t border-slate-100 mt-3 flex items-center justify-between text-xs">
-            <span class="text-slate-500 font-medium">Realisasi penerimaan:</span>
-            <span class="inline-flex items-center gap-1 text-[11px] font-bold py-0.5 px-2 rounded-full text-[#12B76A] bg-[#E7F8F0]">
-              <AdminV2Icon name="check" :size="11" />
-              <span>{{ persenRealisasi }}</span>
-            </span>
-          </div>
-        </section>
-
-        <!-- KPI 3: Total Sisa Tagihan (CLEAN WHITE CARD WITH RUBY ACCENTS) -->
-        <section class="bg-white border border-[#E7EBF2] rounded-[20px] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] hover:shadow-md transition-all flex flex-col justify-between min-h-[155px]">
-          <div>
-            <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Total Sisa Tagihan
-              </span>
-              <span class="w-8 h-8 rounded-xl bg-rose-50 flex items-center justify-center text-[#F04438] shrink-0">
-                <AdminV2Icon name="clock" :size="16" />
-              </span>
-            </div>
-            <div class="text-[26px] sm:text-[28px] font-black tracking-tight text-rose-700 mt-1.5 tabular-nums">
-              {{ rp(totalSemua.sisa) }}
-            </div>
-          </div>
-
-          <div class="pt-2 border-t border-slate-100 mt-3 flex items-center justify-between text-xs">
-            <span class="text-slate-500 font-medium">Status pelunasan:</span>
-            <span class="inline-flex items-center text-[11px] font-bold py-0.5 px-2 rounded-full text-[#B42318] bg-[#FEF3F2]">
-              {{ baris.filter(s => s.hitung.sisa > 0).length }} siswa belum lunas
-            </span>
-          </div>
-        </section>
-
-        <!-- KPI 4: Siswa Belum Dipasang Kode (INTERACTIVE WHITE CARD) -->
-        <section
-          @click="tab = 'data'"
-          class="bg-white border rounded-[20px] p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] hover:shadow-md transition-all flex flex-col justify-between min-h-[155px] cursor-pointer group"
-          :class="belumKode ? 'border-amber-300 hover:border-amber-400' : 'border-[#E7EBF2]'"
-        >
-          <div>
-            <div class="flex items-start justify-between gap-2">
-              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">
-                Belum Dipasang Kode
-              </span>
-              <span class="w-8 h-8 rounded-xl bg-amber-50 flex items-center justify-center text-amber-700 shrink-0 group-hover:scale-105 transition-transform">
-                <AdminV2Icon name="users" :size="16" />
-              </span>
-            </div>
-            <div class="text-[26px] sm:text-[28px] font-black tracking-tight mt-1.5 tabular-nums" :class="belumKode ? 'text-amber-800' : 'text-slate-900'">
-              {{ belumKode }} Siswa
-            </div>
-          </div>
-
-          <div class="pt-2 border-t border-slate-100 mt-3 flex items-center justify-between text-xs">
-            <span class="text-slate-500 font-medium">Tindakan:</span>
-            <span class="inline-flex items-center gap-1 text-[11px] font-bold py-0.5 px-2.5 rounded-full text-amber-900 bg-amber-100 group-hover:bg-amber-200 transition-colors">
-              <span>Pasang di Data Keuangan</span>
-              <span class="group-hover:translate-x-0.5 transition-transform">&rarr;</span>
-            </span>
-          </div>
-        </section>
-      </div>
-
-      <!-- Quick Search Bar: Cari Siswa untuk Pembayaran (MODERN COMMAND STYLE) -->
-      <div class="rounded-2xl border border-[#E7EBF2] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2">
-          <div>
-            <h3 class="text-[15px] font-bold text-slate-900">Cari Siswa untuk Pembayaran</h3>
-            <p class="mt-0.5 text-[12px] text-slate-500 leading-snug">
-              Wali murid umumnya hafal NIS anaknya &mdash; ketik NIS atau nama siswa untuk membuka rincian &amp; input pembayaran.
-            </p>
-          </div>
-        </div>
-
-        <div class="relative mt-2.5 max-w-xl">
-          <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-            <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          </span>
-          <input
-            v-model="cariCepat"
-            placeholder="Contoh: 1130 atau Anisa..."
-            class="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2.5 pl-10 pr-10 text-[13px] text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-[#1B5FD9] focus:outline-none focus:ring-4 focus:ring-blue-100 transition-all"
-          >
-          <button
-            v-if="cariCepat"
-            type="button"
-            @click="cariCepat = ''"
-            class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-          >
-            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-        </div>
-
-        <!-- Hasil Pencarian Cepat Live Dropdown -->
-        <div v-if="hasilCepat.length" class="mt-3 max-w-xl divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-md overflow-hidden">
-          <button
-            v-for="s in hasilCepat"
-            :key="s.nis"
-            type="button"
-            @click="emit('buka', s.nis)"
-            class="flex w-full items-center justify-between gap-3 p-3 text-left hover:bg-blue-50/50 transition-colors cursor-pointer"
-          >
-            <div class="flex items-center gap-3 min-w-0">
-              <span
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[11px] font-bold"
-                :class="grade === 'SMP' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'"
-              >
-                {{ inisialNama(s.nama) }}
-              </span>
-              <div class="min-w-0">
-                <span class="block truncate text-[13px] font-bold text-slate-900">{{ s.nama }}</span>
-                <span class="block text-[11.5px] text-slate-500">
-                  NIS {{ s.nis }} &middot; {{ s.kelas }} &middot; Sisa <b class="text-rose-700">{{ rp(s.hitung.sisa) }}</b>
-                </span>
-              </div>
-            </div>
-            <span class="shrink-0 text-[12px] font-bold text-[#1B5FD9] bg-blue-50 px-3 py-1 rounded-lg border border-blue-100 hover:bg-blue-100 transition-colors">
-              Buka Rincian &rarr;
-            </span>
-          </button>
-        </div>
-        <p v-else-if="cariCepat.trim().length >= 2" class="mt-2.5 text-[12px] text-slate-500">
-          Tidak ditemukan siswa yang cocok dengan kata kunci "{{ cariCepat }}". Periksa kembali NIS atau nama siswa.
-        </p>
-      </div>
-
-      <!-- Laporan Rekap per Kelas (100% BEBAS HORIZONTAL SCROLL) -->
-      <div>
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 pb-2">
-          <div>
-            <h3 class="text-[16px] font-bold text-slate-900">Laporan Rekap per Kelas</h3>
-            <p class="text-[12px] text-slate-500">
-              Klik baris kelas untuk melihat siswanya di tab Data Keuangan.
-            </p>
-          </div>
-          <span class="text-[11.5px] font-semibold text-slate-500">
-            {{ rekapKelas.length }} Kelas Terdata
-          </span>
-        </div>
-
-        <!-- Desktop View (>= lg): Tabel Rapi & Proporsional -->
-        <div class="hidden lg:block mt-1 overflow-hidden rounded-[20px] border border-[#E7EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
-          <table class="w-full text-left text-[13px] border-collapse">
-            <thead>
-              <tr class="bg-slate-50/90 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                <th class="py-3 px-4">Kelas</th>
-                <th class="py-3 px-4">Total Tagihan</th>
-                <th class="py-3 px-4">Dibayar</th>
-                <th class="py-3 px-4">Sisa</th>
-                <th class="py-3 px-4 min-w-[150px]">Progress</th>
-                <th class="py-3 px-4">Siswa</th>
-                <th class="py-3 px-4 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr
-                v-for="r in rekapKelas"
-                :key="r.kelas"
-                @click="fKelas = r.kelas; tab = 'data'"
-                class="hover:bg-blue-50/40 transition-colors cursor-pointer group"
-              >
-                <td class="py-3.5 px-4 font-bold text-slate-900 whitespace-nowrap">
-                  <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[12px] font-extrabold text-slate-800 border border-slate-200/60 group-hover:border-blue-300">
-                    {{ r.kelas }}
-                  </span>
-                </td>
-                <td class="py-3.5 px-4 tabular-nums font-semibold text-slate-800">{{ rp(r.tagihan) }}</td>
-                <td class="py-3.5 px-4 tabular-nums font-bold text-emerald-700">{{ rp(r.dibayar) }}</td>
-                <td class="py-3.5 px-4 tabular-nums font-bold text-rose-700">{{ rp(r.sisa) }}</td>
-                <td class="py-3.5 px-4 whitespace-nowrap">
-                  <div class="flex items-center gap-2.5">
-                    <div class="h-2 w-24 overflow-hidden rounded-full bg-slate-100 border border-slate-200/50">
-                      <div
-                        class="h-full rounded-full transition-all"
-                        :class="r.tagihan && r.dibayar >= r.tagihan ? 'bg-emerald-600' : 'bg-[#1B5FD9]'"
-                        :style="{ width: (r.tagihan ? Math.min(100, r.dibayar / r.tagihan * 100) : 0) + '%' }"
-                      />
-                    </div>
-                    <span class="text-[11.5px] font-semibold text-slate-600 tabular-nums">
-                      {{ r.tagihan ? persenTeks(r.dibayar / r.tagihan * 100) : '—' }}
-                    </span>
-                  </div>
-                </td>
-                <td class="py-3.5 px-4 text-slate-600 font-medium whitespace-nowrap">
-                  {{ r.siswa }} siswa
-                </td>
-                <td class="py-3.5 px-4 text-right text-[12px] font-bold text-[#1B5FD9] group-hover:translate-x-0.5 transition-transform whitespace-nowrap">
-                  Lihat Siswa &rarr;
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Mobile View (< lg): Kartu Kelas Terstruktur (ZERO HORIZONTAL SCROLL) -->
-        <div class="block lg:hidden mt-1 space-y-3">
-          <div
-            v-for="r in rekapKelas"
-            :key="r.kelas"
-            @click="fKelas = r.kelas; tab = 'data'"
-            class="rounded-[20px] border border-[#E7EBF2] bg-white p-5 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)] hover:shadow-md active:scale-[0.99] transition-all cursor-pointer"
-          >
-            <div class="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <div class="flex items-center gap-2">
-                <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-[13px] font-extrabold text-slate-900 border border-slate-200/60">
-                  {{ r.kelas }}
-                </span>
-                <span class="text-[11.5px] font-semibold text-slate-500">
-                  {{ r.siswa }} siswa
-                </span>
-              </div>
-              <span class="text-[12px] font-bold text-[#1B5FD9] flex items-center gap-1">
-                Lihat &rarr;
-              </span>
-            </div>
-
-            <!-- Mini Grid 3 Kolom Responsif Finansial -->
-            <div class="mt-3 grid grid-cols-3 gap-2 text-center">
-              <div class="p-2 rounded-xl bg-slate-50 border border-slate-100">
-                <span class="text-[9.5px] font-bold uppercase tracking-wider text-slate-500 block">Tagihan</span>
-                <span class="font-bold text-slate-900 tabular-nums text-[12px] block mt-0.5 truncate">{{ rp(r.tagihan) }}</span>
-              </div>
-              <div class="p-2 rounded-xl bg-emerald-50/70 border border-emerald-100">
-                <span class="text-[9.5px] font-bold uppercase tracking-wider text-emerald-800 block">Dibayar</span>
-                <span class="font-bold text-emerald-700 tabular-nums text-[12px] block mt-0.5 truncate">{{ rp(r.dibayar) }}</span>
-              </div>
-              <div class="p-2 rounded-xl bg-rose-50/70 border border-rose-100">
-                <span class="text-[9.5px] font-bold uppercase tracking-wider text-rose-800 block">Sisa</span>
-                <span class="font-bold text-rose-700 tabular-nums text-[12px] block mt-0.5 truncate">{{ rp(r.sisa) }}</span>
-              </div>
-            </div>
-
-            <!-- Progress Bar -->
-            <div class="mt-3 flex items-center justify-between text-[11.5px] pt-2 border-t border-slate-100">
-              <span class="text-slate-500 font-medium">Progress Pelunasan:</span>
-              <span class="font-extrabold text-slate-800 tabular-nums">
-                {{ r.tagihan ? persenTeks(r.dibayar / r.tagihan * 100) : '—' }}
-              </span>
-            </div>
-            <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-slate-100 border border-slate-200/50">
-              <div
-                class="h-full rounded-full transition-all"
-                :class="r.tagihan && r.dibayar >= r.tagihan ? 'bg-emerald-600' : 'bg-[#1B5FD9]'"
-                :style="{ width: (r.tagihan ? Math.min(100, r.dibayar / r.tagihan * 100) : 0) + '%' }"
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tagihan per Tingkat & Pembayaran Terakhir (2 Kolom Desktop) -->
-      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <!-- Tagihan per Tingkat -->
-        <div class="rounded-[20px] border border-[#E7EBF2] bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)]">
-          <h3 class="text-[15px] font-bold text-slate-900">Tagihan per Tingkat Pendidikan</h3>
-          <p class="text-[12px] text-slate-500 mb-3.5">Distribusi beban biaya dan realisasi pembayaran per angkatan.</p>
-          <div class="space-y-3.5">
-            <div v-for="t in perTingkat" :key="t.label" class="space-y-1.5">
-              <div class="flex items-baseline justify-between gap-2 text-[12.5px]">
-                <span class="font-bold text-slate-800">
-                  {{ t.label }}
-                  <span class="text-slate-400 font-normal">({{ t.siswa }} siswa)</span>
-                </span>
-                <span class="tabular-nums font-semibold text-slate-700">
-                  <b class="text-emerald-700 font-bold">{{ rp(t.bayar) }}</b>
-                  <span class="text-slate-400 font-normal"> / </span>
-                  {{ rp(t.tagihan) }}
-                </span>
-              </div>
-              <div class="h-2.5 overflow-hidden rounded-full bg-slate-100 border border-slate-200/50">
-                <div
-                  class="h-full rounded-full bg-[#1B5FD9] transition-all"
-                  :style="{ width: (t.tagihan ? Math.min(100, t.bayar / t.tagihan * 100) : 0) + '%' }"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Pembayaran Terakhir & Cut-off -->
-        <div class="rounded-[20px] border border-[#E7EBF2] bg-white p-5 sm:p-6 shadow-[0_1px_2px_rgba(16,24,40,0.04),0_8px_24px_-12px_rgba(16,24,40,0.08)]">
-          <div class="flex items-center justify-between mb-0.5">
-            <h3 class="text-[15px] font-bold text-slate-900">Aktivitas Transaksi Terakhir</h3>
-            <button
-              type="button"
-              @click="tab = 'riwayat'"
-              class="text-[12px] font-bold text-[#1B5FD9] hover:underline cursor-pointer"
-            >
-              Semua Riwayat &rarr;
-            </button>
-          </div>
-          <p class="text-[12px] text-slate-500 mb-2.5">Riwayat pembayaran masuk terkini pada jenjang {{ grade }}.</p>
-
-          <template v-if="K.lokal.value && bayarTerakhir.length">
-            <div class="divide-y divide-slate-100">
-              <div
-                v-for="b in bayarTerakhir"
-                :key="b.no"
-                @click="emit('buka', b.nis)"
-                class="flex items-center justify-between gap-3 py-2.5 hover:bg-slate-50/70 px-1 rounded-lg transition-colors cursor-pointer"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[12.5px] font-extrabold text-[#1B5FD9]">{{ b.no }}</span>
-                    <span class="text-[11px] rounded-md bg-slate-100 px-1.5 py-0.2 font-semibold text-slate-600">
-                      {{ b.metode }}
-                    </span>
-                  </div>
-                  <span class="block text-[11.5px] text-slate-500 mt-0.5 truncate">
-                    {{ b.tanggal }} &middot; {{ b.keterangan }} &middot; NIS {{ b.nis }}
-                  </span>
-                </div>
-                <b class="tabular-nums font-bold text-emerald-700 text-[13.5px] shrink-0">{{ rp(b.nominal) }}</b>
-              </div>
-            </div>
-          </template>
-          <p v-else class="text-[12.5px] text-slate-500 py-4">
-            Daftar transaksi lengkap terpaginasi dapat dilihat pada tab Riwayat Pembayaran.
-          </p>
-
-          <div v-if="cutoffTerakhir" class="mt-3 rounded-xl bg-slate-50 p-3 text-[12px] text-slate-600 border border-slate-200/70">
-            Cut-off Terakhir: <b>{{ cutoffTerakhir.dari }} s/d {{ cutoffTerakhir.sampai }}</b> &mdash; dana sebesar <b>{{ rp(cutoffTerakhir.total) }}</b> telah diserahkan ke yayasan.
-          </div>
-        </div>
-      </div>
+      <KeuanganOverview @buka="emit('buka', $event)" />
     </template>
 
     <!-- ===== TAB 2: DATA KEUANGAN ===== -->
@@ -916,48 +530,13 @@ defineExpose({ judulHalaman })
         </div>
       </div>
 
-      <!-- Pagination -->
-      <div v-if="daftarTampil.length" class="flex flex-wrap items-center justify-between gap-2.5 pt-2">
-        <p class="text-[12px] text-slate-500">
-          Halaman <b class="text-slate-800">{{ hal.halaman }}</b> dari <b class="text-slate-800">{{ hal.totalHalaman }}</b>
-        </p>
-
-        <div class="flex items-center gap-2">
-          <select v-model.number="perHalaman" class="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-[12px] text-slate-700">
-            <option :value="25">25 / halaman</option>
-            <option :value="50">50 / halaman</option>
-            <option :value="100">100 / halaman</option>
-          </select>
-
-          <div class="flex items-center gap-1">
-            <button
-              type="button"
-              :disabled="hal.halaman <= 1"
-              @click="halaman--"
-              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50 transition-colors"
-            >
-              Sebelumnya
-            </button>
-            <button
-              v-for="n in nomorHalaman(hal.halaman, hal.totalHalaman)"
-              :key="n"
-              type="button"
-              @click="halaman = n"
-              class="rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors"
-              :class="n === hal.halaman ? 'bg-[#1B5FD9] text-white shadow-xs' : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'"
-            >
-              {{ n }}
-            </button>
-            <button
-              type="button"
-              :disabled="hal.halaman >= hal.totalHalaman"
-              @click="halaman++"
-              class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 disabled:opacity-40 hover:bg-slate-50 transition-colors"
-            >
-              Berikutnya
-            </button>
-          </div>
-        </div>
+      <!-- Pagination (pola standar semua listing keuangan) -->
+      <div v-if="daftarTampil.length" class="overflow-hidden rounded-[20px] border border-[#E7EBF2] bg-white">
+        <KeuanganPager
+          :halaman="hal.halaman" :total-halaman="hal.totalHalaman" :total="hal.total"
+          :dari="hal.dari" :sampai="hal.sampai" :per-halaman="perHalaman"
+          @ubah-halaman="halaman = $event" @ubah-per-halaman="perHalaman = $event"
+        />
       </div>
     </template>
 

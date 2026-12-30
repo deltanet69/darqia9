@@ -2,7 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import QRCode from 'qrcode'
 import {
-  LABEL_TINGKAT, formatTanggalPanjang, namaItem, persenTeks, rp, terbilangRupiah,
+  LABEL_TINGKAT, formatTanggalPanjang, namaItem, noKwitansiTampil, persenTeks, rp, terbilangRupiah,
   type BarisSiswa, type Pembayaran
 } from '~/composables/keuanganCore'
 
@@ -35,7 +35,7 @@ const kepsek = computed(() => {
   }
 })
 
-// Rincian invoice: satu baris per item (nama lengkap + tingkat); data lama tanpa item memakai ringkasannya.
+// Rincian kwitansi: satu baris per item (nama lengkap + tingkat); data lama tanpa item memakai ringkasannya.
 const rincianInvoice = computed(() => {
   const b = props.bayar
   if (!b) return []
@@ -266,7 +266,7 @@ const tautanWA = computed(() => {
         </div>
       </template>
 
-      <!-- INVOICE PEMBAYARAN -->
+      <!-- KWITANSI PEMBAYARAN -->
       <template v-else-if="bayar">
         <div ref="kertasKwitansi" class="keu-paperrounded-xl border border-slate-300 bg-white p-6 sm:p-8 text-[12.5px] leading-relaxed text-slate-800 shadow-sm print:border-none print:p-0">
           <div class="mb-4 overflow-hidden border-b-2 border-slate-900 pb-2">
@@ -274,8 +274,8 @@ const tautanWA = computed(() => {
           </div>
 
           <div class="border-b border-slate-200 pb-2 text-center">
-            <h4 class="text-[15px] font-bold uppercase tracking-wider text-slate-900">Invoice Pembayaran</h4>
-            <p class="text-[11.5px] font-medium text-slate-500">No. Kwitansi: {{ bayar.no }}<template v-if="bayar.noInvoice"> &middot; No. Invoice: {{ bayar.noInvoice }}</template> &middot; Tanggal: {{ bayar.tanggal }}</p>
+            <h4 class="text-[15px] font-bold uppercase tracking-wider text-slate-900">Kwitansi Pembayaran</h4>
+            <p class="text-[11.5px] font-medium text-slate-500">No. Kwitansi: {{ noKwitansiTampil(bayar) }} &middot; Tanggal: {{ bayar.tanggal }}</p>
           </div>
 
           <table class="mt-4 w-full text-[12.5px]">

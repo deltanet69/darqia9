@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
-import { aliranBayar, formatTanggal, rp, statusBuktiSerah, type Cutoff, type Pembayaran } from '~/composables/keuanganCore'
+import { aliranBayar, formatTanggal, noKwitansiTampil, potongHalaman, rp, statusBuktiSerah, type Cutoff, type Pembayaran } from '~/composables/keuanganCore'
+import KeuanganPager from './KeuanganPager.vue'
 import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 
 // Cut-off DIREDEFINISI hasil meeting manajemen 4 Nov 2026:
@@ -69,6 +70,14 @@ const tunaiTerkunci = computed(() => tunai.value.filter(b => b.cutoff))
 const nonTunai = computed(() => rowsRentang.value.filter(b => b.metode !== 'Tunai'))
 const totalNonTunai = computed(() => nonTunai.value.reduce((a, b) => a + b.nominal, 0))
 const cutoffs = computed(() => K.state.value.cutoffs.filter(c => c.grade === grade.value))
+// Pagination standar: daftar transaksi rentang + riwayat cut-off.
+const halTunaiKe = ref(1)
+const perTunai = ref(25)
+const halTunai = computed(() => potongHalaman(tunai.value, halTunaiKe.value, perTunai.value))
+const halCutoffKe = ref(1)
+const perCutoff = ref(25)
+const halCutoff = computed(() => potongHalaman(cutoffs.value, halCutoffKe.value, perCutoff.value))
+watch([mode, acuan, dari, sampai, grade], () => { halTunaiKe.value = 1 })
 const terakhir = computed(() => cutoffs.value[0])
 
 const bukaRilis = () => {
@@ -366,7 +375,7 @@ tampilkan()
         <table class="w-full text-left text-[13px] border-collapse">
           <thead>
             <tr class="bg-slate-50/90 border-b border-slate-200 text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-              <th class="py-3 px-4">No. Invoice</th>
+              <th class="py-3 px-4">No. Kwitansi</th>
               <th class="py-3 px-4">Siswa</th>
               <th class="py-3 px-4">Tingkat</th>
               <th class="py-3 px-4">Nominal</th>
@@ -375,9 +384,9 @@ tampilkan()
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            <tr v-for="b in tunai" :key="b.no" class="hover:bg-slate-50/70 transition-colors">
+            <tr v-for="b in halTunai.rows" :key="b.no" class="hover:bg-slate-50/70 transition-colors">
               <td class="py-3.5 px-4 whitespace-nowrap">
-                <span class="font-bold text-slate-900 block text-[13px]">{{ b.no }}</span>
+                <span class="font-bold text-slate-900 block text-[13px]">{{ noKwitansiTampil(b) }}</span>
                 <span class="text-[11.5px] text-slate-500">{{ b.tanggal }} &middot; Tunai</span>
               </td>
               <td class="py-3.5 px-4">
@@ -408,10 +417,10 @@ tampilkan()
 
       <!-- Mobile Cards (< lg: ZERO HORIZONTAL SCROLL) -->
       <div class="block lg:hidden divide-y divide-slate-100">
-        <div v-for="b in tunai" :key="b.no" class="p-4 space-y-2.5">
+        <div v-for="b in halTunai.rows" :key="b.no" class="p-4 space-y-2.5">
           <div class="flex items-start justify-between gap-2">
             <div>
-              <span class="font-bold text-slate-900 text-[13px] block">{{ b.no }}</span>
+              <span class="font-bold text-slate-900 text-[13px] block">{{ noKwitansiTampil(b) }}</span>
               <span class="text-[11.5px] text-slate-500">{{ b.tanggal }} &middot; Tunai</span>
             </div>
             <span v-if="b.cutoff" class="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-bold text-amber-800 border border-amber-200 shrink-0">
@@ -445,6 +454,12 @@ tampilkan()
         <b class="text-[14px] text-slate-700">Tidak ada transaksi TUNAI dalam rentang ini</b>
         <p class="mt-1 text-[12.5px] text-slate-500">Ganti tampilan periode atau tanggal acuannya.</p>
       </div>
+      <KeuanganPager
+        v-else
+        :halaman="halTunai.halaman" :total-halaman="halTunai.totalHalaman" :total="halTunai.total"
+        :dari="halTunai.dari" :sampai="halTunai.sampai" :per-halaman="perTunai"
+        @ubah-halaman="halTunaiKe = $event" @ubah-per-halaman="perTunai = $event; halTunaiKe = 1"
+      />
     </div>
 
     <!-- RIWAYAT CUT-OFF (Desktop Table + Mobile Cards) -->
@@ -484,7 +499,7 @@ tampilkan()
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100">
-              <tr v-for="c in cutoffs" :key="c.kode" class="hover:bg-slate-50/70 transition-colors">
+              <tr v-for="c in halCutoff.rows" :key="c.kode" class="hover:bg-slate-50/70 transition-colors">
                 <td class="py-3.5 px-4 whitespace-nowrap">
                   <span class="font-bold text-slate-900 block">{{ c.kode }}</span>
                   <span class="text-[11.5px] text-slate-500">{{ c.dari }} s/d {{ c.sampai }}</span>
@@ -533,7 +548,7 @@ tampilkan()
 
         <!-- Mobile Cards (< lg: ZERO HORIZONTAL SCROLL) -->
         <div class="block lg:hidden divide-y divide-slate-100">
-          <div v-for="c in cutoffs" :key="c.kode" class="p-4 space-y-2.5">
+          <div v-for="c in halCutoff.rows" :key="c.kode" class="p-4 space-y-2.5">
             <div class="flex items-start justify-between gap-2">
               <div>
                 <span class="font-bold text-slate-900 text-[13px] block">{{ c.kode }}</span>
@@ -585,6 +600,12 @@ tampilkan()
         <div v-if="!cutoffs.length" class="px-4 py-10 text-center text-[13px] text-slate-500">
           Belum ada riwayat cut-off pada jenjang ini.
         </div>
+        <KeuanganPager
+          v-else
+          :halaman="halCutoff.halaman" :total-halaman="halCutoff.totalHalaman" :total="halCutoff.total"
+          :dari="halCutoff.dari" :sampai="halCutoff.sampai" :per-halaman="perCutoff"
+          @ubah-halaman="halCutoffKe = $event" @ubah-per-halaman="perCutoff = $event; halCutoffKe = 1"
+        />
       </div>
     </div>
 

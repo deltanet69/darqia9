@@ -9,7 +9,7 @@ import AdminV2Icon from '~/components/adminV2/AdminV2Icon.vue'
 // - Keterangan berbentuk LIST: satu pembayaran bisa banyak keterangan,
 //   tiap baris: jenis (pilih dari master atau ketik manual) + TINGKAT tujuan + nominal.
 //   Uang masuk menutup tagihan tingkat yang dipilih (maks. sebesar sisanya);
-//   nama di invoice = jenis + tingkat, cth: "SPP - Kelas X".
+//   nama di kwitansi = jenis + tingkat, cth: "SPP - Kelas X".
 const props = defineProps<{ siswa: BarisSiswa }>()
 const emit = defineEmits<{ tersimpan: [b: Pembayaran] }>()
 const K = useKeuangan()
@@ -29,7 +29,7 @@ const fotoGagal = ref(false)
 watch(() => props.siswa.nis, () => { items.value = [itemBaru('SPP')]; fotoGagal.value = false })
 const metode = ref<Pembayaran['metode']>('Tunai')
 const tanggal = ref(new Date().toISOString().slice(0, 10))
-const noInvoice = ref('')
+const noKwitansi = ref('')
 const sibuk = ref(false)
 const galat = ref('')
 
@@ -72,9 +72,9 @@ const simpan = async () => {
   sibuk.value = true
   try {
     const daftar: ItemBayar[] = itemValid.value.map(b => ({ keterangan: b.keterangan.trim(), nominal: angkaItem(b), tingkat: b.tingkat }))
-    const b = await K.simpanBayar({ grade: props.siswa.grade, nis: props.siswa.nis, nominal: total.value, items: daftar, metode: metode.value, petugas: 'Anis Azyzy, S.T', tanggalISO: tanggal.value, noInvoice: noInvoice.value })
+    const b = await K.simpanBayar({ grade: props.siswa.grade, nis: props.siswa.nis, nominal: total.value, items: daftar, metode: metode.value, petugas: 'Anis Azyzy, S.T', tanggalISO: tanggal.value, noKwitansi: noKwitansi.value })
     items.value = [itemBaru('SPP')]
-    noInvoice.value = ''
+    noKwitansi.value = ''
     emit('tersimpan', b)
   } catch (e: any) {
     galat.value = e?.message || 'Pembayaran gagal disimpan.'
@@ -168,7 +168,7 @@ const simpan = async () => {
               </option>
             </select>
             <p v-if="b.keterangan.trim() && b.tingkat !== null" class="mt-1 text-[11.5px] text-slate-500">
-              Nama di invoice: <b class="text-slate-700">{{ namaDiInvoice(b) }}</b>
+              Nama di kwitansi: <b class="text-slate-700">{{ namaDiInvoice(b) }}</b>
             </p>
             <p v-if="melebihi(b.tingkat)" class="mt-1 text-[11.5px] font-medium text-rose-600">
               Total untuk tingkat ini melebihi sisa tagihan ({{ rp(sisaTingkat(b.tingkat!)) }}).
@@ -207,15 +207,15 @@ const simpan = async () => {
       <option v-for="k in K.state.value.keterangan" :key="k" :value="k" />
     </datalist>
 
-    <!-- No. Invoice manual (pembukuan TU); No. Kwitansi KEU-... tetap dibuat otomatis -->
+    <!-- No. Kwitansi manual staff TU; kosong = otomatis KEU-… -->
     <div class="mt-4 pt-3 border-t border-slate-100">
-      <label class="mb-1 block text-[11.5px] font-medium text-slate-600">No. Invoice Pembukuan (opsional)</label>
+      <label class="mb-1 block text-[11.5px] font-medium text-slate-600">No. Kwitansi (manual, dari buku kwitansi TU)</label>
       <input
-        v-model="noInvoice"
-        placeholder="No Surat/No Invoice/Bulan/Tahun, cth: 01/01/12/2026"
+        v-model="noKwitansi"
+        placeholder="cth: 01/01/12/2026 — kosongkan bila tidak pakai buku manual"
         class="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-[12.5px] text-slate-800 placeholder:text-slate-400 focus:border-[#1B5FD9] focus:outline-none"
       >
-      <p class="mt-1 text-[11px] text-slate-400">Diketik manual oleh admin/TU. No. Kwitansi KEU-… tetap dibuat otomatis.</p>
+      <p class="mt-1 text-[11px] text-slate-400">Satu nomor resmi pembayaran ini, tampil di cetak &amp; riwayat. Kosong = dibuat otomatis KEU-….</p>
     </div>
 
     <!-- Metode Pembayaran & Tanggal Bayar -->
@@ -272,7 +272,7 @@ const simpan = async () => {
         <span>{{ sibuk ? 'Memproses Transaksi...' : 'Simpan Pembayaran' }}</span>
       </button>
       <p class="mt-2 text-center text-[11px] text-slate-400">
-        Nomor invoice terbit otomatis &middot; Riwayat tersimpan permanen
+        No. Kwitansi tercatat &middot; Riwayat tersimpan permanen
       </p>
     </div>
   </div>

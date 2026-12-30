@@ -18,7 +18,7 @@ const items = ref<BarisItem[]>((props.bayar.items?.length ? props.bayar.items : 
   .map(i => ({ keterangan: i.keterangan, nominal: ribuan(i.nominal), tingkat: i.tingkat ?? null })))
 const metode = ref(props.bayar.metode)
 const tanggal = ref(props.bayar.tanggalISO)
-const noInvoice = ref(props.bayar.noInvoice || '')
+const noKwitansi = ref(props.bayar.noInvoice || '')
 const alasan = ref('')
 const sibuk = ref(false)
 const galat = ref('')
@@ -33,7 +33,7 @@ const simpan = async () => {
   try {
     await K.ubahBayar(props.bayar, {
       items: items.value.map(i => ({ keterangan: i.keterangan.trim(), nominal: angka(i.nominal), tingkat: i.tingkat })),
-      metode: metode.value, tanggalISO: tanggal.value, noInvoice: noInvoice.value, alasan: alasan.value
+      metode: metode.value, tanggalISO: tanggal.value, noKwitansi: noKwitansi.value, alasan: alasan.value
     })
     emit('selesai', `Pembayaran ${props.bayar.no} diperbarui. Total Dibayar & sisa tagihan siswa dihitung ulang.`)
   } catch (e: any) { galat.value = e?.message || 'Pembayaran gagal diperbarui.' } finally { sibuk.value = false }
@@ -58,7 +58,7 @@ const hapus = async () => {
           <h4 class="text-[16px] font-extrabold text-[#B42318]">PERINGATAN: Hapus Pembayaran</h4>
           <p class="mt-1.5 text-[12.5px] leading-relaxed text-red-900">
             Pembayaran <b>{{ bayar.no }}</b> senilai <b>{{ rp(bayar.nominal) }}</b> akan dihapus dari pembukuan.
-            <b>Total Dibayar siswa berkurang dan sisa tagihan naik</b>, dan invoice yang sudah dicetak/dikirim ke wali menjadi tidak sesuai.
+            <b>Total Dibayar siswa berkurang dan sisa tagihan naik</b>, dan kwitansi yang sudah dicetak/dikirim ke wali menjadi tidak sesuai.
             Data tetap tersimpan di arsip (siapa & alasannya), tetapi <b>tidak bisa dipulihkan dari layar ini</b>.
           </p>
         </div>
@@ -76,7 +76,7 @@ const hapus = async () => {
       <!-- UBAH -->
       <template v-else>
         <h4 class="text-[16px] font-bold text-slate-900">Ubah Pembayaran</h4>
-        <p class="mt-0.5 text-[12.5px] text-slate-500">No. Kwitansi {{ bayar.no }} (otomatis, tidak berubah). Total dibayar siswa dihitung ulang setelah disimpan.</p>
+        <p class="mt-0.5 text-[12.5px] text-slate-500">No. Kwitansi {{ bayar.no }}. Total dibayar siswa dihitung ulang setelah disimpan.</p>
 
         <div class="mt-4 space-y-2.5">
           <div v-for="(it, i) in items" :key="i" class="grid grid-cols-[1fr_auto] gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
@@ -93,8 +93,8 @@ const hapus = async () => {
 
         <div class="mt-4 grid gap-3 sm:grid-cols-2">
           <div class="sm:col-span-2">
-            <label class="mb-1 block text-[11.5px] font-medium text-slate-600">No. Invoice Pembukuan (opsional)</label>
-            <input v-model="noInvoice" placeholder="cth: 01/01/12/2026" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13px]">
+            <label class="mb-1 block text-[11.5px] font-medium text-slate-600">No. Kwitansi</label>
+            <input v-model="noKwitansi" placeholder="cth: 01/01/12/2026 — kosong = nomor otomatis" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-[13px]">
           </div>
           <div>
             <label class="mb-1 block text-[11.5px] font-medium text-slate-600">Metode</label>

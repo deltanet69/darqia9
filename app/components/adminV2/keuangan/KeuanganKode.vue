@@ -320,7 +320,7 @@ const tambahKet = async () => {
           <div>
             <h4 class="text-[15px] font-bold text-slate-900">Master Keterangan Pembayaran</h4>
             <p class="mt-0.5 text-[12px] text-slate-500">
-              Jenis pembayaran di formulir kasir. Nama di invoice dibentuk otomatis bersama tingkat yang dipilih, cth: SPP - Kelas X.
+              Jenis pembayaran di formulir kasir. Nama di kwitansi dibentuk otomatis bersama tingkat yang dipilih, cth: SPP - Kelas X.
             </p>
           </div>
           <span class="w-8 h-8 rounded-xl bg-blue-50 flex items-center justify-center text-[#1B5FD9] shrink-0">

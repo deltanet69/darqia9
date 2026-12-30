@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useAdminGrade } from '~/composables/useAdminGrade'
 import { useKeuangan } from '~/composables/useKeuangan'
 import {
-  LABEL_TINGKAT, formatTanggal, inisialNama, labelKelasSiswa, namaItem, persenTeks, rp, urlFotoSiswa,
+  LABEL_TINGKAT, formatTanggal, inisialNama, labelKelasSiswa, namaItem, noKwitansiTampil, persenTeks, potongHalaman, rp, urlFotoSiswa,
   type Pembayaran
 } from '~/composables/keuanganCore'
 import KeuanganFormBayar from './KeuanganFormBayar.vue'
 import KeuanganCetak from './KeuanganCetak.vue'
 import KeuanganKelolaBayar from './KeuanganKelolaBayar.vue'
+import KeuanganPager from './KeuanganPager.vue'
 
 // Rincian Keuangan Siswa — tata letak 2 kolom hasil meeting manajemen
 // 4 Nov 2026: KIRI kartu siswa + form input pembayaran (nempel, bukan
@@ -17,7 +18,7 @@ import KeuanganKelolaBayar from './KeuanganKelolaBayar.vue'
 // tingkat (notifikasinya tampil di Portal Orang Tua bila portal itu
 // sudah dibangun; sekarang aksi & data rilisnya yang disimpan).
 const props = defineProps<{ nis: string }>()
-const emit = defineEmits<{ kembali: [] }>()
+const emit = defineEmits<{ kembali: [], buka: [nis: string] }>()
 const grade = useAdminGrade()
 const K = useKeuangan()
 
@@ -32,6 +33,28 @@ const tambahanUntuk = ref<number | null>(null)
 const namaBiaya = ref('')
 const nominalBiaya = ref('')
 const riwayat = ref<Pembayaran[]>([])
+const halRiwayatKe = ref(1)
+const perRiwayat = ref(10)
+const halRiwayat = computed(() => potongHalaman(riwayat.value, halRiwayatKe.value, perRiwayat.value))
+watch(() => props.nis, () => { halRiwayatKe.value = 1 })
+// Tambah Pembayaran Lainnya: popup cari siswa -> langsung detail + form bayarnya.
+const cariLainBuka = ref(false)
+const kataLain = ref('')
+const inputKataLain = ref<HTMLInputElement | null>(null)
+const hasilLain = computed(() => {
+  const q = kataLain.value.trim().toLowerCase()
+  if (q.length < 2) return []
+  return K.barisSiswa(grade.value)
+    .filter(x => x.nis !== props.nis && (x.nama.toLowerCase().includes(q) || x.nis.toLowerCase().includes(q) || x.kelas.toLowerCase().includes(q)))
+    .slice(0, 8)
+})
+const bukaCariLain = async () => {
+  kataLain.value = ''
+  cariLainBuka.value = true
+  await nextTick()
+  inputKataLain.value?.focus()
+}
+const lanjutBayarLain = (nis: string) => { cariLainBuka.value = false; emit('buka', nis) }
 const notif = ref('')
 const sibukRilis = ref<number | null>(null)
 
@@ -63,7 +86,7 @@ const tampilNotif = (t: string) => { notif.value = t; setTimeout(() => { notif.v
 const setelahBayar = async (b: Pembayaran) => {
   riwayat.value = await K.muatBayarSiswa(grade.value, props.nis)
   cetak.value = { jenis: 'kwitansi', bayar: b }
-  tampilNotif(`Pembayaran ${b.no} tersimpan. Alokasi waterfall, total dibayar & sisa siswa ini sudah dihitung ulang dari riwayat.`)
+  tampilNotif(`Pembayaran ${noKwitansiTampil(b)} tersimpan. Alokasi waterfall, total dibayar & sisa siswa ini sudah dihitung ulang dari riwayat.`)
 }
 
 const rilis = async (t: number) => {
@@ -112,8 +135,8 @@ const simpanTambahan = async () => {
       </div>
     </transition>
 
-    <!-- Tombol Kembali -->
-    <div>
+    <!-- Tombol Kembali + Tambah Pembayaran Lainnya -->
+    <div class="flex flex-wrap items-center justify-between gap-3">
       <button
         type="button"
         @click="emit('kembali')"
@@ -121,6 +144,13 @@ const simpanTambahan = async () => {
       >
         <span class="transition-transform group-hover:-translate-x-1">&larr;</span>
         <span>Kembali ke Data Keuangan</span>
+      </button>
+      <button
+        type="button"
+        class="inline-flex items-center gap-1.5 rounded-xl bg-[#1B5FD9] px-4 py-2 text-[12.5px] font-bold text-white shadow-[0_2px_8px_rgba(27,95,217,0.25)] hover:bg-[#154cb0] transition-colors"
+        @click="bukaCariLain"
+      >
+        <span>+ Tambah Pembayaran Lainnya</span>
       </button>
     </div>
 
@@ -516,7 +546,7 @@ const simpanTambahan = async () => {
 
           <div class="mt-2.5 overflow-hidden rounded-[20px] border border-[#E7EBF2] bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)] divide-y divide-slate-100">
             <div
-              v-for="b in riwayat"
+              v-for="b in halRiwayat.rows"
               :key="b.no"
               class="p-4 sm:p-4.5 hover:bg-slate-50/60 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
@@ -548,13 +578,9 @@ const simpanTambahan = async () => {
                   </span>
                 </div>
 
-                <!-- Info Invoice & Petugas -->
+                <!-- Info Kwitansi & Petugas -->
                 <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500">
-                  <span>No. Kwitansi: <b class="font-medium text-slate-700">{{ b.no }}</b></span>
-                  <template v-if="b.noInvoice">
-                    <span>&middot;</span>
-                    <span>No. Invoice: <b class="font-medium text-slate-700">{{ b.noInvoice }}</b></span>
-                  </template>
+                  <span>No. Kwitansi: <b class="font-medium text-slate-700">{{ noKwitansiTampil(b) }}</b></span>
                   <span>&middot;</span>
                   <span>{{ b.tanggal }}</span>
                   <span>&middot;</span>
@@ -578,7 +604,7 @@ const simpanTambahan = async () => {
                   @click="cetak = { jenis: 'kwitansi', bayar: b }"
                   class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:border-slate-300 transition-colors"
                 >
-                  <span>Cetak Invoice</span>
+                  <span>Cetak Kwitansi</span>
                 </button>
                 <div v-if="!b.cutoff" class="flex gap-3 text-[12px] font-semibold">
                   <button type="button" class="text-slate-600 hover:underline" @click="kelola = { b, mode: 'ubah' }">Ubah</button>
@@ -592,6 +618,12 @@ const simpanTambahan = async () => {
               <p class="text-[14px] font-semibold text-slate-700">Belum Ada Pembayaran</p>
               <p class="mt-1 text-[12.5px] text-slate-500">Belum ada transaksi pembayaran tercatat untuk siswa ini.</p>
             </div>
+            <KeuanganPager
+              v-else
+              :halaman="halRiwayat.halaman" :total-halaman="halRiwayat.totalHalaman" :total="halRiwayat.total"
+              :dari="halRiwayat.dari" :sampai="halRiwayat.sampai" :per-halaman="perRiwayat" :opsi="[10, 25, 50]"
+              @ubah-halaman="halRiwayatKe = $event" @ubah-per-halaman="perRiwayat = $event; halRiwayatKe = 1"
+            />
           </div>
         </div>
       </div>
@@ -607,6 +639,43 @@ const simpanTambahan = async () => {
       :bayar="cetak.bayar"
       @tutup="cetak = null"
     />
+
+    <!-- Popup Tambah Pembayaran Lainnya: cari siswa -> lanjut pembayaran -->
+    <div
+      v-if="cariLainBuka"
+      class="fixed inset-0 z-[80] flex items-end justify-center bg-[#101828]/60 backdrop-blur-xs sm:items-center sm:p-4"
+      @click.self="cariLainBuka = false"
+    >
+      <div class="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl shadow-2xl">
+        <h3 class="text-[16px] font-bold text-slate-900">Tambah Pembayaran Lainnya</h3>
+        <p class="mt-0.5 text-[12.5px] text-slate-500 leading-snug">Cari siswa berikutnya, klik untuk langsung lanjut ke form pembayarannya.</p>
+        <input
+          ref="inputKataLain"
+          v-model="kataLain"
+          placeholder="Cari nama, NIS, atau kelas…"
+          class="mt-4 w-full rounded-xl border-[1.5px] border-[#1B5FD9] px-3.5 py-2.5 text-[14px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-blue-100"
+        >
+        <div v-if="kataLain.trim().length < 2" class="px-1 py-6 text-center text-[12.5px] text-slate-400">Ketik minimal 2 huruf nama / NIS / kelas.</div>
+        <div v-else-if="!hasilLain.length" class="px-1 py-6 text-center text-[12.5px] text-slate-500">Tidak ada siswa yang cocok pada jenjang {{ grade }}.</div>
+        <div v-else class="mt-3 overflow-hidden rounded-2xl border border-slate-100 divide-y divide-slate-100">
+          <button
+            v-for="x in hasilLain" :key="x.nis" type="button"
+            class="flex w-full items-center gap-3 px-3.5 py-3 text-left hover:bg-[#F5F9FF] transition-colors"
+            @click="lanjutBayarLain(x.nis)"
+          >
+            <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold" :class="grade === 'SMP' ? 'bg-[#E7F6ED] text-[#14532D]' : 'bg-[#E8F0FE] text-[#0A2A5C]'">{{ inisialNama(x.nama) }}</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-[13.5px] font-bold text-slate-900">{{ x.nama }}</span>
+              <span class="block truncate text-[11.5px] text-slate-500">NIS {{ x.nis }} · {{ labelKelasSiswa(x, true) }} · Sisa {{ rp(x.hitung.sisa) }}</span>
+            </span>
+            <span class="shrink-0 text-[12px] font-bold text-[#175CD3]">Lanjut Bayar →</span>
+          </button>
+        </div>
+        <div class="mt-4 flex justify-end">
+          <button type="button" class="rounded-xl border border-slate-300 bg-white px-4 py-2 text-[12.5px] font-semibold text-slate-700 hover:bg-slate-50" @click="cariLainBuka = false">Batal</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Modal Tambah Biaya Khusus Siswa -->
     <div

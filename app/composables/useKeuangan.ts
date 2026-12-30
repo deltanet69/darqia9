@@ -13,7 +13,7 @@ import { computed, ref } from 'vue'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   BAYAR_CONTOH, CUTOFF_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
-  berkasBuktiSerahValid, formatTanggal, hitungSiswa, jejakUbahBayar, pathBuktiSerah, ringkasKeterangan, selisihHari, statusDari,
+  berkasBuktiSerahValid, formatTanggal, hitungSiswa, jejakUbahBayar, pathBuktiSerah, rentangMingguIni, ringkasKeterangan, selisihHari, statusDari,
   type BarisSiswa, type Cutoff, type Grade, type ItemBayar, type PaketKeuangan, type Pembayaran,
   type PenetapanSiswa, type RekapBayar, type SiswaInduk
 } from './keuanganCore'
@@ -136,7 +136,7 @@ export const useKeuangan = () => {
         client.from('keuangan_paket').select('kode, nama, grade, nominal_1, nominal_2, nominal_3, nominal_akhir, aktif').eq('grade', grade).order('kode'),
         client.from('keuangan_siswa').select('grade, nis, kode, tambahan_1, tambahan_2, tambahan_3, tambahan_akhir').eq('grade', grade),
         kueriRekap(grade),
-        client.from('keuangan_cutoff').select(KOL_CUTOFF).eq('grade', grade).order('created_at', { ascending: false }).limit(24),
+        client.from('keuangan_cutoff').select(KOL_CUTOFF).eq('grade', grade).order('created_at', { ascending: false }).limit(1000),
         client.from('keuangan_keterangan').select('nama').order('urutan'),
         client.from('keuangan_rilis_tagihan').select('nis, tingkat, dirilis_pada, oleh').eq('grade', grade)
       ])
@@ -144,10 +144,10 @@ export const useKeuangan = () => {
       // ulangi bertahap tanpa kolom itu agar halaman tetap jalan.
       let cutoffRes: any = cutoffAwal
       if (cutoffRes.error && /bukti_path|bukti_nama|bukti_pada/i.test(String(cutoffRes.error.message || ''))) {
-        cutoffRes = await client.from('keuangan_cutoff').select(KOL_CUTOFF.replace(', bukti_path, bukti_nama, bukti_pada', '')).eq('grade', grade).order('created_at', { ascending: false }).limit(24)
+        cutoffRes = await client.from('keuangan_cutoff').select(KOL_CUTOFF.replace(', bukti_path, bukti_nama, bukti_pada', '')).eq('grade', grade).order('created_at', { ascending: false }).limit(1000)
       }
       if (cutoffRes.error && /jumlah_setor/i.test(String(cutoffRes.error.message || ''))) {
-        cutoffRes = await client.from('keuangan_cutoff').select('id, kode, grade, dari, sampai, trx, total, oleh, bukti').eq('grade', grade).order('created_at', { ascending: false }).limit(24)
+        cutoffRes = await client.from('keuangan_cutoff').select('id, kode, grade, dari, sampai, trx, total, oleh, bukti').eq('grade', grade).order('created_at', { ascending: false }).limit(1000)
       }
       for (const r of [paketRes, tetapRes, rekapRes, cutoffRes, ketRes]) if (r.error) throw r.error
       if (siswaRes.error) throw siswaRes.error
@@ -230,8 +230,17 @@ export const useKeuangan = () => {
 
   const siswaSatu = (grade: Grade, nis: string): BarisSiswa | undefined => barisSiswa(grade).find(s => s.nis === nis)
 
-  // Riwayat global: terpaginasi di server (maks 100 baris per muat).
-  const muatRiwayat = async (grade: Grade, f: { cari?: string, metode?: string, dari?: number, jumlah?: number, dariISO?: string, sampaiISO?: string }): Promise<{ rows: Pembayaran[], total: number }> => {
+  // Riwayat global: terpaginasi di server. Agregat kartu total dihitung dari
+  // SELURUH data sesuai filter (kolom ringan metode+nominal), bukan halaman ini.
+  interface AgregatRiwayat { totalNominal: number, tunaiTrx: number, tunaiTotal: number, nonTunaiTrx: number, nonTunaiTotal: number }
+  const agregatDari = (rows: Array<{ metode: string, nominal: number }>): AgregatRiwayat => rows.reduce((a, b) => {
+    a.totalNominal += b.nominal
+    if (b.metode === 'Tunai') { a.tunaiTrx++; a.tunaiTotal += b.nominal }
+    else { a.nonTunaiTrx++; a.nonTunaiTotal += b.nominal }
+    return a
+  }, { totalNominal: 0, tunaiTrx: 0, tunaiTotal: 0, nonTunaiTrx: 0, nonTunaiTotal: 0 })
+
+  const muatRiwayat = async (grade: Grade, f: { cari?: string, metode?: string, dari?: number, jumlah?: number, dariISO?: string, sampaiISO?: string }): Promise<{ rows: Pembayaran[], total: number, agregat: AgregatRiwayat }> => {
     if (lokal.value) {
       let rows = state.value.bayarLokal.filter(b => b.grade === grade).slice().reverse()
       if (f.dariISO) rows = rows.filter(b => b.tanggalISO >= f.dariISO!)
@@ -242,20 +251,45 @@ export const useKeuangan = () => {
         const nama = new Map(state.value.siswaInduk.map(s => [s.nis, s]))
         rows = rows.filter(b => b.no.toLowerCase().includes(q) || (b.noInvoice || '').toLowerCase().includes(q) || b.nis.toLowerCase().includes(q) || (nama.get(b.nis)?.nama || '').toLowerCase().includes(q) || (nama.get(b.nis)?.kelas || '').toLowerCase().includes(q))
       }
-      return { rows, total: rows.length }
+      const agregat = agregatDari(rows)
+      const dari = f.dari || 0
+      return { rows: f.jumlah ? rows.slice(dari, dari + f.jumlah) : rows, total: rows.length, agregat }
     }
-    let q = client.from('keuangan_pembayaran').select(KOL_PEMBAYARAN + ', keuangan_cutoff(kode)', { count: 'exact' })
-      .eq('grade', grade).is('dihapus_pada', null).order('tanggal', { ascending: false }).order('created_at', { ascending: false })
-      .range(f.dari || 0, (f.dari || 0) + (f.jumlah || 100) - 1)
-    if (f.metode) q = q.eq('metode', f.metode)
-    if (f.dariISO) q = q.gte('tanggal', f.dariISO)
-    if (f.sampaiISO) q = q.lte('tanggal', f.sampaiISO)
-    if (f.cari) q = q.or(`no_kwitansi.ilike.%${f.cari}%,no_invoice.ilike.%${f.cari}%,nis.ilike.%${f.cari}%`)
-    const { data, error, count } = await q
-    if (error) { tanganiGalat(error); return { rows: [], total: 0 } }
-    const rows = (data || []).map((b: any) => ({ ...barisBayar(b), cutoff: b.cutoff_id ? (b.keuangan_cutoff?.kode || 'Cut-off') : null }))
+    const saring = (q: any) => {
+      q = q.eq('grade', grade).is('dihapus_pada', null)
+      if (f.metode) q = q.eq('metode', f.metode)
+      if (f.dariISO) q = q.gte('tanggal', f.dariISO)
+      if (f.sampaiISO) q = q.lte('tanggal', f.sampaiISO)
+      if (f.cari) q = q.or(`no_kwitansi.ilike.%${f.cari}%,no_invoice.ilike.%${f.cari}%,nis.ilike.%${f.cari}%`)
+      return q
+    }
+    const [halamanRes, agregatRes] = await Promise.all([
+      saring(client.from('keuangan_pembayaran').select(KOL_PEMBAYARAN + ', keuangan_cutoff(kode)', { count: 'exact' }))
+        .order('tanggal', { ascending: false }).order('created_at', { ascending: false })
+        .range(f.dari || 0, (f.dari || 0) + (f.jumlah || 100) - 1),
+      saring(client.from('keuangan_pembayaran').select('metode, nominal')).limit(20000)
+    ])
+    if (halamanRes.error) { tanganiGalat(halamanRes.error); return { rows: [], total: 0, agregat: agregatDari([]) } }
+    const rows = (halamanRes.data || []).map((b: any) => ({ ...barisBayar(b), cutoff: b.cutoff_id ? (b.keuangan_cutoff?.kode || 'Cut-off') : null }))
     await muatItems(rows)
-    return { rows, total: count || rows.length }
+    return { rows, total: halamanRes.count || rows.length, agregat: agregatDari(agregatRes.data || []) }
+  }
+
+  // Pemasukan minggu ini (Senin–Minggu) untuk Overview kepsek: satu query
+  // ringan kolom seperlunya, diringkas per hari oleh keuanganCore.
+  const muatPemasukanMingguIni = async (grade: Grade, hariIniISO: string): Promise<Pembayaran[]> => {
+    const { seninISO, mingguISO } = rentangMingguIni(hariIniISO)
+    if (lokal.value) {
+      return state.value.bayarLokal.filter(b => b.grade === grade && b.tanggalISO >= seninISO && b.tanggalISO <= mingguISO).slice().reverse()
+    }
+    const { data, error } = await client.from('keuangan_pembayaran')
+      .select(KOL_PEMBAYARAN)
+      .eq('grade', grade).is('dihapus_pada', null)
+      .gte('tanggal', seninISO).lte('tanggal', mingguISO)
+      .order('tanggal', { ascending: false }).order('created_at', { ascending: false })
+      .limit(2000)
+    if (error) { tanganiGalat(error); return [] }
+    return (data || []).map(barisBayar)
   }
 
   // Rincian pembayaran satu siswa (query terindeks per NIS).
@@ -272,25 +306,27 @@ export const useKeuangan = () => {
   // Simpan pembayaran model LIST: satu pembayaran, banyak item keterangan.
   // tingkat selalu null (waterfall) — pembayaran menempel ke siswa; alokasi
   // ke tingkat dihitung ulang oleh keuanganCore dari total riwayat.
-  const simpanBayar = async (input: { grade: Grade, nis: string, nominal: number, items: ItemBayar[], metode: Pembayaran['metode'], petugas: string, tanggalISO: string, noInvoice?: string }): Promise<Pembayaran> => {
+  const simpanBayar = async (input: { grade: Grade, nis: string, nominal: number, items: ItemBayar[], metode: Pembayaran['metode'], petugas: string, tanggalISO: string, noKwitansi?: string }): Promise<Pembayaran> => {
     const items = input.items.filter(i => i.keterangan.trim() && i.nominal > 0)
     if (!items.length) throw new Error('Isi minimal satu keterangan pembayaran dengan nominal di atas 0.')
     const keterangan = ringkasKeterangan(items, input.grade)
-    const noInvoice = input.noInvoice?.trim() || ''
-    if (noInvoice && lokal.value && state.value.bayarLokal.some(b => b.noInvoice === noInvoice)) throw new Error(`No. Invoice ${noInvoice} sudah dipakai pembayaran lain.`)
+    // Satu nomor resmi: No. Kwitansi manual staff (kolom warisan no_invoice);
+    // kosong = tampil nomor otomatis sistem.
+    const noKwitansi = input.noKwitansi?.trim() || ''
+    if (noKwitansi && lokal.value && state.value.bayarLokal.some(b => b.noInvoice === noKwitansi)) throw new Error(`No. Kwitansi ${noKwitansi} sudah dipakai pembayaran lain.`)
     // Keterangan yang diketik manual & belum ada di master didaftarkan
     // otomatis agar muncul sebagai pilihan combobox berikutnya.
     for (const it of items) if (!state.value.keterangan.includes(it.keterangan.trim())) void tambahKeterangan(it.keterangan.trim())
     if (lokal.value) {
       const no = 'KEU-' + input.tanggalISO.slice(0, 4) + '-' + String(++state.value.urutKwitansiLokal).padStart(4, '0')
-      const b: Pembayaran = { no, noInvoice: noInvoice || null, nis: input.nis, grade: input.grade, tingkat: null, nominal: input.nominal, keterangan, items, metode: input.metode, petugas: input.petugas, tanggal: formatTanggal(input.tanggalISO), tanggalISO: input.tanggalISO, cutoff: null }
+      const b: Pembayaran = { no, noInvoice: noKwitansi || null, nis: input.nis, grade: input.grade, tingkat: null, nominal: input.nominal, keterangan, items, metode: input.metode, petugas: input.petugas, tanggal: formatTanggal(input.tanggalISO), tanggalISO: input.tanggalISO, cutoff: null }
       state.value.bayarLokal.push(b)
       await segarkanRekap(b.grade, b.nis)
       return b
     }
     const sisip = (tingkat: number | null) => client.from('keuangan_pembayaran').insert({
       grade: input.grade, nis: input.nis, tingkat, nominal: input.nominal,
-      keterangan, metode: input.metode, petugas: input.petugas, tanggal: input.tanggalISO, no_invoice: noInvoice || null
+      keterangan, metode: input.metode, petugas: input.petugas, tanggal: input.tanggalISO, no_invoice: noKwitansi || null
     }).select(KOL_PEMBAYARAN).single()
     let { data, error } = await sisip(null)
     if (error && /tingkat/i.test(String(error.message || ''))) {
@@ -300,7 +336,7 @@ export const useKeuangan = () => {
       const t = h ? h.per.findIndex(p => p.sisa > 0) : -1
       ;({ data, error } = await sisip(t >= 0 ? t : 0))
     }
-    if (error?.code === '23505') throw new Error(`No. Invoice ${noInvoice} sudah dipakai pembayaran lain.`)
+    if (error?.code === '23505') throw new Error(`No. Kwitansi ${noKwitansi} sudah dipakai pembayaran lain.`)
     if (error || !data) { tanganiGalat(error); throw error || new Error('Pembayaran gagal disimpan') }
     // Item + tingkatnya menentukan tagihan mana yang tertutup: bila gagal, pembayaran dibatalkan agar tidak setengah tersimpan.
     const barisItem = items.map((it, i) => ({ pembayaran_id: data.id, keterangan: it.keterangan.trim(), nominal: it.nominal, tingkat: it.tingkat ?? null, urutan: i + 1 }))
@@ -331,29 +367,30 @@ export const useKeuangan = () => {
     catat('Keuangan', 'Hapus pembayaran (soft delete)', `${b.no} - ${alasan.trim()}`)
   }
 
-  // Ubah pembayaran (nominal, item, metode, tanggal, no invoice) — atomik lewat fungsi database.
-  // Alasan wajib; jejak nilai lama→baru + alasan masuk Log Aktivitas (siapa & kapan dari aktor log).
-  const ubahBayar = async (b: Pembayaran, input: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noInvoice: string, alasan: string }) => {
+  // Ubah pembayaran (nominal, item, metode, tanggal, no kwitansi).
+  // Alasan wajib; jejak nilai lama→baru + alasan masuk Log Aktivitas.
+  const ubahBayar = async (b: Pembayaran, input: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noKwitansi: string, alasan: string }) => {
     if (b.cutoff) throw new Error('Transaksi sudah cut-off dan terkunci')
     if (input.alasan.trim().length < 5) throw new Error('Alasan perubahan wajib diisi (minimal 5 karakter).')
     const items = input.items.filter(i => i.keterangan.trim() && i.nominal > 0)
     if (!items.length) throw new Error('Isi minimal satu keterangan pembayaran dengan nominal di atas 0.')
     const nominal = items.reduce((a, i) => a + i.nominal, 0)
     const keterangan = ringkasKeterangan(items, b.grade)
-    const noInvoice = input.noInvoice.trim()
+    const noKwitansi = input.noKwitansi.trim()
     if (lokal.value) {
-      Object.assign(b, { items, nominal, keterangan, metode: input.metode, tanggalISO: input.tanggalISO, tanggal: formatTanggal(input.tanggalISO), noInvoice: noInvoice || null })
+      if (noKwitansi && state.value.bayarLokal.some(x => x !== b && x.noInvoice === noKwitansi)) throw new Error(`No. Kwitansi ${noKwitansi} sudah dipakai pembayaran lain.`)
+      Object.assign(b, { noInvoice: noKwitansi || null, items, nominal, keterangan, metode: input.metode, tanggalISO: input.tanggalISO, tanggal: formatTanggal(input.tanggalISO) })
       await segarkanRekap(b.grade, b.nis)
       return
     }
     const { error } = await client.rpc('keuangan_ubah_pembayaran', {
-      p_id: b.id, p_nominal: nominal, p_metode: input.metode, p_tanggal: input.tanggalISO, p_no_invoice: noInvoice, p_keterangan: keterangan,
+      p_id: b.id, p_nominal: nominal, p_metode: input.metode, p_tanggal: input.tanggalISO, p_no_invoice: noKwitansi, p_keterangan: keterangan,
       p_items: items.map((it, i) => ({ keterangan: it.keterangan.trim(), nominal: it.nominal, tingkat: it.tingkat ?? null, urutan: i + 1 }))
     })
-    if (error?.code === '23505') throw new Error(`No. Invoice ${noInvoice} sudah dipakai pembayaran lain.`)
+    if (error?.code === '23505') throw new Error(`No. Kwitansi ${noKwitansi} sudah dipakai pembayaran lain.`)
     if (error) { tanganiGalat(error); throw error }
     await segarkanRekap(b.grade, b.nis)
-    catat('Keuangan', 'Ubah pembayaran', jejakUbahBayar(b, { items, metode: input.metode, tanggalISO: input.tanggalISO, noInvoice }, input.alasan))
+    catat('Keuangan', 'Ubah pembayaran', jejakUbahBayar(b, { items, metode: input.metode, tanggalISO: input.tanggalISO, noKwitansi }, input.alasan))
   }
 
   const simpanPenetapan = async (grade: Grade, nis: string, kode: string, tambahan: [number, number, number, number]) => {
@@ -611,7 +648,7 @@ export const useKeuangan = () => {
 
   return {
     state, lokal, pesanGalat, muatSemua, barisSiswa, siswaSatu,
-    muatRiwayat, muatBayarSiswa, simpanBayar, hapusBayar, ubahBayar,
+    muatRiwayat, muatPemasukanMingguIni, muatBayarSiswa, simpanBayar, hapusBayar, ubahBayar,
     simpanPenetapan, simpanPaket, hapusPaket, simpanPaketBanyak, simpanPenetapanBanyak,
     tambahKeterangan, hapusKeterangan, buatCutoff, unggahBuktiCutoff, hapusBuktiCutoff, urlBuktiCutoff, ubahCutoff, hapusCutoff,
     rilisTagihan, sudahDirilis

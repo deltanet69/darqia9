@@ -29,6 +29,6 @@ const kembali = () => {
 <template>
   <SistemPageShell judul="Keuangan Sekolah" modul-label="Keuangan Sekolah" modul-to="/adminV2/keuangan" grup-label="Keuangan" route-id="keuangan" :crumb="crumb">
     <KeuanganManager v-if="mode === 'daftar'" @buka="buka" />
-    <KeuanganDetail v-else :key="nisPilih" :nis="nisPilih" @kembali="kembali" />
+    <KeuanganDetail v-else :key="nisPilih" :nis="nisPilih" @kembali="kembali" @buka="buka" />
   </SistemPageShell>
 </template>

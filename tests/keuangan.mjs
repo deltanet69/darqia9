@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import {
   BAYAR_CONTOH, KETERANGAN_AWAL, PAKET_CONTOH, PENETAPAN_CONTOH, SISWA_CONTOH,
   alokasiWaterfall, berkasBuktiSerahValid, formatTanggal, hitungSiswa, jejakUbahBayar, labelAliran, labelKelasSiswa, nomorHalaman, pathBuktiSerah, potongHalaman, rekapPerKelas,
-  ringkasKeterangan, rp, saringSiswa, selisihHari, statusBuktiSerah, statusDari, statusTahap1, terbilangRupiah, totalPaket, urlFotoSiswa
+  noKwitansiTampil, rentangMingguIni, ringkasKeterangan, ringkasPemasukan, rp, saringSiswa, selisihHari, statusBuktiSerah, statusDari, statusTahap1, terbilangRupiah, totalPaket, urlFotoSiswa
 } from '../app/composables/keuanganCore.ts'
 
 let lulus = 0
@@ -164,11 +164,11 @@ cek('statusTahap1: SPMB Tahap 1 = Tingkat 1 (nominal_1 + tambahan_1)', () => {
 
 cek('jejakUbahBayar: hanya field berubah, lama→baru + alasan', () => {
   const lama = { no: 'KEU-2026-0091', nis: '2526011067', grade: 'SMK', tingkat: 0, nominal: 500000, keterangan: 'SPP', items: [{ keterangan: 'SPP', nominal: 500000, tingkat: 0 }], metode: 'Tunai', petugas: 'Anis', tanggal: '28 Okt 2026', tanggalISO: '2026-10-28', cutoff: null, noInvoice: null }
-  const jejak = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'Transfer', tanggalISO: '2026-10-28', noInvoice: '' }, 'salah input nominal')
+  const jejak = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'Transfer', tanggalISO: '2026-10-28', noKwitansi: '' }, 'salah input nominal')
   assert.equal(jejak, 'KEU-2026-0091 NIS 2526011067 | nominal Rp 500.000→Rp 750.000; item [SPP Tk. 1 Rp 500.000]→[SPP Tk. 1 Rp 750.000]; metode Tunai→Transfer | alasan: salah input nominal')
-  const sama = jejakUbahBayar(lama, { items: lama.items, metode: 'Tunai', tanggalISO: '2026-10-28', noInvoice: '' }, 'cek ulang data')
+  const sama = jejakUbahBayar(lama, { items: lama.items, metode: 'Tunai', tanggalISO: '2026-10-28', noKwitansi: '' }, 'cek ulang data')
   assert.match(sama, /tanpa perubahan nilai/)
-  const panjang = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'QRIS', tanggalISO: '2026-10-29', noInvoice: '01/01/12/2026' }, 'x'.repeat(400))
+  const panjang = jejakUbahBayar(lama, { items: [{ keterangan: 'SPP', nominal: 750000, tingkat: 0 }], metode: 'QRIS', tanggalISO: '2026-10-29', noKwitansi: 'KW-0092' }, 'x'.repeat(400))
   assert.ok(panjang.length <= 300)
   assert.match(panjang, /nominal Rp 500\.000→Rp 750\.000/)
 })
@@ -204,6 +204,37 @@ cek('berkasBuktiSerahValid + pathBuktiSerah: foto/PDF maks 10MB, path aman', () 
   assert.match(berkasBuktiSerahValid({ type: 'image/png', size: 11 * 1024 * 1024 }), /10 MB/)
   assert.equal(pathBuktiSerah('abc-123', 'Bukti Serah 27 Des (1).JPG', 123), 'abc-123/123-bukti-serah-27-des-1-.jpg')
   assert.equal(pathBuktiSerah('abc-123', '../../etc/passwd', 123), 'abc-123/123-..-..-etc-passwd')
+})
+
+cek('noKwitansiTampil: nomor manual staff yang tampil, kosong = otomatis', () => {
+  assert.equal(noKwitansiTampil({ no: '02/05/2026', noInvoice: '01/01/12/2026' }), '01/01/12/2026')
+  assert.equal(noKwitansiTampil({ no: 'KEU-2026-0091', noInvoice: null }), 'KEU-2026-0091')
+  assert.equal(noKwitansiTampil({ no: 'KEU-2026-0091', noInvoice: '  ' }), 'KEU-2026-0091')
+})
+
+cek('rentangMingguIni + ringkasPemasukan: Senin–Minggu, hari ini terpisah', () => {
+  // Rabu 30 Des 2026 -> Senin 28 Des, Minggu 3 Jan 2027.
+  const r = rentangMingguIni('2026-12-30')
+  assert.equal(r.seninISO, '2026-12-28')
+  assert.equal(r.mingguISO, '2027-01-03')
+  assert.equal(r.hariISO.length, 7)
+  // Minggu sebagai hari ini tetap minggu yang sama; Senin berikutnya bergeser.
+  assert.equal(rentangMingguIni('2027-01-03').seninISO, '2026-12-28')
+  assert.equal(rentangMingguIni('2027-01-04').seninISO, '2027-01-04')
+  const rows = [
+    { tanggalISO: '2026-12-28', metode: 'Tunai', nominal: 100000 },
+    { tanggalISO: '2026-12-30', metode: 'Tunai', nominal: 250000 },
+    { tanggalISO: '2026-12-30', metode: 'Transfer', nominal: 150000 },
+    { tanggalISO: '2026-12-30', metode: 'QRIS', nominal: 50000 },
+    { tanggalISO: '2026-12-27', metode: 'Tunai', nominal: 999000 }
+  ]
+  const k = ringkasPemasukan(rows, '2026-12-30')
+  assert.deepEqual(k.hariIni, { total: 450000, trx: 3, tunai: 250000, transfer: 150000, qris: 50000 })
+  assert.equal(k.mingguIni.total, 550000)
+  assert.equal(k.mingguIni.trx, 4)
+  assert.equal(k.perHari[0].total, 100000)
+  assert.equal(k.perHari[2].namaHari, 'Rabu')
+  assert.equal(k.perHari[6].total, 0)
 })
 
 console.log(`\n${lulus} uji lulus`)

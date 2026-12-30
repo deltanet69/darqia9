@@ -204,9 +204,13 @@ export const ringkasKeterangan = (items: ItemBayar[], grade?: Grade): string => 
 // Jejak audit ubah pembayaran untuk Log Aktivitas (detail maks 300 karakter):
 // hanya field yang berubah, format lama→baru, ditutup alasan perubahan.
 // Siapa & kapan dicatat Log Aktivitas (aktor + waktu) — sejajar soft delete.
+// No. Kwitansi yang tampil = nomor manual staff (tersimpan di kolom warisan
+// no_invoice); kosong -> nomor otomatis sistem. Satu nomor di semua permukaan.
+export const noKwitansiTampil = (b: Pick<Pembayaran, 'no' | 'noInvoice'>): string => b.noInvoice?.trim() || b.no
+
 export const jejakUbahBayar = (
   lama: Pembayaran,
-  baru: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noInvoice: string },
+  baru: { items: ItemBayar[], metode: Pembayaran['metode'], tanggalISO: string, noKwitansi: string },
   alasan: string
 ): string => {
   const teksItem = (items: ItemBayar[]) => items
@@ -219,7 +223,7 @@ export const jejakUbahBayar = (
   if (teksItem(itemLama) !== teksItem(baru.items)) ubah.push(`item [${teksItem(itemLama)}]→[${teksItem(baru.items)}]`)
   if (baru.metode !== lama.metode) ubah.push(`metode ${lama.metode}→${baru.metode}`)
   if (baru.tanggalISO !== lama.tanggalISO) ubah.push(`tanggal ${lama.tanggalISO}→${baru.tanggalISO}`)
-  if ((baru.noInvoice.trim() || '-') !== (lama.noInvoice || '-')) ubah.push(`invoice ${lama.noInvoice || '-'}→${baru.noInvoice.trim() || '-'}`)
+  if ((baru.noKwitansi.trim() || '-') !== (lama.noInvoice || '-')) ubah.push(`kwitansi ${lama.noInvoice || '-'}→${baru.noKwitansi.trim() || '-'}`)
   const kepala = `${lama.no} NIS ${lama.nis} | ${ubah.length ? ubah.join('; ') : 'tanpa perubahan nilai'} | alasan: `
   // Diff didahulukan; alasan dipotong bila perlu agar muat 300 karakter.
   return (kepala + alasan.trim()).slice(0, 300)
@@ -281,6 +285,46 @@ export const formatTanggalPanjang = (iso: string): string => {
 }
 export const selisihHari = (dariISO: string, sampaiISO: string): number =>
   Math.round((new Date(sampaiISO + 'T00:00:00').getTime() - new Date(dariISO + 'T00:00:00').getTime()) / 86400000) + 1
+
+// --- Overview kepsek: pemasukan hari ini & minggu ini (Senin–Minggu) ---
+const isoDariDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const NAMA_HARI_ID = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']
+export function rentangMingguIni(hariIniISO: string): { seninISO: string, mingguISO: string, hariISO: string[] } {
+  const d = new Date(hariIniISO + 'T00:00:00')
+  const senin = new Date(d)
+  senin.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  const hariISO = Array.from({ length: 7 }, (_, i) => {
+    const t = new Date(senin)
+    t.setDate(senin.getDate() + i)
+    return isoDariDate(t)
+  })
+  return { seninISO: hariISO[0], mingguISO: hariISO[6], hariISO }
+}
+
+export interface RingkasMasuk { total: number, trx: number, tunai: number, transfer: number, qris: number }
+const kosongMasuk = (): RingkasMasuk => ({ total: 0, trx: 0, tunai: 0, transfer: 0, qris: 0 })
+export function ringkasPemasukan(
+  rows: Array<{ tanggalISO: string, metode: string, nominal: number }>,
+  hariIniISO: string
+): { hariIni: RingkasMasuk, mingguIni: RingkasMasuk, perHari: Array<RingkasMasuk & { iso: string, namaHari: string }> } {
+  const { hariISO } = rentangMingguIni(hariIniISO)
+  const perHari = hariISO.map((iso, i) => ({ ...kosongMasuk(), iso, namaHari: NAMA_HARI_ID[i] }))
+  const mingguIni = kosongMasuk()
+  for (const b of rows) {
+    const idx = hariISO.indexOf(b.tanggalISO)
+    if (idx < 0) continue
+    for (const r of [perHari[idx], mingguIni]) {
+      r.total += b.nominal; r.trx++
+      if (b.metode === 'Tunai') r.tunai += b.nominal
+      else if (b.metode === 'Transfer') r.transfer += b.nominal
+      else if (b.metode === 'QRIS') r.qris += b.nominal
+    }
+  }
+  const h = perHari[hariISO.indexOf(hariIniISO)]
+  const hariIni: RingkasMasuk = h ? { total: h.total, trx: h.trx, tunai: h.tunai, transfer: h.transfer, qris: h.qris } : kosongMasuk()
+  return { hariIni, mingguIni, perHari }
+}
 
 // Saring + urut daftar siswa keuangan (murni, dipakai daftar & uji).
 export interface BarisSiswa extends SiswaInduk {
